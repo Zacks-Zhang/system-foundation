@@ -282,7 +282,7 @@ def compare_problem_results(vectors: list[dict[str, Any]], python_values: Any, t
     return {"comparisons": comparisons, "positive_count": positives, "negative_invalid_request_count": negatives, "object_level_equivalences": equivalences}
 
 
-def _source_digest(paths: list[Path]) -> dict[str, Any]:
+def _source_digest(paths: list[Path], *, root: Path = REPOSITORY, prefix: str = "") -> dict[str, Any]:
     files = []
     for path in paths:
         if path.is_dir():
@@ -292,7 +292,7 @@ def _source_digest(paths: list[Path]) -> dict[str, Any]:
     entries = []
     aggregate = hashlib.sha256()
     for path in sorted(set(files)):
-        relative = path.relative_to(REPOSITORY).as_posix()
+        relative = prefix + path.relative_to(root).as_posix()
         digest = sha256(path)
         entries.append({"path": relative, "sha256": digest})
         aggregate.update(relative.encode() + b"\0" + digest.encode() + b"\n")
@@ -483,9 +483,14 @@ def main() -> int:
     python_problem = _json([sys.executable, str(HERE / "problem_probe.py"), "--vector", str(problem_path)], env=python_env)
     typescript_problem = _json(["node", str(HERE / "problem_probe.mjs"), "--vector", str(problem_path), "--sdk-entry", str(artifacts["typescript_entry"])])
     problem = compare_problem_results(problem_vectors, python_problem, typescript_problem)
+    typescript_root = Path(artifacts["typescript_entry"]).parent.parent
     implementations = {
         "python": _source_digest([REPOSITORY / "sdks/python/src", REPOSITORY / "sdks/python/pyproject.toml", REPOSITORY / "sdks/python/uv.lock"]),
-        "typescript": _source_digest([REPOSITORY / "sdks/typescript/src", REPOSITORY / "sdks/typescript/dist", REPOSITORY / "sdks/typescript/package.json", REPOSITORY / "sdks/typescript/package-lock.json", REPOSITORY / "sdks/typescript/tsconfig.json"]),
+        "typescript": _source_digest(
+            [typescript_root / "src", typescript_root / "dist", typescript_root / "package.json", typescript_root / "package-lock.json", typescript_root / "tsconfig.json"],
+            root=typescript_root,
+            prefix="sdks/typescript/",
+        ),
     }
     report_schema_path = HERE / "report.schema.json"
     report = {
