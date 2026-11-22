@@ -1,0 +1,176 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from openapi_spec_validator import validate as validate_openapi
+
+from foundation_contract.errors import ContractError
+from foundation_contract.generator import generate, parse_specification, validate_catalog
+
+from conftest import CATALOG, GENERATED, REPO_ROOT, SOURCE
+
+
+def _snapshot(source: Path, output: Path) -> dict[str, bytes]:
+    result = {"source": source.read_bytes()}
+    result.update({str(path.relative_to(output)): path.read_bytes() for path in output.rglob("*") if path.is_file()})
+    return result
+
+
+def test_generate_is_deterministic_and_check_is_clean(tmp_path: Path) -> None:
+    source = tmp_path / "wire-contract.md"
+    source.write_bytes(SOURCE.read_bytes())
+    output = tmp_path / "generated"
+    generate(source, output)
+    first = _snapshot(source, output)
+    generate(source, output)
+    assert _snapshot(source, output) == first
+    generate(source, output, check=True)
+    assert _snapshot(source, output) == first
+    openapi = json.loads((output / "openapi/foundation.json").read_bytes())
+    assert set(openapi) == {"openapi", "info", "components", "paths"}
+    assert openapi["openapi"] == "3.1.0"
+    assert openapi["paths"] == {}
+    validate_openapi(openapi)
+
+
+@pytest.mark.parametrize("drift", ["modified", "missing", "extra"])
+def test_check_detects_artifact_drift_without_writing(tmp_path: Path, drift: str) -> None:
+    source = tmp_path / "wire-contract.md"
+    source.write_bytes(SOURCE.read_bytes())
+    output = tmp_path / "generated"
+    generate(source, output)
+    if drift == "modified":
+        (output / "catalog.json").write_bytes(b"{}\n")
+    elif drift == "missing":
+        (output / "openapi/foundation.json").unlink()
+    else:
+        (output / "stale.json").write_bytes(b"{}\n")
+    before = _snapshot(source, output)
+    with pytest.raises(ContractError):
+        generate(source, output, check=True)
+    assert _snapshot(source, output) == before
+
+
+def test_check_detects_source_drift_without_writing(tmp_path: Path) -> None:
+    source = tmp_path / "wire-contract.md"
+    source.write_bytes(SOURCE.read_bytes())
+    output = tmp_path / "generated"
+    generate(source, output)
+    source.write_text(source.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    before = _snapshot(source, output)
+    with pytest.raises(ContractError, match="drift"):
+        generate(source, output, check=True)
+    assert _snapshot(source, output) == before
+
+
+@pytest.mark.parametrize("newline", [b"\r\n", b"\r"])
+def test_check_detects_newline_byte_drift_without_writing(tmp_path: Path, newline: bytes) -> None:
+    source = tmp_path / "wire-contract.md"
+    source.write_bytes(SOURCE.read_bytes())
+    output = tmp_path / "generated"
+    generate(source, output)
+    source.write_bytes(source.read_bytes().replace(b"\n", newline))
+    before = _snapshot(source, output)
+    with pytest.raises(ContractError, match="drift"):
+        generate(source, output, check=True)
+    assert _snapshot(source, output) == before
+
+
+@pytest.mark.parametrize("kind", ["directory", "file", "broken"])
+def test_output_symlinks_fail_before_source_or_external_writes(tmp_path: Path, kind: str) -> None:
+    source = tmp_path / "wire-contract.md"
+    source.write_bytes(SOURCE.read_bytes())
+    original_source = source.read_bytes()
+    output = tmp_path / "generated"
+    output.mkdir()
+    external = tmp_path / "external"
+    external.mkdir()
+    if kind == "directory":
+        (output / "json-schema").symlink_to(external, target_is_directory=True)
+    elif kind == "file":
+        target = external / "user.json"
+        target.write_bytes(b"preserve")
+        (output / "file-link.json").symlink_to(target)
+    else:
+        (output / "broken-link.json").symlink_to(external / "missing")
+    for check in (False, True):
+        with pytest.raises(ContractError, match="symlink"):
+            generate(source, output, check=check)
+        assert source.read_bytes() == original_source
+    if kind == "directory":
+        assert list(external.iterdir()) == []
+    elif kind == "file":
+        assert (external / "user.json").read_bytes() == b"preserve"
+
+
+def test_output_root_symlink_is_rejected(tmp_path: Path) -> None:
+    source = tmp_path / "wire-contract.md"
+    source.write_bytes(SOURCE.read_bytes())
+    external = tmp_path / "external"
+    external.mkdir()
+    output = tmp_path / "generated"
+    output.symlink_to(external, target_is_directory=True)
+    with pytest.raises(ContractError, match="output root"):
+        generate(source, output)
+    assert list(external.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "replacement",
+    [
+        ('  "source_id": "catalog.fc-01a.v1"', '  "source_id": "schema.problem.v1"'),
+        ('  "kind": "catalog",', '  "kind": "unknown",'),
+        ('  "kind": "catalog",', '  "kind": "catalog",\n  "unknown_key": true,'),
+        ('  "contract_version": "1.0",\n  "kind": "catalog",', '  "kind": "catalog",'),
+        ('"additionalProperties": false', '"additionalProperties": true'),
+        ('"workload_key_thumbprint": {"type": "string"}', '"workload_key_thumbprint": {}'),
+        ('"workload_key_thumbprint": {"type": "string"}', '"workload_key_thumbprint": true'),
+        (
+            '"items": {"type": "string", "maxLength": 16384, "pattern": "^(?!.*[\\\\r\\\\n])[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+$"}',
+            '"prefixItems": [{"type": "string", "maxLength": 16384, "pattern": "^(?!.*[\\\\r\\\\n])[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+$"}],\n          "unevaluatedItems": {}',
+        ),
+        (
+            '"items": {"type": "string", "maxLength": 16384, "pattern": "^(?!.*[\\\\r\\\\n])[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+$"}',
+            '"prefixItems": [{"type": "string", "maxLength": 16384, "pattern": "^(?!.*[\\\\r\\\\n])[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+$"}],\n          "unevaluatedItems": true',
+        ),
+        ('  "source_id": "catalog.fc-01a.v1",', '  "source_id": "catalog.fc-01a.v1",\n  "source_id": "duplicate",'),
+        ('"artifact": "json-schema/problem.json"', '"artifact": "../problem.json"'),
+        ('"artifact": "json-schema/problem.json"', '"artifact": "/tmp/problem.json"'),
+        ('"artifact": "vectors/jcs.json"', '"artifact": "vectors/workload-registration.json"'),
+        ('{"error_code": "invalid_urn", "status": 400, "retryable": false}', '{"error_code": "invalid_request", "status": 400, "retryable": false}'),
+        ('{"error_code": "invalid_request", "status": 400, "retryable": false}', '{"error_code": "invalid_request", "status": 600, "retryable": false}'),
+        ('{"error_code": "invalid_request", "status": 400, "retryable": false}', '{"error_code": "invalid_request", "status": 500, "retryable": false}'),
+        ('{"error_code": "invalid_request", "status": 400, "retryable": false}', '{"error_code": "invalid_request", "status": 400, "retryable": "always"}'),
+    ],
+)
+def test_machine_blocks_fail_closed(replacement: tuple[str, str]) -> None:
+    source = SOURCE.read_text(encoding="utf-8")
+    changed = source.replace(*replacement, 1)
+    assert changed != source
+    with pytest.raises(ContractError):
+        parse_specification(changed)
+
+
+def test_final_catalog_validates(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(REPO_ROOT)
+    validate_catalog(CATALOG)
+    catalog = json.loads(CATALOG.read_bytes())
+    assert catalog["catalog_digest"].startswith("sha256:")
+    assert "artifact content hashes are excluded" in catalog["digest_scope"]
+    assert len(catalog["problem_errors"]) == 22
+    assert all(path.is_file() for path in GENERATED.rglob("*.json"))
+
+
+def test_generate_refuses_extra_file_before_any_write(tmp_path: Path) -> None:
+    source = tmp_path / "wire-contract.md"
+    source.write_bytes(SOURCE.read_bytes())
+    output = tmp_path / "generated"
+    output.mkdir()
+    (output / "user-owned.json").write_bytes(b"{}")
+    before = _snapshot(source, output)
+    with pytest.raises(ContractError, match="refusing to delete"):
+        generate(source, output)
+    assert _snapshot(source, output) == before
+    assert (output / "user-owned.json").read_bytes() == b"{}"

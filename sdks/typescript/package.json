@@ -1,0 +1,55 @@
+{
+  "name": "@foundation/sdk-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Generated Foundation contract types and Descriptor JWS semantics for Node.js",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist/index.js",
+    "dist/index.d.ts",
+    "dist/errors.js",
+    "dist/errors.d.ts",
+    "dist/json.js",
+    "dist/json.d.ts",
+    "dist/jws.js",
+    "dist/jws.d.ts",
+    "dist/raw.js",
+    "dist/raw.d.ts",
+    "dist/semantics.js",
+    "dist/semantics.d.ts",
+    "dist/_generated/index.js",
+    "dist/_generated/index.d.ts",
+    "README.md"
+  ],
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "generate:check": "node scripts/generate.mjs --check",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "build": "npm run generate:check && tsc",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@humanwhocodes/momoa": "3.3.13",
+    "@noble/curves": "2.0.1",
+    "@noble/hashes": "2.0.1",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "canonicalize": "5.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "typescript": "5.9.3"
+  }
+}

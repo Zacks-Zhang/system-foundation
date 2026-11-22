@@ -1,0 +1,18 @@
+[project]
+name = "foundation-conformance-l0"
+version = "0.1.0"
+description = "FC-04B Descriptor JWS cross-language L0 and artifact isolation checks"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "cryptography==46.0.3",
+  "jsonschema==4.26.0",
+  "rfc3986-validator==0.1.1",
+  "rfc8785==0.1.4",
+]
+
+[dependency-groups]
+dev = ["pytest==8.4.2"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

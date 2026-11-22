@@ -1,0 +1,305 @@
+{
+  "artifact_type": "foundation-contract-vectors",
+  "catalog_digest": "sha256:21db920993622c0920316a8e77909f0750022e34e69b49b991c3f4042bc56552",
+  "contract_version": "1.0",
+  "source_id": "vectors.compatibility.v1",
+  "vector_version": "0.1.0",
+  "vectors": [
+    {
+      "expected": {
+        "accepted": true,
+        "error_code": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "contract_version": "1.0",
+        "min_reader_minor": 1,
+        "reader_features": [
+          "approval-grant-v1"
+        ],
+        "reader_major": 1,
+        "reader_minor": 1,
+        "required_features": [
+          "approval-grant-v1"
+        ]
+      },
+      "operation": "compatibility",
+      "provenance": "wire-contract.md:185-186,2028 inclusive minor boundary and complete features",
+      "vector_id": "compatibility.minor-equality-and-exact-features"
+    },
+    {
+      "expected": {
+        "accepted": true,
+        "error_code": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "contract_version": "1.0",
+        "min_reader_minor": 1,
+        "reader_features": [
+          "resource-instance-digest-v1",
+          "approval-grant-v1"
+        ],
+        "reader_major": 1,
+        "reader_minor": 2,
+        "required_features": [
+          "approval-grant-v1"
+        ]
+      },
+      "operation": "compatibility",
+      "provenance": "wire-contract.md:2028 feature order and additional reader capabilities do not weaken acceptance",
+      "vector_id": "compatibility.extra-reader-feature"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "reason": "major"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "contract_version": "1.0",
+        "min_reader_minor": 1,
+        "reader_features": [],
+        "reader_major": 2,
+        "reader_minor": 0,
+        "required_features": [
+          "approval-grant-v1"
+        ]
+      },
+      "operation": "compatibility",
+      "provenance": "wire-contract.md:2028 major -> minor -> feature order",
+      "vector_id": "compatibility.major-plus-one-precedes-other-failures"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "reason": "major"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "contract_version": "1.0",
+        "min_reader_minor": 1,
+        "reader_features": [],
+        "reader_major": 0,
+        "reader_minor": 99,
+        "required_features": []
+      },
+      "operation": "compatibility",
+      "provenance": "wire-contract.md:2028 one major below",
+      "vector_id": "compatibility.major-minus-one"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "reason": "minor"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "contract_version": "1.0",
+        "min_reader_minor": 1,
+        "reader_features": [],
+        "reader_major": 1,
+        "reader_minor": 0,
+        "required_features": [
+          "approval-grant-v1"
+        ]
+      },
+      "operation": "compatibility",
+      "provenance": "wire-contract.md:2028 one minor below and feature check must not win",
+      "vector_id": "compatibility.minor-one-below-precedes-feature"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "reason": "feature"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "contract_version": "1.0",
+        "min_reader_minor": 1,
+        "reader_features": [],
+        "reader_major": 1,
+        "reader_minor": 1,
+        "required_features": [
+          "approval-grant-v1"
+        ]
+      },
+      "operation": "compatibility",
+      "provenance": "wire-contract.md:2028 required feature missing; no new public error code",
+      "vector_id": "compatibility.one-feature-missing"
+    },
+    {
+      "expected": {
+        "accepted": true,
+        "error_code": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "contract_version": "1.0",
+        "min_reader_minor": 65535,
+        "reader_features": [],
+        "reader_major": 1,
+        "reader_minor": 65535,
+        "required_features": []
+      },
+      "operation": "compatibility",
+      "provenance": "wire-contract.md:186 inclusive upper bound",
+      "vector_id": "compatibility.maximum-min-reader-minor"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "contract_version": "1.0",
+        "min_reader_minor": 65536,
+        "reader_features": [],
+        "reader_major": 1,
+        "reader_minor": 65535,
+        "required_features": []
+      },
+      "operation": "compatibility",
+      "provenance": "wire-contract.md:186 one above upper bound",
+      "vector_id": "compatibility.min-reader-minor-overflow"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "contract_version": "1.0",
+        "min_reader_minor": 1,
+        "reader_features": [
+          "Approval-Grant-V1"
+        ],
+        "reader_major": 1,
+        "reader_minor": 1,
+        "required_features": [
+          "Approval-Grant-V1"
+        ]
+      },
+      "operation": "compatibility",
+      "provenance": "wire-contract.md:185 lowercase feature constraint; no additional grammar is invented",
+      "vector_id": "compatibility.uppercase-required-feature"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "contract_version": "1.0",
+        "min_reader_minor": 1,
+        "reader_features": [
+          "Approval-Grant-V1"
+        ],
+        "reader_major": 1,
+        "reader_minor": 1,
+        "required_features": [
+          "approval-grant-v1"
+        ]
+      },
+      "operation": "compatibility",
+      "provenance": "wire-contract.md:185 lowercase feature constraint applies to reader capabilities too",
+      "vector_id": "compatibility.uppercase-reader-feature"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "contract_version": "1.0",
+        "min_reader_minor": 1,
+        "reader_features": [
+          "approval-grant-v1"
+        ],
+        "reader_major": 1,
+        "reader_minor": 1,
+        "required_features": [
+          "approval-grant-v1",
+          "approval-grant-v1"
+        ]
+      },
+      "operation": "compatibility",
+      "provenance": "wire-contract.md:185 required_features is an unordered unique set",
+      "vector_id": "compatibility.duplicate-required-feature"
+    }
+  ]
+}

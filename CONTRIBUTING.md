@@ -1,0 +1,106 @@
+# 贡献指南
+
+## 开始之前
+
+- 文档修正和小范围治理改进可直接创建 Issue 或 Pull Request。
+- 新增 Foundation 能力、重大重构、新依赖、契约破坏或生产接入方式变化，请先通过 Issue 讨论目标、边界和兼容性影响。
+- 安全漏洞请勿通过公开 Issue 或 Pull Request 披露，先查看 [SECURITY.md](SECURITY.md)。
+
+## 本地开发
+
+仓库当前包含 FC-S0 L0 契约、Python/TypeScript 消费者和跨语言 conformance。验证工具链固定为 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8；所有命令均从仓库根目录执行。文档检查器依赖 `requirements-docs.txt` 中固定版本的 PyYAML：
+
+```bash
+uv venv --python 3.12.12 --seed --clear .venv
+.venv/bin/python -m pip install --disable-pip-version-check --no-cache-dir --requirement requirements-docs.txt
+.venv/bin/python scripts/check_workflow.py
+.venv/bin/python scripts/check_docs.py
+.venv/bin/python -m py_compile scripts/check_docs.py scripts/check_workflow.py
+```
+
+这些步骤对应 CI 的 docs 检查。新增或修改运行时代码、命令和依赖时，必须在同一 PR 更新本文和实际 CI，不得保留无法执行的占位命令。
+
+契约生成漂移、目录校验和测试：
+
+```bash
+uv sync --project contract --frozen
+uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated --check
+uv run --project contract --frozen foundation-contract validate --catalog contract/generated/catalog.json
+uv run --project contract --frozen pytest contract/tests
+```
+
+需要更新契约生成物时，先执行同一 `generate` 命令并去掉 `--check`，随后再执行完整检查。Python SDK 的生成检查、测试及真实 wheel/sdist 构建：
+
+```bash
+uv sync --project sdks/python --frozen
+uv run --project sdks/python --frozen foundation-sdk-generate --catalog contract/generated/catalog.json --check
+uv run --project sdks/python --frozen pytest sdks/python/tests
+uv build --project sdks/python --out-dir "$(mktemp -d)"
+```
+
+需要更新 Python 生成物时，先执行同一 `foundation-sdk-generate` 命令并去掉 `--check`。`--catalog` 不能省略。TypeScript SDK 的安装、生成漂移、类型检查、测试、构建和真实 tarball 隔离安装：
+
+```bash
+npm ci --prefix sdks/typescript
+npm run generate:check --prefix sdks/typescript
+npm run typecheck --prefix sdks/typescript
+npm test --prefix sdks/typescript
+npm run build --prefix sdks/typescript
+node sdks/typescript/scripts/check-package.mjs
+```
+
+跨语言向量、实际 wheel/sdist/npm tarball 构建和三个隔离消费者：
+
+```bash
+uv sync --project conformance --frozen
+uv run --project conformance --frozen pytest conformance/tests
+bash conformance/run-l0.sh
+bash conformance/check-isolation.sh
+```
+
+契约和 SDK 生成物只能由对应生成器维护，不得手改 `contract/generated`、Wire 生成片段或 `_generated`。新增依赖必须评估 RFC/格式能力、license、精确版本和锁文件 hash；生产语义代码不得引入测试密钥、conformance fixture 或第二套 JCS/digest 实现。`conformance/reports/` 是临时输出，不得提交。
+
+上述命令对应 CI 的 docs、contract、Python、TypeScript 和 conformance 五类检查。提交 PR 前必须在本地实际执行并记录退出码；PR 上还必须核对五类真实 check 全部成功并保存运行 URL。FC-S0 L0 通过不证明真实组件或生产互操作。
+
+## 提交变更
+
+1. 从最新的 `main` 创建短生命周期分支，使用 `feat/...`、`fix/...`、`docs/...` 等可读名称。
+2. 保持变更聚焦，只包含解决当前问题所需的修改，并补充必要的验证和文档。
+3. 完成下述文档影响分析，并在同一 PR 同步所有受影响文档。
+4. 用户可见的变化应更新 [CHANGELOG.md](CHANGELOG.md) 的 `Unreleased` 部分。
+5. 提交前自审完整 diff，不包含敏感信息、无关文件、临时报告或无法解释的生成物。
+6. 提交信息遵循 Conventional Commits，使用中文祈使句，例如 `docs(contract): 补充策略快照示例`。
+
+## 文档同步
+
+提交 PR 前必须完成文档影响分析，并在同一 PR 更新受影响文档：
+
+- 安装、配置、命令或接口变化：更新 README、相关 SDK/使用文档和必要的迁移说明。
+- 开发、测试、分支、CI 或评审流程变化：更新 CONTRIBUTING 和 [docs/governance.md](docs/governance.md)。
+- 用户可见变化：更新 [CHANGELOG.md](CHANGELOG.md) 的 `Unreleased` 部分。
+- 安全报告渠道变化：只在实际启用并读验后更新 [SECURITY.md](SECURITY.md)，不得提前承诺渠道或响应时限。
+
+PR 必须列出更新的文档；无文档变化时明确写出“无文档变更”及 diff 依据。受影响文档未同步时，PR 不视为完成，不得合并。
+
+## 风险与回滚
+
+- 低风险：不改变契约、安全、CI、发布或依赖边界的文档和局部测试修正，重点核对文档与代码一致性。
+- 中风险：可回滚的普通契约/SDK 行为和构建变化，重点验证兼容性、负例、制品和跨语言结果。
+- 高风险：认证、签名与信任、安全、破坏性公共契约、CI、发布或安装路径变化，必须加强人工审查、完整验证和恢复准备。
+
+风险等级由变更内容决定，用于确定审查重点和验证深度，不用于虚构额外审批人数。每个 PR 都要给出可执行的回滚方式和验证点。通常通过 `git revert <squash-merge-commit>` 还原合并提交并重新运行五类检查恢复；涉及生成物时必须从同一规范源重新生成，不能只还原文档或部分生成文件。尚未合并的变更可关闭 PR 并删除短分支。
+
+## Pull Request
+
+1. 按模板说明背景、主要变更、实际验证结果、风险等级、回滚和文档影响，并关联相关 Issue。
+2. PR 标题和描述使用英文，标题遵循 Conventional Commits；使用 squash merge 时，最终合并提交标题也须符合同一规范。分支内的临时提交无需为匹配最终标题反复改写历史。
+3. 合并前必须由至少一名非作者完成独立审查。agent 可以辅助发现和修复问题，但不能批准自己的变更或代替维护者合并。
+4. 审查最多三轮；同类问题一次修完，新提交后重跑受影响检查。超过三轮仍未收敛时升级维护者决定，不继续自动循环。
+5. 五类 CI 检查全绿且独立审查完成后，由维护者使用 squash merge。合并后删除来源短分支，并更新或关闭关联 Issue。
+6. CI 和独立审查是当前项目合并约定，不表示 GitHub branch protection 或 required checks 已在平台强制；实际边界见 [docs/governance.md](docs/governance.md)。
+
+## 设计与契约变更
+
+- Foundation 不得引入知识库、模型、Agent 等具体业务分支；业务概念只能通过通用 Manifest、URN、action 或版本化扩展表达。
+- 不得新增 standalone 生产模式、可选 SDK、生产本地 Foundation Adapter、运行时模式切换、影子 IAM 或双事实源。
+- 修改 Wire Contract 时，必须同步更新相关平台、SDK、golden vectors、兼容性说明和验证命令。设计通过不等于实现或实测通过。

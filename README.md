@@ -1,0 +1,125 @@
+# system-foundation
+
+system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权、日志与审计，以及业务模块强制接入使用的 Foundation SDK。Foundation 不承载知识库、模型、Agent 等具体业务概念。
+
+> 当前交付为 FC-S0 L0：包含机器可读契约、Python/TypeScript 契约消费者和跨语言制品验证。仓库尚无可部署的 Foundation Core，也未实现生产接入所需的完整 Foundation SDK。
+
+## 当前内容
+
+- [设计索引](docs/design/foundation/README.md)：强制依赖、产品矩阵、交付顺序和工程工作包。
+- [Foundation 平台设计](docs/design/foundation/platform-design.md)：身份组织、策略、审批、审计观测、Portal、存储与部署。
+- [Foundation SDK 设计](docs/design/foundation/sdk-design.md)：Python、TypeScript Node/Web 的公共 API、运行时和发布契约。
+- [Wire Contract 与兼容性](docs/design/foundation/wire-contract.md)：跨进程、跨语言的 schema、签名、摘要、事件、错误和兼容规则。
+- [契约工具](contract/pyproject.toml)：从 Wire 机器块生成 catalog、三份 closed schema、局部 OpenAPI 和五份向量，并提供 JCS、digest、Descriptor JWS、兼容性和 Problem 校验。
+- [Python SDK](sdks/python/pyproject.toml)：Python 3.12 的生成类型、Descriptor JWS 签名/验签和 Problem 公共 API。
+- [TypeScript SDK](sdks/typescript/README.md)：Node.js 的生成类型、Descriptor JWS 签名/验签和 Problem 公共 API；当前不包含 Web 运行时。
+- [L0 conformance](conformance/README.md)：比较 Python/TypeScript 结果，并验证 wheel、sdist 和 npm tarball 的内容及隔离安装。
+
+FC-S0 L0 的 143 条跨语言向量包含 34 条 accepted 和 109 条 rejected；其中 73 条 Descriptor JWS 向量包含 1 条签名、5 条验签正例和 67 条负例。另有 5 个完整 Problem 正例、10 个 `invalid_request` 负例和 2 个对象级 404 等价性检查。三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball。以上结果只证明所记录契约与制品的 L0 行为，不构成生产互操作或准入证明。
+
+当前未发布正式版本。Python 和 TypeScript 命令构建的是本地产物，TypeScript 包仍标记为 `private`。生产 TrustBundle/bootstrap、真实密钥管理、`registration_revision` 首次分配、完整线对象/API、真实 Foundation/L2/L3、生产部署、安全、性能、灾备、签名发布和生产准入均为 **UNCOVERED**。
+
+## 工具链与安装
+
+本地验证使用 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8。以下命令均从仓库根目录执行；Python 依赖使用各项目的 `uv.lock`，TypeScript 依赖使用 `package-lock.json`。
+
+```bash
+uv sync --project contract --frozen
+uv sync --project sdks/python --frozen
+uv sync --project conformance --frozen
+npm ci --prefix sdks/typescript
+```
+
+这些命令安装开发和验证环境，不代表 SDK 已发布。Python wheel/sdist 可实际构建到操作系统临时目录：
+
+```bash
+uv build --project sdks/python --out-dir "$(mktemp -d)"
+```
+
+TypeScript 的构建和真实 tarball 隔离安装检查见下文；三种制品的独立安装及签名/验签由 conformance 入口统一验证。
+
+## 本地文档验证
+
+文档检查器使用 `requirements-docs.txt` 中固定版本的 PyYAML。在仓库根目录创建隔离环境并执行检查：
+
+```bash
+uv venv --python 3.12.12 --seed --clear .venv
+.venv/bin/python -m pip install --disable-pip-version-check --no-cache-dir --requirement requirements-docs.txt
+.venv/bin/python scripts/check_workflow.py
+.venv/bin/python scripts/check_docs.py
+.venv/bin/python -m py_compile scripts/check_docs.py scripts/check_workflow.py
+```
+
+这些步骤检查工作流结构、必需文档、本地链接、代码围栏、尾随空格、设计稿占位符和验证脚本语法。CI 在隔离 runner 中安装同一固定版本依赖并执行相同脚本。
+
+## 契约验证
+
+契约项目使用 `contract/uv.lock` 固定直接和间接依赖及 hash。在仓库根目录执行：
+
+```bash
+uv sync --project contract --frozen
+uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated --check
+uv run --project contract --frozen foundation-contract validate --catalog contract/generated/catalog.json
+uv run --project contract --frozen pytest contract/tests
+```
+
+Wire Markdown 机器块是唯一机器输入；`contract/generated` 和 Wire 中标记包围的生成片段均由生成器维护。`--check` 检测 source/artifact drift、漏文件和手改，不写回。既有 Workload canonical bytes 与 digest、RFC 8785、重复键、domain separator、版本/feature 和 Problem 的正负语义测试均由该项目执行，`scripts/check_docs.py` 不再维护另一套近似实现。
+
+局部 OpenAPI 只有共享 components 和空 `paths`，不能当作完整 Foundation API。
+
+## Python SDK 验证与构建
+
+```bash
+uv sync --project sdks/python --frozen
+uv run --project sdks/python --frozen foundation-sdk-generate --catalog contract/generated/catalog.json --check
+uv run --project sdks/python --frozen pytest sdks/python/tests
+uv build --project sdks/python --out-dir "$(mktemp -d)"
+```
+
+测试包含真实 wheel/sdist 构建和归档内容检查；`foundation-sdk-generate` 的 `--catalog` 为必填参数。需要更新生成物时，先执行同一命令并去掉 `--check`，随后再运行上述检查。
+
+## TypeScript SDK 验证与构建
+
+```bash
+npm ci --prefix sdks/typescript
+npm run generate:check --prefix sdks/typescript
+npm run typecheck --prefix sdks/typescript
+npm test --prefix sdks/typescript
+npm run build --prefix sdks/typescript
+node sdks/typescript/scripts/check-package.mjs
+```
+
+最后一个命令构建 npm tarball，在空目录安装并执行签名/验签，检查生产文件、依赖和导出边界。
+
+## 跨语言 conformance
+
+```bash
+uv sync --project conformance --frozen
+uv run --project conformance --frozen pytest conformance/tests
+bash conformance/run-l0.sh
+bash conformance/check-isolation.sh
+```
+
+两个入口默认在操作系统临时目录重新构建三种制品。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；详细范围和显式制品参数见 [conformance/README.md](conformance/README.md)。
+
+CI 对上述 docs、contract、Python、TypeScript 和 conformance 五类检查分别提供真实信号。五类检查全绿和非作者独立审查是项目合并约定，不代表 GitHub branch protection 已配置，平台边界见 [docs/governance.md](docs/governance.md)。
+
+## 后续生产实施顺序
+
+1. 在 FC-S0 L0 之外补齐并冻结完整 Wire Contract 和语言无关 conformance 工具。
+2. 并行实现最小 Foundation Core 与生产 SDK，并完成真实组件联合验证。
+3. 在兼容矩阵明确后发布 Core 和 SDK，再接入业务模块。
+
+上述均为后续工程事项；FC-S0 L0 结果不得外推为完整协议互操作、安全、性能或灾备结论。
+
+## 贡献
+
+贡献流程、分支约定和验证要求见 [CONTRIBUTING.md](CONTRIBUTING.md)。用户可见变化记录见 [CHANGELOG.md](CHANGELOG.md)，平台约束和分阶段治理安排见 [docs/governance.md](docs/governance.md)。
+
+## 安全
+
+现有协作者可按 [SECURITY.md](SECURITY.md) 使用私有仓库 Issue 报告；请勿通过公开渠道披露漏洞细节。外部 Private vulnerability reporting 和其他外部私密渠道仍为 UNCOVERED。
+
+## 许可证
+
+本项目采用 [MIT 许可证](LICENSE)。
