@@ -6,7 +6,13 @@ import pytest
 
 from foundation_contract.errors import ContractError
 from foundation_contract.jsonio import canonicalize, canonicalize_json, parse_json
-from foundation_contract.semantics import check_compatibility, descriptor_digest, problem_details, validate_descriptor
+from foundation_contract.semantics import (
+    check_compatibility,
+    descriptor_digest,
+    problem_details,
+    validate_descriptor,
+    validate_registration_facts,
+)
 
 
 @pytest.mark.parametrize(
@@ -86,6 +92,46 @@ def test_known_workload_answer_is_exact(vectors: dict) -> None:
     expected = vectors["workload.golden.preimage"]["expected"]
     assert canonicalize(value).hex() == expected["canonical_hex"]
     assert descriptor_digest(value) == "sha256:8f9c3bb64035388ae75df0ba9b1c8ff5a8663f4415bb709487495f35d30daeae"
+
+
+def _run_registration_vector(vector: dict, *, execute: bool):
+    inputs = vector["input"]
+    return validate_registration_facts(
+        inputs["value"],
+        expected_manifest_digest=inputs["expected_manifest_digest"],
+        expected_workload_id=inputs["expected_workload_id"],
+        registration_facts_digest=inputs["registration_facts_digest"],
+        execute=execute,
+    )
+
+
+@pytest.mark.parametrize("state", ["accepted", "active", "disabled", "revoked"])
+def test_manifest_states_are_readable_but_only_active_executes(vectors: dict, state: str) -> None:
+    read = vectors[f"registration.read.manifest.{state}"]
+    result = _run_registration_vector(read, execute=False)
+    assert result.canonical.hex() == read["expected"]["canonical_hex"]
+    assert result.digest == read["expected"]["digest"]
+    execute = vectors[f"registration.execute.manifest.{state}"]
+    if state == "active":
+        assert _run_registration_vector(execute, execute=True).digest == execute["expected"]["digest"]
+    else:
+        with pytest.raises(ContractError) as caught:
+            _run_registration_vector(execute, execute=True)
+        assert caught.value.error_code == "forbidden"
+
+
+@pytest.mark.parametrize("state", ["disabled", "revoked"])
+def test_workload_terminal_states_are_readable_but_not_executable(vectors: dict, state: str) -> None:
+    _run_registration_vector(vectors[f"registration.read.workload.{state}"], execute=False)
+    with pytest.raises(ContractError) as caught:
+        _run_registration_vector(vectors[f"registration.execute.workload.{state}"], execute=True)
+    assert caught.value.error_code == "forbidden"
+
+
+def test_workload_accepted_is_not_a_wire_state(vectors: dict) -> None:
+    with pytest.raises(ContractError) as caught:
+        _run_registration_vector(vectors["registration.read.workload.accepted-unknown"], execute=False)
+    assert caught.value.error_code == "invalid_request"
 
 
 def test_compatibility_has_no_new_public_error_codes() -> None:

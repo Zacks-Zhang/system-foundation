@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import copy
+import importlib.util
 import json
 import os
 import socket
@@ -9,11 +11,36 @@ from pathlib import Path
 
 import pytest
 
+from foundation_sdk import (
+    ContractError,
+    registration_facts_digest,
+    validate_registration_facts,
+)
 from foundation_sdk.conformance_probe import run_vector
+
+
+def _registration_probe(repository_root: Path):
+    path = repository_root / "sdks/python/examples/registration-facts.py"
+    spec = importlib.util.spec_from_file_location("registration_facts_example", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_REGISTRATION_PROBE = _registration_probe(Path(__file__).resolve().parents[3])
+
+
+def _run_vector(vector: dict) -> dict:
+    if vector["operation"].startswith("registration_facts_"):
+        return _REGISTRATION_PROBE.run_vector(vector)
+    return run_vector(vector)
 
 
 def _assert_result(vector: dict, result: dict, vectors: dict[str, dict]) -> None:
     expected = vector["expected"]
+    if vector["operation"].startswith("registration_facts_"):
+        assert set(result) == {"vector_id", "canonical_hex", "digest", "accepted", "error_code"}
     assert result["vector_id"] == vector["vector_id"]
     assert result["accepted"] is expected["accepted"]
     assert result["error_code"] == expected["error_code"]
@@ -41,7 +68,7 @@ def _assert_result(vector: dict, result: dict, vectors: dict[str, dict]) -> None
         assert result["problem"] == run_vector(vectors[expected["equivalent_to"]])["problem"]
 
 
-def test_all_145_vectors_and_rejection_zero_side_effects(
+def test_all_vectors_and_rejection_zero_side_effects(
     vectors: dict[str, dict], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def forbidden_effect(*args, **kwargs):
@@ -64,8 +91,17 @@ def test_all_145_vectors_and_rejection_zero_side_effects(
     monkeypatch.setattr("urllib.request.urlopen", forbidden_effect)
     monkeypatch.setattr("http.client.HTTPConnection.request", forbidden_effect)
     monkeypatch.setattr("http.client.HTTPSConnection.request", forbidden_effect)
-    results = {vector_id: run_vector(vector) for vector_id, vector in vectors.items()}
-    assert len(results) == 145
+    results = {vector_id: _run_vector(vector) for vector_id, vector in vectors.items()}
+    assert len(results) == 170
+    assert sum(result["accepted"] for result in results.values()) == 41
+    assert sum(not result["accepted"] for result in results.values()) == 129
+    registration = [
+        result for vector_id, result in results.items()
+        if vector_id.startswith("registration.")
+    ]
+    assert len(registration) == 25
+    assert sum(result["accepted"] for result in registration) == 7
+    assert sum(not result["accepted"] for result in registration) == 18
     for vector_id, result in results.items():
         _assert_result(vectors[vector_id], result, vectors)
 
@@ -90,11 +126,14 @@ def test_probe_cli_emits_stable_json_for_every_file(
 ) -> None:
     seen = []
     for name, document in vector_documents.items():
+        entry = (
+            [sys.executable, str(repository_root / "sdks/python/examples/registration-facts.py")]
+            if name == "registration-facts.json"
+            else [sys.executable, "-m", "foundation_sdk.conformance_probe"]
+        )
         completed = subprocess.run(
             [
-                sys.executable,
-                "-m",
-                "foundation_sdk.conformance_probe",
+                *entry,
                 "--catalog",
                 str(repository_root / "contract/generated/catalog.json"),
                 "--vector",
@@ -110,5 +149,62 @@ def test_probe_cli_emits_stable_json_for_every_file(
             assert set(result) >= {"vector_id", "canonical_hex", "digest", "accepted", "error_code"}
             _assert_result(vector, result, vectors)
             seen.append(result["vector_id"])
-    assert len(seen) == 145
+    assert len(seen) == 170
     assert set(seen) == set(vectors)
+
+
+def test_registration_facts_public_api_state_boundary(vectors: dict[str, dict]) -> None:
+    source = next(
+        vector for vector in vectors.values()
+        if vector["operation"] == "registration_facts_read" and vector["expected"]["accepted"]
+    )
+    facts = copy.deepcopy(source["input"]["value"])
+    facts["workload"]["state"] = "ACTIVE"
+    states = (("ACCEPTED", False), ("ACTIVE", True), ("DISABLED", False), ("REVOKED", False))
+    for state, executable in states:
+        facts["manifest"]["state"] = state
+        options = {
+            "expected_manifest_digest": facts["manifest"]["manifest_digest"],
+            "expected_workload_id": facts["workload"]["workload_id"],
+            "registration_facts_digest": registration_facts_digest(facts),
+        }
+        assert validate_registration_facts(facts, **options) is facts
+        if executable:
+            assert validate_registration_facts(facts, **options, executable=True) is facts
+        else:
+            with pytest.raises(ContractError) as caught:
+                validate_registration_facts(facts, **options, executable=True)
+            assert caught.value.error_code == "forbidden"
+
+    facts["workload"]["state"] = "ACCEPTED"
+    with pytest.raises(ContractError) as caught:
+        registration_facts_digest(facts)
+    assert caught.value.error_code == "invalid_request"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("expected_manifest_digest", "sha256:" + "1" * 64 + "\n"),
+        ("registration_facts_digest", "sha256:" + "g" * 64),
+        ("expected_workload_id", "wl_example\n"),
+        ("expected_workload_id", "Wl_example"),
+    ],
+)
+def test_registration_facts_binding_grammar(
+    vectors: dict[str, dict], field: str, value: str
+) -> None:
+    source = next(
+        vector for vector in vectors.values()
+        if vector["operation"] == "registration_facts_read" and vector["expected"]["accepted"]
+    )
+    facts = copy.deepcopy(source["input"]["value"])
+    options = {
+        "expected_manifest_digest": facts["manifest"]["manifest_digest"],
+        "expected_workload_id": facts["workload"]["workload_id"],
+        "registration_facts_digest": registration_facts_digest(facts),
+        field: value,
+    }
+    with pytest.raises(ContractError) as caught:
+        validate_registration_facts(facts, **options)
+    assert caught.value.error_code == "invalid_request"

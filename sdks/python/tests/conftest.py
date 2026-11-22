@@ -16,8 +16,8 @@ def vector_documents(repository_root: Path) -> dict[str, dict]:
     root = repository_root / "contract/generated/vectors"
     documents = {path.name: json.loads(path.read_bytes()) for path in sorted(root.glob("*.json"))}
     vectors = [vector for document in documents.values() for vector in document["vectors"]]
-    assert len(vectors) == 145
-    assert len({vector["vector_id"] for vector in vectors}) == 145
+    assert len(vectors) == 170
+    assert len({vector["vector_id"] for vector in vectors}) == 170
     return documents
 
 

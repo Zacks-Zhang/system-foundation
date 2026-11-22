@@ -24,6 +24,7 @@ import {
 } from "./semantics.js";
 import type { CompatibilityInput, MapErrorInput } from "./semantics.js";
 import { parseTestTime, TestOnlyTrustView } from "./test-only-trust.js";
+import { registrationFactsDigest, validateRegistrationFacts } from "./index.js";
 
 interface Expected {
   readonly accepted: boolean;
@@ -230,6 +231,21 @@ function execute(vector: Vector): ProbeResult {
     if (vector.operation === "problem") {
       mapError(vector.input as unknown as MapErrorInput);
       return assertExpected(accepted(vector, null, null), vector.expected);
+    }
+    if (
+      vector.operation === "registration_facts_read" ||
+      vector.operation === "registration_facts_execute"
+    ) {
+      const facts = validateRegistrationFacts(vectorInput(vector), {
+        expectedManifestDigest: vector.input.expected_manifest_digest as string,
+        expectedWorkloadId: vector.input.expected_workload_id as string,
+        registrationFactsDigest: vector.input.registration_facts_digest as string,
+        executable: vector.operation === "registration_facts_execute",
+      });
+      return assertExpected(
+        accepted(vector, canonicalize(facts), registrationFactsDigest(facts)),
+        vector.expected,
+      );
     }
     if (vector.operation === "workload_jws_sign") {
       const descriptor = signWorkloadRegistrationDescriptor(vectorInput(vector), {

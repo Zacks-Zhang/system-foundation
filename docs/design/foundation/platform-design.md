@@ -304,8 +304,8 @@ Foundation 下发的 DataScope 是版本化、声明式约束，不是 SQL。业
 | RBAC 编译输入与 URN 绑定 | Foundation RBAC compiler 为唯一 owner；Role、RoleBinding、PermissionGrant 由授权管理 API 写入 | SDK 本地 PEP 只消费一个目标 scope 的完整合成 `PolicyBundle`；Portal 仅消费权限投影 | role/binding revision；`policy_dependencies`、`source_scope`、`composition_digest`；compiler owner/version/revision 与 `rbac_input_digest` 全部签名并随 policy head 发布和撤销 | 按动作预算 | compiler owner/version/revision、input digest、binding revision、PolicyHead 与 identity epoch 同批次恢复 |
 | session/delegation 与 revocation | Foundation PostgreSQL | BFF、SDK、fresh fence | session/delegation revision、epoch、显式撤销 | BFF 管理请求近实时；业务按动作预算，fresh 为零 | session、delegation、fence 同点；不确定则提升 epoch |
 | AuthorizationFence | Foundation primary PostgreSQL | 仅 fresh 请求同步读取；事件仅提示失效 | 单调 fence epoch 与精确撤销事实同事务；`FenceAttestation` 固定五组件摘要，不要求完整 `identity_snapshot_digest` | fresh 类为零；不得由事件或缓存替代 | fence、`FenceAttestation` 与全部撤销事实同恢复点 |
-| PolicyAttestation/FenceAttestation nonce | Foundation primary PostgreSQL 的持久 NonceStore | 策略同步与 fence API；跨实例共享 | nonce 唯一键、TTL 和原子消费；内存缓存不能替代 | 两类 attestation 有效窗口加时钟偏差 | 检查点记录 nonce 水位；恢复不确定即提升 epoch 并使旧 nonce 失效 |
-| namespace/Manifest/action/Hook/view | Foundation 注册 API 与发布 API | 完整签名 `RegistrationSnapshot`、fresh `RegistrationFacts`、Portal、PDP | 不可变 digest、accepted/active/revoked head、签名 EffectiveActionDescriptor；`Revocation` 支持 MANIFEST/WORKLOAD/MICROFRONTEND，撤销与 head/fence epoch 同事务 | 启动与重启必须在线重新 attestation；运行按动作及视图策略 | Manifest、RegistrationSnapshot/RegistrationFacts、effective action、head、签名和撤销同点恢复 |
+| Attestation/Bootstrap/Fence/PermitIssue nonce | Foundation primary PostgreSQL 的持久 NonceStore | 对应签发 API；跨实例共享 | 每个 nonce 至少 128 bit；`(purpose,nonce)` 唯一键和签发前原子消费；内存缓存或业务 ReplayStore 不能替代 | 消费记录至少保留到对应响应 `valid_until + 120s` | 检查点记录 nonce 水位；恢复不确定即提升 identity/fence epoch 并使旧 nonce 失效 |
+| namespace/Manifest/action/Hook/view | Foundation 注册 API 与发布 API | 完整签名 `RegistrationSnapshot`、fresh `RegistrationFacts`、Portal、PDP | 不可变 digest、accepted/active/disabled/revoked head、签名 EffectiveActionDescriptor；`Revocation` 支持 MANIFEST/WORKLOAD/MICROFRONTEND，撤销与 head/fence epoch 同事务 | 启动与重启必须在线重新 attestation；运行按动作及视图策略 | Manifest、RegistrationSnapshot/RegistrationFacts、effective action、head、签名和撤销同点恢复 |
 | 策略内容、同步 head 与 attestation | Foundation PDP；签名由受控签名能力完成 | 官方 SDK 已验签快照 | 内容 revision 单调；目标 bundle 完整合成且 DENY 优先；compiler owner/version/revision/input digest 固定；后台 `PolicyAttestation` 每次刷新新签；撤销不可回滚 | `effective_now` 到界或 `valid_until` 到界即拒绝 | policy/trust/PolicyAttestation/FenceAttestation key/head 与检查点一致 |
 | Approval workflow execution | Flowable 流程 API | Foundation 只读执行投影 | Flowable 执行版本和任务状态 | 不直接用于授权 | Flowable 备份与 Foundation Case 对账，不以投影补签 Grant |
 | ApprovalCase、ApprovalGrant 与 ExecutionPermit | Foundation 审批 API/回调处理器 | 业务回调、`AuthorizationFence.GetCurrent` | Case/Grant revision、到期、撤销；v1 每个 Grant/operation `max_uses` 固定为 1、至多一个 permit、单次消费；`remaining_uses` 只能为 1 或 0，不提供多 use 范围 | `CRITICAL_APPROVAL` 同步为零 | Grant、单次消费状态、permit、撤销、回调 inbox 与 fence 同点；不确定不复活 |
@@ -317,6 +317,8 @@ Foundation 下发的 DataScope 是版本化、声明式约束，不是 SQL。业
 | 价目与成本归因 | Foundation 价目管理 API；成本为异步只读结果 | Portal 报表 | 不可变价目版本、成本更正 revision | 不参与实时授权；按报表 freshness 展示 | 价目与 Usage 游标/投影检查点一致恢复 |
 
 `RegistrationSnapshot` 是目标 scope 的**完整当前状态投影**，不是撤销日志的一页。它必须覆盖当前 PolicyBundle 的 `EffectiveActionDescriptor` 引用的全部 Manifest、本次请求 workload 以及这些 Manifest 声明的全部 Portal view，并保留这些被引用对象的 REVOKED tombstone；只有不再被任何可执行策略、当前请求 workload 或 Portal 清单引用的历史对象才可按保留策略移出投影。`coverage.required_subjects_digest`、对象计数和条目集合必须可按 Wire Contract 独立重算。`SnapshotHead`、后台 `PolicyAttestation` 和签名内容必须绑定 `registration_snapshot_digest`，冷启动先验证投影的 scope、coverage 和完整性，再允许 ready。`RevocationPage` 只承担增量同步与 gap replay，普通本地 PEP 使用完整 `RegistrationSnapshot` 判定 MANIFEST/WORKLOAD 状态，Portal 使用其中的 MICROFRONTEND 状态，禁止用单页撤销日志或集合 digest 代替当前状态证明。
+
+`RegistrationFacts` 只投影本次 action 的 Manifest 与请求 workload，不含 Portal view。Manifest 的 `ACCEPTED/ACTIVE/DISABLED/REVOKED` 与 workload 的 `ACTIVE/DISABLED/REVOKED` 都是闭合 Contract 1.0 的合法线值；读取合法状态与执行授权是两个步骤，只有双方 ACTIVE 才能进入执行，其他合法状态、未知/缺失状态、exact digest 不符及 action/workload 绑定错配均不得产生副作用。`registration_revision` 的首次分配值、并发和恢复分配算法不属于本局部切片，仍由后续生产注册决策闭合；显式 revision 的 schema/golden 只证明语法和摘要。
 
 WORKLOAD 的撤销与注册快照统一引用独立闭合的 `WorkloadRegistrationDescriptor`。Foundation 为每次不可变注册分配独立 `registration_revision`，描述符固定绑定 workload、Manifest digest 和本次注册请求实际用于签名并经 Foundation 验证的 JWS key thumbprint；Manifest revision、`RegistrationSnapshot.registration_revision` 和 `RegistrationStateRecord.revision` 的生命周期状态版本都不能代替它。更换 Manifest digest 或实际注册 key 必须产生新的描述符和更高 registration revision。`RegistrationStateRecord.descriptor` 保存同一完整对象，Revocation 的 `subject_revision` 取该 registration revision，`subject_digest` 按 Wire Contract 从描述符重算；生命周期 state/revision 不进入不可变 subject preimage，实际注册请求 key 不得从 Manifest 的候选 `key_thumbprints` 数组中任意选择。描述符自身的 `signatures` 是 Foundation 注册签名，不得与 workload 注册请求 key 混为一谈。
 
@@ -625,7 +627,7 @@ Portal 权限投影有 revision 和过期提示，但它不是 SDK 本地 PEP �
 | API 面 | 调用方 | 同步性 | 主要用途 |
 |---|---|---|---|
 | 身份与组织管理 | 平台管理员、BFF | 同步控制面 | tenant/org/mapping/membership/caller/client/workload/RBAC 生命周期 |
-| 注册与命名空间 | 业务 workload、发布管理员 | 同步接收、异步对账 | Manifest、URN/action/Hook/view、accepted/active/revoked 生命周期 |
+| 注册与命名空间 | 业务 workload、发布管理员 | 同步接收、异步对账 | Manifest、URN/action/Hook/view、accepted/active/disabled/revoked 生命周期 |
 | 策略同步 | 官方 SDK | 启动和周期刷新 | 签名快照、每次新 `PolicyAttestation`、服务端计算的请求摘要、持久 nonce、撤销和 head 对账 |
 | `AuthorizationFence.GetCurrent` | 官方 SDK | 每次 fresh action 同步 | primary 完整签名当前 PolicyBundle、`FenceAttestation`、OrgUnit/Registration exact facts、Grant/Permit；不返回 effect 或可下传决策票据 |
 | 审批 | 管理员、Flowable、业务 SDK | 异步流程加同步查询 | Case、受控流程、回调、Grant、ExecutionPermit、单次消费和撤销 |
@@ -644,7 +646,7 @@ Portal 权限投影有 revision 和过期提示，但它不是 SDK 本地 PEP �
 | 组织身份 | Tenant、OrgUnit、UserPrincipal、ExternalIdentityMapping、Membership | Foundation PostgreSQL | 外部 issuer/subject 唯一映射；membership 以 tenant/user/org 为复合边界；OrgUnit 状态/revision 进入身份快照，禁用/恢复严格推进 identity revision 与 identity epoch，不改变稳定 principal_digest；禁用和删除采用可审计状态，不级联抹除历史 |
 | 调用方 | Caller、ClientMapping、Workload、WorkloadKey、ActorIssuerTrust | Foundation PostgreSQL；私钥在外部密钥系统 | client 和 workload 身份不同；client mapping 唯一指向启用 tenant/caller；key thumbprint 唯一；信任有重叠、撤销和 epoch |
 | 授权 | Role、RoleBinding、PermissionGrant、RBACCompilerRevision、Session、Delegation、IdentityEpoch、RevocationFact、AuthorizationFence | Foundation PostgreSQL | 角色只引用已注册 URN/action；compiler owner/version/revision 与 input digest 固定并签名；完整合成 bundle 只含目标 scope 允许的 GLOBAL/tenant/caller 来源；session/delegation 可撤销；fence epoch 单调；跨 tenant 引用使用复合外键 |
-| 注册 | Publisher、Namespace、NamespaceDelegation、ModuleRegistration、ManifestRevision、ManifestHead、RegistrationSnapshot、RegistrationFacts、ActionDescriptor、EffectiveActionDescriptor、HookDeclaration、MicrofrontendRevision | Foundation PostgreSQL | publisher/namespace 规范化后唯一；Manifest revision 按 digest 不可变；effective action 只由 Foundation 收紧并签名；accepted/active/revoked 由受控状态机变更；MANIFEST/WORKLOAD/MICROFRONTEND 撤销与完整 RegistrationSnapshot/head/fence epoch 同事务；head 只能 CAS |
+| 注册 | Publisher、Namespace、NamespaceDelegation、ModuleRegistration、ManifestRevision、ManifestHead、RegistrationSnapshot、RegistrationFacts、ActionDescriptor、EffectiveActionDescriptor、HookDeclaration、MicrofrontendRevision | Foundation PostgreSQL | publisher/namespace 规范化后唯一；Manifest revision 按 digest 不可变；effective action 只由 Foundation 收紧并签名；accepted/active/disabled/revoked 由受控状态机变更；MANIFEST/WORKLOAD/MICROFRONTEND 撤销与完整 RegistrationSnapshot/head/fence epoch 同事务；head 只能 CAS |
 | 策略 | PolicyDocument、PolicyRevision、PolicyHead、PolicyRevocation、TrustRoot、SigningKeyState、SyncHead | Foundation PostgreSQL + 签名系统 | 内容不可变；发布和撤销追加事实；head/revision/epoch 防回滚；后台 `PolicyAttestation` 与 fresh `FenceAttestation` 分别签发，不以数据库 revision 代替时间证明或 exact facts |
 | 审批 | ApprovalCase、ApprovalGrant、ApprovalRevocation、ExecutionPermit、ApprovalOperationConsumption、FlowableExecutionMapping、ApprovalCallbackInbox | Foundation PostgreSQL；执行状态在 Flowable | Case 与操作摘要绑定；Grant 唯一对应批准范围；每个 operation 只签发一个 permit，签发与单次消费同事务；回调按来源事件幂等；执行投影与 Grant 不互相覆盖 |
 | 审计与用量 | AuditProjection、AuditGap、UsageProjection、PriceBook、PriceRevision、CostAllocation | Foundation 中央投影/价目库；源事实在产生方 | 投影 append-only；来源序列和 aggregate seq 可检查 gap；Usage 更正追加；价目不可变；成本保留输入/价目 revision |
@@ -767,6 +769,7 @@ v1 使用 PostgreSQL outbox/inbox、LISTEN/NOTIFY 和 polling，不强制 NATS�
 | 跨 hop 提权或 hint 冒充 | 稳定 principal、当前 execution、签名 AuthorizationScope；请求 hint 仅一致性检查，权限和期限只能结构性收窄 | 委托链、resource、DataScope、字段投影、operation 或 deadline 不一致即拒绝；下游不得自行补全身份或范围 |
 | 快照或 attestation 回滚 | 内容 digest/签名、每次新 `PolicyAttestation`、head/revision/epoch 持久最高水位、`effective_now` 严格边界 | 回滚、wall clock 回拨、未来时间、age 到界或 `valid_until` 到界均拒绝；签名密钥被攻破需紧急根撤销 |
 | Fence schema 残留已删除字段 | 响应 schema 闭合；出现 `effect`、`deny_code`、`matched_rule_ids` 或未知核心字段即整份拒绝 | 不得忽略字段或继续使用其余内容；fresh 失败而不是本地降级 |
+| RegistrationFacts 状态降级或跨对象错绑 | 闭合 `{manifest,workload}`、FenceAttestation exact digest、EffectiveActionDescriptor manifest 与请求 workload 绑定；Manifest 四态/workload 三态可读取，仅双方 ACTIVE 可执行 | 未知/缺失状态、额外字段、digest/绑定不符及非 ACTIVE 执行全部 fail-closed 且无副作用；`DISABLED` 不映射 `REVOKED`，view 状态不进入 API 决策 |
 | 重启后旧材料复活 | 单调锚只限当前进程；重启强制在线 re-attestation 与 head/撤销校验 | 无法在线同步即 not-ready；运行期有界降级不能跨重启 |
 | 把旧 revision 当永久新鲜 | 每次刷新即使内容不变也新签服务端有效时间 + digest + head | 静态缓存响应不能续期；同步签名 DoS 会导致本地类按时失败 |
 | key/root 撤销与轮换竞态 | 版本化信任、带外 bootstrap root pin、重叠轮换、紧急撤销、fresh primary 和缓存失效 | 自签根、测试根或 pin 不匹配的 bundle 拒绝；root 泄露触发带外换 pin 和 epoch 失效 |
@@ -886,7 +889,7 @@ v1 使用 PostgreSQL outbox/inbox、LISTEN/NOTIFY 和 polling，不强制 NATS�
 **最小可用 Foundation Core**包含：
 
 - 真实 Keycloak OIDC/SSO、机器 client/JWKS，以及 Foundation 的 tenant/org/user mapping、membership、org unit 状态/revision、caller/client mapping、workload、RBAC 和确定性 compiler owner/version/revision。
-- Manifest/namespace/action/Hook/view 注册、accepted/active/revoked 生命周期、完整 `RegistrationSnapshot`/`RegistrationFacts`、MANIFEST/WORKLOAD/MICROFRONTEND 撤销和重启 digest 门禁。
+- Manifest/namespace/action/Hook/view 注册、accepted/active/disabled/revoked 生命周期、完整 `RegistrationSnapshot`/`RegistrationFacts`、MANIFEST/WORKLOAD/MICROFRONTEND 撤销和重启 digest 门禁。
 - 目标 scope 完整合成 `PolicyBundle`、每次新 `PolicyAttestation`、持久 NonceStore、五类 action、本地 PEP 所需 `ResourceFacts`、撤销、无 effect 的 fresh fence 与 `FenceAttestation`、信任轮换。
 - 首跳认证后的签名 principal/execution、AuthorizationScope、Envelope/委托验证所需平台事实、业务持久 jti ReplayStore 接入约束，以及业务资源 ACL/DataScope 的通用输入。
 - 带外完整 `BootstrapTrustPin`、含 `OrgUnitRecord` 的精确身份状态、启动所需的完整 `RegistrationSnapshot`，以及重启必须在线 re-attestation 的 readiness 门禁；`RegistrationFacts` 只在具体 fresh action 中验证。
@@ -905,7 +908,7 @@ Core 不含可执行 OA。因此在没有 Flowable 扩展时，`CRITICAL_APPROVA
 
 | 工作包 | 依赖 | 交付物 | 退出条件 |
 |---|---|---|---|
-| `FP-00 契约与威胁基线` | 无 | Wire Contract、术语和 SSOT 映射、五类 action、版本/兼容矩阵、golden vectors、攻击与故障目录 | 所有核心对象有唯一 owner；nonce/replay/permit 归属明确；principal/execution、AuthorizationScope/ResourceFacts、完整 policy 合成、RBAC compiler provenance、OrgUnit、RegistrationSnapshot/RegistrationFacts、两类 attestation、完整 root pin、semantic headers、AsyncContextRecord、申请/执行分模、Permit 恢复与单 permit、重启、DataScope 和恢复门禁没有开放分支 |
+| `FP-00 契约与威胁基线` | 无 | Wire Contract、术语和 SSOT 映射、五类 action、版本/兼容矩阵、golden vectors、攻击与故障目录 | 所有核心对象有唯一 owner；nonce/replay/permit 归属明确；principal/execution、AuthorizationScope/ResourceFacts、完整 policy 合成、RBAC compiler provenance、OrgUnit、RegistrationSnapshot/RegistrationFacts、两类 attestation、完整 root pin、semantic headers、AsyncContextRecord、申请/执行分模、Permit 恢复与单 permit、重启、DataScope 和恢复门禁没有开放分支；仅 `registration_revision` 首值/并发/恢复分配保持 UNCOVERED 并阻断 FP-02 生产分配，不得由 schema/golden 私选 |
 | `FP-01 真实部署与身份纵切` | `FP-00` | Keycloak/PostgreSQL/API/worker/BFF 最小部署，组织/OrgUnit 与 caller/client mapping，saga/对账、BFF session | 真实 OIDC + PKCE 和机器 client 可用；完整 `BootstrapTrustPin` 强制且 digest-only/缺 JWK、测试/自签根拒绝；OrgUnit 禁用/恢复严格推进 identity revision 与 identity epoch 且不改变稳定 principal_digest；SSO token 不能直接当 caller token；半完成 saga 不启用 mapping；无 Foundation 时业务 readiness 失败 |
 | `FP-02 注册与策略同步纵切` | `FP-00`、`FP-01`，官方 SDK 对应最小包 | namespace/Manifest/完整 RegistrationSnapshot/RegistrationFacts 生命周期、RBAC 完整合成/EffectiveActionDescriptor 发布、compiler provenance、策略签名、同步 API、服务端 attestation digest/NonceStore、SDK 本地 PEP | 同一 Manifest/ActorContext/AuthorizationScope/PolicyBundle 向量在真实平台与 SDK 互操作；DENY 优先且无跨 tenant 泄漏；同 revision 每次刷新新 `PolicyAttestation`；1001+ 撤销后的冷启动仍保留最早和最新 tombstone；`effective_now`、重启在线门禁和 300/60 秒边界通过 |
 | `FP-03 委托、撤销与 fresh fence` | `FP-01`、`FP-02` | workload trust、principal/execution、session/delegation/OrgUnit/RegistrationFacts、MANIFEST/WORKLOAD/MICROFRONTEND 撤销、全受保护请求 jti ReplayStore 接入、primary `AuthorizationFence.GetCurrent`/`FenceAttestation`、二次 fence 接入规范 | fresh 撤销提交后零新 allow；事件不投递仍正确；`LOCAL_READ` 也消费 jti；跨实例 nonce/jti 重放、摘要混淆、scope 扩权、ResourceFacts 篡改和跨 actor 缓存测试通过；Fence exact facts/schema 残留字段拒绝且不可达时无缓存替代 |

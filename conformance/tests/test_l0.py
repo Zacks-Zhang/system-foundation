@@ -9,7 +9,16 @@ import sys
 from jsonschema import Draft202012Validator
 import pytest
 
-from l0 import FIELDS, _recompute_catalog_digest, compare_problem_results, compare_probe_results
+from l0 import (
+    EXPECTED_CATALOG_DIGEST,
+    FIELDS,
+    ComparisonError,
+    _recompute_catalog_digest,
+    check_registration_facts_semantics,
+    compare_problem_results,
+    compare_probe_results,
+)
+from isolation import _node_exports
 
 
 def assert_comparison_nonzero(tmp_path, vectors, python, typescript, *, function="probe", match=None):
@@ -417,9 +426,127 @@ def test_openapi_catalog_digest_binding_tamper_fails_cli(tmp_path, mutation):
 def test_catalog_identity_digest_known_answer():
     catalog_path = Path(__file__).parents[2] / "contract/generated/catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-    assert _recompute_catalog_digest(catalog) == "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1"
+    assert _recompute_catalog_digest(catalog) == "sha256:4cede95d80e2df7bb9921ee820efc0d063a00e9bd700e78eb12aaa0648f190a4"
+    assert EXPECTED_CATALOG_DIGEST == "sha256:4cede95d80e2df7bb9921ee820efc0d063a00e9bd700e78eb12aaa0648f190a4"
+
+
+def _registration_vector(
+    vector_id,
+    operation,
+    *,
+    accepted,
+    error_code=None,
+    manifest_state="ACTIVE",
+    workload_state="ACTIVE",
+):
+    expected = {"accepted": accepted, "error_code": error_code}
+    if accepted:
+        expected.update(canonical_hex="00", digest="sha256:" + "0" * 64)
+    return {
+        "vector_id": vector_id,
+        "operation": operation,
+        "input": {"value": {"manifest": {"state": manifest_state}, "workload": {"state": workload_state}}},
+        "expected": expected,
+    }
+
+
+def _registration_vectors():
+    vectors = []
+    for state in ("ACCEPTED", "ACTIVE", "DISABLED", "REVOKED"):
+        suffix = state.lower()
+        vectors.append(_registration_vector(
+            f"registration.read.manifest.{suffix}", "registration_facts_read",
+            accepted=True, manifest_state=state,
+        ))
+    for state in ("ACCEPTED", "ACTIVE", "DISABLED", "REVOKED"):
+        suffix = state.lower()
+        accepted = state == "ACTIVE"
+        vectors.append(_registration_vector(
+            f"registration.execute.manifest.{suffix}", "registration_facts_execute",
+            accepted=accepted, error_code=None if accepted else "forbidden", manifest_state=state,
+        ))
+    for state in ("DISABLED", "REVOKED"):
+        suffix = state.lower()
+        vectors.append(_registration_vector(
+            f"registration.read.workload.{suffix}", "registration_facts_read",
+            accepted=True, workload_state=state,
+        ))
+        vectors.append(_registration_vector(
+            f"registration.execute.workload.{suffix}", "registration_facts_execute",
+            accepted=False, error_code="forbidden", workload_state=state,
+        ))
+    vectors.append(_registration_vector(
+        "registration.read.workload.accepted-unknown", "registration_facts_read",
+        accepted=False, error_code="invalid_request", workload_state="ACCEPTED",
+    ))
+    invalid_ids = (
+        "registration.read.manifest.unknown-state",
+        "registration.read.manifest.missing-state",
+        "registration.read.workload.missing-state",
+        "registration.read.extra-microfrontends",
+        "registration.read.manifest.extra-field",
+        "registration.read.manifest-binding-digest-syntax",
+        "registration.read.facts-digest-syntax",
+        "registration.read.workload-binding-id-syntax",
+    )
+    vectors.extend(
+        _registration_vector(vector_id, "registration_facts_read", accepted=False, error_code="invalid_request")
+        for vector_id in invalid_ids
+    )
+    integrity_ids = (
+        "registration.read.digest-mismatch",
+        "registration.read.manifest-binding-mismatch",
+        "registration.read.workload-binding-mismatch",
+    )
+    vectors.extend(
+        _registration_vector(vector_id, "registration_facts_read", accepted=False, error_code="integrity_error")
+        for vector_id in integrity_ids
+    )
+    vectors.append(_registration_vector(
+        "registration.execute.digest-mismatch", "registration_facts_execute",
+        accepted=False, error_code="integrity_error",
+    ))
+    assert len(vectors) == 25
+    return vectors
+
+
+def test_registration_facts_semantic_inventory():
+    check_registration_facts_semantics(_registration_vectors())
+
+
+@pytest.mark.parametrize("mutation", ["duplicate", "disabled_read", "disabled_execute", "workload_accepted", "answer_boundary"])
+def test_registration_facts_semantic_inventory_fails_closed(mutation):
+    vectors = _registration_vectors()
+    if mutation == "duplicate":
+        vectors[1]["vector_id"] = vectors[0]["vector_id"]
+    elif mutation == "disabled_read":
+        vectors[2]["input"]["value"]["manifest"]["state"] = "UNKNOWN"
+    elif mutation == "disabled_execute":
+        vectors[6]["expected"] = {"accepted": True, "error_code": None, "canonical_hex": "00", "digest": "sha256:" + "0" * 64}
+    elif mutation == "workload_accepted":
+        vectors[12]["expected"]["error_code"] = "forbidden"
+    else:
+        del vectors[0]["expected"]["canonical_hex"]
+    with pytest.raises(ComparisonError):
+        check_registration_facts_semantics(vectors)
 
 
 def test_report_schema_is_valid():
     schema = json.loads((Path(__file__).parents[1] / "report.schema.json").read_text())
     Draft202012Validator.check_schema(schema)
+
+
+def test_node_export_parser_includes_runtime_functions_but_not_types():
+    source = b"""
+export function registrationFactsDigest(value) { return value; }
+export async function validateRegistrationFacts(value) { return value; }
+export interface RegistrationFactsValidationOptions { value: unknown; }
+export type RegistrationFacts = unknown;
+export type { ProblemDetails } from "./_generated/index.js";
+export { canonicalize } from "./json.js";
+"""
+    assert _node_exports(source) == {
+        "registrationFactsDigest",
+        "validateRegistrationFacts",
+        "canonicalize",
+    }

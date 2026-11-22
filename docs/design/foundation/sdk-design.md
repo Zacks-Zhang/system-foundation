@@ -104,7 +104,7 @@ Python 与 Node 共享语言中立语义而非实现代码。JCS、JWS、时间�
 | `PolicyBundle` | `policy_dependencies`、`rules[].source_scope`、`composition_digest`、`rbac_compiler_owner/revision/version`、`rbac_input_digest` | 目标 scope 的完整合成策略：TENANT 只引用 GLOBAL/本 tenant，CALLER 只引用 GLOBAL/本 tenant/本 caller；DENY 优先；不得出现其他 tenant/caller 的规则或依赖 |
 | `FreshFactsBundle` | 当前完整 `PolicyBundle`、`FenceAttestation`、`IdentityFacts`（含 `OrgUnitRecord`）、`RegistrationFacts`、适用 `ApprovalGrant`/`ExecutionPermit`、`fence_epoch`、source/head/撤销位置 | 全部签名、request/nonce、workload、operation 与当前内容校验通过；fresh 只核对 exact `identity_facts_digest`/`registration_facts_digest`，不要求重算完整 `identity_snapshot_digest`；`FenceResponse` 出现已删除的 `effect`/`deny_code`/`matched_rule_ids` 即 schema 拒绝 |
 | `FenceAttestation` | 固定五组件 `policy_bundle_digest`、`trust_bundle_digest`、`identity_facts_digest`、`revocation_page_digest`、`registration_facts_digest`；另绑定 `fence_epoch`、request/nonce/workload 和 Grant/Permit 摘要 | fresh 专用，独立 domain/签名用途，独立于后台 `PolicyAttestation`；任一 exact 组件、请求绑定或当前内容不匹配即拒绝；不得要求完整 `identity_snapshot_digest` |
-| `RegistrationFacts` | API 执行所需的 manifest/workload accepted/active/revoked 状态、digest/revision 和撤销位置；Portal 另从完整 RegistrationSnapshot 读取 microfrontend 状态 | 由 Fence 签名保护；API 只要求 action 对应 manifest/workload 为 ACTIVE；view 状态不得进入 API PEP |
+| `RegistrationFacts` | 闭合 `{manifest{publisher_id,module_id,manifest_revision,manifest_digest,state},workload{workload_id,state,revision}}`；Manifest 四态、workload 三态均可读取；Portal 另从完整 RegistrationSnapshot 读取 microfrontend 状态 | 由 Fence exact digest、EffectiveActionDescriptor 和请求 workload 绑定保护；API 只在双方 ACTIVE 时允许执行；view 状态不得进入 API PEP |
 | `ExecutionPermit` | `permit_id`、Grant/Case 绑定、完整 `binding.authorization_scope`、operation/payload/resource-attribute digest、第二次 `fence_epoch`、消费后 `grant_digest`、`issued_at`/`not_before`/`expires_at`、签名 | 服务端签发的单次执行授权对象；`scope_digest` 只从 `binding.authorization_scope` 本地重算，不进入闭合 Wire 对象。v1 每个 operation 至多一个 permit；EXHAUSTED 只禁止新 Permit，匹配且未撤销/未过期 Permit 可恢复未发送操作；不能转用、重签、批量复用或由客户端 attempt 代替 |
 | `PermitConsumption` | `permit_id`/`permit_digest`、`operation_digest`、`consumption_state`、`business_outcome`、`send_owner_id`、`send_attempt_count`、outbox 引用和状态时间 | 业务持久化的发送事实；owner、逻辑发送状态、物理尝试和业务结果均属于本对象，不写回 ExecutionPermit。CAS 后才绑定 owner；物理尝试数不是 Grant 使用次数 |
 | `AsyncContextRecord` | 完整 `principal`/`execution`/`AuthorizationScope`、operation/payload/resource-attribute digest、仅 effective `CRITICAL_APPROVAL` 的 permit/Grant 关联、原 deadline、材料位置和安全扩展 | 独立签名；不持久化原始 Envelope、token、cookie 或 bearer，也不持久化派生 `scope_digest`；worker 从 `authorization_scope` 重算摘要并做结构缩权比较 |
@@ -115,7 +115,7 @@ Python 与 Node 共享语言中立语义而非实现代码。JCS、JWS、时间�
 | `Runtime.close(grace) -> None` | `await runtime.close(grace)` | `await runtime.close(grace)` | 取消刷新/dispatcher，停止接收新工作，有界等待后关闭连接 |
 | `Runtime.capabilities() -> CapabilitySet` | 同步属性/方法 | 同步只读属性/方法 | 返回 SDK、契约、Core 和 Manifest required capabilities 的交集 |
 | `ManifestClient.register(manifest, idempotency) -> RegistrationResult` | `async register(...)` | `register(...): Promise<...>` | 显式网络；不可变 Manifest 按契约算 digest，不用旧回执替代 |
-| `ManifestClient.reconcile(cursor?) -> ReconcileResult` | `async reconcile(...)` | `reconcile(...): Promise<...>` | 显式网络；返回 accepted/active/revoked 状态并驱动 digest 门禁 |
+| `ManifestClient.reconcile(cursor?) -> ReconcileResult` | `async reconcile(...)` | `reconcile(...): Promise<...>` | 显式网络；返回 accepted/active/disabled/revoked 状态并驱动 digest 门禁 |
 | `IdentityVerifier.verify(credential, expectation) -> VerifiedIdentity` | `async verify(...)` | `verify(...): Promise<...>` | 验证认证凭证及 Foundation mapping；ActorAssertion 只携带顶层 `issuer` 与 `AssertionActorContext{principal,execution_facts}`，验签后才生成 assertion reference 和完整 ExecutionProjection；JWKS 获取必须显式、有界 |
 | `ContextFactory.create(identity, execution, scope, binding) -> Envelope` | `async create(...)` | `create(...): Promise<...>` | workload 本地 JWS；异步仅因 KeyProvider；principal/execution 必须来自当前已验证材料，不签发新身份权限 |
 | `ContextFactory.verify(envelope, expectation) -> VerifiedContext` | 同步 `verify(...)` | 同步 `verify(...)` | 本地验签、用途、audience、有效期、链和请求绑定，无网络 |
@@ -251,7 +251,7 @@ age_ms(m)            = max(0, effective_now(m) - m.issued_at)
 | `SnapshotStore` | `load() -> VerifiedMaterialBundle?`、`compare_and_save(expected_watermark, bundle) -> SaveResult` | 原子替换最后已验证材料与最高水位；拒绝更低 revision/head/epoch；不接收未验签对象。可保存接收 wall 时间和原始字节用于取证，但重启后不得据此证明当前性 |
 | `KeyProvider` | `sign(key_ref, payload, purpose) -> Signature`、`public_metadata(key_ref) -> KeyMetadata` | workload 私钥只通过引用使用；支持 KMS/HSM 或受控挂载；purpose 隔离，不能签发 token/root |
 | `Clock` | `wall_time() -> Instant`、`monotonic() -> MonotonicInstant` | 提供 `effective_now(m)` 的输入；monotonic 回拨、锚点缺失或不可信时 fail-closed；不可由请求输入覆盖 |
-| `ReplayStore` | `consume(namespace, key, binding_digest, ttl) -> NEW/REPLAY/CONFLICT` | 所有受保护内部请求（含 `LOCAL_READ`）必须消费，`PUBLIC_NONSECURITY` 豁免；持久、跨实例、带 TTL 的原子消费；Envelope 使用 `(iss,aud,jti)`，fresh/attestation nonce 使用独立 namespace；不可用或结果不确定时 fail-closed；只存防重放事实，不存 allow/Decision |
+| `ReplayStore` | `consume(namespace, key, binding_digest, ttl) -> NEW/REPLAY/CONFLICT` | 所有受保护内部请求（含 `LOCAL_READ`）必须消费，`PUBLIC_NONSECURITY` 豁免；持久、跨实例、带 TTL 的原子消费；业务 Envelope 使用 `(iss,aud,jti)`；fresh/attestation/bootstrap/permit nonce 的独立 namespace 仅是接口形状，owner 仍是 Foundation primary NonceStore，业务适配器不得承接；不可用或结果不确定时 fail-closed；只存防重放事实，不存 allow/Decision |
 | `HttpTransport` | `send(request, limits, cancellation) -> Response` | 支持连接池、逐阶段 deadline、取消、响应大小上限和受控 TLS；不自动鉴权重试 |
 | `AuditOutboxPort` | `append(tx, event)`、`lease_batch(...)`、`ack/nack(...)` | append 与业务源事实同事务；lease/ack 可恢复、可重放，来源序列和 gap 不丢 |
 | `UsageOutboxPort` | `append(tx, record)`、`lease_batch(...)`、`ack/nack(...)` | 与业务计量源同事务；更正按契约追加，不重写已投递历史 |
@@ -259,7 +259,7 @@ age_ms(m)            = max(0, effective_now(m) - m.issued_at)
 | `IdempotencyStore` | `begin(tx, key, operation_digest)`、`complete(tx, outcome)`、`lookup(...)` | 与业务写入同事务绑定操作摘要；冲突不覆盖原结果，未知结果可对账 |
 | `PermitConsumptionStore` | `register(tx, permit, operation_digest, outbox_ref)`、`claim_send(tx, permit_id, operation_digest) -> SEND_STARTED`、`record_outcome(...)`、`lookup(...)` | 唯一登记 `(permit_id, operation_digest)` 与 outbox 引用；未发送 `REGISTERED` 可由同一 permit 继续，一次 CAS 到 `SEND_STARTED`；已发送/未知/terminal 的重复 permit 或换 permit 重发拒绝；不得由 SDK 提供生产默认库 |
 
-`SnapshotStore.load` 返回的字节仍必须重新完整验签、检查撤销与最高水位，持久化成功不代表永久可信；重启后还必须在线重新 attestation。`KeyProvider.sign` 的 payload 由 SDK 按 Wire Contract 构造，业务不能借该 port 请求任意用途签名。`ReplayStore` 与 `PermitConsumptionStore` 是安全状态机的一部分：前者只能判断某个 jti/nonce 是否已消费，后者只能判断某个 permit 是否已登记/发送；二者都不能返回或替代 `Decision`。
+`SnapshotStore.load` 返回的字节仍必须重新完整验签、检查撤销与最高水位，持久化成功不代表永久可信；重启后还必须在线重新 attestation。`KeyProvider.sign` 的 payload 由 SDK 按 Wire Contract 构造，业务不能借该 port 请求任意用途签名。`ReplayStore` 与 `PermitConsumptionStore` 是安全状态机的一部分：业务 ReplayStore 只能判断业务 jti 是否已消费，Foundation 服务若复用相同 nonce port 形状，其适配器仍必须落在 Foundation primary 的 NonceStore，不能由业务数据库接管；PermitConsumptionStore 只能判断某个 permit 是否已登记/发送。二者都不能返回或替代 `Decision`。
 
 ### 4.2 默认实现与禁止事项
 
@@ -400,7 +400,7 @@ RBAC 的 Role/RoleBinding 必须在 PolicyBundle 发布期确定性编译为 `Po
 
 `ResourceFacts.attributes` 是完成业务资源查询/ACL 过滤后的只读内存投影。属性摘要不匹配、缺少条件所需属性或属性值与实际资源不一致均 fail-closed；敏感属性原值不得进入日志、审计、OTel、错误详情或诊断，只能保留安全摘要。
 
-LocalPEP 对 fresh/approval 类必须核对 `FenceResponse.RegistrationFacts` 中 action 对应 manifest、workload 的当前状态；对本地类必须核对完整 `RegistrationSnapshot` 中的 accepted/revoked 状态和 `EffectiveActionDescriptor`。状态非 ACTIVE、已被撤销、digest 不匹配、RegistrationSnapshot 缺对象或无法由签名材料证明时，均返回 deny；MICROFRONTEND 的状态只由 Portal 使用，不参与 API 授权。
+LocalPEP 对 fresh/approval 类必须核对 `FenceResponse.RegistrationFacts` 中 action 对应 manifest、workload 的当前状态；对本地类必须核对完整 `RegistrationSnapshot` 中的当前生命周期状态和 `EffectiveActionDescriptor`。状态非 ACTIVE、已被撤销、digest 不匹配、RegistrationSnapshot 缺对象或无法由签名材料证明时，均返回 deny；MICROFRONTEND 的状态只由 Portal 使用，不参与 API 授权。
 
 `AuthorizationFence.GetCurrent` 只提供经签名/绑定的完整当前材料，授权结论始终由本地 PEP 产生；响应若出现 `effect`、`deny_code` 或 `matched_rule_ids`，按 schema 错误整体拒绝，不能进入上述管线。
 
@@ -588,9 +588,11 @@ SDK 的 Manifest client 只在显式调用中访问 Foundation，使用 Wire Con
 
 `register(manifest,idempotency)` 提交实际交付字节及其 contract digest。响应只表示注册候选被接受、拒绝或需要审核，不表示任何 action 已授权，也不表示实例已 ready。同 digest 重提按幂等重放处理；同 `(publisher_id,module_id,manifest_revision)` 不同 digest 返回契约冲突，不允许覆盖。旧注册回执、旧 accepted 证明和旧策略材料不得套用到新 Manifest 字节。
 
-`reconcile(cursor?)` 返回 accepted/active/revoked 事实、当前 head 和兼容性结果，并驱动本实例能力与最近对账状态。对账 cursor、分页和错误字段以 Wire Contract 10 为准；SDK 不把 cursor 当作授权，不跨 tenant 复用。发现运行 digest 与 active/accepted 不一致时，只更新本地状态并阻断受影响能力；不得自动激活本地 Manifest、把旧 digest 当 fallback 或修改控制面事实。
+`reconcile(cursor?)` 返回 accepted/active/disabled/revoked 事实、当前 head 和兼容性结果，并驱动本实例能力与最近对账状态。对账 cursor、分页和错误字段以 Wire Contract 10 为准；SDK 不把 cursor 当作授权，不跨 tenant 复用。发现运行 digest 与 active/accepted 不一致时，只更新本地状态并阻断受影响能力；不得自动激活本地 Manifest、把旧 digest 当 fallback 或修改控制面事实。
 
 Manifest、workload 和 microfrontend 撤销是独立的注册事实，但影响面不同。v1 `Revocation` 必须支持 `MANIFEST`、`WORKLOAD`、`MICROFRONTEND`，撤销提交、完整 `RegistrationSnapshot`/registration facts/head 推进和 policy head/fence epoch 推进必须由 Foundation primary 同一事务完成。`SnapshotContent` 必须包含按 Wire Contract coverage 覆盖当前 PolicyBundle 引用 Manifest、本次请求 workload 及其 Portal view 的完整 `RegistrationSnapshot`，保留相关 REVOKED tombstone，并由 `SnapshotHead` 与 `PolicyAttestation` 的 `registration_snapshot_digest` 绑定；`RevocationPage` 只用于增量同步和 gap replay。普通本地 API 仅凭完整 RegistrationSnapshot 判定 manifest/workload，fresh/approval 另核对 `RegistrationFacts`，因此撤销日志超过一页或冷启动都不会复活旧对象。MICROFRONTEND 撤销只由 Portal 用于拒绝加载、移除导航和权限提示，绝不进入普通或 fresh API PEP；`required_actions` 不能反推出执行依赖。
+
+SDK 的 RegistrationFacts 读取 API 必须接受闭合对象中 Manifest 的 `ACCEPTED/ACTIVE/DISABLED/REVOKED` 与 workload 的 `ACTIVE/DISABLED/REVOKED`，不得增加 workload `ACCEPTED`、把 `DISABLED` 映射为 `REVOKED` 或给缺失状态默认值。执行 API 在相同闭合 schema、完整对象 JCS/`omni.foundation.registration-facts.v1` 摘要、EffectiveActionDescriptor manifest digest 和请求 workload 绑定之上，仅允许双方 ACTIVE；其他合法状态返回 `forbidden`，结构或绑定参数语法错误返回 `invalid_request`，格式合法但 digest/跨对象绑定不符返回 `integrity_error`。两种 API 的成功结果都必须能给出完整 RegistrationFacts canonical bytes 与 exact digest，拒绝结果不得返回部分 canonical/digest 或产生五类禁止副作用。该四态读取规则属于未冻结 Contract 1.0 初始全集，`min_reader_minor=0` 且不新增 feature；`registration_revision` 分配规则仍未覆盖。
 
 首次启动和重启都必须重新计算当前实际 Manifest digest，并证明它属于已 accepted、未撤销且与 SDK/Contract 兼容的版本。当前 digest 被拒、撤销、未知、与 required capability 不匹配或无法验证时不得 readiness。重启必须完成在线 attestation 和当前完整材料验证后才能 READY；持久 accepted 证明、旧进程成功启动、HTTP 200、同 revision 或本地文件存在都不构成离线恢复依据。
 
@@ -744,6 +746,8 @@ SDK 仓库的 CI 至少运行：schema/类型生成漂移检查；JCS/JWS/digest
 `foundation_sdk`、`@foundation/sdk-core`、`@foundation/sdk-node`、`@foundation/sdk-web` 和 conformance kit 分别使用 SemVer；Wire Contract、Manifest schema、策略 AST、DataScope、事件和向量集有独立版本。SDK 包 minor 增加不得改变已冻结线字段的语义；patch 只能修复实现并保持线协议和公共 API 兼容。Contract major 不兼容时不得让新旧 SDK 自由解释同一 head，必须通过并行契约/策略流和明确迁移窗口升级。
 
 同一发布必须声明 `contract_version`、支持的最小/最大 contract minor、Core 兼容范围、Manifest `min_reader_minor`、feature 集、向量版本和语言运行时范围。`required_features` 或 `min_reader_minor` 超出 SDK 能力时拒绝 Manifest；不能忽略未知 feature、Hook、字段或错误后继续运行。每个包有独立 owner、变更说明、弃用窗口和安全响应流程。
+
+RegistrationFacts Manifest `DISABLED` 是未冻结 Contract 1.0 初始全集修正，完整读者从该全集起即支持四态，因此不触发上一段的 feature/minor 升级规则，也没有已发布 RegistrationFacts 数据迁移。若发现真实已发布 RegistrationFacts 数据或 GA 消费者，该前提失效，必须停止实现并重新进行兼容决策，不能用 SDK 映射或默认值维持旧行为。
 
 兼容矩阵不是“安装成功”列表，而是经过联合 conformance 的组合清单，至少包含 SDK 包版本、Contract 版本、Core API/worker 版本、Postgres/Keycloak 兼容范围和向量版本。未列入矩阵的组合不得进入生产；不提供 standalone、可选 SDK 或生产 adapter 的兼容入口。
 

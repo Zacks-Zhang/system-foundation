@@ -38,6 +38,7 @@ NODE_DEPENDENCIES = {
 PYTHON_EXPORTS = {
     "CompatibilityResult",
     "ContractError",
+    "RegistrationFacts",
     "WorkloadRegistrationTrustView",
     "WorkloadRegistrationVerification",
     "canonicalize",
@@ -46,8 +47,10 @@ PYTHON_EXPORTS = {
     "descriptor_digest",
     "map_error",
     "parse_json",
+    "registration_facts_digest",
     "sign_workload_registration_descriptor",
     "validate_descriptor",
+    "validate_registration_facts",
     "verify_workload_registration_descriptor",
 }
 NODE_EXPORTS = {
@@ -56,9 +59,11 @@ NODE_EXPORTS = {
     "checkCompatibility",
     "descriptorDigest",
     "mapError",
+    "registrationFactsDigest",
     "signWorkloadRegistrationDescriptor",
     "validateCompactShape",
     "validateDescriptor",
+    "validateRegistrationFacts",
     "verifyWorkloadRegistrationDescriptor",
 }
 NONPRODUCTION_SOURCES = {
@@ -80,8 +85,8 @@ CONTENT_RULES = [
 ]
 UNCOVERED = [
     "生产 TrustBundle/bootstrap 与真实注册签名密钥管理",
-    "registration_revision 首次分配值",
-    "真实 Foundation/L2/L3 互操作",
+    "registration_revision 首次分配值、并发和恢复分配规则",
+    "真实 RegistrationFacts/Fence/Core 及完整 L2/L3 互操作",
     "生产部署清单、生产准入与真实副作用",
     "安全、性能、灾备与容量验证",
     "签名发布、包仓库发布与供应链准入",
@@ -226,6 +231,8 @@ def _python_exports(entries: dict[str, bytes], suffix: str) -> set[str]:
 
 def _node_exports(source: bytes) -> set[str]:
     exports = set()
+    for match in re.finditer(rb"(?m)^\s*export\s+(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(", source):
+        exports.add(match.group(1).decode("ascii"))
     for group in re.findall(rb"export\s*\{([^}]+)\}\s*from", source, re.S):
         for item in group.decode("utf-8").split(","):
             name = item.strip()
@@ -317,7 +324,7 @@ PYTHON_CONSUMER = r'''
 import json
 import sys
 from datetime import datetime, timezone
-from foundation_sdk import sign_workload_registration_descriptor, verify_workload_registration_descriptor
+from foundation_sdk import ContractError, canonicalize, registration_facts_digest, sign_workload_registration_descriptor, validate_registration_facts, verify_workload_registration_descriptor
 
 document = json.load(open(sys.argv[1], encoding="utf-8"))
 vectors = {item["vector_id"]: item for item in document["vectors"]}
@@ -336,13 +343,38 @@ class TrustView:
 verified = verify_workload_registration_descriptor(signed, trust_view=TrustView(), issuer=verify["input"]["issuer"], effective_now=datetime(2026, 1, 1, tzinfo=timezone.utc))
 assert verified.payload.hex() == sign["expected"]["canonical_hex"]
 assert list(verified.verified_kids) == verify["expected"]["verified_kids"]
-print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "verified_kids": list(verified.verified_kids)}))
+registration_document = json.load(open(sys.argv[2], encoding="utf-8"))
+registration_results = []
+for vector in registration_document["vectors"]:
+    inputs = vector["input"]
+    assert vector["operation"] in {"registration_facts_read", "registration_facts_execute"}
+    result = {"vector_id": vector["vector_id"], "canonical_hex": None, "digest": None, "accepted": False, "error_code": None}
+    try:
+        facts = validate_registration_facts(inputs["value"], expected_manifest_digest=inputs["expected_manifest_digest"], expected_workload_id=inputs["expected_workload_id"], registration_facts_digest=inputs["registration_facts_digest"], executable=vector["operation"] == "registration_facts_execute")
+    except ContractError as error:
+        result["error_code"] = error.error_code
+    else:
+        result.update(canonical_hex=canonicalize(facts).hex(), digest=registration_facts_digest(facts), accepted=True, error_code=None)
+    expected = vector["expected"]
+    assert result["accepted"] is expected["accepted"], vector["vector_id"]
+    assert result["error_code"] == expected["error_code"], vector["vector_id"]
+    if result["accepted"]:
+        assert result["canonical_hex"] == expected["canonical_hex"], vector["vector_id"]
+        assert result["digest"] == expected["digest"], vector["vector_id"]
+    else:
+        assert result["canonical_hex"] is None and result["digest"] is None, vector["vector_id"]
+    registration_results.append(result)
+assert len(registration_results) == 25
+assert len({item["vector_id"] for item in registration_results}) == 25
+registration_accepted = sum(item["accepted"] for item in registration_results)
+assert (registration_accepted, len(registration_results) - registration_accepted) == (7, 18)
+print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "verified_kids": list(verified.verified_kids), "registration_facts": {"vectors": len(registration_results), "accepted": registration_accepted, "rejected": len(registration_results) - registration_accepted}}))
 '''
 
 NODE_CONSUMER = r'''
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { signWorkloadRegistrationDescriptor, verifyWorkloadRegistrationDescriptor } from "@foundation/sdk-core";
+import { ContractError, canonicalize, registrationFactsDigest, signWorkloadRegistrationDescriptor, validateRegistrationFacts, verifyWorkloadRegistrationDescriptor } from "@foundation/sdk-core";
 const document = JSON.parse(await readFile(process.argv[2], "utf8"));
 const vectors = new Map(document.vectors.map((item) => [item.vector_id, item]));
 const sign = vectors.get("workload.jws.golden.sign-one");
@@ -360,7 +392,44 @@ const trustView = { getWorkloadRegistrationKey(kid, context) {
 const verified = verifyWorkloadRegistrationDescriptor(signed, { trustView, issuer: verify.input.issuer, effectiveNow: new Date(verify.input.effective_now) });
 assert.equal(Buffer.from(verified.payload).toString("hex"), sign.expected.canonical_hex);
 assert.deepEqual(verified.verifiedKids, verify.expected.verified_kids);
-console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, verified_kids: verified.verifiedKids }));
+const registrationDocument = JSON.parse(await readFile(process.argv[3], "utf8"));
+const registrationResults = [];
+for (const vector of registrationDocument.vectors) {
+  const inputs = vector.input;
+  assert.ok(vector.operation === "registration_facts_read" || vector.operation === "registration_facts_execute");
+  const result = { vector_id: vector.vector_id, canonical_hex: null, digest: null, accepted: false, error_code: null };
+  try {
+    const facts = validateRegistrationFacts(inputs.value, {
+      expectedManifestDigest: inputs.expected_manifest_digest,
+      expectedWorkloadId: inputs.expected_workload_id,
+      registrationFactsDigest: inputs.registration_facts_digest,
+      executable: vector.operation === "registration_facts_execute",
+    });
+    result.canonical_hex = Buffer.from(canonicalize(facts)).toString("hex");
+    result.digest = registrationFactsDigest(facts);
+    result.accepted = true;
+  } catch (error) {
+    if (!(error instanceof ContractError)) throw error;
+    result.error_code = error.error_code;
+  }
+  const expected = vector.expected;
+  assert.equal(result.accepted, expected.accepted, vector.vector_id);
+  assert.equal(result.error_code, expected.error_code, vector.vector_id);
+  if (result.accepted) {
+    assert.equal(result.canonical_hex, expected.canonical_hex, vector.vector_id);
+    assert.equal(result.digest, expected.digest, vector.vector_id);
+  } else {
+    assert.equal(result.canonical_hex, null, vector.vector_id);
+    assert.equal(result.digest, null, vector.vector_id);
+  }
+  registrationResults.push(result);
+}
+assert.equal(registrationResults.length, 25);
+assert.equal(new Set(registrationResults.map((item) => item.vector_id)).size, 25);
+const registrationAccepted = registrationResults.filter((item) => item.accepted).length;
+assert.equal(registrationAccepted, 7);
+assert.equal(registrationResults.length - registrationAccepted, 18);
+console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, verified_kids: verified.verifiedKids, registration_facts: { vectors: registrationResults.length, accepted: registrationAccepted, rejected: registrationResults.length - registrationAccepted } }));
 '''
 
 
@@ -374,7 +443,8 @@ def _python_install(artifact: str, path: Path, golden: Path, temporary: Path) ->
     run(command, cwd=directory, env=environment)
     consumer = directory / "consumer.py"
     consumer.write_text(PYTHON_CONSUMER, encoding="utf-8")
-    output = run([str(python), "-I", str(consumer), str(golden)], cwd=directory, env=environment)
+    registration = golden.with_name("registration-facts.json")
+    output = run([str(python), "-I", str(consumer), str(golden), str(registration)], cwd=directory, env=environment)
     return {"artifact": artifact, "sha256": sha256(path), "install_command": " ".join(command), "consumer": json.loads(output)}
 
 
@@ -387,7 +457,8 @@ def _node_install(path: Path, golden: Path, temporary: Path) -> dict[str, Any]:
     run(command, cwd=directory, env=environment)
     consumer = directory / "consumer.mjs"
     consumer.write_text(NODE_CONSUMER, encoding="utf-8")
-    output = run(["node", str(consumer), str(golden)], cwd=directory, env=environment)
+    registration = golden.with_name("registration-facts.json")
+    output = run(["node", str(consumer), str(golden), str(registration)], cwd=directory, env=environment)
     return {"artifact": "typescript_tarball", "sha256": sha256(path), "install_command": " ".join(command), "consumer": json.loads(output)}
 
 
@@ -428,16 +499,14 @@ def main() -> int:
     installations = [] if failed else verify_installations(artifacts)
     catalog_path = REPOSITORY / "contract/generated/catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-    report_schema_path = HERE / "report.schema.json"
+    # Isolation has a different report structure and deliberately declares no L0 report schema.
     report = {
-        "report_schema_version": "2.0.0",
         "status": "FAIL" if failed else "PASS",
         "kit": {"name": "FC-04B", "level": "FC-S0 L0"},
-        "scope": "Python/TypeScript Descriptor JWS production sources, wheel/sdist/npm archives, dependencies, exports, forbidden key/trust/network/test material and isolated consumer signature verification; no production admission",
+        "scope": "Python/TypeScript Foundation Contract and RegistrationFacts production sources, wheel/sdist/npm archives, dependencies, exports, forbidden key/trust/network/test material and isolated public-API consumers; no production admission",
         "git_head": run(["git", "rev-parse", "HEAD"], cwd=REPOSITORY).strip(),
         "catalog": {"path": str(catalog_path), "sha256": sha256(catalog_path), "catalog_version": catalog["catalog_version"], "catalog_digest": catalog["catalog_digest"]},
         "schemas": _schema_metadata(catalog),
-        "report_schema": {"path": str(report_schema_path), "sha256": sha256(report_schema_path)},
         "implementations": {
             "python": _source_digest([REPOSITORY / "sdks/python/src", REPOSITORY / "sdks/python/pyproject.toml", REPOSITORY / "sdks/python/uv.lock"]),
             "typescript": _source_digest([REPOSITORY / "sdks/typescript/src", REPOSITORY / "sdks/typescript/package.json", REPOSITORY / "sdks/typescript/package-lock.json", REPOSITORY / "sdks/typescript/tsconfig.json"]),

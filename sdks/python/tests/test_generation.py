@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 
 import pytest
@@ -23,7 +24,7 @@ def test_checked_in_generated_files_and_source_digests(repository_root: Path) ->
     output = repository_root / "sdks/python/src/foundation_sdk/_generated"
     assert main(["--catalog", str(catalog), "--output", str(output), "--check"]) == 0
     assert CATALOG_FILE_SHA256 == "sha256:" + hashlib.sha256(catalog.read_bytes()).hexdigest()
-    assert CATALOG_DIGEST == "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1"
+    assert CATALOG_DIGEST == "sha256:4cede95d80e2df7bb9921ee820efc0d063a00e9bd700e78eb12aaa0648f190a4"
 
 
 def test_generation_is_reproducible_and_detects_drift(repository_root: Path, tmp_path: Path) -> None:
@@ -35,6 +36,26 @@ def test_generation_is_reproducible_and_detects_drift(repository_root: Path, tmp
     generate(catalog, second)
     assert _snapshot(first) == _snapshot(second)
     generate(catalog, first, check=True)
+    types = first.joinpath("types.py").read_text(encoding="utf-8")
+    assert "class RegistrationFacts(TypedDict):" in types
+    assert 'Literal["ACCEPTED", "ACTIVE", "DISABLED", "REVOKED"]' in types
+    assert 'Literal["ACTIVE", "DISABLED", "REVOKED"]' in types
+    manifest_type = types.split("class RegistrationFactsManifest", 1)[1].split(
+        "class RegistrationFactsWorkload", 1
+    )[0]
+    workload_type = types.split("class RegistrationFactsWorkload", 1)[1].split(
+        "class RegistrationFacts(", 1
+    )[0]
+    assert 'Literal["ACCEPTED", "ACTIVE", "DISABLED", "REVOKED"]' in manifest_type
+    assert 'Literal["ACTIVE", "DISABLED", "REVOKED"]' in workload_type
+    assert '"ACCEPTED"' not in workload_type
+    manifest = json.loads(first.joinpath("manifest.json").read_bytes())
+    assert set(manifest["schemas"]) == {
+        "problem.json",
+        "registration-facts.json",
+        "workload-registration-descriptor-preimage.json",
+        "workload-registration-descriptor.json",
+    }
 
     changed = first / "types.py"
     changed.write_bytes(changed.read_bytes() + b"# hand edit\n")

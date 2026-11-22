@@ -26,10 +26,12 @@ EXPECTED_COUNTS = {
     "compatibility.json": 11,
     "problem.json": 15,
     "workload-registration.json": 28,
+    "registration-facts.json": 25,
     "workload-registration-jws.json": 75,
 }
 JWS_FILENAME = "workload-registration-jws.json"
-EXPECTED_CATALOG_DIGEST = "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1"
+REGISTRATION_FILENAME = "registration-facts.json"
+EXPECTED_CATALOG_DIGEST = "sha256:4cede95d80e2df7bb9921ee820efc0d063a00e9bd700e78eb12aaa0648f190a4"
 CATALOG_DIGEST_ALGORITHM = "artifact-identities-rfc8785-sha256-v1"
 CATALOG_DIGEST_SCOPE = "catalog identity only; artifact content hashes are excluded to avoid a hash cycle"
 ARTIFACT_IDENTITY_FIELDS = ("path", "kind", "source_id", "contract_version")
@@ -37,8 +39,8 @@ CRITICAL = {"workload.golden.preimage", "workload.digest.known-answer"}
 PROBLEM_HEADERS = {"Content-Type", "X-Request-Id", "X-Contract-Version"}
 UNCOVERED = [
     "生产 TrustBundle/bootstrap 与真实密钥管理",
-    "registration_revision 首次分配值",
-    "真实 Foundation 组件及 L2/L3 互操作",
+    "registration_revision 首次分配值、并发与恢复分配规则",
+    "真实 RegistrationFacts/Fence/Core 组件及完整 L2/L3 互操作",
     "生产部署清单、启动、真实副作用与生产准入",
     "生产安全、性能、灾备与容量验证",
     "签名发布、包仓库发布与供应链准入",
@@ -186,6 +188,78 @@ def compare_probe_results(
     if mismatches:
         raise ComparisonError("cross-language probe mismatches: " + json.dumps(mismatches, ensure_ascii=False))
     return comparisons
+
+
+def check_registration_facts_semantics(vectors: list[dict[str, Any]]) -> None:
+    """Independently pin the RegistrationFacts state machine before running either SDK."""
+
+    if len(vectors) != 25:
+        raise ComparisonError(f"RegistrationFacts expected 25 vectors, got {len(vectors)}")
+    ids = [vector.get("vector_id") for vector in vectors]
+    if any(not isinstance(vector_id, str) or not vector_id for vector_id in ids) or len(ids) != len(set(ids)):
+        raise ComparisonError("RegistrationFacts vector IDs must be 25 unique non-empty strings")
+    accepted = sum(vector["expected"]["accepted"] is True for vector in vectors)
+    rejected = len(vectors) - accepted
+    if (accepted, rejected) != (7, 18):
+        raise ComparisonError(f"RegistrationFacts expected 7 accepted and 18 rejected, got {accepted}/{rejected}")
+    errors = {
+        vector["expected"]["error_code"]
+        for vector in vectors
+        if not vector["expected"]["accepted"]
+    }
+    if errors != {"invalid_request", "integrity_error", "forbidden"}:
+        raise ComparisonError(f"RegistrationFacts rejection classes differ: {sorted(errors)}")
+    by_id = {vector["vector_id"]: vector for vector in vectors}
+    manifest_states = ("ACCEPTED", "ACTIVE", "DISABLED", "REVOKED")
+    read_states = set()
+    for state in manifest_states:
+        suffix = state.lower()
+        read = by_id.get(f"registration.read.manifest.{suffix}")
+        execute = by_id.get(f"registration.execute.manifest.{suffix}")
+        if read is None or execute is None:
+            raise ComparisonError(f"RegistrationFacts missing manifest {state} read/execute pair")
+        if read["operation"] != "registration_facts_read" or read["input"]["value"]["manifest"]["state"] != state:
+            raise ComparisonError(f"RegistrationFacts manifest {state} read input/operation mismatch")
+        if read["expected"]["accepted"] is not True or read["expected"]["error_code"] is not None:
+            raise ComparisonError(f"RegistrationFacts manifest {state} must be readable")
+        read_states.add(read["input"]["value"]["manifest"]["state"])
+        if execute["operation"] != "registration_facts_execute" or execute["input"]["value"]["manifest"]["state"] != state:
+            raise ComparisonError(f"RegistrationFacts manifest {state} execute input/operation mismatch")
+        expected = execute["expected"]
+        if state == "ACTIVE":
+            if expected["accepted"] is not True or expected["error_code"] is not None:
+                raise ComparisonError("RegistrationFacts only ACTIVE manifest must execute")
+        elif expected["accepted"] is not False or expected["error_code"] != "forbidden":
+            raise ComparisonError(f"RegistrationFacts manifest {state} execution must be forbidden")
+    if read_states != set(manifest_states):
+        raise ComparisonError(f"RegistrationFacts manifest read states differ: {sorted(read_states)}")
+    for state in ("DISABLED", "REVOKED"):
+        suffix = state.lower()
+        read = by_id.get(f"registration.read.workload.{suffix}")
+        execute = by_id.get(f"registration.execute.workload.{suffix}")
+        if read is None or execute is None:
+            raise ComparisonError(f"RegistrationFacts missing workload {state} read/execute pair")
+        if read["input"]["value"]["workload"]["state"] != state or execute["input"]["value"]["workload"]["state"] != state:
+            raise ComparisonError(f"RegistrationFacts workload {state} input mismatch")
+        if read["expected"]["accepted"] is not True or read["expected"]["error_code"] is not None:
+            raise ComparisonError(f"RegistrationFacts workload {state} must be readable")
+        if execute["expected"]["accepted"] is not False or execute["expected"]["error_code"] != "forbidden":
+            raise ComparisonError(f"RegistrationFacts workload {state} execution must be forbidden")
+    accepted_workload = by_id.get("registration.read.workload.accepted-unknown")
+    if (
+        accepted_workload is None
+        or accepted_workload["input"]["value"]["workload"]["state"] != "ACCEPTED"
+        or accepted_workload["expected"]["accepted"] is not False
+        or accepted_workload["expected"]["error_code"] != "invalid_request"
+    ):
+        raise ComparisonError("RegistrationFacts workload ACCEPTED must be invalid_request")
+    for vector in vectors:
+        expected = vector["expected"]
+        has_answers = "canonical_hex" in expected or "digest" in expected
+        if expected["accepted"] != has_answers:
+            raise ComparisonError(f"RegistrationFacts canonical/digest answer boundary mismatch: {vector['vector_id']}")
+        if expected["accepted"] and not all(expected.get(field) for field in ("canonical_hex", "digest")):
+            raise ComparisonError(f"RegistrationFacts accepted vector lacks canonical/digest: {vector['vector_id']}")
 
 
 def _problem_index(values: Any, side: str) -> dict[str, dict[str, Any]]:
@@ -373,7 +447,7 @@ def _versions() -> dict[str, str]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="FC-04B: compare Descriptor JWS Python and TypeScript consumers at FC-S0 L0")
+    parser = argparse.ArgumentParser(description="FC-04B: compare Foundation Contract Python and TypeScript consumers at FC-S0+FP-00 L0")
     parser.add_argument("--output", type=Path, default=HERE / "reports/l0-report.json")
     args = parser.parse_args()
     started = datetime.now(timezone.utc)
@@ -410,7 +484,7 @@ def main() -> int:
         )
     openapi_document = json.loads((catalog_path.parent / openapi_artifact["path"]).read_text(encoding="utf-8"))
     _require_x_catalog_digests(
-        openapi_document, count=4, expected=recomputed_catalog_digest, label="OpenAPI",
+        openapi_document, count=1 + len(schema_artifacts), expected=recomputed_catalog_digest, label="OpenAPI",
     )
     artifacts = prepare_artifacts(REPOSITORY)
     python_env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=str(REPOSITORY / "sdks/python/src"))
@@ -438,8 +512,14 @@ def main() -> int:
                 raise ComparisonError("JWS golden must be test-only with production TrustBundle UNCOVERED")
             jws_document = document
             jws_path = vector_path
+        if filename == REGISTRATION_FILENAME:
+            check_registration_facts_semantics(vectors)
         common = ["--catalog", str(catalog_path), "--vector", str(vector_path)]
-        python_values = _json([sys.executable, "-m", "foundation_sdk.conformance_probe", *common], env=python_env)
+        if filename == REGISTRATION_FILENAME:
+            python_command = [sys.executable, str(REPOSITORY / "sdks/python/examples/registration-facts.py"), *common]
+        else:
+            python_command = [sys.executable, "-m", "foundation_sdk.conformance_probe", *common]
+        python_values = _json(python_command, env=python_env)
         typescript_values = _json(["node", str(artifacts["typescript_probe"]), *common])
         file_comparisons = compare_probe_results(vectors, python_values, typescript_values)
         comparisons.extend(file_comparisons)
@@ -452,12 +532,12 @@ def main() -> int:
             "accepted_count": accepted,
             "rejected_count": len(file_comparisons) - accepted,
         })
-    if len(comparisons) != 145 or len({comparison["vector_id"] for comparison in comparisons}) != 145:
-        raise ComparisonError(f"expected 145 unique vectors, got {len(comparisons)}")
+    if len(comparisons) != 170 or len({comparison["vector_id"] for comparison in comparisons}) != 170:
+        raise ComparisonError(f"expected 170 unique vectors, got {len(comparisons)}")
     accepted_count = sum(comparison["python"]["accepted"] for comparison in comparisons)
     rejected_count = len(comparisons) - accepted_count
-    if (accepted_count, rejected_count) != (34, 111):
-        raise ComparisonError(f"expected 34 accepted and 111 rejected, got {accepted_count}/{rejected_count}")
+    if (accepted_count, rejected_count) != (41, 129):
+        raise ComparisonError(f"expected 41 accepted and 129 rejected, got {accepted_count}/{rejected_count}")
     jws_comparisons = [
         comparison for comparison in comparisons
         if comparison["operation"].startswith("workload_jws_")
@@ -496,8 +576,8 @@ def main() -> int:
     report = {
         "report_schema_version": "2.0.0",
         "status": "PASS",
-        "scope": "FC-04B / FC-S0 L0: Python and TypeScript Descriptor JWS cross-language, source expected, independent JWS golden and complete Problem comparison on recorded artifacts",
-        "kit": {"name": "FC-04B", "version": "0.1.0", "implementation": _source_digest([HERE / "l0.py", HERE / "common.py", HERE / "problem_probe.py", HERE / "problem_probe.mjs", HERE / "run-l0.sh", report_schema_path])},
+        "scope": "FC-04B / FC-S0 L0: Foundation Contract + RegistrationFacts Python and TypeScript cross-language, source expected, independent JWS golden and complete Problem comparison on recorded artifacts",
+        "kit": {"name": "FC-04B", "version": "0.1.0", "implementation": _source_digest([HERE / "l0.py", HERE / "common.py", HERE / "problem_probe.py", HERE / "problem_probe.mjs", HERE / "run-l0.sh", REPOSITORY / "sdks/python/examples/registration-facts.py", report_schema_path])},
         "contract_version": catalog["contract_version"],
         "schema_version": catalog["schema_version"],
         "vector_version": catalog["vector_version"],
@@ -526,10 +606,10 @@ def main() -> int:
         "implementations": implementations,
         "git_head": run(["git", "rev-parse", "HEAD"], cwd=REPOSITORY).strip(),
         "test_profile": {
-            "name": "descriptor-jws-cross-language-l0-v1",
-            "requirement": "FC-S0",
+            "name": "foundation-contract-cross-language-l0-v2",
+            "requirement": "FC-S0+FP-00",
             "level": "L0",
-            "vector_count": 145,
+            "vector_count": 170,
             "accepted_count": accepted_count,
             "rejected_count": rejected_count,
             "five_fields": list(FIELDS),
@@ -558,10 +638,11 @@ def main() -> int:
     print(json.dumps({
         "status": "PASS",
         "scope": "FC-04B/FC-S0-L0",
-        "vectors": 145,
+        "vectors": 170,
         "accepted": accepted_count,
         "rejected": rejected_count,
         "jws": {"vectors": 75, "sign_accepted": jws_sign_accepted, "verify_accepted": jws_verify_accepted, "rejected": jws_rejected},
+        "registration_facts": {"vectors": 25, "accepted": 7, "rejected": 18},
         "problem": problem["positive_count"],
         "problem_negatives": problem["negative_invalid_request_count"],
         "object_level_equivalences": len(problem["object_level_equivalences"]),

@@ -12,6 +12,11 @@ const DEFAULT_OUTPUT = fileURLToPath(new URL("../src/_generated/", import.meta.u
 const OUTPUT_FILE = "index.ts";
 const SCHEMA_EXPORTS = [
   {
+    title: "RegistrationFacts",
+    constant: "registrationFactsSchema",
+    type: "RegistrationFacts",
+  },
+  {
     title: "WorkloadRegistrationDescriptorPreimage",
     constant: "descriptorPreimageSchema",
     type: "WorkloadRegistrationDescriptorPreimage",

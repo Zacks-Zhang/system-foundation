@@ -14,6 +14,7 @@ from foundation_contract.semantics import (
     descriptor_digest,
     problem_details,
     validate_descriptor,
+    validate_registration_facts,
 )
 from foundation_contract.workload_jws import (
     sign_workload_registration_descriptor,
@@ -116,6 +117,22 @@ def _run_vector(vector: dict, vectors: dict) -> None:
             assert result.accepted == expected["accepted"]
             assert result.error_code == expected["error_code"]
             assert result.reason == expected.get("reason")
+    elif operation in {"registration_facts_read", "registration_facts_execute"}:
+        inputs = vector["input"]
+        run = lambda: validate_registration_facts(
+            inputs["value"],
+            expected_manifest_digest=inputs["expected_manifest_digest"],
+            expected_workload_id=inputs["expected_workload_id"],
+            registration_facts_digest=inputs["registration_facts_digest"],
+            execute=operation == "registration_facts_execute",
+        )
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        result = run()
+        assert result.canonical.hex() == expected["canonical_hex"]
+        assert result.digest == expected["digest"]
+        assert result.value == inputs["value"]
     elif operation == "problem":
         inputs = vector["input"]
         run = lambda: problem_details(
@@ -183,8 +200,29 @@ def test_generated_vectors(vectors: dict, monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_legacy_70_vectors_retain_exact_canonical_bytes(vectors: dict) -> None:
-    legacy = {key: value for key, value in vectors.items() if not key.startswith("workload.jws.")}
+    legacy = {
+        key: value
+        for key, value in vectors.items()
+        if not key.startswith(("workload.jws.", "registration."))
+    }
     assert len(legacy) == 70
     stream = b"\n".join(canonicalize(legacy[key]) for key in sorted(legacy))
     assert len(stream) == 73239
     assert hashlib.sha256(stream).hexdigest() == "6f46df642213d209fd76dc9a47c8b2cf56faae05bcfe2b93109fabf413ae8022"
+
+
+def test_registration_facts_vector_suite_is_complete(vectors: dict) -> None:
+    selected = [vector for key, vector in vectors.items() if key.startswith("registration.")]
+    assert len(selected) == 25
+    assert sum(vector["expected"]["accepted"] for vector in selected) == 7
+    assert {vector["expected"]["error_code"] for vector in selected if not vector["expected"]["accepted"]} == {
+        "invalid_request",
+        "integrity_error",
+        "forbidden",
+    }
+    for vector in selected:
+        expected = vector["expected"]
+        if expected["accepted"]:
+            assert set(expected) == {"accepted", "error_code", "canonical_hex", "digest"}
+        else:
+            assert set(expected) == {"accepted", "error_code"}

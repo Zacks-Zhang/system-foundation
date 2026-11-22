@@ -24,6 +24,8 @@ PREIMAGE_FIELDS = (
 REVISION = re.compile(r"0|[1-9][0-9]*")
 COMPACT = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", re.ASCII)
 UINT64_MAX = 18446744073709551615
+SHA256_DIGEST = re.compile(r"sha256:[0-9a-f]{64}", re.ASCII)
+ID = re.compile(r"[a-z][a-z0-9_-]{0,127}", re.ASCII)
 
 
 def _catalog_path(path: Path | None) -> Path:
@@ -112,6 +114,63 @@ def descriptor_digest(
     if actual_domain != expected_domain:
         raise ContractError("integrity_error", "Workload descriptor digest domain mismatch")
     return domain_separated_digest(expected_domain, parsed)
+
+
+@dataclass(frozen=True)
+class RegistrationFactsValidation:
+    value: dict[str, Any]
+    canonical: bytes
+    digest: str
+
+
+def _registration_facts_material(value: Any, catalog_path: Path | None) -> tuple[dict[str, Any], bytes, str]:
+    parsed = parse_json(value) if isinstance(value, bytes) else value
+    if not isinstance(parsed, dict):
+        raise ContractError("invalid_request", "RegistrationFacts must be an object")
+    _validate_schema(parsed, "RegistrationFacts", catalog_path)
+    _check_revision(parsed["manifest"]["manifest_revision"])
+    _check_revision(parsed["workload"]["revision"])
+    canonical = canonicalize(parsed)
+    domain = _catalog(catalog_path)["registration_facts_digest_domain"]
+    digest = domain_separated_digest(domain, parsed)
+    return parsed, canonical, digest
+
+
+def registration_facts_digest(value: Any, *, catalog_path: Path | None = None) -> str:
+    """Return the exact-facts digest after closed-schema validation."""
+
+    return _registration_facts_material(value, catalog_path)[2]
+
+
+def validate_registration_facts(
+    value: Any,
+    *,
+    expected_manifest_digest: str,
+    expected_workload_id: str,
+    registration_facts_digest: str,
+    execute: bool = False,
+    catalog_path: Path | None = None,
+) -> RegistrationFactsValidation:
+    """Validate exact facts and bindings; execution additionally requires both ACTIVE states."""
+
+    if not isinstance(execute, bool):
+        raise ContractError("invalid_request", "execute must be boolean")
+    parsed, canonical, digest = _registration_facts_material(value, catalog_path)
+    if not isinstance(expected_manifest_digest, str) or not SHA256_DIGEST.fullmatch(expected_manifest_digest):
+        raise ContractError("invalid_request", "expected_manifest_digest is not a canonical SHA-256 digest")
+    if not isinstance(registration_facts_digest, str) or not SHA256_DIGEST.fullmatch(registration_facts_digest):
+        raise ContractError("invalid_request", "registration_facts_digest is not a canonical SHA-256 digest")
+    if not isinstance(expected_workload_id, str) or not ID.fullmatch(expected_workload_id):
+        raise ContractError("invalid_request", "expected_workload_id is not a canonical id")
+    if registration_facts_digest != digest:
+        raise ContractError("integrity_error", "registration_facts_digest does not match the closed facts")
+    if parsed["manifest"]["manifest_digest"] != expected_manifest_digest:
+        raise ContractError("integrity_error", "RegistrationFacts manifest does not match the effective action")
+    if parsed["workload"]["workload_id"] != expected_workload_id:
+        raise ContractError("integrity_error", "RegistrationFacts workload does not match the request")
+    if execute and (parsed["manifest"]["state"] != "ACTIVE" or parsed["workload"]["state"] != "ACTIVE"):
+        raise ContractError("forbidden", "RegistrationFacts manifest and workload must both be ACTIVE for execution")
+    return RegistrationFactsValidation(parsed, canonical, digest)
 
 
 @dataclass(frozen=True)
