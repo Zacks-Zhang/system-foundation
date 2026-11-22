@@ -1,0 +1,23 @@
+{
+  "catalog_digest": "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1",
+  "catalog_file_sha256": "sha256:a94d481c1d37a3612ca857e15e59dcf67eab7ad45bc9b207063780bc060a4401",
+  "contract_version": "1.0",
+  "generator_version": "0.1.0",
+  "schemas": {
+    "problem.json": {
+      "sha256": "sha256:6d9ddf9bf4c99bd686f8b001a5c5d6940b489dac0cddce04cf28a1bab33c4f6c",
+      "source_id": "schema.problem.v1",
+      "title": "Problem"
+    },
+    "workload-registration-descriptor-preimage.json": {
+      "sha256": "sha256:5110560736afa24692b2137d501721a47be656f105ca333accd1c776e26c98db",
+      "source_id": "schema.workload-registration-descriptor-preimage.v1",
+      "title": "WorkloadRegistrationDescriptorPreimage"
+    },
+    "workload-registration-descriptor.json": {
+      "sha256": "sha256:baf0ff318fb2064a7367131f564cd2b926995a3a9d061cb4b148e07f3e2c63c2",
+      "source_id": "schema.workload-registration-descriptor.v1",
+      "title": "WorkloadRegistrationDescriptor"
+    }
+  }
+}

@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import path from "node:path";
+import test from "node:test";
+import { promisify } from "node:util";
+
+import { packageRoot } from "./helpers.mjs";
+
+const execute = promisify(execFile);
+
+test("real npm tarball is isolated and passes an empty-directory consumer golden", async () => {
+  const { stdout, stderr } = await execute(process.execPath, [
+    path.join(packageRoot, "scripts/check-package.mjs"),
+  ], {
+    cwd: packageRoot,
+    maxBuffer: 8 * 1024 * 1024,
+  });
+  assert.equal(stderr, "");
+  const summary = JSON.parse(stdout);
+  assert.equal(summary.fileCount, 16);
+  assert.ok(summary.files.includes("dist/jws.js"));
+  assert.ok(summary.files.includes("dist/jws.d.ts"));
+  assert.ok(!summary.files.some((file) => /conformance|test-only|fixture|scripts|contract/.test(file)));
+  assert.match(summary.integrity, /^sha512-/);
+  assert.match(summary.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(summary.isolatedConsumer.status, "PASS");
+  assert.equal(summary.isolatedConsumer.payloadBytes, 308);
+  assert.equal(summary.isolatedConsumer.signatureGolden, true);
+  assert.deepEqual(summary.isolatedConsumer.verifiedKids, ["foundation-registration-test-1"]);
+});

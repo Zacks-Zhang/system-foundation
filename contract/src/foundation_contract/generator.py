@@ -1,0 +1,647 @@
+from __future__ import annotations
+
+import base64
+import copy
+import hashlib
+import json
+import os
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+from jsonschema import Draft202012Validator, SchemaError
+from openapi_spec_validator import validate as validate_openapi
+
+from .errors import ContractError
+from .jsonio import canonicalize, parse_json
+
+GENERATOR_VERSION = "0.1.0"
+CONTRACT_VERSION = "1.0"
+BEGIN_MARKER = "<!-- BEGIN GENERATED: foundation-contract -->"
+END_MARKER = "<!-- END GENERATED: foundation-contract -->"
+SCHEMA_NAMES = {
+    "WorkloadRegistrationDescriptorPreimage",
+    "WorkloadRegistrationDescriptor",
+    "Problem",
+}
+FORBIDDEN_SIDE_EFFECTS = [
+    "business_write",
+    "grant_consumption",
+    "permit_issuance",
+    "success_audit",
+    "external_send",
+]
+PROBLEM_STATUSES = {
+    "invalid_request": 400,
+    "invalid_urn": 400,
+    "invalid_cursor": 400,
+    "cursor_binding_mismatch": 400,
+    "context_mismatch": 400,
+    "unauthenticated": 401,
+    "forbidden": 403,
+    "approval_required": 403,
+    "grant_invalid": 403,
+    "not_found": 404,
+    "cursor_stale": 410,
+    "revision_conflict": 409,
+    "idempotency_conflict": 409,
+    "idempotency_in_progress": 409,
+    "snapshot_stale": 409,
+    "revocation_gap": 409,
+    "integrity_error": 409,
+    "rate_limited": 429,
+    "fence_unavailable": 503,
+    "unavailable": 503,
+    "outcome_unknown": 503,
+    "internal": 500,
+}
+MAX_REVISION = "18446744073709551615"
+
+
+def _fail(message: str) -> None:
+    raise ContractError("invalid_request", message)
+
+
+def _require_keys(value: dict[str, Any], required: set[str], optional: set[str] | None = None) -> None:
+    optional = optional or set()
+    missing = required - value.keys()
+    unknown = value.keys() - required - optional
+    if missing:
+        _fail(f"missing machine keys: {sorted(missing)}")
+    if unknown:
+        _fail(f"unknown machine keys: {sorted(unknown)}")
+
+
+@dataclass(frozen=True)
+class SchemaBlock:
+    source_id: str
+    name: str
+    artifact: str
+    schema: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class VectorBlock:
+    source_id: str
+    artifact: str
+    vectors: list[dict[str, Any]]
+    test_only: bool = False
+
+
+@dataclass(frozen=True)
+class Specification:
+    catalog_id: str
+    catalog: dict[str, Any]
+    schemas: tuple[SchemaBlock, ...]
+    problem_errors: tuple[dict[str, Any], ...]
+    vector_blocks: tuple[VectorBlock, ...]
+
+
+def _blocks(source: str) -> list[tuple[int, dict[str, Any]]]:
+    lines = source.splitlines()
+    result: list[tuple[int, dict[str, Any]]] = []
+    index = 0
+    while index < len(lines):
+        if lines[index] != "```foundation-contract":
+            index += 1
+            continue
+        start = index + 1
+        index = start
+        while index < len(lines) and lines[index] != "```":
+            index += 1
+        if index == len(lines):
+            _fail(f"unclosed foundation-contract fence at line {start}")
+        raw = "\n".join(lines[start:index]).encode("utf-8")
+        value = parse_json(raw)
+        if not isinstance(value, dict):
+            _fail(f"machine block at line {start} is not an object")
+        result.append((start, value))
+        index += 1
+    return result
+
+
+def _check_closed_objects(value: Any) -> None:
+    if value is False:
+        return
+    if value is True or not isinstance(value, dict) or not value:
+        _fail("schema positions must be non-empty objects or false; unrestricted schemas are forbidden")
+    if value.get("type") == "object" and value.get("additionalProperties") is not False:
+        _fail("every schema object must set additionalProperties:false")
+    for keyword in ("additionalProperties", "unevaluatedProperties", "propertyNames", "items", "unevaluatedItems", "contains", "not", "if", "then", "else", "contentSchema"):
+        if keyword in value:
+            if keyword == "additionalProperties" and value[keyword] is False:
+                continue
+            _check_closed_objects(value[keyword])
+    for keyword in ("$defs", "properties", "patternProperties", "dependentSchemas"):
+        if keyword in value:
+            children = value[keyword]
+            if not isinstance(children, dict):
+                _fail(f"{keyword} must be an object of schemas")
+            for child in children.values():
+                _check_closed_objects(child)
+    for keyword in ("prefixItems", "allOf", "anyOf", "oneOf"):
+        if keyword in value:
+            children = value[keyword]
+            if not isinstance(children, list):
+                _fail(f"{keyword} must be an array of schemas")
+            for child in children:
+                _check_closed_objects(child)
+
+
+def decimal_lexical_pattern(maximum: str = MAX_REVISION) -> str:
+    """Mechanically express 0..maximum for a canonical, unsigned decimal string."""
+
+    if not maximum.isdigit() or (len(maximum) > 1 and maximum.startswith("0")):
+        _fail("decimal maximum must be a canonical unsigned integer")
+    width = len(maximum)
+    alternatives = ["0", f"[1-9][0-9]{{0,{width - 2}}}"] if width > 1 else ["0"]
+    for index, character in enumerate(maximum):
+        upper = int(character)
+        lower = 1 if index == 0 else 0
+        if upper <= lower:
+            continue
+        digit = str(lower) if upper == lower + 1 else f"[{lower}-{upper - 1}]"
+        remaining = width - index - 1
+        suffix = f"[0-9]{{{remaining}}}" if remaining else ""
+        alternatives.append(maximum[:index] + digit + suffix)
+    alternatives.append(maximum)
+    return r"^(?!.*[\r\n])(?:" + "|".join(alternatives) + ")$"
+
+
+def _materialize_revision_patterns(value: Any) -> Any:
+    if isinstance(value, dict):
+        if "x-revision-max" in value:
+            if value.get("type") != "string" or "pattern" in value or value["x-revision-max"] != MAX_REVISION:
+                _fail("x-revision-max requires a string schema without a handwritten pattern")
+            value["pattern"] = decimal_lexical_pattern(value["x-revision-max"])
+        for item in value.values():
+            _materialize_revision_patterns(item)
+    elif isinstance(value, list):
+        for item in value:
+            _materialize_revision_patterns(item)
+    return value
+
+
+def _count_revision_markers(value: Any) -> int:
+    if isinstance(value, dict):
+        return int("x-revision-max" in value) + sum(_count_revision_markers(item) for item in value.values())
+    if isinstance(value, list):
+        return sum(_count_revision_markers(item) for item in value)
+    return 0
+
+
+def _artifact_path(value: Any, prefix: str) -> str:
+    if not isinstance(value, str) or not value or "\\" in value:
+        _fail("artifact path must be a non-empty POSIX relative path")
+    path = PurePosixPath(value)
+    if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
+        _fail(f"unsafe artifact path: {value}")
+    if len(path.parts) != 2 or path.parts[0] != prefix or path.suffix != ".json" or path.as_posix() != value:
+        _fail(f"artifact path must be {prefix}/<name>.json: {value}")
+    return value
+
+
+def _apply_mutation(value: Any, mutation: dict[str, Any]) -> None:
+    _require_keys(mutation, {"op", "path"}, {"value", "segments"})
+    path = mutation["path"]
+    if not isinstance(path, list) or not path or not all(isinstance(part, (str, int)) for part in path):
+        _fail("mutation path must be a non-empty array")
+    parent = value
+    for part in path[:-1]:
+        try:
+            parent = parent[part]
+        except (KeyError, IndexError, TypeError) as error:
+            raise ContractError("invalid_request", "mutation path does not exist") from error
+    final = path[-1]
+    operation = mutation["op"]
+    if operation == "set":
+        if "value" not in mutation:
+            _fail("set mutation requires value")
+        parent[final] = copy.deepcopy(mutation["value"])
+    elif operation == "delete":
+        if not isinstance(parent, dict) or not isinstance(final, str):
+            _fail("delete mutation must target an object field")
+        parent.pop(final, None)
+    elif operation == "compact_signature":
+        segments = mutation.get("segments")
+        if not isinstance(segments, list) or len(segments) != 3 or not all(
+            isinstance(length, int) and length > 0 for length in segments
+        ):
+            _fail("compact_signature requires three positive segment lengths")
+        parent[final] = ".".join("A" * length for length in segments)
+    else:
+        _fail(f"unknown vector mutation: {operation}")
+
+
+def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects: list[str]) -> dict[str, Any]:
+    _require_keys(
+        vector,
+        {"vector_id", "operation", "input", "expected", "provenance"},
+        {"form", "domain", "signature_semantics"},
+    )
+    if not all(isinstance(vector[key], str) and vector[key] for key in ("vector_id", "operation", "provenance")):
+        _fail("vector ID, operation and provenance must be non-empty strings")
+    expected = vector["expected"]
+    if not isinstance(expected, dict):
+        _fail("vector expected must be an object")
+    _require_keys(
+        expected,
+        {"accepted", "error_code"},
+        {"canonical_hex", "canonical_raw_text", "digest", "digest_not_equal", "jws", "verified_kids", "reason", "status", "equivalent_to"},
+    )
+    if not isinstance(expected["accepted"], bool):
+        _fail("vector accepted must be boolean")
+    if expected["accepted"] and expected["error_code"] is not None:
+        _fail("accepted vector cannot have an error_code")
+    if not expected["accepted"] and not isinstance(expected["error_code"], str):
+        _fail("rejected vector requires a stable error_code")
+    if "jws" in expected and (
+        not isinstance(expected["jws"], list)
+        or not expected["jws"]
+        or not all(isinstance(item, str) and item for item in expected["jws"])
+    ):
+        _fail("expected jws must be a non-empty string array")
+    if "verified_kids" in expected and (
+        not isinstance(expected["verified_kids"], list)
+        or not all(isinstance(item, str) and item for item in expected["verified_kids"])
+    ):
+        _fail("expected verified_kids must be a string array")
+    source_input = vector["input"]
+    if not isinstance(source_input, dict):
+        _fail("vector input must be an object")
+    resolved = copy.deepcopy(vector)
+    resolved_expected = resolved["expected"]
+    if "canonical_raw_text" in resolved_expected:
+        if "canonical_hex" in resolved_expected or not isinstance(resolved_expected["canonical_raw_text"], str):
+            _fail("canonical_raw_text must be the only canonical byte representation")
+        resolved_expected["canonical_hex"] = resolved_expected.pop("canonical_raw_text").encode("utf-8").hex()
+    operation = vector["operation"]
+    if expected["accepted"] and operation in {"workload_jws_sign", "workload_jws_verify"}:
+        required_answers = {"canonical_hex", "digest", "jws"}
+        if operation == "workload_jws_verify":
+            required_answers.add("verified_kids")
+        if required_answers - expected.keys():
+            _fail(f"{operation} accepted vector requires independent payload/digest/JWS answers")
+    if operation in {"jcs", "descriptor", "digest", "digest_without_separator"}:
+        _require_keys(source_input, set(), {"value", "value_ref", "raw_text", "raw_base64", "mutations"})
+        choices = [key for key in ("value", "value_ref", "raw_text", "raw_base64") if key in source_input]
+        if len(choices) != 1:
+            _fail(f"{operation} vector requires exactly one input representation")
+        choice = choices[0]
+        if choice == "value_ref":
+            reference = source_input[choice]
+            if reference not in values:
+                _fail(f"unknown vector value reference: {reference}")
+            value = copy.deepcopy(values[reference])
+            for mutation in source_input.get("mutations", []):
+                _apply_mutation(value, mutation)
+            resolved["input"] = {"value": value}
+        elif choice == "raw_text":
+            if not isinstance(source_input[choice], str):
+                _fail("raw_text must be a string")
+            resolved["input"] = {"raw_base64": base64.b64encode(source_input[choice].encode("utf-8")).decode("ascii")}
+        else:
+            if "mutations" in source_input:
+                _fail("mutations are only valid with value_ref")
+            if choice == "raw_base64":
+                try:
+                    base64.b64decode(source_input[choice], validate=True)
+                except (ValueError, TypeError) as error:
+                    raise ContractError("invalid_request", "vector raw_base64 is invalid") from error
+            resolved["input"] = {choice: copy.deepcopy(source_input[choice])}
+    elif operation in {"workload_jws_sign", "workload_jws_verify"}:
+        common = {"value", "value_ref", "mutations"}
+        choices = [key for key in ("value", "value_ref") if key in source_input]
+        if len(choices) != 1:
+            _fail(f"{operation} requires exactly one Descriptor input representation")
+        if choices[0] == "value":
+            if "mutations" in source_input or not isinstance(source_input["value"], dict):
+                _fail(f"{operation} inline value must be an object without mutations")
+            resolved_value = copy.deepcopy(source_input["value"])
+        else:
+            reference = source_input["value_ref"]
+            if reference not in values or not isinstance(values[reference], dict):
+                _fail(f"unknown Descriptor value reference: {reference}")
+            resolved_value = copy.deepcopy(values[reference])
+            for mutation in source_input.get("mutations", []):
+                _apply_mutation(resolved_value, mutation)
+        if operation == "workload_jws_sign":
+            _require_keys(source_input, {"kid", "typ", "test_only_private_jwk"}, common)
+            resolved["input"] = {
+                "value": resolved_value,
+                "test_only_private_jwk": copy.deepcopy(source_input["test_only_private_jwk"]),
+                "kid": source_input["kid"],
+                "typ": source_input["typ"],
+            }
+        else:
+            _require_keys(
+                source_input,
+                {"issuer", "effective_now"},
+                common | {"test_only_trust", "test_only_trust_ref", "trust_mutations"},
+            )
+            trust_choices = [key for key in ("test_only_trust", "test_only_trust_ref") if key in source_input]
+            if len(trust_choices) != 1:
+                _fail("workload_jws_verify requires exactly one test-only trust view")
+            if trust_choices[0] == "test_only_trust":
+                if "trust_mutations" in source_input or not isinstance(source_input["test_only_trust"], dict):
+                    _fail("inline test-only trust must be an object without mutations")
+                trust = copy.deepcopy(source_input["test_only_trust"])
+            else:
+                reference = source_input["test_only_trust_ref"]
+                if reference not in values or not isinstance(values[reference], dict):
+                    _fail(f"unknown test-only trust reference: {reference}")
+                trust = copy.deepcopy(values[reference])
+                for mutation in source_input.get("trust_mutations", []):
+                    _apply_mutation(trust, mutation)
+            resolved["input"] = {
+                "value": resolved_value,
+                "test_only_trust": trust,
+                "issuer": source_input["issuer"],
+                "effective_now": source_input["effective_now"],
+            }
+    elif operation == "compatibility":
+        _require_keys(source_input, {"contract_version", "reader_major", "reader_minor", "min_reader_minor", "required_features", "reader_features"})
+    elif operation == "problem":
+        _require_keys(source_input, {"cause", "request_id", "instance", "object_level", "idempotent"})
+    else:
+        _fail(f"unknown vector operation: {operation}")
+    resolved["forbidden_side_effects"] = list(side_effects)
+    return resolved
+
+
+def parse_specification(source: str) -> Specification:
+    catalogs: list[tuple[str, dict[str, Any]]] = []
+    schemas: list[SchemaBlock] = []
+    vector_blocks: list[VectorBlock] = []
+    problem_errors: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    seen_vectors: set[str] = set()
+    for line, block in _blocks(source):
+        _require_keys(block, {"source_id", "contract_version", "kind", "payload"})
+        source_id = block["source_id"]
+        if not isinstance(source_id, str) or not source_id:
+            _fail(f"invalid source_id at line {line}")
+        if source_id in seen_ids:
+            _fail(f"duplicate source_id: {source_id}")
+        seen_ids.add(source_id)
+        if block["contract_version"] != CONTRACT_VERSION:
+            _fail(f"missing or unsupported version reference at {source_id}")
+        kind = block["kind"]
+        payload = block["payload"]
+        if not isinstance(payload, dict):
+            _fail(f"payload is not an object: {source_id}")
+        if kind == "catalog":
+            _require_keys(payload, {"source_path", "catalog_version", "schema_version", "vector_version", "reader_minor", "features", "workload_digest_domain", "uncovered"})
+            catalogs.append((source_id, payload))
+        elif kind == "json-schema":
+            _require_keys(payload, {"name", "artifact", "schema"})
+            _artifact_path(payload["artifact"], "json-schema")
+            schema = payload["schema"]
+            if not isinstance(schema, dict):
+                _fail(f"schema is not an object: {source_id}")
+            _check_closed_objects(schema)
+            try:
+                Draft202012Validator.check_schema(schema)
+            except SchemaError as error:
+                raise ContractError("invalid_request", f"invalid JSON Schema in {source_id}") from error
+            schemas.append(SchemaBlock(source_id, payload["name"], payload["artifact"], schema))
+        elif kind == "problem-mapping":
+            _require_keys(payload, {"errors"})
+            if not isinstance(payload["errors"], list) or not payload["errors"]:
+                _fail("problem error mapping cannot be empty")
+            for error in payload["errors"]:
+                _require_keys(error, {"error_code", "status", "retryable"})
+            problem_errors.extend(payload["errors"])
+        elif kind == "vectors":
+            _require_keys(payload, {"artifact", "values", "forbidden_side_effects", "vectors"}, {"test_only"})
+            _artifact_path(payload["artifact"], "vectors")
+            if payload["forbidden_side_effects"] != FORBIDDEN_SIDE_EFFECTS:
+                _fail("vector side-effect assertion list is incomplete")
+            if not isinstance(payload["values"], dict) or not isinstance(payload["vectors"], list):
+                _fail("invalid vector values or vector list")
+            if not isinstance(payload.get("test_only", False), bool):
+                _fail("vector test_only marker must be boolean")
+            resolved = [_resolve_vector(vector, payload["values"], payload["forbidden_side_effects"]) for vector in payload["vectors"]]
+            if any(vector["operation"].startswith("workload_jws_") for vector in resolved) and payload.get("test_only") is not True:
+                _fail("Workload JWS key, trust and golden vectors must be explicitly test_only")
+            for vector in resolved:
+                if vector["vector_id"] in seen_vectors:
+                    _fail(f"duplicate vector ID: {vector['vector_id']}")
+                seen_vectors.add(vector["vector_id"])
+            vector_blocks.append(VectorBlock(source_id, payload["artifact"], resolved, payload.get("test_only", False)))
+        else:
+            _fail(f"unknown machine block kind: {kind}")
+    if len(catalogs) != 1:
+        _fail("exactly one catalog machine block is required")
+    if {schema.name for schema in schemas} != SCHEMA_NAMES:
+        _fail("the three FC-01A schemas are required")
+    if sum(_count_revision_markers(schema.schema) for schema in schemas) != 3:
+        _fail("exactly three revision schemas must use the mechanical uint64 range")
+    artifact_paths = [schema.artifact for schema in schemas]
+    artifact_paths.extend(block.artifact for block in vector_blocks)
+    artifact_paths.append("openapi/foundation.json")
+    if len(set(artifact_paths)) != len(artifact_paths):
+        _fail("duplicate artifact path across generated kinds")
+    problem_codes = [error["error_code"] for error in problem_errors]
+    problem_schema = next(schema.schema for schema in schemas if schema.name == "Problem")
+    declared_codes = problem_schema["properties"]["error_code"]["enum"]
+    if len(problem_codes) != len(set(problem_codes)) or set(problem_codes) != set(declared_codes) or set(problem_codes) != set(PROBLEM_STATUSES):
+        _fail("Problem mappings must contain each of the 22 declared error codes exactly once")
+    for error in problem_errors:
+        status = error["status"]
+        if isinstance(status, bool) or not isinstance(status, int) or status != PROBLEM_STATUSES[error["error_code"]]:
+            _fail(f"invalid Problem status for {error['error_code']}")
+        if not isinstance(error["retryable"], (bool, str)) or error["retryable"] not in {True, False, "idempotent"}:
+            _fail(f"invalid Problem retryable rule for {error['error_code']}")
+    if not problem_errors or not vector_blocks:
+        _fail("Problem mappings and vectors are required")
+    return Specification(catalogs[0][0], catalogs[0][1], tuple(schemas), tuple(problem_errors), tuple(vector_blocks))
+
+
+def _render_fragment(spec: Specification) -> str:
+    rows = [(schema.artifact, schema.source_id) for schema in spec.schemas]
+    rows.extend((block.artifact, block.source_id) for block in spec.vector_blocks)
+    rows.append(("openapi/foundation.json", spec.catalog_id))
+    lines = [
+        BEGIN_MARKER,
+        "",
+        "| 下游产物 | 版本化机器源 |",
+        "| --- | --- |",
+        *(f"| `{path}` | `{source_id}` / Contract `{CONTRACT_VERSION}` |" for path, source_id in sorted(rows)),
+        "",
+        f"catalog/schema/vector/generator SemVer：`{spec.catalog['catalog_version']}` / `{spec.catalog['schema_version']}` / `{spec.catalog['vector_version']}` / `{GENERATOR_VERSION}`。OpenAPI 只有共享 components 与空 paths。",
+        "",
+        "本纵切不覆盖：" + "；".join(spec.catalog["uncovered"]) + "。",
+        "",
+        END_MARKER,
+    ]
+    return "\n".join(lines)
+
+
+def _replace_fragment(source: str, spec: Specification) -> str:
+    if source.count(BEGIN_MARKER) != 1 or source.count(END_MARKER) != 1:
+        _fail("exactly one generated-fragment marker pair is required")
+    before, remainder = source.split(BEGIN_MARKER, 1)
+    _, after = remainder.split(END_MARKER, 1)
+    return before + _render_fragment(spec) + after
+
+
+def _json_bytes(value: Any) -> bytes:
+    # Pretty JSON is artifact persistence only; digest/canonical bytes use RFC 8785.
+    return (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
+
+
+def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
+    catalog = spec.catalog
+    artifact_identities = [
+        *({"path": schema.artifact, "kind": "json-schema", "source_id": schema.source_id, "contract_version": CONTRACT_VERSION} for schema in spec.schemas),
+        *({"path": block.artifact, "kind": "vectors", "source_id": block.source_id, "contract_version": CONTRACT_VERSION} for block in spec.vector_blocks),
+        {"path": "openapi/foundation.json", "kind": "openapi", "source_id": spec.catalog_id, "contract_version": CONTRACT_VERSION},
+    ]
+    artifact_identities.sort(key=lambda item: item["path"])
+    identity = {
+        "contract_version": CONTRACT_VERSION,
+        "generator_version": GENERATOR_VERSION,
+        "catalog_version": catalog["catalog_version"],
+        "schema_version": catalog["schema_version"],
+        "vector_version": catalog["vector_version"],
+        "reader_minor": catalog["reader_minor"],
+        "features": catalog["features"],
+        "source": {"path": catalog["source_path"], "sha256": source_sha256},
+        "artifact_identities": artifact_identities,
+        "digest_scope": "catalog identity only; artifact content hashes are excluded to avoid a hash cycle",
+    }
+    catalog_digest = "sha256:" + hashlib.sha256(canonicalize(identity)).hexdigest()
+    schemas: dict[str, dict[str, Any]] = {}
+    contents: dict[str, bytes] = {}
+    for block in spec.schemas:
+        value = _materialize_revision_patterns(copy.deepcopy(block.schema))
+        value["x-source-id"] = block.source_id
+        value["x-contract-version"] = CONTRACT_VERSION
+        value["x-catalog-digest"] = catalog_digest
+        schemas[block.name] = value
+        contents[block.artifact] = _json_bytes(value)
+    for block in spec.vector_blocks:
+        vector_artifact = {
+            "artifact_type": "foundation-contract-vectors",
+            "source_id": block.source_id,
+            "contract_version": CONTRACT_VERSION,
+            "vector_version": catalog["vector_version"],
+            "catalog_digest": catalog_digest,
+            "vectors": block.vectors,
+        }
+        if block.test_only:
+            vector_artifact["test_only"] = True
+            vector_artifact["production_trust_bundle"] = "UNCOVERED"
+        contents[block.artifact] = _json_bytes(vector_artifact)
+    openapi = {
+        "openapi": "3.1.0",
+        "info": {
+            "title": "Foundation FC-01A partial contract",
+            "version": catalog["catalog_version"],
+            "x-source-id": spec.catalog_id,
+            "x-contract-version": CONTRACT_VERSION,
+            "x-catalog-digest": catalog_digest,
+        },
+        "components": {"schemas": schemas},
+        "paths": {},
+    }
+    validate_openapi(openapi)
+    contents["openapi/foundation.json"] = _json_bytes(openapi)
+    artifacts = [
+        {**item, "sha256": "sha256:" + hashlib.sha256(contents[item["path"]]).hexdigest()}
+        for item in artifact_identities
+    ]
+    catalog_value = {
+        **identity,
+        "catalog_digest": catalog_digest,
+        "workload_digest_domain": catalog["workload_digest_domain"],
+        "uncovered": catalog["uncovered"],
+        "problem_errors": spec.problem_errors,
+        "artifacts": artifacts,
+    }
+    contents["catalog.json"] = _json_bytes(catalog_value)
+    return contents
+
+
+def _expected(source_path: Path) -> tuple[str, dict[str, bytes]]:
+    source = source_path.read_bytes().decode("utf-8")
+    spec = parse_specification(source)
+    normalized = _replace_fragment(source, spec)
+    source_sha256 = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+    return normalized, _build(spec, source_sha256)
+
+
+def _atomic_write(path: Path, content: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(content)
+        os.replace(temporary, path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+
+
+def _reject_output_symlinks(output: Path) -> None:
+    if output.is_symlink():
+        raise ContractError("invalid_request", f"output root must not be a symlink: {output}")
+    if not output.exists():
+        return
+    if not output.is_dir():
+        raise ContractError("invalid_request", f"output root must be a directory: {output}")
+    for root, directories, files in os.walk(output, followlinks=False):
+        for name in [*directories, *files]:
+            path = Path(root) / name
+            if path.is_symlink():
+                raise ContractError("invalid_request", f"generated output must not contain symlinks: {path}")
+
+
+def generate(source_path: Path, output: Path, check: bool = False) -> dict[str, bytes]:
+    _reject_output_symlinks(output)
+    normalized, expected = _expected(source_path)
+    normalized_bytes = normalized.encode("utf-8")
+    current_source = source_path.read_bytes()
+    differences: list[str] = []
+    if current_source != normalized_bytes:
+        differences.append(f"source generated fragment drift: {source_path}")
+    actual_paths = {str(path.relative_to(output)) for path in output.rglob("*") if path.is_file()} if output.exists() else set()
+    expected_paths = set(expected)
+    differences.extend(f"missing generated artifact: {path}" for path in sorted(expected_paths - actual_paths))
+    differences.extend(f"unexpected generated artifact: {path}" for path in sorted(actual_paths - expected_paths))
+    for relative in sorted(expected_paths & actual_paths):
+        if (output / relative).read_bytes() != expected[relative]:
+            differences.append(f"generated artifact drift: {relative}")
+    if check:
+        if differences:
+            raise ContractError("invalid_request", "; ".join(differences))
+        return expected
+    unexpected = actual_paths - expected_paths
+    if unexpected:
+        raise ContractError("invalid_request", f"refusing to delete unexpected output files: {sorted(unexpected)}")
+    _atomic_write(source_path, normalized_bytes)
+    for relative, content in expected.items():
+        target = output / relative
+        if not target.exists() or target.read_bytes() != content:
+            _atomic_write(target, content)
+    return expected
+
+
+def validate_catalog(catalog_path: Path) -> None:
+    _reject_output_symlinks(catalog_path.parent)
+    catalog = parse_json(catalog_path.read_bytes())
+    if not isinstance(catalog, dict) or not isinstance(catalog.get("source"), dict):
+        _fail("invalid catalog source metadata")
+    source_path = Path(catalog["source"]["path"])
+    expected = generate(source_path, catalog_path.parent, check=True)
+    for entry in catalog["artifacts"]:
+        path = catalog_path.parent / entry["path"]
+        digest = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+        if digest != entry["sha256"]:
+            _fail(f"artifact digest mismatch: {entry['path']}")
+    for relative, content in expected.items():
+        if relative.startswith("json-schema/"):
+            Draft202012Validator.check_schema(json.loads(content))
+    validate_openapi(json.loads(expected["openapi/foundation.json"]))

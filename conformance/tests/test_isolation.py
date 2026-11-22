@@ -1,0 +1,213 @@
+from copy import deepcopy
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tarfile
+import zipfile
+
+import pytest
+
+from common import prepare_artifacts, sha256
+from isolation import NODE_EXPORTS, PYTHON_EXPORTS, inspect_artifacts, inspect_sources
+
+
+REPOSITORY = Path(__file__).resolve().parents[2]
+PRIVATE_D = "nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A"
+
+
+def source_snapshot() -> str:
+    paths = [REPOSITORY / "contract/generated", REPOSITORY / "sdks/python/src", REPOSITORY / "sdks/python/pyproject.toml", REPOSITORY / "sdks/typescript/src", REPOSITORY / "sdks/typescript/scripts", REPOSITORY / "sdks/typescript/package.json", REPOSITORY / "sdks/typescript/package-lock.json"]
+    digest = hashlib.sha256()
+    for root in paths:
+        files = sorted(p for p in root.rglob("*") if p.is_file()) if root.is_dir() else [root]
+        for path in files:
+            digest.update(path.relative_to(REPOSITORY).as_posix().encode() + b"\0" + sha256(path).encode() + b"\n")
+    return digest.hexdigest()
+
+
+def artifacts():
+    before = source_snapshot()
+    values = prepare_artifacts(REPOSITORY)
+    original_hashes = {name: sha256(Path(values[name])) for name in ("python_wheel", "python_sdist", "typescript_tarball")}
+    yield values
+    assert source_snapshot() == before
+    assert {name: sha256(Path(values[name])) for name in original_hashes} == original_hashes
+    if values["build"]["mode"] == "rebuilt":
+        shutil.rmtree(values["build"]["directory"])
+
+
+artifacts = pytest.fixture(scope="session")(artifacts)
+
+
+def inject(path: Path, destination: Path, name: str, content: bytes) -> Path:
+    shutil.copy2(path, destination)
+    if destination.suffix == ".whl":
+        with zipfile.ZipFile(destination, "a") as archive:
+            archive.writestr(name, content)
+    else:
+        replacement = destination.with_suffix(destination.suffix + ".new")
+        with tarfile.open(destination, "r:gz") as source, tarfile.open(replacement, "w:gz") as target:
+            for member in source.getmembers():
+                target.addfile(member, source.extractfile(member) if member.isfile() else None)
+            info = tarfile.TarInfo(name)
+            info.size = len(content)
+            target.addfile(info, io.BytesIO(content))
+        replacement.replace(destination)
+    return destination
+
+
+def replace_entry(path: Path, destination: Path, suffix: str, old: bytes, new: bytes) -> Path:
+    replacements = 0
+    replacement = destination.with_suffix(destination.suffix + ".new")
+    if path.suffix == ".whl":
+        with zipfile.ZipFile(path) as source, zipfile.ZipFile(replacement, "w") as target:
+            for info in source.infolist():
+                content = source.read(info)
+                if info.filename.endswith(suffix):
+                    assert old in content
+                    content = content.replace(old, new)
+                    replacements += 1
+                target.writestr(info, content)
+    else:
+        with tarfile.open(path, "r:gz") as source, tarfile.open(replacement, "w:gz") as target:
+            for member in source.getmembers():
+                content = source.extractfile(member).read() if member.isfile() else None
+                if member.name.endswith(suffix):
+                    assert content is not None and old in content
+                    content = content.replace(old, new)
+                    member.size = len(content)
+                    replacements += 1
+                target.addfile(member, io.BytesIO(content) if content is not None else None)
+    assert replacements == 1
+    replacement.replace(destination)
+    return destination
+
+
+def run_injection(artifacts, artifact: str, mutated: Path, tmp_path: Path, rule: str) -> None:
+    original = Path(artifacts[artifact])
+    before = sha256(original)
+    values = deepcopy(artifacts)
+    values[artifact] = str(mutated)
+    report_path = tmp_path / "isolation.json"
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    env.update({
+        "FC04A_PYTHON_WHEEL": str(values["python_wheel"]),
+        "FC04A_PYTHON_SDIST": str(values["python_sdist"]),
+        "FC04A_TS_TARBALL": str(values["typescript_tarball"]),
+    })
+    completed = subprocess.run(["bash", str(REPOSITORY / "conformance/check-isolation.sh"), "--output", str(report_path)], cwd=REPOSITORY, env=env, text=True, capture_output=True)
+    assert completed.returncode == 1, completed.stderr
+    report = json.loads(report_path.read_text())
+    assert report["status"] == "FAIL"
+    assert report["kit"] == {"name": "FC-04B", "level": "FC-S0 L0"}
+    assert report["install_verification"] == []
+    assert rule in {finding["rule"] for finding in report["findings"]}
+    assert sha256(original) == before
+    assert sha256(mutated) != before
+
+
+def test_actual_production_sources_include_and_isolate_jws():
+    result = inspect_sources()
+    assert result["findings"] == []
+    assert "sdks/python/src/foundation_sdk/workload_jws.py" in result["inventory"]["files"]
+    assert "sdks/typescript/src/jws.ts" in result["inventory"]["files"]
+    assert result["inventory"]["nonproduction_exclusions"] == [
+        "sdks/python/src/foundation_sdk/conformance_probe.py",
+        "sdks/typescript/src/conformance.ts",
+        "sdks/typescript/src/test-only-trust.ts",
+    ]
+
+
+def test_actual_archives_dependencies_exports_and_jws_are_isolated(artifacts):
+    result = inspect_artifacts(artifacts)
+    assert result["findings"] == []
+    for artifact in ("python_wheel", "python_sdist"):
+        inventory = result["inventory"][artifact]
+        assert "cryptography==46.0.3" in inventory["dependencies"]
+        assert set(inventory["exports"]) == PYTHON_EXPORTS
+        assert any(name.endswith("foundation_sdk/workload_jws.py") for name in inventory["entries"])
+    node = result["inventory"]["typescript_tarball"]
+    assert node["dependencies"]["@noble/curves"] == "2.0.1"
+    assert set(node["exports"]) == NODE_EXPORTS
+    assert "package/dist/jws.js" in node["entries"]
+    assert "package/dist/jws.d.ts" in node["entries"]
+    assert not any("conformance" in name or "test-only" in name for name in node["entries"])
+
+
+def test_forbidden_production_samples_fail_without_mutating_original(artifacts, tmp_path, artifact, entry, content, rule):
+    original = Path(artifacts[artifact])
+    mutated = inject(original, tmp_path / original.name, entry, content)
+    run_injection(artifacts, artifact, mutated, tmp_path, rule)
+
+
+test_forbidden_production_samples_fail_without_mutating_original = pytest.mark.parametrize(
+    "artifact,entry,content,rule",
+    [
+        ("python_wheel", "foundation_sdk/root.pem", b"-----BEGIN PRIVATE KEY-----\nsecret\n-----END PRIVATE KEY-----\n", "private_key"),
+        ("python_wheel", "foundation_sdk/embedded_jwk.py", ('PRIVATE_JWK = {"kty":"OKP","crv":"Ed25519","d":"' + PRIVATE_D + '"}\n').encode(), "private_jwk"),
+        ("python_sdist", "foundation_sdk-0.1.0/src/foundation_sdk/config.py", b"test_only_private_jwk = 'external'\n", "test_only_material"),
+        ("python_wheel", "foundation_sdk/trust.py", b"test_only_trust = {}\n", "test_only_material"),
+        ("typescript_tarball", "package/dist/trust.js", b'export const root = "foundation-registration-test-root";\n', "test_only_key_material"),
+        ("typescript_tarball", "package/dist/test-only-trust.js", b"export {};\n", "test_only_material"),
+        ("typescript_tarball", "package/dist/runtime.js", b'import "../../conformance/run-l0.js";\n', "conformance_import"),
+        ("python_sdist", "foundation_sdk-0.1.0/src/foundation_sdk/fake.py", b"class FakeFoundation: pass\n", "fake_foundation"),
+        ("python_wheel", "foundation_sdk/policy.py", b"class AllowAllPEP: pass\n", "allow_all_pep"),
+        ("typescript_tarball", "package/dist/tenant.js", b"export class FixedTenantProvider {}\n", "fixed_tenant_provider"),
+        ("python_sdist", "foundation_sdk-0.1.0/src/foundation_sdk/config.py", b"disable_signature_verification = True\n", "signature_verification_switch"),
+        ("typescript_tarball", "package/dist/jws-options.js", b'export const header = "{\\"jku\\":\\"https://keys.invalid/root.jwks\\"}";\n', "remote_key_fetch"),
+        ("python_wheel", "foundation_sdk/jws_options.py", b'header = {"x5u": "https://keys.invalid/root.pem"}\n', "remote_key_fetch"),
+        ("typescript_tarball", "package/dist/remote.js", b'import { get } from "node:https";\n', "remote_key_fetch"),
+        ("python_wheel", "foundation_sdk/remote.py", b"from urllib.request import urlopen\n", "remote_key_fetch"),
+        ("python_wheel", "foundation_sdk/generator/generate.py", b"# generator\n", "contract_generator"),
+        ("typescript_tarball", "package/test/runner.js", b"export {};\n", "tests_or_fixtures"),
+        ("python_sdist", "foundation_sdk-0.1.0/src/foundation_sdk/fixtures/vector.json", b"{}\n", "tests_or_fixtures"),
+        ("typescript_tarball", "package/dist/workload-registration-jws.json", b"{}\n", "test_vectors"),
+    ],
+)(test_forbidden_production_samples_fail_without_mutating_original)
+
+
+@pytest.mark.parametrize(
+    "artifact,suffix,old,new",
+    [
+        ("python_wheel", "foundation_sdk/workload_jws.py", b"public_key.verify(", b"public_key.not_called("),
+        ("python_sdist", "src/foundation_sdk/workload_jws.py", b"public_key.verify(", b"public_key.not_called("),
+        ("typescript_tarball", "package/dist/jws.js", b"ed25519.verify(", b"ed25519.notCalled("),
+    ],
+)
+def test_signature_verification_bypass_fails(artifacts, tmp_path, artifact, suffix, old, new):
+    original = Path(artifacts[artifact])
+    mutated = replace_entry(original, tmp_path / original.name, suffix, old, new)
+    run_injection(artifacts, artifact, mutated, tmp_path, "signature_verification_required")
+
+
+@pytest.mark.parametrize(
+    "relative,content,rule,replacement",
+    [
+        ("sdks/python/src/foundation_sdk/workload_jws.py", b"\nskip_signature_verification = True\n", "signature_verification_switch", None),
+        ("sdks/python/src/foundation_sdk/embedded.py", ('JWK = {"d":"' + PRIVATE_D + '"}\n').encode(), "private_jwk", None),
+        ("sdks/typescript/src/trust.ts", b'export const root = "foundation-registration-test-root";\n', "test_only_key_material", None),
+        ("sdks/typescript/src/remote.ts", b'export const header = "{\\"x5u\\":\\"https://keys.invalid/root.pem\\"}";\n', "remote_key_fetch", None),
+        ("sdks/typescript/src/runtime.ts", b'import "./conformance.js";\n', "conformance_import", None),
+        ("sdks/python/src/foundation_sdk/generator/generate.py", b"# generator\n", "contract_generator", None),
+        ("sdks/typescript/src/jws.test.ts", b"export {};\n", "tests_or_fixtures", None),
+        ("sdks/python/src/foundation_sdk/workload_jws.py", b"", "signature_verification_required", (b"public_key.verify(", b"public_key.not_called(")),
+        ("sdks/typescript/src/jws.ts", b"", "signature_verification_required", (b"ed25519.verify(", b"ed25519.notCalled(")),
+    ],
+)
+def test_forbidden_production_source_samples_fail(tmp_path, relative, content, rule, replacement):
+    for language in ("python", "typescript"):
+        shutil.copytree(REPOSITORY / f"sdks/{language}/src", tmp_path / f"sdks/{language}/src")
+    path = tmp_path / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if replacement:
+        original = path.read_bytes()
+        assert replacement[0] in original
+        path.write_bytes(original.replace(*replacement))
+    else:
+        path.write_bytes(path.read_bytes() + content if path.exists() else content)
+    result = inspect_sources(tmp_path)
+    assert rule in {finding["rule"] for finding in result["findings"]}

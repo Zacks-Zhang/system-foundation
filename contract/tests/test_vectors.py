@@ -1,0 +1,190 @@
+from __future__ import annotations
+
+import base64
+import hashlib
+
+import pytest
+
+from foundation_contract.errors import ContractError
+from foundation_contract.generator import FORBIDDEN_SIDE_EFFECTS
+from foundation_contract.jsonio import canonicalize, canonicalize_json
+from foundation_contract.semantics import (
+    PREIMAGE_FIELDS,
+    check_compatibility,
+    descriptor_digest,
+    problem_details,
+    validate_descriptor,
+)
+from foundation_contract.workload_jws import (
+    sign_workload_registration_descriptor,
+    verify_workload_registration_descriptor,
+)
+from test_only_trust import TestOnlyTrustView, parse_test_time
+
+
+def _value(vector: dict):
+    if "value" in vector["input"]:
+        return vector["input"]["value"]
+    return base64.b64decode(vector["input"]["raw_base64"])
+
+
+def _expect_rejection(vector: dict, function) -> None:
+    with pytest.raises(ContractError) as caught:
+        function()
+    assert caught.value.error_code == vector["expected"]["error_code"]
+
+
+def _run_vector(vector: dict, vectors: dict) -> None:
+    assert vector["forbidden_side_effects"] == FORBIDDEN_SIDE_EFFECTS
+    operation = vector["operation"]
+    expected = vector["expected"]
+    if operation == "jcs":
+        run = lambda: canonicalize(_value(vector)) if "value" in vector["input"] else canonicalize_json(_value(vector))
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+        else:
+            assert run().hex() == expected["canonical_hex"]
+    elif operation == "descriptor":
+        full = vector["form"] == "full"
+        run = lambda: validate_descriptor(_value(vector), full=full)
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        validated = run()
+        preimage = {field: validated[field] for field in PREIMAGE_FIELDS}
+        if "canonical_hex" in expected:
+            assert canonicalize(preimage).hex() == expected["canonical_hex"]
+        if "digest" in expected:
+            assert descriptor_digest(preimage) == expected["digest"]
+    elif operation == "digest":
+        run = lambda: descriptor_digest(_value(vector), domain=vector.get("domain"))
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+        else:
+            actual = run()
+            if "digest" in expected:
+                assert actual == expected["digest"]
+            if "digest_not_equal" in expected:
+                assert actual != expected["digest_not_equal"]
+            if "canonical_hex" in expected:
+                assert canonicalize(_value(vector)).hex() == expected["canonical_hex"]
+    elif operation == "digest_without_separator":
+        value = _value(vector)
+        wrong = "sha256:" + hashlib.sha256(b"omni.foundation.workload-registration.v1" + canonicalize(value)).hexdigest()
+        assert wrong != expected["digest_not_equal"]
+    elif operation == "workload_jws_sign":
+        inputs = vector["input"]
+        run = lambda: sign_workload_registration_descriptor(
+            inputs["value"],
+            private_key_jwk=inputs["test_only_private_jwk"],
+            kid=inputs["kid"],
+            typ=inputs["typ"],
+        )
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        descriptor = run()
+        preimage = {field: descriptor[field] for field in PREIMAGE_FIELDS}
+        assert canonicalize(preimage).hex() == expected["canonical_hex"]
+        assert descriptor["descriptor_digest"] == expected["digest"]
+        assert descriptor["signatures"] == expected["jws"]
+    elif operation == "workload_jws_verify":
+        inputs = vector["input"]
+
+        def run():
+            return verify_workload_registration_descriptor(
+                inputs["value"],
+                trust_view=TestOnlyTrustView(inputs["test_only_trust"]),
+                issuer=inputs["issuer"],
+                effective_now=parse_test_time(inputs["effective_now"]),
+            )
+
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        result = run()
+        assert result.payload.hex() == expected["canonical_hex"]
+        assert result.descriptor_digest == expected["digest"]
+        assert result.descriptor["signatures"] == expected["jws"]
+        assert list(result.verified_kids) == expected["verified_kids"]
+    elif operation == "compatibility":
+        run = lambda: check_compatibility(**vector["input"])
+        if not expected["accepted"] and "reason" not in expected:
+            _expect_rejection(vector, run)
+        else:
+            result = run()
+            assert result.accepted == expected["accepted"]
+            assert result.error_code == expected["error_code"]
+            assert result.reason == expected.get("reason")
+    elif operation == "problem":
+        inputs = vector["input"]
+        run = lambda: problem_details(
+            inputs["cause"],
+            request_id=inputs["request_id"],
+            instance=inputs["instance"],
+            object_level=inputs["object_level"],
+            idempotent=inputs["idempotent"],
+        )
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        response = run()
+        assert response["body"]["status"] == expected["status"]
+        if "equivalent_to" in expected:
+            other = vectors[expected["equivalent_to"]]["input"]
+            baseline = problem_details(
+                other["cause"],
+                request_id=other["request_id"],
+                instance=other["instance"],
+                object_level=other["object_level"],
+                idempotent=other["idempotent"],
+            )
+            assert response == baseline
+    else:
+        raise AssertionError(f"untested vector operation: {operation}")
+
+
+def test_generated_vectors(vectors: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    import os
+    import socket
+    from pathlib import Path
+
+    from requests.sessions import Session
+
+    effects = []
+
+    def forbidden_effect(*args, **kwargs):
+        effects.append((args, kwargs))
+        raise AssertionError("a vector attempted a file, process, audit or network side effect")
+
+    for target, attribute in (
+        (Path, "write_bytes"),
+        (Path, "write_text"),
+        (Path, "unlink"),
+        (Path, "mkdir"),
+        (os, "write"),
+        (os, "replace"),
+        (os, "remove"),
+        (os, "unlink"),
+        (socket.socket, "send"),
+        (socket.socket, "sendall"),
+        (socket.socket, "sendto"),
+        (Session, "send"),
+    ):
+        monkeypatch.setattr(target, attribute, forbidden_effect)
+    monkeypatch.setattr("urllib.request.urlopen", forbidden_effect)
+    assert len(vectors) >= 45
+    for vector_id, vector in vectors.items():
+        try:
+            _run_vector(vector, vectors)
+        except AssertionError as error:
+            raise AssertionError(f"vector failed: {vector_id}") from error
+    assert effects == []
+
+
+def test_legacy_70_vectors_retain_exact_canonical_bytes(vectors: dict) -> None:
+    legacy = {key: value for key, value in vectors.items() if not key.startswith("workload.jws.")}
+    assert len(legacy) == 70
+    stream = b"\n".join(canonicalize(legacy[key]) for key in sorted(legacy))
+    assert len(stream) == 73239
+    assert hashlib.sha256(stream).hexdigest() == "6f46df642213d209fd76dc9a47c8b2cf56faae05bcfe2b93109fabf413ae8022"

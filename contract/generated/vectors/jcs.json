@@ -1,0 +1,325 @@
+{
+  "artifact_type": "foundation-contract-vectors",
+  "catalog_digest": "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1",
+  "contract_version": "1.0",
+  "source_id": "vectors.jcs.v1",
+  "vector_version": "0.1.0",
+  "vectors": [
+    {
+      "expected": {
+        "accepted": true,
+        "canonical_hex": "7b225c72223a224352222c2231223a226f6e65222c22c2aa223a2266222c22e0bcb3223a225469626574616e222c22e282ac223a224575726f222c22f0908080223a22737572726f67617465227d",
+        "error_code": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "raw_base64": "eyLigqwiOiJFdXJvIiwiXHIiOiJDUiIsIsKqIjoiZiIsIjEiOiJvbmUiLCLgvLMiOiJUaWJldGFuIiwi8JCAgCI6InN1cnJvZ2F0ZSJ9"
+      },
+      "operation": "jcs",
+      "provenance": "RFC 8785 public test data; expected bytes fixed independently",
+      "vector_id": "jcs.rfc8785.unicode-and-control-keys"
+    },
+    {
+      "expected": {
+        "accepted": true,
+        "canonical_hex": "7b22f09f9880223a22656d6f6a69222c22ee8080223a2270726976617465227d",
+        "error_code": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "value": {
+          "": "private",
+          "😀": "emoji"
+        }
+      },
+      "operation": "jcs",
+      "provenance": "RFC 8785 UTF-16 code-unit ordering; U+10000 sorts before U+E000",
+      "vector_id": "jcs.utf16-order-before-codepoint-order"
+    },
+    {
+      "expected": {
+        "accepted": true,
+        "canonical_hex": "7b226e223a3333333333333333332e333333333333337d",
+        "error_code": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "raw_base64": "eyJuIjozMzMzMzMzMzMuMzMzMzMzMjl9"
+      },
+      "operation": "jcs",
+      "provenance": "RFC 8785 number test data; ECMAScript shortest round trip",
+      "vector_id": "jcs.ecmascript.rounding"
+    },
+    {
+      "expected": {
+        "accepted": true,
+        "canonical_hex": "7b226e223a31652b33307d",
+        "error_code": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "raw_base64": "eyJuIjoxRTMwfQ=="
+      },
+      "operation": "jcs",
+      "provenance": "RFC 8785 number test data",
+      "vector_id": "jcs.ecmascript.positive-exponent"
+    },
+    {
+      "expected": {
+        "accepted": true,
+        "canonical_hex": "7b226e223a342e357d",
+        "error_code": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "raw_base64": "eyJuIjo0LjUwfQ=="
+      },
+      "operation": "jcs",
+      "provenance": "RFC 8785 number test data",
+      "vector_id": "jcs.ecmascript.trailing-zero"
+    },
+    {
+      "expected": {
+        "accepted": true,
+        "canonical_hex": "7b226e223a302e3030327d",
+        "error_code": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "raw_base64": "eyJuIjoyZS0zfQ=="
+      },
+      "operation": "jcs",
+      "provenance": "RFC 8785 number test data",
+      "vector_id": "jcs.ecmascript.small-decimal"
+    },
+    {
+      "expected": {
+        "accepted": true,
+        "canonical_hex": "7b226e223a31652d32377d",
+        "error_code": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "raw_base64": "eyJuIjoxZS0yN30="
+      },
+      "operation": "jcs",
+      "provenance": "RFC 8785 number test data",
+      "vector_id": "jcs.ecmascript.small-exponent"
+    },
+    {
+      "expected": {
+        "accepted": true,
+        "canonical_hex": "7b226e223a307d",
+        "error_code": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "raw_base64": "eyJuIjotMH0="
+      },
+      "operation": "jcs",
+      "provenance": "RFC 8785 ECMAScript number serialization",
+      "vector_id": "jcs.ecmascript.negative-zero"
+    },
+    {
+      "expected": {
+        "accepted": true,
+        "canonical_hex": "7b2261223a31652d372c2262223a302e3030303030312c2263223a3130303030303030303030303030303030303030302c2264223a31652b32317d",
+        "error_code": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "raw_base64": "eyJhIjoxZS03LCJiIjoxZS02LCJjIjoxZTIwLCJkIjoxZTIxfQ=="
+      },
+      "operation": "jcs",
+      "provenance": "RFC 8785 ECMAScript fixed/exponential notation boundaries",
+      "vector_id": "jcs.ecmascript.exponent-thresholds"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "raw_base64": "eyJhIjoxLCJhIjoyfQ=="
+      },
+      "operation": "jcs",
+      "provenance": "wire-contract.md:78 raw duplicate information must not be lost",
+      "vector_id": "jcs.reject.top-level-duplicate"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "raw_base64": "eyJvdXRlciI6eyJhIjoxLCJhIjoyfX0="
+      },
+      "operation": "jcs",
+      "provenance": "wire-contract.md:78 nested objects use the same raw gate",
+      "vector_id": "jcs.reject.nested-duplicate"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "raw_base64": "TmFO"
+      },
+      "operation": "jcs",
+      "provenance": "wire-contract.md:30,78 non-finite number",
+      "vector_id": "jcs.reject.nan"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "raw_base64": "SW5maW5pdHk="
+      },
+      "operation": "jcs",
+      "provenance": "wire-contract.md:30,78 non-finite number",
+      "vector_id": "jcs.reject.infinity"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "raw_base64": "MWU5OTk="
+      },
+      "operation": "jcs",
+      "provenance": "wire-contract.md:78 parser overflow must not become Infinity",
+      "vector_id": "jcs.reject.overflow-to-infinity"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "raw_base64": "eyJcdWQ4MDAiOjF9"
+      },
+      "operation": "jcs",
+      "provenance": "wire-contract.md:78 non-Unicode scalar sequence",
+      "vector_id": "jcs.reject.lone-surrogate"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "raw_base64": "/w=="
+      },
+      "operation": "jcs",
+      "provenance": "wire-contract.md:21,78 invalid UTF-8 byte 0xff",
+      "vector_id": "jcs.reject.invalid-utf8"
+    }
+  ]
+}

@@ -1,0 +1,371 @@
+{
+  "artifact_type": "foundation-contract-vectors",
+  "catalog_digest": "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1",
+  "contract_version": "1.0",
+  "source_id": "vectors.problem.v1",
+  "vector_version": "0.1.0",
+  "vectors": [
+    {
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "status": 400
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "cause": "invalid_request",
+        "idempotent": false,
+        "instance": "/v1/foundation/manifests/m1",
+        "object_level": false,
+        "request_id": "req_example"
+      },
+      "operation": "problem",
+      "provenance": "wire-contract.md:1753,1801-1820 stable invalid_request mapping",
+      "vector_id": "problem.invalid-request"
+    },
+    {
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "status": 409
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "cause": "integrity_error",
+        "idempotent": false,
+        "instance": "/v1/foundation/manifests/m1",
+        "object_level": false,
+        "request_id": "req_example"
+      },
+      "operation": "problem",
+      "provenance": "wire-contract.md:1836 stable integrity_error mapping",
+      "vector_id": "problem.integrity-error"
+    },
+    {
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "status": 404
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "cause": "not_found",
+        "idempotent": false,
+        "instance": "/v1/foundation/manifests/m1",
+        "object_level": true,
+        "request_id": "req_example"
+      },
+      "operation": "problem",
+      "provenance": "wire-contract.md:1843-1848 and sdk-design.md:672-680",
+      "vector_id": "problem.object-not-found"
+    },
+    {
+      "expected": {
+        "accepted": true,
+        "equivalent_to": "problem.object-not-found",
+        "error_code": null,
+        "status": 404
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "cause": "forbidden",
+        "idempotent": false,
+        "instance": "/v1/foundation/manifests/m1",
+        "object_level": true,
+        "request_id": "req_example"
+      },
+      "operation": "problem",
+      "provenance": "wire-contract.md:1845 existing but unauthorized has the same full response",
+      "vector_id": "problem.object-forbidden-is-indistinguishable"
+    },
+    {
+      "expected": {
+        "accepted": true,
+        "equivalent_to": "problem.object-not-found",
+        "error_code": null,
+        "status": 404
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "cause": "cross_tenant",
+        "idempotent": false,
+        "instance": "/v1/foundation/manifests/m1",
+        "object_level": true,
+        "request_id": "req_example"
+      },
+      "operation": "problem",
+      "provenance": "wire-contract.md:1845 cross-tenant existence cannot leak through body or headers",
+      "vector_id": "problem.cross-tenant-is-indistinguishable"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "status": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "cause": "invalid_request",
+        "idempotent": false,
+        "instance": "",
+        "object_level": false,
+        "request_id": "req_example"
+      },
+      "operation": "problem",
+      "provenance": "wire-contract.md:2206-2218 instance only permits an absolute URI or request path",
+      "vector_id": "problem.invalid-instance-empty-string"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "status": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "cause": "invalid_request",
+        "idempotent": false,
+        "instance": false,
+        "object_level": false,
+        "request_id": "req_example"
+      },
+      "operation": "problem",
+      "provenance": "wire-contract.md:2206-2218 instance must be a string URI or path",
+      "vector_id": "problem.invalid-instance-false"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "status": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "cause": "invalid_request",
+        "idempotent": false,
+        "instance": 0,
+        "object_level": false,
+        "request_id": "req_example"
+      },
+      "operation": "problem",
+      "provenance": "wire-contract.md:2206-2218 zero must not be replaced by a default URN",
+      "vector_id": "problem.invalid-instance-zero"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "status": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "cause": "invalid_request",
+        "idempotent": false,
+        "instance": [],
+        "object_level": false,
+        "request_id": "req_example"
+      },
+      "operation": "problem",
+      "provenance": "wire-contract.md:2206-2218 arrays are not valid instance values",
+      "vector_id": "problem.invalid-instance-array"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "status": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "cause": "invalid_request",
+        "idempotent": false,
+        "instance": {},
+        "object_level": false,
+        "request_id": "req_example"
+      },
+      "operation": "problem",
+      "provenance": "wire-contract.md:2206-2218 objects are not valid instance values",
+      "vector_id": "problem.invalid-instance-object"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "status": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "cause": "not_found",
+        "idempotent": false,
+        "instance": "",
+        "object_level": true,
+        "request_id": "req_example"
+      },
+      "operation": "problem",
+      "provenance": "wire-contract.md:1843-1848,2206-2218 object-level default applies only when instance is absent",
+      "vector_id": "problem.object-not-found-invalid-instance-empty-string"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "status": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "cause": "not_found",
+        "idempotent": false,
+        "instance": false,
+        "object_level": true,
+        "request_id": "req_example"
+      },
+      "operation": "problem",
+      "provenance": "wire-contract.md:1843-1848,2206-2218 object-level false is not an absent instance",
+      "vector_id": "problem.object-not-found-invalid-instance-false"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "status": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "cause": "not_found",
+        "idempotent": false,
+        "instance": 0,
+        "object_level": true,
+        "request_id": "req_example"
+      },
+      "operation": "problem",
+      "provenance": "wire-contract.md:1843-1848,2206-2218 object-level zero is not an absent instance",
+      "vector_id": "problem.object-not-found-invalid-instance-zero"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "status": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "cause": "not_found",
+        "idempotent": false,
+        "instance": [],
+        "object_level": true,
+        "request_id": "req_example"
+      },
+      "operation": "problem",
+      "provenance": "wire-contract.md:1843-1848,2206-2218 object-level arrays are invalid instance values",
+      "vector_id": "problem.object-not-found-invalid-instance-array"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "status": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "cause": "not_found",
+        "idempotent": false,
+        "instance": {},
+        "object_level": true,
+        "request_id": "req_example"
+      },
+      "operation": "problem",
+      "provenance": "wire-contract.md:1843-1848,2206-2218 object-level objects are invalid instance values",
+      "vector_id": "problem.object-not-found-invalid-instance-object"
+    }
+  ]
+}
