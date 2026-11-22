@@ -155,14 +155,35 @@ def test_trust_lookup_precedes_payload_decoding(
     assert caught.value.error_code == "unauthenticated"
 
 
-def test_signing_rejects_mismatched_private_and_public_jwk(vectors: dict[str, dict]) -> None:
-    vector = vectors["workload.jws.golden.sign-one"]
+def test_signing_rejects_mismatched_private_and_public_jwk(
+    vectors: dict[str, dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vector = vectors["workload.jws.reject.signing.private-jwk-public-mismatch"]
+
+    def forbidden_signing(*args, **kwargs):
+        raise AssertionError("Ed25519 signing was reached with mismatched JWK members")
+
+    monkeypatch.setattr(workload_jws.Ed25519PrivateKey, "sign", forbidden_signing)
     inputs = vector["input"]
-    key = copy.deepcopy(inputs["test_only_private_jwk"])
-    other = vectors["workload.jws.golden.verify-one"]["input"]["test_only_trust"]["keys"][1]
-    key["x"] = other["public_key_jwk"]["x"]
     with pytest.raises(ContractError) as caught:
         sign_workload_registration_descriptor(
-            inputs["value"], private_key_jwk=key, kid=inputs["kid"], typ=inputs["typ"]
+            inputs["value"], private_key_jwk=inputs["test_only_private_jwk"], kid=inputs["kid"], typ=inputs["typ"]
+        )
+    assert caught.value.error_code == "invalid_request"
+
+
+def test_signing_enforces_compact_output_boundary(vectors: dict[str, dict]) -> None:
+    inputs = vectors["workload.jws.golden.sign-one"]["input"]
+    value = copy.deepcopy(inputs["value"])
+    value["workload_id"] = "wl_examplex"
+    descriptor = sign_workload_registration_descriptor(
+        value, private_key_jwk=inputs["test_only_private_jwk"], kid=inputs["kid"], typ="a" * 11766
+    )
+    assert descriptor["descriptor_digest"] == "sha256:5c55405a502bceddff7f23c06a2af327b97f3f7be00e2cdc43e6653345029263"
+    assert len(descriptor["signatures"][0]) == 16384
+    workload_jws.validate_descriptor(descriptor, full=True)
+    with pytest.raises(ContractError) as caught:
+        sign_workload_registration_descriptor(
+            value, private_key_jwk=inputs["test_only_private_jwk"], kid=inputs["kid"], typ="a" * 11767
         )
     assert caught.value.error_code == "invalid_request"

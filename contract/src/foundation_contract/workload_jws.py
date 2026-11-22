@@ -9,6 +9,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping, Protocol
 
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from joserfc import jwk, jws
 from joserfc.errors import JoseError
 
@@ -113,8 +115,15 @@ def _private_jwk(value: Any) -> jwk.OKPKey:
     if not isinstance(value, Mapping) or set(value) != PRIVATE_JWK_FIELDS:
         raise _invalid("signing key must be a closed four-member private OKP JWK")
     key = _public_jwk({field: value[field] for field in PUBLIC_JWK_FIELDS})
-    if not isinstance(value["d"], str) or len(_decode_base64url(value["d"], "private JWK d")) != 32:
+    if not isinstance(value["d"], str):
+        raise _invalid("private JWK d must be a string")
+    private_bytes = _decode_base64url(value["d"], "private JWK d")
+    if len(private_bytes) != 32:
         raise _invalid("Ed25519 private key must contain 32 bytes")
+    derived = Ed25519PrivateKey.from_private_bytes(private_bytes).public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+    expected = _decode_base64url(key["x"], "public JWK x")
+    if derived != expected:
+        raise _invalid("private JWK public and private members do not match")
     key["d"] = value["d"]
     try:
         return jwk.OKPKey.import_key(key)
@@ -151,6 +160,8 @@ def sign_workload_registration_descriptor(
         signature = jws.serialize_compact(header, payload, key, registry=JWS_REGISTRY)
     except (JoseError, TypeError, ValueError) as error:
         raise _invalid("Ed25519 Compact JWS signing failed") from error
+    if not signature.isascii() or len(signature) > 16384:
+        raise _invalid("signature must be an ASCII Compact JWS within the schema size limit")
     digest = "sha256:" + hashlib.sha256(domain.encode("utf-8") + b"\x00" + payload).hexdigest()
     return {**preimage, "descriptor_digest": digest, "signatures": [signature]}
 

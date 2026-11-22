@@ -41,7 +41,7 @@ def _assert_result(vector: dict, result: dict, vectors: dict[str, dict]) -> None
         assert result["problem"] == run_vector(vectors[expected["equivalent_to"]])["problem"]
 
 
-def test_all_143_vectors_and_rejection_zero_side_effects(
+def test_all_145_vectors_and_rejection_zero_side_effects(
     vectors: dict[str, dict], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def forbidden_effect(*args, **kwargs):
@@ -65,7 +65,7 @@ def test_all_143_vectors_and_rejection_zero_side_effects(
     monkeypatch.setattr("http.client.HTTPConnection.request", forbidden_effect)
     monkeypatch.setattr("http.client.HTTPSConnection.request", forbidden_effect)
     results = {vector_id: run_vector(vector) for vector_id, vector in vectors.items()}
-    assert len(results) == 143
+    assert len(results) == 145
     for vector_id, result in results.items():
         _assert_result(vectors[vector_id], result, vectors)
 
@@ -110,5 +110,5 @@ def test_probe_cli_emits_stable_json_for_every_file(
             assert set(result) >= {"vector_id", "canonical_hex", "digest", "accepted", "error_code"}
             _assert_result(vector, result, vectors)
             seen.append(result["vector_id"])
-    assert len(seen) == 143
+    assert len(seen) == 145
     assert set(seen) == set(vectors)

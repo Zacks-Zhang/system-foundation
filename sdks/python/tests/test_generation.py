@@ -23,7 +23,7 @@ def test_checked_in_generated_files_and_source_digests(repository_root: Path) ->
     output = repository_root / "sdks/python/src/foundation_sdk/_generated"
     assert main(["--catalog", str(catalog), "--output", str(output), "--check"]) == 0
     assert CATALOG_FILE_SHA256 == "sha256:" + hashlib.sha256(catalog.read_bytes()).hexdigest()
-    assert CATALOG_DIGEST == "sha256:21db920993622c0920316a8e77909f0750022e34e69b49b991c3f4042bc56552"
+    assert CATALOG_DIGEST == "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1"
 
 
 def test_generation_is_reproducible_and_detects_drift(repository_root: Path, tmp_path: Path) -> None:

@@ -29,7 +29,7 @@ npm run build
 node scripts/check-package.mjs
 ```
 
-测试逐一执行 catalog 指定的五份向量，共 143 条，其中 Descriptor JWS 为 73 条。`dist/conformance.js` 是本地 probe：
+测试逐一执行 catalog 指定的五份向量，共 145 条，其中 Descriptor JWS 为 75 条。`dist/conformance.js` 是本地 probe：
 
 ```sh
 node dist/conformance.js \

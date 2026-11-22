@@ -18,6 +18,7 @@ import {
 
 const ID = /^[a-z][a-z0-9_-]{0,127}$/;
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
+const ASCII = /^[\x00-\x7F]*$/;
 const REQUIRED_HEADER = ["alg", "kid", "typ", "contract_version", "digest_domain"] as const;
 const ALLOWED_HEADER = new Set([...REQUIRED_HEADER, "b64", "crit"]);
 const PUBLIC_JWK_FIELDS = ["crv", "kty", "x"];
@@ -264,6 +265,9 @@ export function signWorkloadRegistrationDescriptor(
     throw invalidRequest("Ed25519 Compact JWS signing failed");
   }
   const compact = `${new TextDecoder().decode(signingInput)}.${encodeBase64url(signature)}`;
+  if (!ASCII.test(compact) || compact.length > MAX_COMPACT_LENGTH) {
+    throw invalidRequest("signature must be an ASCII Compact JWS within the schema size limit");
+  }
   return {
     ...preimage,
     descriptor_digest: descriptorDigestFromPayload(payload),

@@ -161,7 +161,7 @@
         ],
         "title": "Problem",
         "type": "object",
-        "x-catalog-digest": "sha256:21db920993622c0920316a8e77909f0750022e34e69b49b991c3f4042bc56552",
+        "x-catalog-digest": "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1",
         "x-contract-version": "1.0",
         "x-source-id": "schema.problem.v1"
       },
@@ -221,7 +221,7 @@
         ],
         "title": "WorkloadRegistrationDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:21db920993622c0920316a8e77909f0750022e34e69b49b991c3f4042bc56552",
+        "x-catalog-digest": "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1",
         "x-contract-version": "1.0",
         "x-source-id": "schema.workload-registration-descriptor.v1"
       },
@@ -265,7 +265,7 @@
         ],
         "title": "WorkloadRegistrationDescriptorPreimage",
         "type": "object",
-        "x-catalog-digest": "sha256:21db920993622c0920316a8e77909f0750022e34e69b49b991c3f4042bc56552",
+        "x-catalog-digest": "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1",
         "x-contract-version": "1.0",
         "x-source-id": "schema.workload-registration-descriptor-preimage.v1"
       }
@@ -274,7 +274,7 @@
   "info": {
     "title": "Foundation FC-01A partial contract",
     "version": "0.1.0",
-    "x-catalog-digest": "sha256:21db920993622c0920316a8e77909f0750022e34e69b49b991c3f4042bc56552",
+    "x-catalog-digest": "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1",
     "x-contract-version": "1.0",
     "x-source-id": "catalog.fc-01a.v1"
   },

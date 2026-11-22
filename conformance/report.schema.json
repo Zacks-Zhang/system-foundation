@@ -20,8 +20,8 @@
         "path": {"type": "string"},
         "sha256": {"$ref": "#/$defs/hash"},
         "catalog_version": {"type": "string"},
-        "catalog_digest": {"const": "sha256:21db920993622c0920316a8e77909f0750022e34e69b49b991c3f4042bc56552"},
-        "recomputed_catalog_digest": {"const": "sha256:21db920993622c0920316a8e77909f0750022e34e69b49b991c3f4042bc56552"},
+        "catalog_digest": {"const": "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1"},
+        "recomputed_catalog_digest": {"const": "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1"},
         "digest_algorithm": {"const": "artifact-identities-rfc8785-sha256-v1"}
       }
     },
@@ -123,9 +123,9 @@
         "name": {"const": "descriptor-jws-cross-language-l0-v1"},
         "requirement": {"const": "FC-S0"},
         "level": {"const": "L0"},
-        "vector_count": {"const": 143},
+        "vector_count": {"const": 145},
         "accepted_count": {"const": 34},
-        "rejected_count": {"const": 109},
+        "rejected_count": {"const": 111},
         "five_fields": {"const": ["vector_id", "canonical_hex", "digest", "accepted", "error_code"]},
         "jws_fields": {"const": ["jws", "verified_kids"]},
         "rejected_empty_projection": {"const": true},
@@ -134,15 +134,15 @@
           "additionalProperties": false,
           "required": ["vector_count", "sign_accepted_count", "verify_accepted_count", "rejected_count"],
           "properties": {
-            "vector_count": {"const": 73},
+            "vector_count": {"const": 75},
             "sign_accepted_count": {"const": 1},
             "verify_accepted_count": {"const": 5},
-            "rejected_count": {"const": 67}
+            "rejected_count": {"const": 69}
           }
         }
       }
     },
-    "vectors": {"type": "array", "minItems": 143, "maxItems": 143, "items": {"$ref": "#/$defs/comparison"}},
+    "vectors": {"type": "array", "minItems": 145, "maxItems": 145, "items": {"$ref": "#/$defs/comparison"}},
     "problem": {
       "type": "object",
       "additionalProperties": false,

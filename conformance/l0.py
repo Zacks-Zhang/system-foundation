@@ -26,10 +26,10 @@ EXPECTED_COUNTS = {
     "compatibility.json": 11,
     "problem.json": 15,
     "workload-registration.json": 28,
-    "workload-registration-jws.json": 73,
+    "workload-registration-jws.json": 75,
 }
 JWS_FILENAME = "workload-registration-jws.json"
-EXPECTED_CATALOG_DIGEST = "sha256:21db920993622c0920316a8e77909f0750022e34e69b49b991c3f4042bc56552"
+EXPECTED_CATALOG_DIGEST = "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1"
 CATALOG_DIGEST_ALGORITHM = "artifact-identities-rfc8785-sha256-v1"
 CATALOG_DIGEST_SCOPE = "catalog identity only; artifact content hashes are excluded to avoid a hash cycle"
 ARTIFACT_IDENTITY_FIELDS = ("path", "kind", "source_id", "contract_version")
@@ -452,12 +452,12 @@ def main() -> int:
             "accepted_count": accepted,
             "rejected_count": len(file_comparisons) - accepted,
         })
-    if len(comparisons) != 143 or len({comparison["vector_id"] for comparison in comparisons}) != 143:
-        raise ComparisonError(f"expected 143 unique vectors, got {len(comparisons)}")
+    if len(comparisons) != 145 or len({comparison["vector_id"] for comparison in comparisons}) != 145:
+        raise ComparisonError(f"expected 145 unique vectors, got {len(comparisons)}")
     accepted_count = sum(comparison["python"]["accepted"] for comparison in comparisons)
     rejected_count = len(comparisons) - accepted_count
-    if (accepted_count, rejected_count) != (34, 109):
-        raise ComparisonError(f"expected 34 accepted and 109 rejected, got {accepted_count}/{rejected_count}")
+    if (accepted_count, rejected_count) != (34, 111):
+        raise ComparisonError(f"expected 34 accepted and 111 rejected, got {accepted_count}/{rejected_count}")
     jws_comparisons = [
         comparison for comparison in comparisons
         if comparison["operation"].startswith("workload_jws_")
@@ -471,9 +471,9 @@ def main() -> int:
         for comparison in jws_comparisons
     )
     jws_rejected = sum(not comparison["python"]["accepted"] for comparison in jws_comparisons)
-    if (len(jws_comparisons), jws_sign_accepted, jws_verify_accepted, jws_rejected) != (73, 1, 5, 67):
+    if (len(jws_comparisons), jws_sign_accepted, jws_verify_accepted, jws_rejected) != (75, 1, 5, 69):
         raise ComparisonError(
-            "expected JWS 73=1 sign accepted+5 verify accepted+67 rejected, got "
+            "expected JWS 75=1 sign accepted+5 verify accepted+69 rejected, got "
             f"{len(jws_comparisons)}={jws_sign_accepted}+{jws_verify_accepted}+{jws_rejected}"
         )
     if jws_document is None or jws_path is None:
@@ -529,14 +529,14 @@ def main() -> int:
             "name": "descriptor-jws-cross-language-l0-v1",
             "requirement": "FC-S0",
             "level": "L0",
-            "vector_count": 143,
+            "vector_count": 145,
             "accepted_count": accepted_count,
             "rejected_count": rejected_count,
             "five_fields": list(FIELDS),
             "jws_fields": list(JWS_FIELDS),
             "rejected_empty_projection": True,
             "jws": {
-                "vector_count": 73,
+                "vector_count": 75,
                 "sign_accepted_count": jws_sign_accepted,
                 "verify_accepted_count": jws_verify_accepted,
                 "rejected_count": jws_rejected,
@@ -558,10 +558,10 @@ def main() -> int:
     print(json.dumps({
         "status": "PASS",
         "scope": "FC-04B/FC-S0-L0",
-        "vectors": 143,
+        "vectors": 145,
         "accepted": accepted_count,
         "rejected": rejected_count,
-        "jws": {"vectors": 73, "sign_accepted": jws_sign_accepted, "verify_accepted": jws_verify_accepted, "rejected": jws_rejected},
+        "jws": {"vectors": 75, "sign_accepted": jws_sign_accepted, "verify_accepted": jws_verify_accepted, "rejected": jws_rejected},
         "problem": problem["positive_count"],
         "problem_negatives": problem["negative_invalid_request_count"],
         "object_level_equivalences": len(problem["object_level_equivalences"]),

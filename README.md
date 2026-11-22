@@ -15,7 +15,7 @@ system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权�
 - [TypeScript SDK](sdks/typescript/README.md)：Node.js 的生成类型、Descriptor JWS 签名/验签和 Problem 公共 API；当前不包含 Web 运行时。
 - [L0 conformance](conformance/README.md)：比较 Python/TypeScript 结果，并验证 wheel、sdist 和 npm tarball 的内容及隔离安装。
 
-FC-S0 L0 的 143 条跨语言向量包含 34 条 accepted 和 109 条 rejected；其中 73 条 Descriptor JWS 向量包含 1 条签名、5 条验签正例和 67 条负例。另有 5 个完整 Problem 正例、10 个 `invalid_request` 负例和 2 个对象级 404 等价性检查。三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball。以上结果只证明所记录契约与制品的 L0 行为，不构成生产互操作或准入证明。
+FC-S0 L0 的 145 条跨语言向量包含 34 条 accepted 和 111 条 rejected；其中 75 条 Descriptor JWS 向量包含 1 条签名、5 条验签正例和 69 条负例，覆盖私钥 JWK d/x 不一致和签名输出超过 16384 ASCII 上限的拒绝路径。另有 5 个完整 Problem 正例、10 个 `invalid_request` 负例和 2 个对象级 404 等价性检查。三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball。以上结果只证明所记录契约与制品的 L0 行为，不构成生产互操作或准入证明。
 
 当前未发布正式版本。Python 和 TypeScript 命令构建的是本地产物，TypeScript 包仍标记为 `private`。生产 TrustBundle/bootstrap、真实密钥管理、`registration_revision` 首次分配、完整线对象/API、真实 Foundation/L2/L3、生产部署、安全、性能、灾备、签名发布和生产准入均为 **UNCOVERED**。
 

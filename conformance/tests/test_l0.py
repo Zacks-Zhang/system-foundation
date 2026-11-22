@@ -417,7 +417,7 @@ def test_openapi_catalog_digest_binding_tamper_fails_cli(tmp_path, mutation):
 def test_catalog_identity_digest_known_answer():
     catalog_path = Path(__file__).parents[2] / "contract/generated/catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-    assert _recompute_catalog_digest(catalog) == "sha256:21db920993622c0920316a8e77909f0750022e34e69b49b991c3f4042bc56552"
+    assert _recompute_catalog_digest(catalog) == "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1"
 
 
 def test_report_schema_is_valid():

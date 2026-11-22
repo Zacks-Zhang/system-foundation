@@ -5,6 +5,7 @@ import { ed25519 } from "@noble/curves/ed25519.js";
 
 import {
   signWorkloadRegistrationDescriptor,
+  validateDescriptor,
   verifyWorkloadRegistrationDescriptor,
 } from "../dist/index.js";
 import { parseTestTime, TestOnlyTrustView } from "../dist/test-only-trust.js";
@@ -120,17 +121,34 @@ test("all valid signatures must cover identical payload bytes", () => {
   }), "invalid_request");
 });
 
-test("signing rejects a mismatched private and public JWK member", () => {
-  const vector = vectorById.get("workload.jws.golden.sign-one");
-  const privateKeyJwk = {
-    ...vector.input.test_only_private_jwk,
-    x: "dfwkiZUoPtvScvY6b8pWmewTFmnmdx15Qc9qpQ3-awc",
-  };
-  assertContractError(() => signWorkloadRegistrationDescriptor(vector.input.value, {
-    privateKeyJwk,
+test("signing rejects a mismatched private and public JWK before signing", () => {
+  const vector = vectorById.get("workload.jws.reject.signing.private-jwk-public-mismatch");
+  const options = {
+    privateKeyJwk: vector.input.test_only_private_jwk,
     kid: vector.input.kid,
-    typ: vector.input.typ,
-  }));
+    get typ() {
+      assert.fail("later signing options were read with mismatched JWK members");
+    },
+  };
+  assertContractError(
+    () => signWorkloadRegistrationDescriptor(vector.input.value, options),
+    vector.expected.error_code,
+  );
+});
+
+test("signing enforces the Compact JWS output boundary", () => {
+  const { input } = vectorById.get("workload.jws.golden.sign-one");
+  const value = { ...input.value, workload_id: "wl_examplex" };
+  const signWithTypLength = (length) => signWorkloadRegistrationDescriptor(value, {
+    privateKeyJwk: input.test_only_private_jwk,
+    kid: input.kid,
+    typ: "a".repeat(length),
+  });
+  const descriptor = signWithTypLength(11766);
+  assert.equal(descriptor.descriptor_digest, "sha256:5c55405a502bceddff7f23c06a2af327b97f3f7be00e2cdc43e6653345029263");
+  assert.equal(descriptor.signatures[0].length, 16384);
+  validateDescriptor(descriptor, { full: true });
+  assertContractError(() => signWithTypLength(11767));
 });
 
 test("Compact and kid grammars reject trailing line terminators", () => {

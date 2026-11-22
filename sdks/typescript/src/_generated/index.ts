@@ -62,67 +62,67 @@ export const generatedCatalog = {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/problem.json",
-      "sha256": "sha256:fe0ca5710109f2aa6697d02fe81d3a89c8ee2c2e07453844d26537a66ae161d7",
+      "sha256": "sha256:6d9ddf9bf4c99bd686f8b001a5c5d6940b489dac0cddce04cf28a1bab33c4f6c",
       "source_id": "schema.problem.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/workload-registration-descriptor-preimage.json",
-      "sha256": "sha256:f4d5f4c6b4766dd2a7e085867d119189b0a02ad2bd7ab60f4d39656c936e2416",
+      "sha256": "sha256:5110560736afa24692b2137d501721a47be656f105ca333accd1c776e26c98db",
       "source_id": "schema.workload-registration-descriptor-preimage.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/workload-registration-descriptor.json",
-      "sha256": "sha256:652c730fceae16718402e2a458434a3462e6ecb401e81449d5ee3106206f9bea",
+      "sha256": "sha256:baf0ff318fb2064a7367131f564cd2b926995a3a9d061cb4b148e07f3e2c63c2",
       "source_id": "schema.workload-registration-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "openapi",
       "path": "openapi/foundation.json",
-      "sha256": "sha256:68e9f0e56338954122b503d056783f1fe3ea2f616c99d1753ddc3050fa24cd43",
+      "sha256": "sha256:d0d00f91383cb9d475fcb875c59a361254cb9dd2c223d24cd36e6593c0be3660",
       "source_id": "catalog.fc-01a.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/compatibility.json",
-      "sha256": "sha256:bb15aa1e73783dca49ad86f8fcb1d746d3cc7366f0ac56dcf9ec40b204636015",
+      "sha256": "sha256:42051994a29b38a9e97e38a8eda7bd2bc58d3b0b4a8925db92a7c470405da05f",
       "source_id": "vectors.compatibility.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/jcs.json",
-      "sha256": "sha256:c9e82aa1fd1f2a90a8c6e3dd93173db503dadba45a5e069d753b5c5322912fc8",
+      "sha256": "sha256:0b92778556dda5f8ea75424bba11017154e85e1d88c5c24086827ffb778084f5",
       "source_id": "vectors.jcs.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/problem.json",
-      "sha256": "sha256:ccac25ede1fea248b457c8ca11b97743c74df32c48e3ad158e4af2801e6350db",
+      "sha256": "sha256:0485919bacb97e2a2d85d420fd9c02d2bbc38cf6d96ed4f1c7fa2ea766182f19",
       "source_id": "vectors.problem.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/workload-registration-jws.json",
-      "sha256": "sha256:5f3ef7608d39579dbe5f20a614ee099fb2eb83e9307159610c4ddb496f19fe51",
+      "sha256": "sha256:9e7bf4c49e3989cec48d83487bede481c11a971d7eaee3691c11d6d023106af7",
       "source_id": "vectors.workload-registration-jws.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/workload-registration.json",
-      "sha256": "sha256:bdf3713921d8270f1ebffe4316d8a2e1412e076d4f80972984997c15865c0b33",
+      "sha256": "sha256:b03831a42d5faa629fade8afd73c80f1506567db36c513922592332995c663e9",
       "source_id": "vectors.workload-registration.v1"
     }
   ],
-  "catalog_digest": "sha256:21db920993622c0920316a8e77909f0750022e34e69b49b991c3f4042bc56552",
+  "catalog_digest": "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1",
   "catalog_version": "0.1.0",
   "contract_version": "1.0",
   "digest_scope": "catalog identity only; artifact content hashes are excluded to avoid a hash cycle",
@@ -247,7 +247,7 @@ export const generatedCatalog = {
   "schema_version": "0.1.0",
   "source": {
     "path": "docs/design/foundation/wire-contract.md",
-    "sha256": "660cc0222ae24217a552979e719b58bd80592358119108be00fe81f68929d5f1"
+    "sha256": "063bf24867a9d69953376976b0f5466f75ba454d62e19810725b9325b662c3bc"
   },
   "uncovered": [
     "registration_revision 首次分配值",
@@ -264,21 +264,21 @@ export const generatedCatalog = {
 export const sourceDigests = {
   "catalog": {
     "path": "catalog.json",
-    "sha256": "sha256:06c84e35e960647184746e63d271dd535b19e2aa55b869f7881068ecc687acd1"
+    "sha256": "sha256:a94d481c1d37a3612ca857e15e59dcf67eab7ad45bc9b207063780bc060a4401"
   },
-  "catalogDigest": "sha256:21db920993622c0920316a8e77909f0750022e34e69b49b991c3f4042bc56552",
+  "catalogDigest": "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1",
   "schemas": [
     {
       "path": "json-schema/workload-registration-descriptor-preimage.json",
-      "sha256": "sha256:f4d5f4c6b4766dd2a7e085867d119189b0a02ad2bd7ab60f4d39656c936e2416"
+      "sha256": "sha256:5110560736afa24692b2137d501721a47be656f105ca333accd1c776e26c98db"
     },
     {
       "path": "json-schema/workload-registration-descriptor.json",
-      "sha256": "sha256:652c730fceae16718402e2a458434a3462e6ecb401e81449d5ee3106206f9bea"
+      "sha256": "sha256:baf0ff318fb2064a7367131f564cd2b926995a3a9d061cb4b148e07f3e2c63c2"
     },
     {
       "path": "json-schema/problem.json",
-      "sha256": "sha256:fe0ca5710109f2aa6697d02fe81d3a89c8ee2c2e07453844d26537a66ae161d7"
+      "sha256": "sha256:6d9ddf9bf4c99bd686f8b001a5c5d6940b489dac0cddce04cf28a1bab33c4f6c"
     }
   ]
 } as const;
@@ -323,7 +323,7 @@ export const descriptorPreimageSchema = {
   ],
   "title": "WorkloadRegistrationDescriptorPreimage",
   "type": "object",
-  "x-catalog-digest": "sha256:21db920993622c0920316a8e77909f0750022e34e69b49b991c3f4042bc56552",
+  "x-catalog-digest": "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1",
   "x-contract-version": "1.0",
   "x-source-id": "schema.workload-registration-descriptor-preimage.v1"
 } as const;
@@ -393,7 +393,7 @@ export const descriptorSchema = {
   ],
   "title": "WorkloadRegistrationDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:21db920993622c0920316a8e77909f0750022e34e69b49b991c3f4042bc56552",
+  "x-catalog-digest": "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1",
   "x-contract-version": "1.0",
   "x-source-id": "schema.workload-registration-descriptor.v1"
 } as const;
@@ -569,7 +569,7 @@ export const problemSchema = {
   ],
   "title": "Problem",
   "type": "object",
-  "x-catalog-digest": "sha256:21db920993622c0920316a8e77909f0750022e34e69b49b991c3f4042bc56552",
+  "x-catalog-digest": "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1",
   "x-contract-version": "1.0",
   "x-source-id": "schema.problem.v1"
 } as const;

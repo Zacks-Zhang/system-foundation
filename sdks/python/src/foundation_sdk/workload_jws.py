@@ -161,6 +161,8 @@ def sign_workload_registration_descriptor(
     signing_input = protected.encode("ascii") + b"." + _encode_base64url(payload).encode("ascii")
     signature = _encode_base64url(key.sign(signing_input))
     compact = signing_input.decode("ascii") + "." + signature
+    if not compact.isascii() or len(compact) > 16384:
+        raise _invalid("signature must be an ASCII Compact JWS within the schema size limit")
     return {
         **preimage,
         "descriptor_digest": descriptor_digest(preimage),

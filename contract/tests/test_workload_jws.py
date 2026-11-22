@@ -122,3 +122,37 @@ def test_workload_thumbprint_is_never_used_as_foundation_signing_kid(vectors: di
     result = _verify(vector, trust)
     assert trust.kids == ["foundation-registration-test-1"]
     assert trust.kids[0] != result.descriptor["workload_key_thumbprint"]
+
+
+def test_signing_rejects_mismatched_private_and_public_jwk_before_signing(
+    vectors: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vector = vectors["workload.jws.reject.signing.private-jwk-public-mismatch"]
+
+    def forbidden_signing(*args, **kwargs):
+        raise AssertionError("Compact JWS signing was reached with mismatched JWK members")
+
+    monkeypatch.setattr(workload_jws.jws, "serialize_compact", forbidden_signing)
+    inputs = vector["input"]
+    with pytest.raises(ContractError) as caught:
+        workload_jws.sign_workload_registration_descriptor(
+            inputs["value"], private_key_jwk=inputs["test_only_private_jwk"], kid=inputs["kid"], typ=inputs["typ"]
+        )
+    assert caught.value.error_code == "invalid_request"
+
+
+def test_signing_enforces_compact_output_boundary(vectors: dict) -> None:
+    inputs = vectors["workload.jws.golden.sign-one"]["input"]
+    value = copy.deepcopy(inputs["value"])
+    value["workload_id"] = "wl_examplex"
+    descriptor = workload_jws.sign_workload_registration_descriptor(
+        value, private_key_jwk=inputs["test_only_private_jwk"], kid=inputs["kid"], typ="a" * 11766
+    )
+    assert descriptor["descriptor_digest"] == "sha256:5c55405a502bceddff7f23c06a2af327b97f3f7be00e2cdc43e6653345029263"
+    assert len(descriptor["signatures"][0]) == 16384
+    workload_jws.validate_descriptor(descriptor, full=True)
+    with pytest.raises(ContractError) as caught:
+        workload_jws.sign_workload_registration_descriptor(
+            value, private_key_jwk=inputs["test_only_private_jwk"], kid=inputs["kid"], typ="a" * 11767
+        )
+    assert caught.value.error_code == "invalid_request"
