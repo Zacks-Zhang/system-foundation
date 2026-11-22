@@ -22,11 +22,13 @@ def _revision_schemas(value):
             yield from _revision_schemas(item)
 
 
-def test_all_three_generated_revision_schemas_enforce_uint64_themselves() -> None:
+def test_all_five_generated_revision_schemas_enforce_uint64_themselves() -> None:
     schemas = []
     for path in (GENERATED / "json-schema").glob("*.json"):
         schemas.extend(_revision_schemas(json.loads(path.read_bytes())))
-    assert len(schemas) == 3
+    assert len(schemas) == 5
+    registration_facts = json.loads((GENERATED / "json-schema/registration-facts.json").read_bytes())
+    assert len(list(_revision_schemas(registration_facts))) == 2
     accepted = [
         "0",
         "1",

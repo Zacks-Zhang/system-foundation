@@ -6,8 +6,10 @@ import {
   checkCompatibility,
   descriptorDigest,
   mapError,
+  registrationFactsDigest,
   signWorkloadRegistrationDescriptor,
   validateDescriptor,
+  validateRegistrationFacts,
   verifyWorkloadRegistrationDescriptor,
 } from "../dist/index.js";
 import { parseTestTime, TestOnlyTrustView } from "../dist/test-only-trust.js";
@@ -100,6 +102,26 @@ export function runVector(vector) {
     if (Object.hasOwn(expected, "equivalent_to")) {
       assert.deepEqual(response, mapError({ ...vectorById.get(expected.equivalent_to).input }));
     }
+    return;
+  }
+
+  if (
+    vector.operation === "registration_facts_read" ||
+    vector.operation === "registration_facts_execute"
+  ) {
+    const run = () => validateRegistrationFacts(input, {
+      expectedManifestDigest: vector.input.expected_manifest_digest,
+      expectedWorkloadId: vector.input.expected_workload_id,
+      registrationFactsDigest: vector.input.registration_facts_digest,
+      executable: vector.operation === "registration_facts_execute",
+    });
+    if (!expected.accepted) {
+      assertContractError(run, expected.error_code);
+      return;
+    }
+    const facts = run();
+    assert.equal(hex(canonicalize(facts)), expected.canonical_hex);
+    assert.equal(registrationFactsDigest(facts), expected.digest);
     return;
   }
 

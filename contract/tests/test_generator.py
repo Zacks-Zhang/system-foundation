@@ -163,6 +163,22 @@ def test_final_catalog_validates(monkeypatch: pytest.MonkeyPatch) -> None:
     assert all(path.is_file() for path in GENERATED.rglob("*.json"))
 
 
+def test_registration_facts_machine_slice_preserves_contract_compatibility() -> None:
+    specification = parse_specification(SOURCE.read_text(encoding="utf-8"))
+    assert specification.catalog["reader_minor"] == 0
+    assert specification.catalog["features"] == ["approval-grant-v1", "resource-instance-digest-v1"]
+    assert specification.catalog["registration_facts_digest_domain"] == "omni.foundation.registration-facts.v1"
+    schema = next(block.schema for block in specification.schemas if block.name == "RegistrationFacts")
+    assert set(schema["properties"]) == {"manifest", "workload"}
+    manifest = schema["properties"]["manifest"]
+    workload = schema["properties"]["workload"]
+    assert manifest["properties"]["state"]["enum"] == ["ACCEPTED", "ACTIVE", "DISABLED", "REVOKED"]
+    assert workload["properties"]["state"]["enum"] == ["ACTIVE", "DISABLED", "REVOKED"]
+    assert manifest["additionalProperties"] is False
+    assert workload["additionalProperties"] is False
+    assert "microfrontends" not in schema["properties"]
+
+
 def test_generate_refuses_extra_file_before_any_write(tmp_path: Path) -> None:
     source = tmp_path / "wire-contract.md"
     source.write_bytes(SOURCE.read_bytes())

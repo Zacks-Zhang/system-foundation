@@ -30,16 +30,42 @@ def _string(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
-def _type(schema: dict[str, Any]) -> str:
+def _nested_name(parent: str, field: str) -> str:
+    return parent + "".join(part.capitalize() for part in field.split("_"))
+
+
+def _type(
+    schema: dict[str, Any],
+    *,
+    nested_name: str | None = None,
+    definitions: list[tuple[str, dict[str, Any], dict[str, str]]] | None = None,
+) -> str:
     if "const" in schema:
         return f"Literal[{_string(schema['const'])}]"
     if "enum" in schema:
         return "Literal[" + ", ".join(_string(item) for item in schema["enum"]) + "]"
     if "anyOf" in schema:
-        return " | ".join(dict.fromkeys(_type(item) for item in schema["anyOf"]))
+        return " | ".join(dict.fromkeys(
+            _type(item, nested_name=nested_name, definitions=definitions)
+            for item in schema["anyOf"]
+        ))
     kind = schema.get("type")
     if kind == "array":
-        return f"list[{_type(schema['items'])}]"
+        item_name = None if nested_name is None else nested_name + "Item"
+        return f"list[{_type(schema['items'], nested_name=item_name, definitions=definitions)}]"
+    if kind == "object" and nested_name is not None and schema.get("additionalProperties") is False:
+        if definitions is None:
+            raise GenerationError("nested object type has no definition collector")
+        fields = {
+            field: _type(
+                field_schema,
+                nested_name=_nested_name(nested_name, field),
+                definitions=definitions,
+            )
+            for field, field_schema in schema.get("properties", {}).items()
+        }
+        definitions.append((nested_name, schema, fields))
+        return nested_name
     return {
         "string": "str",
         "integer": "int",
@@ -57,19 +83,41 @@ def _types(schemas: list[dict[str, Any]], catalog: dict[str, Any]) -> bytes:
         "",
         "",
     ]
+    definitions: list[tuple[str, dict[str, Any], dict[str, str]]] = []
+    roots: list[tuple[str, dict[str, Any], dict[str, str]]] = []
     for schema in sorted(schemas, key=lambda item: item["title"]):
         name = schema["title"]
         if not name.isidentifier() or keyword.iskeyword(name):
             raise GenerationError(f"schema title is not a Python type name: {name!r}")
+        fields = {}
+        for field, field_schema in schema.get("properties", {}).items():
+            fields[field] = _type(
+                field_schema,
+                nested_name=_nested_name(name, field),
+                definitions=definitions,
+            )
+        roots.append((name, schema, fields))
+
+    rendered: set[str] = set()
+
+    def render(name: str, schema: dict[str, Any], fields: dict[str, str]) -> None:
+        if name in rendered:
+            raise GenerationError(f"duplicate generated Python type name: {name}")
+        rendered.add(name)
         required = set(schema.get("required", []))
         lines.append(f"class {name}(TypedDict):")
         properties = schema.get("properties", {})
         if not properties:
             lines.append("    pass")
-        for field, field_schema in properties.items():
+        for field in properties:
             wrapper = "Required" if field in required else "NotRequired"
-            lines.append(f"    {field}: {wrapper}[{_type(field_schema)}]")
+            lines.append(f"    {field}: {wrapper}[{fields[field]}]")
         lines.extend(["", ""])
+
+    for name, schema, fields in definitions:
+        render(name, schema, fields)
+    for name, schema, fields in roots:
+        render(name, schema, fields)
     return "\n".join(lines).rstrip().encode("utf-8") + b"\n"
 
 
@@ -84,6 +132,7 @@ def _constants(
         f"CATALOG_FILE_SHA256 = {_string(_digest(catalog['raw']))}",
         f"CONTRACT_VERSION = {_string(catalog['contract_version'])}",
         f"WORKLOAD_DIGEST_DOMAIN = {_string(catalog['workload_digest_domain'])}",
+        f"REGISTRATION_FACTS_DIGEST_DOMAIN = {_string(catalog['registration_facts_digest_domain'])}",
         f"DESCRIPTOR_PREIMAGE_FIELDS = {tuple(preimage['required'])!r}",
         f"SCHEMA_PATHS = {paths!r}",
         f"SCHEMA_DIGESTS = {schema_digests!r}",
@@ -101,10 +150,11 @@ def _init(schemas: list[dict[str, Any]]) -> bytes:
         "    CATALOG_FILE_SHA256,",
         "    CONTRACT_VERSION,",
         "    WORKLOAD_DIGEST_DOMAIN,",
+        "    REGISTRATION_FACTS_DIGEST_DOMAIN,",
         ")",
         f"from .types import {', '.join(names)}",
         "",
-        f"__all__ = {sorted([*names, 'CATALOG_DIGEST', 'CATALOG_FILE_SHA256', 'CONTRACT_VERSION', 'WORKLOAD_DIGEST_DOMAIN'])!r}",
+        f"__all__ = {sorted([*names, 'CATALOG_DIGEST', 'CATALOG_FILE_SHA256', 'CONTRACT_VERSION', 'REGISTRATION_FACTS_DIGEST_DOMAIN', 'WORKLOAD_DIGEST_DOMAIN'])!r}",
         "",
     ]
     return "\n".join(lines).encode("utf-8")
@@ -137,10 +187,11 @@ def _sources(catalog_path: Path) -> tuple[dict[str, Any], list[dict[str, Any]], 
         resources[f"schemas/{Path(relative).name}"] = raw
     if {item["title"] for item in schemas} != {
         "Problem",
+        "RegistrationFacts",
         "WorkloadRegistrationDescriptor",
         "WorkloadRegistrationDescriptorPreimage",
     }:
-        raise GenerationError("catalog does not contain exactly the three FC-02A schemas")
+        raise GenerationError("catalog does not contain exactly the four supported schemas")
     return catalog, schemas, resources
 
 

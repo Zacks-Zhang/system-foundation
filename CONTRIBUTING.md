@@ -8,7 +8,7 @@
 
 ## 本地开发
 
-仓库当前包含 FC-S0 L0 契约、Python/TypeScript 消费者和跨语言 conformance。验证工具链固定为 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8；所有命令均从仓库根目录执行。文档检查器依赖 `requirements-docs.txt` 中固定版本的 PyYAML：
+仓库当前包含 FC-S0 L0、RegistrationFacts 局部契约切片、Python/TypeScript 消费者和跨语言 conformance。验证工具链固定为 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8；所有命令均从仓库根目录执行。文档检查器依赖 `requirements-docs.txt` 中固定版本的 PyYAML：
 
 ```bash
 uv venv --python 3.12.12 --seed --clear .venv
@@ -24,6 +24,7 @@ uv venv --python 3.12.12 --seed --clear .venv
 
 ```bash
 uv sync --project contract --frozen
+uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated
 uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated --check
 uv run --project contract --frozen foundation-contract validate --catalog contract/generated/catalog.json
 uv run --project contract --frozen pytest contract/tests
@@ -35,6 +36,7 @@ uv run --project contract --frozen pytest contract/tests
 uv sync --project sdks/python --frozen
 uv run --project sdks/python --frozen foundation-sdk-generate --catalog contract/generated/catalog.json --check
 uv run --project sdks/python --frozen pytest sdks/python/tests
+uv run --project sdks/python --frozen python sdks/python/examples/registration-facts.py
 uv build --project sdks/python --out-dir "$(mktemp -d)"
 ```
 
@@ -46,6 +48,7 @@ npm run generate:check --prefix sdks/typescript
 npm run typecheck --prefix sdks/typescript
 npm test --prefix sdks/typescript
 npm run build --prefix sdks/typescript
+node sdks/typescript/examples/registration-facts.mjs
 node sdks/typescript/scripts/check-package.mjs
 ```
 
@@ -58,7 +61,7 @@ bash conformance/run-l0.sh
 bash conformance/check-isolation.sh
 ```
 
-契约和 SDK 生成物只能由对应生成器维护，不得手改 `contract/generated`、Wire 生成片段或 `_generated`。新增依赖必须评估 RFC/格式能力、license、精确版本和锁文件 hash；生产语义代码不得引入测试密钥、conformance fixture 或第二套 JCS/digest 实现。`conformance/reports/` 是临时输出，不得提交。
+契约和 SDK 生成物只能由对应生成器维护，不得手改 `contract/generated`、Wire 生成片段或 `_generated`。catalog identity 或 Wire source 变化会更新 catalog digest，并合法传递到既有 schema/向量制品；审查时必须核对完整生成 diff，不能只保留新增文件或还旧摘要。新增依赖必须评估 RFC/格式能力、license、精确版本和锁文件 hash；生产语义代码不得引入测试密钥、conformance fixture 或第二套 JCS/digest 实现。`conformance/reports/` 是临时输出，不得提交。
 
 上述命令对应 CI 的 docs、contract、Python、TypeScript 和 conformance 五类检查。提交 PR 前必须在本地实际执行并记录退出码；PR 上还必须核对五类真实 check 全部成功并保存运行 URL。FC-S0 L0 通过不证明真实组件或生产互操作。
 
@@ -76,6 +79,7 @@ bash conformance/check-isolation.sh
 提交 PR 前必须完成文档影响分析，并在同一 PR 更新受影响文档：
 
 - 安装、配置、命令或接口变化：更新 README、相关 SDK/使用文档和必要的迁移说明。
+- Wire schema、状态、digest 或公共 API 变化：在同一 PR 同步四份设计、Wire 机器块与生成物、Contract README、双 SDK README/公共入口/示例、conformance 说明、根 README/CHANGELOG/CONTRIBUTING 和 Contract 1.0 迁移说明；不得留到后续 PR 补文档。
 - 开发、测试、分支、CI 或评审流程变化：更新 CONTRIBUTING 和 [docs/governance.md](docs/governance.md)。
 - 用户可见变化：更新 [CHANGELOG.md](CHANGELOG.md) 的 `Unreleased` 部分。
 - 安全报告渠道变化：只在实际启用并读验后更新 [SECURITY.md](SECURITY.md)，不得提前承诺渠道或响应时限。
@@ -104,3 +108,4 @@ PR 必须列出更新的文档；无文档变化时明确写出“无文档变�
 - Foundation 不得引入知识库、模型、Agent 等具体业务分支；业务概念只能通过通用 Manifest、URN、action 或版本化扩展表达。
 - 不得新增 standalone 生产模式、可选 SDK、生产本地 Foundation Adapter、运行时模式切换、影子 IAM 或双事实源。
 - 修改 Wire Contract 时，必须同步更新相关平台、SDK、golden vectors、兼容性说明和验证命令。设计通过不等于实现或实测通过。
+- RegistrationFacts 的 Manifest 四态均可读取，只有 Manifest/workload 双方 ACTIVE 可执行；workload 不得增加 ACCEPTED。`DISABLED` 是未冻结 Contract 1.0 初始全集修正，保持 `min_reader_minor=0`，不新增 feature/minor、状态映射或兼容层。若发现真实已发布 RegistrationFacts/GA 消费者，必须停止该前提并重新进行兼容决策；`registration_revision` 首值、并发与恢复分配不得由实现或 golden 私选。

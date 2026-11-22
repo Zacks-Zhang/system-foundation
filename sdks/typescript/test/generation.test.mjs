@@ -15,8 +15,35 @@ import test from "node:test";
 import { promisify } from "node:util";
 
 import { catalogPath, packageRoot, repositoryRoot } from "./helpers.mjs";
+import {
+  generatedCatalog,
+  registrationFactsSchema,
+} from "../dist/_generated/index.js";
 
 const execute = promisify(execFile);
+
+test("RegistrationFacts types come from the closed four-state catalog schema", () => {
+  assert.equal(generatedCatalog.contract_version, "1.0");
+  assert.equal(generatedCatalog.reader_minor, 0);
+  assert.deepEqual(generatedCatalog.features, ["approval-grant-v1", "resource-instance-digest-v1"]);
+  assert.equal(generatedCatalog.registration_facts_digest_domain, "omni.foundation.registration-facts.v1");
+  assert.equal(registrationFactsSchema.additionalProperties, false);
+  assert.deepEqual(Object.keys(registrationFactsSchema.properties).sort(), ["manifest", "workload"]);
+  assert.equal(Object.hasOwn(registrationFactsSchema.properties, "microfrontends"), false);
+  assert.deepEqual(registrationFactsSchema.properties.manifest.properties.state.enum, [
+    "ACCEPTED",
+    "ACTIVE",
+    "DISABLED",
+    "REVOKED",
+  ]);
+  assert.deepEqual(registrationFactsSchema.properties.workload.properties.state.enum, [
+    "ACTIVE",
+    "DISABLED",
+    "REVOKED",
+  ]);
+  assert.equal(registrationFactsSchema.properties.manifest.additionalProperties, false);
+  assert.equal(registrationFactsSchema.properties.workload.additionalProperties, false);
+});
 
 async function treeBytes(root) {
   const result = {};

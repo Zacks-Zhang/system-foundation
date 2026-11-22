@@ -23,6 +23,7 @@ END_MARKER = "<!-- END GENERATED: foundation-contract -->"
 SCHEMA_NAMES = {
     "WorkloadRegistrationDescriptorPreimage",
     "WorkloadRegistrationDescriptor",
+    "RegistrationFacts",
     "Problem",
 }
 FORBIDDEN_SIDE_EFFECTS = [
@@ -283,6 +284,15 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
             required_answers.add("verified_kids")
         if required_answers - expected.keys():
             _fail(f"{operation} accepted vector requires independent payload/digest/JWS answers")
+    if operation in {"registration_facts_read", "registration_facts_execute"}:
+        answers = {"canonical_hex", "digest"}
+        if expected["accepted"] and (
+            answers - expected.keys()
+            or not all(isinstance(expected[key], str) and expected[key] for key in answers)
+        ):
+            _fail(f"{operation} accepted vector requires independent canonical bytes and digest answers")
+        if not expected["accepted"] and answers & expected.keys():
+            _fail(f"{operation} rejected vector must not provide canonical bytes or digest answers")
     if operation in {"jcs", "descriptor", "digest", "digest_without_separator"}:
         _require_keys(source_input, set(), {"value", "value_ref", "raw_text", "raw_base64", "mutations"})
         choices = [key for key in ("value", "value_ref", "raw_text", "raw_base64") if key in source_input]
@@ -310,6 +320,28 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
                 except (ValueError, TypeError) as error:
                     raise ContractError("invalid_request", "vector raw_base64 is invalid") from error
             resolved["input"] = {choice: copy.deepcopy(source_input[choice])}
+    elif operation in {"registration_facts_read", "registration_facts_execute"}:
+        common = {"value", "value_ref", "mutations"}
+        bindings = {"expected_manifest_digest", "expected_workload_id", "registration_facts_digest"}
+        _require_keys(source_input, bindings, common)
+        choices = [key for key in ("value", "value_ref") if key in source_input]
+        if len(choices) != 1:
+            _fail(f"{operation} requires exactly one RegistrationFacts input representation")
+        if choices[0] == "value":
+            if "mutations" in source_input or not isinstance(source_input["value"], dict):
+                _fail(f"{operation} inline value must be an object without mutations")
+            resolved_value = copy.deepcopy(source_input["value"])
+        else:
+            reference = source_input["value_ref"]
+            if reference not in values or not isinstance(values[reference], dict):
+                _fail(f"unknown RegistrationFacts value reference: {reference}")
+            resolved_value = copy.deepcopy(values[reference])
+            for mutation in source_input.get("mutations", []):
+                _apply_mutation(resolved_value, mutation)
+        resolved["input"] = {
+            "value": resolved_value,
+            **{key: copy.deepcopy(source_input[key]) for key in sorted(bindings)},
+        }
     elif operation in {"workload_jws_sign", "workload_jws_verify"}:
         common = {"value", "value_ref", "mutations"}
         choices = [key for key in ("value", "value_ref") if key in source_input]
@@ -392,7 +424,7 @@ def parse_specification(source: str) -> Specification:
         if not isinstance(payload, dict):
             _fail(f"payload is not an object: {source_id}")
         if kind == "catalog":
-            _require_keys(payload, {"source_path", "catalog_version", "schema_version", "vector_version", "reader_minor", "features", "workload_digest_domain", "uncovered"})
+            _require_keys(payload, {"source_path", "catalog_version", "schema_version", "vector_version", "reader_minor", "features", "workload_digest_domain", "registration_facts_digest_domain", "uncovered"})
             catalogs.append((source_id, payload))
         elif kind == "json-schema":
             _require_keys(payload, {"name", "artifact", "schema"})
@@ -435,9 +467,9 @@ def parse_specification(source: str) -> Specification:
     if len(catalogs) != 1:
         _fail("exactly one catalog machine block is required")
     if {schema.name for schema in schemas} != SCHEMA_NAMES:
-        _fail("the three FC-01A schemas are required")
-    if sum(_count_revision_markers(schema.schema) for schema in schemas) != 3:
-        _fail("exactly three revision schemas must use the mechanical uint64 range")
+        _fail("the required FC-01A schema set is incomplete")
+    if sum(_count_revision_markers(schema.schema) for schema in schemas) != 5:
+        _fail("exactly five revision schemas must use the mechanical uint64 range")
     artifact_paths = [schema.artifact for schema in schemas]
     artifact_paths.extend(block.artifact for block in vector_blocks)
     artifact_paths.append("openapi/foundation.json")
@@ -557,6 +589,7 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
         **identity,
         "catalog_digest": catalog_digest,
         "workload_digest_domain": catalog["workload_digest_domain"],
+        "registration_facts_digest_domain": catalog["registration_facts_digest_domain"],
         "uncovered": catalog["uncovered"],
         "problem_errors": spec.problem_errors,
         "artifacts": artifacts,

@@ -205,7 +205,7 @@ Manifest、ActorAssertion、WorkloadRegistrationDescriptor、PolicyBundle、Poli
 | `manifest_digest` | `digest` | 按 1.3 计算，签名提交时外置或自描述 |
 | `signatures` | `jws`[] | 至少一个 publisher 有效内容签名 |
 
-同一 `(publisher_id,module_id,manifest_revision)` 的字节和 `manifest_digest` 永久不可变。同 digest 重提是幂等重放；同 revision 不同 digest 返回 `409 revision_conflict`。accepted/active/revoked 是 Foundation 的独立生命周期事实，不回写 Manifest。环境绑定、幂等键和对账成功只证明交付或处理一致，不授予角色、namespace、资源或 action 权限。
+同一 `(publisher_id,module_id,manifest_revision)` 的字节和 `manifest_digest` 永久不可变。同 digest 重提是幂等重放；同 revision 不同 digest 返回 `409 revision_conflict`。accepted/active/disabled/revoked 是 Foundation 的独立生命周期事实，不回写 Manifest。环境绑定、幂等键和对账成功只证明交付或处理一致，不授予角色、namespace、资源或 action 权限。
 
 Manifest 撤销必须与所有受影响 tenant/caller 的 policy head 更新或 tombstone、`fence_epoch`/`fence_state_digest` 推进以及对应 `Revocation(MANIFEST)` 投影追加在同一 primary 事务提交。`Revocation(MANIFEST)` 必须写入每个受影响 tenant/caller 的撤销流，`subject_id`/`subject_digest` 绑定全局 Manifest，`scope` 为实际生效的目标 scope；这样普通 tenant/caller 快照无需读取另一 scope 的撤销流即可发现撤销。允许策略规则暂未重编译，但 fresh 响应必须带当前 `RegistrationFacts` 中该 `manifest_digest` 的 `REVOKED` 状态，LocalPEP 必须据此拒绝；不能只推进 `manifest_set_digest` 或只发异步事件。workload 和微前端撤销同样按受影响 scope 追加 `Revocation` 投影。微前端撤销可以与共享 RegistrationSnapshot/head 一并推进 `fence_epoch`，但该推进只承担版本同步和失效通知，不得进入 `RegistrationFacts` 或成为 API allow/deny 条件。
 
@@ -1486,12 +1486,14 @@ LocalPEP 的输入是签名 `ActorContext` 与签名 `AuthorizationScope`，以�
 
 | `RegistrationFacts` 字段 | 类型 | 约束 |
 | --- | --- | --- |
-| `manifest` | object | `{publisher_id,module_id,manifest_revision,manifest_digest,state}`；`state` 为 `ACCEPTED`,`ACTIVE`,`REVOKED`，必须与当前 action 的 `EffectiveActionDescriptor.manifest_digest` 精确一致 |
+| `manifest` | object | `{publisher_id,module_id,manifest_revision,manifest_digest,state}`；`state` 为 `ACCEPTED`,`ACTIVE`,`DISABLED`,`REVOKED`，必须与当前 action 的 `EffectiveActionDescriptor.manifest_digest` 精确一致 |
 | `workload` | object | `{workload_id,state,revision}`；`state` 为 `ACTIVE`,`DISABLED`,`REVOKED`，必须与请求 workload 精确一致 |
 
 `RegistrationFacts` 是 API 执行事实，闭合 schema 不含 `microfrontends`。微前端状态由完整 `RegistrationSnapshot` 的 Portal 投影提供；`MicrofrontendDescriptor.required_actions` 只用于导航过滤，不能反推出 API 执行依赖。Foundation 不返回与本次 action 无关的其他 tenant 或 module 元数据。
 
-`RegistrationFacts` 是当前注册生命周期事实，不是集合摘要。API LocalPEP 必须要求 `manifest.state=ACTIVE`、`workload.state=ACTIVE`；`ACCEPTED` 尚未激活或 `REVOKED` 均不得执行。Manifest 撤销后即使 `policy_bundle` 仍含该 action，fresh 决策也必须拒绝。`RegistrationFacts` 与 revocation page、policy head 和 fence epoch 来自同一 primary 快照；仅改变 `manifest_set_digest` 不构成当前状态证明。MICROFRONTEND 撤销只改变 Portal 加载和导航，不得改变普通或 fresh API 的授权结果。
+`RegistrationFacts` 是当前注册生命周期事实，不是集合摘要。完整 Contract 1.0 读者必须解析 Manifest 的 `ACCEPTED`,`ACTIVE`,`DISABLED`,`REVOKED` 四态和 workload 的 `ACTIVE`,`DISABLED`,`REVOKED` 三态；workload 没有 `ACCEPTED` 状态。API LocalPEP 必须要求 `manifest.state=ACTIVE`、`workload.state=ACTIVE`；Manifest 的 `ACCEPTED`/`DISABLED`/`REVOKED` 与 workload 的 `DISABLED`/`REVOKED` 都是可读取但不可执行的当前事实，不得把 `DISABLED` 映射成 `REVOKED` 或默认成其他状态。Manifest 撤销后即使 `policy_bundle` 仍含该 action，fresh 决策也必须拒绝。`RegistrationFacts` 与 revocation page、policy head 和 fence epoch 来自同一 primary 快照；仅改变 `manifest_set_digest` 不构成当前状态证明。MICROFRONTEND 撤销只改变 Portal 加载和导航，不得改变普通或 fresh API 的授权结果。
+
+本局部切片的语言中立探针分为 `registration_facts_read` 与 `registration_facts_execute`。二者输入均为 `{value,expected_manifest_digest,expected_workload_id,registration_facts_digest}`：三个绑定值分别来自目标 `EffectiveActionDescriptor`、请求 workload 和 `FenceAttestation.component_digests`，不进入 RegistrationFacts 或其摘要。read 校验闭合 schema、完整对象 JCS/domain digest 与跨对象绑定；execute 再要求双方 ACTIVE。成功响应必须给出完整对象的 RFC 8785 canonical bytes 和 exact digest；拒绝响应的 canonical/digest 均为空。schema、未知/缺失状态、额外字段或绑定参数语法错误为 `invalid_request`，格式合法的 digest/跨对象错配为 `integrity_error`，合法非 ACTIVE 状态的执行为 `forbidden`，所有拒绝均无第 13 章五类副作用。
 
 `fence_state_digest` 固定按以下域计算，任何字段为 null 时以 JSON null 参与 JCS：
 
@@ -1769,7 +1771,7 @@ Grant 撤销与 `fence_epoch`/`fence_state_digest` 推进同事务提交。撤�
 | capabilities | `GET /v1/foundation/capabilities` | 公开、无 tenant 数据 | 返回 Contract major/minor、feature、算法、上限和错误 schema 版本 |
 | bootstrap | `POST /v1/foundation/bootstrap` | 已认证 workload + 预置 trust pin | 返回 TrustBundle/root rotation、初始 SnapshotHead 与内容、attestation、SDK 最低版本；根必须匹配预置 pin |
 | Manifest 提交 | `POST /v1/foundation/manifests` | workload + publisher 权限 | 提交不可变 revision；同 digest 幂等 |
-| Manifest head | `GET /v1/foundation/manifests/{publisher_id}/{module_id}/head` | workload | 返回 accepted/active/revoked 位置与 `manifest_digest` |
+| Manifest head | `GET /v1/foundation/manifests/{publisher_id}/{module_id}/head` | workload | 返回 accepted/active/disabled/revoked 位置与 `manifest_digest` |
 | Manifest revision | `GET /v1/foundation/manifests/{publisher_id}/{module_id}/revisions/{revision}` | workload | 按 revision 或 `If-None-Match` digest 取不可变内容 |
 | Manifest 激活/撤销 | `POST /v1/foundation/manifests/{publisher_id}/{module_id}:activate`、`:revoke` | 管理权限 | CAS 变更生命周期；撤销向每个受影响 scope 追加 `Revocation(MANIFEST)` 投影，并与 policy head/tombstone、fence epoch/state digest 同事务 |
 | snapshot head | `GET /v1/foundation/sync/head?scope_type=&tenant_id=&caller_id=` | SDK workload | 返回当前 `SnapshotHead`；不返回过期 attestation |
@@ -2037,6 +2039,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
 
 同一 major 内只允许兼容新增：新增可选字段、新增由 `required_features` 保护的能力、新增不改变既有语义的错误码或事件类型。禁止删除/重命名字段、改变类型、把可选变必填、改变 digest domain 或 JWS protected header 语义、改变决策优先级、改变错误/事件/审批语义。新增 enum 值必须由 reader feature 保护；未声明的未知 enum 值按 `DENY`/拒绝处理，不能猜测为默认值。
 
+`RegistrationFacts.manifest.state` 的 `DISABLED` 是未冻结 Contract 1.0 初始全集的缺漏修正，不是已发布契约的兼容新增：完整 1.0 读者从初始全集起即支持四态，`min_reader_minor` 保持 0，不新增 feature、不升级 minor，也不建立状态映射或兼容层。该前提以不存在真实已发布的 RegistrationFacts 数据或 GA 消费者为限，因此没有既有 RegistrationFacts 数据迁移；一旦发现该前提不成立，必须停止此修正并重新进行兼容决策。其他 enum 仍按上一段的 feature 规则执行，workload 不因此增加 `ACCEPTED`。
+
 兼容判定顺序：major 不同即拒绝；`reader_minor < min_reader_minor` 拒绝；`required_features` 未全部实现拒绝；未知 critical 扩展拒绝；未知 major 拒绝。未知可选非 critical 扩展可保留但不解释。`minor` 升级不能依赖旧读者忽略安全字段。
 
 ### 12.2 初版矩阵
@@ -2085,7 +2089,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
 | AuthorizationScope 向量 | ActionInvocation 只描述真实 action/resource/ResourceFacts/operation/payload，expected_scope 只能来自签名 Envelope 或 SDK 派生，业务自报比较基准拒绝；action A 包络不得被 B 调用；collection→instance、instance→collection、实例替换、DataScope/字段扩大、deadline 延长、depth 增加均拒绝；实例粒度变化只能重新完成首跳授权 |
 | Fence 向量 | 响应缺完整 PolicyBundle/FenceAttestation/trust/exact identity facts/RegistrationFacts 时拒绝；带 `effect`/`deny_code`/`matched_rule_ids`/`policy_attestation` 等字段按完整性错误拒绝；同一响应用于第二操作拒绝 |
 | FenceAttestation 向量 | 合法 fence 不得因无法重算完整 `identity_snapshot_digest` 被误拒；policy/trust/revocation/identity facts/registration facts 任一组件摘要不匹配必须拒绝；篡改 `identity_facts` 或 `registration_facts` 但保留旧组件摘要必须拒绝；request/nonce/head/epoch/time 任一不匹配拒绝 |
-| Registration 向量 | 撤销 Manifest 但不重编译策略时 fresh action 必须拒绝；Manifest/workload 非 ACTIVE 拒绝；先撤销 M 再追加 1000 条以上其他撤销后，无缓存实例仍凭完整 RegistrationSnapshot 拒绝最早和最新撤销；缺 RegistrationSnapshot/coverage 不得 ready。无业务 actor/operation 时可凭完整快照和 attestation 完成 readiness，不得伪造 fence；具体 fresh 才另取 RegistrationFacts。view 撤销只阻断 Portal，普通与 fresh API 结果不变 |
+| Registration 向量 | 局部 RegistrationFacts 切片必须覆盖 Manifest 四态 read、仅双方 ACTIVE execute、workload 无 ACCEPTED、未知/缺失状态、额外字段、exact digest、EffectiveActionDescriptor/request workload 绑定、绑定参数语法、错误分类与拒绝无副作用；完整路径另覆盖撤销 Manifest 但不重编译策略时 fresh action 必须拒绝；Manifest/workload 非 ACTIVE 拒绝；先撤销 M 再追加 1000 条以上其他撤销后，无缓存实例仍凭完整 RegistrationSnapshot 拒绝最早和最新撤销；缺 RegistrationSnapshot/coverage 不得 ready。无业务 actor/operation 时可凭完整快照和 attestation 完成 readiness，不得伪造 fence；具体 fresh 才另取 RegistrationFacts。view 撤销只阻断 Portal，普通与 fresh API 结果不变 |
 | Clock/Restart 向量 | 临界 `max_stale` 时 wall 回拨不能增加窗口；`valid_until` 用 effective_now；未来 issued_at、请求注入 monotonic、离线重启直接 ready 均拒绝 |
 | Bootstrap/Trust 向量 | 自签/测试/未 pin 根、低于 min revision、缺新根持有证明、root revision 回退、旧根泄露后 pin/identity_epoch 未更新均拒绝；digest-only/`kind:"SHA256_DIGEST"` pin、缺 thumbprint 或响应 JWK/thumbprint/digest 不符必须拒绝。正常轮换仅凭从 pinned 根开始的完整 proof 链即可通过，无需新 pin；旧根泄露仅凭旧根在线轮换拒绝，必须带外换完整 pin 并推进 epoch |
 | Attestation/Nonce 向量 | 两实现 AttestationRequest/FenceRequest digest 逐字节一致；客户端自选 digest、额外 issuer/audience/observed head/request_digest、nonce 重用、跨 workload/agent、旧响应、跨实例/重启 nonce 重放均拒绝；仅 Wire 字段的 golden AttestationRequest 可刷新，SDK 本地 digest 只用于核对响应 |
@@ -2118,14 +2122,59 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
     "reader_minor": 0,
     "features": ["approval-grant-v1", "resource-instance-digest-v1"],
     "workload_digest_domain": "omni.foundation.workload-registration.v1",
+    "registration_facts_digest_domain": "omni.foundation.registration-facts.v1",
     "uncovered": [
-      "registration_revision 首次分配值",
+      "registration_revision 首次分配值、并发和恢复分配规则",
       "生产 TrustBundle/bootstrap 与真实注册签名密钥管理",
       "完整线对象、完整第 10 章 OpenAPI 与 critical 扩展编码",
-      "跨语言执行",
+      "其余线对象的跨语言执行与完整 L2/L3",
       "真实 Foundation/IdP/Postgres/Collector 组件",
       "生产门禁、真实副作用与部署安全"
     ]
+  }
+}
+```
+
+```foundation-contract
+{
+  "source_id": "schema.registration-facts.v1",
+  "contract_version": "1.0",
+  "kind": "json-schema",
+  "payload": {
+    "name": "RegistrationFacts",
+    "artifact": "json-schema/registration-facts.json",
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "https://omni.foundation/schemas/registration-facts-v1.json",
+      "title": "RegistrationFacts",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["manifest", "workload"],
+      "properties": {
+        "manifest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["publisher_id", "module_id", "manifest_revision", "manifest_digest", "state"],
+          "properties": {
+            "publisher_id": {"type": "string", "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$"},
+            "module_id": {"type": "string", "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$"},
+            "manifest_revision": {"type": "string", "x-revision-max": "18446744073709551615"},
+            "manifest_digest": {"type": "string", "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$"},
+            "state": {"type": "string", "enum": ["ACCEPTED", "ACTIVE", "DISABLED", "REVOKED"]}
+          }
+        },
+        "workload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["workload_id", "state", "revision"],
+          "properties": {
+            "workload_id": {"type": "string", "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$"},
+            "state": {"type": "string", "enum": ["ACTIVE", "DISABLED", "REVOKED"]},
+            "revision": {"type": "string", "x-revision-max": "18446744073709551615"}
+          }
+        }
+      }
+    }
   }
 }
 ```
@@ -2521,6 +2570,558 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "input": {"value_ref": "golden", "mutations": [{"op": "set", "path": ["workload_key_thumbprint"], "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB"}]},
         "expected": {"accepted": true, "error_code": null, "digest_not_equal": "sha256:8f9c3bb64035388ae75df0ba9b1c8ff5a8663f4415bb709487495f35d30daeae"},
         "provenance": "wire-contract.md:249 key thumbprint change must change the digest"
+      }
+    ]
+  }
+}
+```
+
+```foundation-contract
+{
+  "source_id": "vectors.registration-facts.v1",
+  "contract_version": "1.0",
+  "kind": "vectors",
+  "payload": {
+    "artifact": "vectors/registration-facts.json",
+    "forbidden_side_effects": [
+      "business_write",
+      "grant_consumption",
+      "permit_issuance",
+      "success_audit",
+      "external_send"
+    ],
+    "values": {
+      "active": {
+        "manifest": {
+          "publisher_id": "pub_example",
+          "module_id": "mod_example",
+          "manifest_revision": "9",
+          "manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "state": "ACTIVE"
+        },
+        "workload": {
+          "workload_id": "wl_example",
+          "state": "ACTIVE",
+          "revision": "3"
+        }
+      },
+      "manifest-accepted": {
+        "manifest": {
+          "publisher_id": "pub_example",
+          "module_id": "mod_example",
+          "manifest_revision": "8",
+          "manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "state": "ACCEPTED"
+        },
+        "workload": {
+          "workload_id": "wl_example",
+          "state": "ACTIVE",
+          "revision": "3"
+        }
+      },
+      "manifest-disabled": {
+        "manifest": {
+          "publisher_id": "pub_example",
+          "module_id": "mod_example",
+          "manifest_revision": "10",
+          "manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "state": "DISABLED"
+        },
+        "workload": {
+          "workload_id": "wl_example",
+          "state": "ACTIVE",
+          "revision": "3"
+        }
+      },
+      "manifest-revoked": {
+        "manifest": {
+          "publisher_id": "pub_example",
+          "module_id": "mod_example",
+          "manifest_revision": "11",
+          "manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "state": "REVOKED"
+        },
+        "workload": {
+          "workload_id": "wl_example",
+          "state": "ACTIVE",
+          "revision": "3"
+        }
+      },
+      "workload-disabled": {
+        "manifest": {
+          "publisher_id": "pub_example",
+          "module_id": "mod_example",
+          "manifest_revision": "9",
+          "manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "state": "ACTIVE"
+        },
+        "workload": {
+          "workload_id": "wl_example",
+          "state": "DISABLED",
+          "revision": "4"
+        }
+      },
+      "workload-revoked": {
+        "manifest": {
+          "publisher_id": "pub_example",
+          "module_id": "mod_example",
+          "manifest_revision": "9",
+          "manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "state": "ACTIVE"
+        },
+        "workload": {
+          "workload_id": "wl_example",
+          "state": "REVOKED",
+          "revision": "5"
+        }
+      }
+    },
+    "vectors": [
+      {
+        "vector_id": "registration.read.manifest.accepted",
+        "operation": "registration_facts_read",
+        "input": {
+          "value_ref": "manifest-accepted",
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:79bd9ebcfd1ca1cc4fb0661e384dcb69a8302035154b131f50ad483f745c3509"
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b226d616e6966657374223a7b226d616e69666573745f646967657374223a227368613235363a61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161222c226d616e69666573745f7265766973696f6e223a2238222c226d6f64756c655f6964223a226d6f645f6578616d706c65222c227075626c69736865725f6964223a227075625f6578616d706c65222c227374617465223a224143434550544544227d2c22776f726b6c6f6164223a7b227265766973696f6e223a2233222c227374617465223a22414354495645222c22776f726b6c6f61645f6964223a22776c5f6578616d706c65227d7d",
+          "digest": "sha256:79bd9ebcfd1ca1cc4fb0661e384dcb69a8302035154b131f50ad483f745c3509"
+        },
+        "provenance": "wire-contract.md 1.3,8.3; manifest ACCEPTED is a readable Contract 1.0 initial-set state"
+      },
+      {
+        "vector_id": "registration.read.manifest.active",
+        "operation": "registration_facts_read",
+        "input": {
+          "value_ref": "active",
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:f0fa2290f842a1c8678b77ef78a5f16e8a6a41fd9b43ae0bed7fe8af0a7e6784"
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b226d616e6966657374223a7b226d616e69666573745f646967657374223a227368613235363a61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161222c226d616e69666573745f7265766973696f6e223a2239222c226d6f64756c655f6964223a226d6f645f6578616d706c65222c227075626c69736865725f6964223a227075625f6578616d706c65222c227374617465223a22414354495645227d2c22776f726b6c6f6164223a7b227265766973696f6e223a2233222c227374617465223a22414354495645222c22776f726b6c6f61645f6964223a22776c5f6578616d706c65227d7d",
+          "digest": "sha256:f0fa2290f842a1c8678b77ef78a5f16e8a6a41fd9b43ae0bed7fe8af0a7e6784"
+        },
+        "provenance": "wire-contract.md 1.3,8.3; manifest ACTIVE is a readable Contract 1.0 initial-set state"
+      },
+      {
+        "vector_id": "registration.read.manifest.disabled",
+        "operation": "registration_facts_read",
+        "input": {
+          "value_ref": "manifest-disabled",
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:95bb1d0b48ffe364d190dbf1db1da7d9bd1ff3cd894133d665ead241e23c2c0b"
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b226d616e6966657374223a7b226d616e69666573745f646967657374223a227368613235363a61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161222c226d616e69666573745f7265766973696f6e223a223130222c226d6f64756c655f6964223a226d6f645f6578616d706c65222c227075626c69736865725f6964223a227075625f6578616d706c65222c227374617465223a2244495341424c4544227d2c22776f726b6c6f6164223a7b227265766973696f6e223a2233222c227374617465223a22414354495645222c22776f726b6c6f61645f6964223a22776c5f6578616d706c65227d7d",
+          "digest": "sha256:95bb1d0b48ffe364d190dbf1db1da7d9bd1ff3cd894133d665ead241e23c2c0b"
+        },
+        "provenance": "wire-contract.md 1.3,8.3; manifest DISABLED is a readable Contract 1.0 initial-set state"
+      },
+      {
+        "vector_id": "registration.read.manifest.revoked",
+        "operation": "registration_facts_read",
+        "input": {
+          "value_ref": "manifest-revoked",
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:f80dc9b260496a00d26a2b052c92483cf530d840decb1bcfb4faeafa120af633"
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b226d616e6966657374223a7b226d616e69666573745f646967657374223a227368613235363a61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161222c226d616e69666573745f7265766973696f6e223a223131222c226d6f64756c655f6964223a226d6f645f6578616d706c65222c227075626c69736865725f6964223a227075625f6578616d706c65222c227374617465223a225245564f4b4544227d2c22776f726b6c6f6164223a7b227265766973696f6e223a2233222c227374617465223a22414354495645222c22776f726b6c6f61645f6964223a22776c5f6578616d706c65227d7d",
+          "digest": "sha256:f80dc9b260496a00d26a2b052c92483cf530d840decb1bcfb4faeafa120af633"
+        },
+        "provenance": "wire-contract.md 1.3,8.3; manifest REVOKED is a readable Contract 1.0 initial-set state"
+      },
+      {
+        "vector_id": "registration.execute.manifest.accepted",
+        "operation": "registration_facts_execute",
+        "input": {
+          "value_ref": "manifest-accepted",
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:79bd9ebcfd1ca1cc4fb0661e384dcb69a8302035154b131f50ad483f745c3509"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "forbidden"
+        },
+        "provenance": "wire-contract.md 8.3; readable ACCEPTED facts fail execution without side effects"
+      },
+      {
+        "vector_id": "registration.execute.manifest.active",
+        "operation": "registration_facts_execute",
+        "input": {
+          "value_ref": "active",
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:f0fa2290f842a1c8678b77ef78a5f16e8a6a41fd9b43ae0bed7fe8af0a7e6784"
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b226d616e6966657374223a7b226d616e69666573745f646967657374223a227368613235363a61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161222c226d616e69666573745f7265766973696f6e223a2239222c226d6f64756c655f6964223a226d6f645f6578616d706c65222c227075626c69736865725f6964223a227075625f6578616d706c65222c227374617465223a22414354495645227d2c22776f726b6c6f6164223a7b227265766973696f6e223a2233222c227374617465223a22414354495645222c22776f726b6c6f61645f6964223a22776c5f6578616d706c65227d7d",
+          "digest": "sha256:f0fa2290f842a1c8678b77ef78a5f16e8a6a41fd9b43ae0bed7fe8af0a7e6784"
+        },
+        "provenance": "wire-contract.md 8.3; only ACTIVE manifest and workload pass execution"
+      },
+      {
+        "vector_id": "registration.execute.manifest.disabled",
+        "operation": "registration_facts_execute",
+        "input": {
+          "value_ref": "manifest-disabled",
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:95bb1d0b48ffe364d190dbf1db1da7d9bd1ff3cd894133d665ead241e23c2c0b"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "forbidden"
+        },
+        "provenance": "wire-contract.md 8.3; readable DISABLED facts fail execution without side effects"
+      },
+      {
+        "vector_id": "registration.execute.manifest.revoked",
+        "operation": "registration_facts_execute",
+        "input": {
+          "value_ref": "manifest-revoked",
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:f80dc9b260496a00d26a2b052c92483cf530d840decb1bcfb4faeafa120af633"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "forbidden"
+        },
+        "provenance": "wire-contract.md 8.3; readable REVOKED facts fail execution without side effects"
+      },
+      {
+        "vector_id": "registration.read.workload.disabled",
+        "operation": "registration_facts_read",
+        "input": {
+          "value_ref": "workload-disabled",
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:a6b25b82836bade7679705a12d75110d3faec5e076ad7d197a61fc633d80b875"
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b226d616e6966657374223a7b226d616e69666573745f646967657374223a227368613235363a61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161222c226d616e69666573745f7265766973696f6e223a2239222c226d6f64756c655f6964223a226d6f645f6578616d706c65222c227075626c69736865725f6964223a227075625f6578616d706c65222c227374617465223a22414354495645227d2c22776f726b6c6f6164223a7b227265766973696f6e223a2234222c227374617465223a2244495341424c4544222c22776f726b6c6f61645f6964223a22776c5f6578616d706c65227d7d",
+          "digest": "sha256:a6b25b82836bade7679705a12d75110d3faec5e076ad7d197a61fc633d80b875"
+        },
+        "provenance": "wire-contract.md 8.3; existing workload DISABLED read semantics are preserved"
+      },
+      {
+        "vector_id": "registration.execute.workload.disabled",
+        "operation": "registration_facts_execute",
+        "input": {
+          "value_ref": "workload-disabled",
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:a6b25b82836bade7679705a12d75110d3faec5e076ad7d197a61fc633d80b875"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "forbidden"
+        },
+        "provenance": "wire-contract.md 8.3; workload DISABLED is readable but execution is forbidden"
+      },
+      {
+        "vector_id": "registration.read.workload.revoked",
+        "operation": "registration_facts_read",
+        "input": {
+          "value_ref": "workload-revoked",
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:05bd08c6f7e42da651653b353e5e99340ec213602d8a67fb739b4847c95fb827"
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b226d616e6966657374223a7b226d616e69666573745f646967657374223a227368613235363a61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161222c226d616e69666573745f7265766973696f6e223a2239222c226d6f64756c655f6964223a226d6f645f6578616d706c65222c227075626c69736865725f6964223a227075625f6578616d706c65222c227374617465223a22414354495645227d2c22776f726b6c6f6164223a7b227265766973696f6e223a2235222c227374617465223a225245564f4b4544222c22776f726b6c6f61645f6964223a22776c5f6578616d706c65227d7d",
+          "digest": "sha256:05bd08c6f7e42da651653b353e5e99340ec213602d8a67fb739b4847c95fb827"
+        },
+        "provenance": "wire-contract.md 8.3; existing workload REVOKED read semantics are preserved"
+      },
+      {
+        "vector_id": "registration.execute.workload.revoked",
+        "operation": "registration_facts_execute",
+        "input": {
+          "value_ref": "workload-revoked",
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:05bd08c6f7e42da651653b353e5e99340ec213602d8a67fb739b4847c95fb827"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "forbidden"
+        },
+        "provenance": "wire-contract.md 8.3; workload REVOKED is readable but execution is forbidden"
+      },
+      {
+        "vector_id": "registration.read.workload.accepted-unknown",
+        "operation": "registration_facts_read",
+        "input": {
+          "value_ref": "active",
+          "mutations": [
+            {
+              "op": "set",
+              "path": [
+                "workload",
+                "state"
+              ],
+              "value": "ACCEPTED"
+            }
+          ],
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:f0fa2290f842a1c8678b77ef78a5f16e8a6a41fd9b43ae0bed7fe8af0a7e6784"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "wire-contract.md 8.3; workload has no ACCEPTED state and no default may be inferred"
+      },
+      {
+        "vector_id": "registration.read.manifest.unknown-state",
+        "operation": "registration_facts_read",
+        "input": {
+          "value_ref": "active",
+          "mutations": [
+            {
+              "op": "set",
+              "path": [
+                "manifest",
+                "state"
+              ],
+              "value": "PENDING"
+            }
+          ],
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:f0fa2290f842a1c8678b77ef78a5f16e8a6a41fd9b43ae0bed7fe8af0a7e6784"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "wire-contract.md 8.3,11; unknown enum values fail closed"
+      },
+      {
+        "vector_id": "registration.read.manifest.missing-state",
+        "operation": "registration_facts_read",
+        "input": {
+          "value_ref": "active",
+          "mutations": [
+            {
+              "op": "delete",
+              "path": [
+                "manifest",
+                "state"
+              ]
+            }
+          ],
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:f0fa2290f842a1c8678b77ef78a5f16e8a6a41fd9b43ae0bed7fe8af0a7e6784"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "wire-contract.md 8.3; missing state has no ACCEPTED or ACTIVE default"
+      },
+      {
+        "vector_id": "registration.read.workload.missing-state",
+        "operation": "registration_facts_read",
+        "input": {
+          "value_ref": "active",
+          "mutations": [
+            {
+              "op": "delete",
+              "path": [
+                "workload",
+                "state"
+              ]
+            }
+          ],
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:f0fa2290f842a1c8678b77ef78a5f16e8a6a41fd9b43ae0bed7fe8af0a7e6784"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "wire-contract.md 8.3; missing workload state fails closed"
+      },
+      {
+        "vector_id": "registration.read.extra-microfrontends",
+        "operation": "registration_facts_read",
+        "input": {
+          "value_ref": "active",
+          "mutations": [
+            {
+              "op": "set",
+              "path": [
+                "microfrontends"
+              ],
+              "value": []
+            }
+          ],
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:f0fa2290f842a1c8678b77ef78a5f16e8a6a41fd9b43ae0bed7fe8af0a7e6784"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "wire-contract.md 8.3; Portal view facts cannot enter API RegistrationFacts"
+      },
+      {
+        "vector_id": "registration.read.manifest.extra-field",
+        "operation": "registration_facts_read",
+        "input": {
+          "value_ref": "active",
+          "mutations": [
+            {
+              "op": "set",
+              "path": [
+                "manifest",
+                "effect"
+              ],
+              "value": "ALLOW"
+            }
+          ],
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:f0fa2290f842a1c8678b77ef78a5f16e8a6a41fd9b43ae0bed7fe8af0a7e6784"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "wire-contract.md 8.3; nested objects are closed and remote effect is not a RegistrationFact"
+      },
+      {
+        "vector_id": "registration.read.digest-mismatch",
+        "operation": "registration_facts_read",
+        "input": {
+          "value_ref": "active",
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "integrity_error"
+        },
+        "provenance": "wire-contract.md 1.3,8.3; FenceAttestation exact component must match complete closed facts"
+      },
+      {
+        "vector_id": "registration.read.manifest-binding-mismatch",
+        "operation": "registration_facts_read",
+        "input": {
+          "value_ref": "active",
+          "expected_manifest_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:f0fa2290f842a1c8678b77ef78a5f16e8a6a41fd9b43ae0bed7fe8af0a7e6784"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "integrity_error"
+        },
+        "provenance": "wire-contract.md 8.3 step 7; EffectiveActionDescriptor binding is explicit and excluded from facts digest"
+      },
+      {
+        "vector_id": "registration.read.workload-binding-mismatch",
+        "operation": "registration_facts_read",
+        "input": {
+          "value_ref": "active",
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_other",
+          "registration_facts_digest": "sha256:f0fa2290f842a1c8678b77ef78a5f16e8a6a41fd9b43ae0bed7fe8af0a7e6784"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "integrity_error"
+        },
+        "provenance": "wire-contract.md 8.3 step 7; request workload binding is explicit and excluded from facts digest"
+      },
+      {
+        "vector_id": "registration.execute.digest-mismatch",
+        "operation": "registration_facts_execute",
+        "input": {
+          "value_ref": "active",
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "integrity_error"
+        },
+        "provenance": "wire-contract.md 8.3; execution cannot bypass exact digest verification"
+      },
+      {
+        "vector_id": "registration.read.manifest-binding-digest-syntax",
+        "operation": "registration_facts_read",
+        "input": {
+          "value_ref": "active",
+          "expected_manifest_digest": "sha256:ABC",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "sha256:f0fa2290f842a1c8678b77ef78a5f16e8a6a41fd9b43ae0bed7fe8af0a7e6784"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "wire-contract.md 1.2,8.3; malformed binding input is invalid before comparison"
+      },
+      {
+        "vector_id": "registration.read.facts-digest-syntax",
+        "operation": "registration_facts_read",
+        "input": {
+          "value_ref": "active",
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "wl_example",
+          "registration_facts_digest": "not-a-digest"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "wire-contract.md 1.2,8.3; malformed exact digest input is invalid before comparison"
+      },
+      {
+        "vector_id": "registration.read.workload-binding-id-syntax",
+        "operation": "registration_facts_read",
+        "input": {
+          "value_ref": "active",
+          "expected_manifest_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expected_workload_id": "Wl_Example",
+          "registration_facts_digest": "sha256:f0fa2290f842a1c8678b77ef78a5f16e8a6a41fd9b43ae0bed7fe8af0a7e6784"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "wire-contract.md 1.2,8.3; malformed workload binding id is invalid before comparison"
       }
     ]
   }
@@ -5047,18 +5648,20 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
 | 下游产物 | 版本化机器源 |
 | --- | --- |
 | `json-schema/problem.json` | `schema.problem.v1` / Contract `1.0` |
+| `json-schema/registration-facts.json` | `schema.registration-facts.v1` / Contract `1.0` |
 | `json-schema/workload-registration-descriptor-preimage.json` | `schema.workload-registration-descriptor-preimage.v1` / Contract `1.0` |
 | `json-schema/workload-registration-descriptor.json` | `schema.workload-registration-descriptor.v1` / Contract `1.0` |
 | `openapi/foundation.json` | `catalog.fc-01a.v1` / Contract `1.0` |
 | `vectors/compatibility.json` | `vectors.compatibility.v1` / Contract `1.0` |
 | `vectors/jcs.json` | `vectors.jcs.v1` / Contract `1.0` |
 | `vectors/problem.json` | `vectors.problem.v1` / Contract `1.0` |
+| `vectors/registration-facts.json` | `vectors.registration-facts.v1` / Contract `1.0` |
 | `vectors/workload-registration-jws.json` | `vectors.workload-registration-jws.v1` / Contract `1.0` |
 | `vectors/workload-registration.json` | `vectors.workload-registration.v1` / Contract `1.0` |
 
 catalog/schema/vector/generator SemVer：`0.1.0` / `0.1.0` / `0.1.0` / `0.1.0`。OpenAPI 只有共享 components 与空 paths。
 
-本纵切不覆盖：registration_revision 首次分配值；生产 TrustBundle/bootstrap 与真实注册签名密钥管理；完整线对象、完整第 10 章 OpenAPI 与 critical 扩展编码；跨语言执行；真实 Foundation/IdP/Postgres/Collector 组件；生产门禁、真实副作用与部署安全。
+本纵切不覆盖：registration_revision 首次分配值、并发和恢复分配规则；生产 TrustBundle/bootstrap 与真实注册签名密钥管理；完整线对象、完整第 10 章 OpenAPI 与 critical 扩展编码；其余线对象的跨语言执行与完整 L2/L3；真实 Foundation/IdP/Postgres/Collector 组件；生产门禁、真实副作用与部署安全。
 
 <!-- END GENERATED: foundation-contract -->
 

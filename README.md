@@ -2,7 +2,7 @@
 
 system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权、日志与审计，以及业务模块强制接入使用的 Foundation SDK。Foundation 不承载知识库、模型、Agent 等具体业务概念。
 
-> 当前交付为 FC-S0 L0：包含机器可读契约、Python/TypeScript 契约消费者和跨语言制品验证。仓库尚无可部署的 Foundation Core，也未实现生产接入所需的完整 Foundation SDK。
+> 当前交付为 FC-S0 L0 与 FP-00 的 RegistrationFacts 局部契约切片：包含机器可读契约、Python/TypeScript 契约消费者和跨语言制品验证。仓库尚无可部署的 Foundation Core、真实 RegistrationFacts 服务，也未实现生产接入所需的完整 Foundation SDK。
 
 ## 当前内容
 
@@ -10,14 +10,15 @@ system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权�
 - [Foundation 平台设计](docs/design/foundation/platform-design.md)：身份组织、策略、审批、审计观测、Portal、存储与部署。
 - [Foundation SDK 设计](docs/design/foundation/sdk-design.md)：Python、TypeScript Node/Web 的公共 API、运行时和发布契约。
 - [Wire Contract 与兼容性](docs/design/foundation/wire-contract.md)：跨进程、跨语言的 schema、签名、摘要、事件、错误和兼容规则。
-- [契约工具](contract/pyproject.toml)：从 Wire 机器块生成 catalog、三份 closed schema、局部 OpenAPI 和五份向量，并提供 JCS、digest、Descriptor JWS、兼容性和 Problem 校验。
-- [Python SDK](sdks/python/pyproject.toml)：Python 3.12 的生成类型、Descriptor JWS 签名/验签和 Problem 公共 API。
-- [TypeScript SDK](sdks/typescript/README.md)：Node.js 的生成类型、Descriptor JWS 签名/验签和 Problem 公共 API；当前不包含 Web 运行时。
+- [契约工具](contract/README.md)：从 Wire 机器块生成 catalog、四份 closed schema、局部 OpenAPI 和六份向量，并提供 JCS、digest、RegistrationFacts、Descriptor JWS、兼容性和 Problem 校验。
+- [Python SDK](sdks/python/README.md)：Python 3.12 的生成类型、RegistrationFacts 读取/执行门禁、Descriptor JWS 签名/验签和 Problem 公共 API。
+- [TypeScript SDK](sdks/typescript/README.md)：Node.js 的生成类型、RegistrationFacts 读取/执行门禁、Descriptor JWS 签名/验签和 Problem 公共 API；当前不包含 Web 运行时。
 - [L0 conformance](conformance/README.md)：比较 Python/TypeScript 结果，并验证 wheel、sdist 和 npm tarball 的内容及隔离安装。
+- [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts 未冻结初始全集修正、无数据迁移的前提和未覆盖边界。
 
-FC-S0 L0 的 145 条跨语言向量包含 34 条 accepted 和 111 条 rejected；其中 75 条 Descriptor JWS 向量包含 1 条签名、5 条验签正例和 69 条负例，覆盖私钥 JWK d/x 不一致和签名输出超过 16384 ASCII 上限的拒绝路径。另有 5 个完整 Problem 正例、10 个 `invalid_request` 负例和 2 个对象级 404 等价性检查。三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball。以上结果只证明所记录契约与制品的 L0 行为，不构成生产互操作或准入证明。
+按当前机器源复算，六份向量合计 170 条，包含 41 条 accepted 和 129 条 rejected；其中既有 75 条 Descriptor JWS 向量包含 1 条签名、5 条验签正例和 69 条负例，新增 RegistrationFacts 为 25 条（7 accepted / 18 rejected）。RegistrationFacts 的 Manifest 四态均可读取，只有 Manifest/workload 双方 ACTIVE 可执行；workload 三态不变。另有 5 个完整 Problem 正例、10 个 `invalid_request` 负例和 2 个对象级 404 等价性检查。三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball。以上范围只证明所记录契约与制品的 L0 行为，不构成真实服务、生产互操作或准入证明。
 
-当前未发布正式版本。Python 和 TypeScript 命令构建的是本地产物，TypeScript 包仍标记为 `private`。生产 TrustBundle/bootstrap、真实密钥管理、`registration_revision` 首次分配、完整线对象/API、真实 Foundation/L2/L3、生产部署、安全、性能、灾备、签名发布和生产准入均为 **UNCOVERED**。
+当前未发布正式版本。Python 和 TypeScript 命令构建的是本地产物，TypeScript 包仍标记为 `private`。生产 TrustBundle/bootstrap、真实密钥管理、`registration_revision` 首次分配值及并发/恢复分配规则、完整线对象/API、真实 RegistrationFacts/Fence/Core、生产消费者、完整 L2/L3、生产部署、安全、性能、灾备、签名发布和生产准入均为 **UNCOVERED**。
 
 ## 工具链与安装
 
@@ -58,12 +59,13 @@ uv venv --python 3.12.12 --seed --clear .venv
 
 ```bash
 uv sync --project contract --frozen
+uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated
 uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated --check
 uv run --project contract --frozen foundation-contract validate --catalog contract/generated/catalog.json
 uv run --project contract --frozen pytest contract/tests
 ```
 
-Wire Markdown 机器块是唯一机器输入；`contract/generated` 和 Wire 中标记包围的生成片段均由生成器维护。`--check` 检测 source/artifact drift、漏文件和手改，不写回。既有 Workload canonical bytes 与 digest、RFC 8785、重复键、domain separator、版本/feature 和 Problem 的正负语义测试均由该项目执行，`scripts/check_docs.py` 不再维护另一套近似实现。
+Wire Markdown 机器块是唯一机器输入；`contract/generated` 和 Wire 中标记包围的生成片段均由生成器维护。`--check` 检测 source/artifact drift、漏文件和手改，不写回。Workload 与 RegistrationFacts canonical bytes/digest、四态读取和仅 ACTIVE 执行、RFC 8785、重复键、domain separator、版本/feature 和 Problem 的正负语义测试均由该项目执行，`scripts/check_docs.py` 不再维护另一套近似实现。
 
 局部 OpenAPI 只有共享 components 和空 `paths`，不能当作完整 Foundation API。
 
@@ -73,6 +75,7 @@ Wire Markdown 机器块是唯一机器输入；`contract/generated` 和 Wire 中
 uv sync --project sdks/python --frozen
 uv run --project sdks/python --frozen foundation-sdk-generate --catalog contract/generated/catalog.json --check
 uv run --project sdks/python --frozen pytest sdks/python/tests
+uv run --project sdks/python --frozen python sdks/python/examples/registration-facts.py
 uv build --project sdks/python --out-dir "$(mktemp -d)"
 ```
 
@@ -86,6 +89,7 @@ npm run generate:check --prefix sdks/typescript
 npm run typecheck --prefix sdks/typescript
 npm test --prefix sdks/typescript
 npm run build --prefix sdks/typescript
+node sdks/typescript/examples/registration-facts.mjs
 node sdks/typescript/scripts/check-package.mjs
 ```
 

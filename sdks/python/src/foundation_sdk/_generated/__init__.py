@@ -4,7 +4,8 @@ from ._constants import (
     CATALOG_FILE_SHA256,
     CONTRACT_VERSION,
     WORKLOAD_DIGEST_DOMAIN,
+    REGISTRATION_FACTS_DIGEST_DOMAIN,
 )
-from .types import Problem, WorkloadRegistrationDescriptor, WorkloadRegistrationDescriptorPreimage
+from .types import Problem, RegistrationFacts, WorkloadRegistrationDescriptor, WorkloadRegistrationDescriptorPreimage
 
-__all__ = ['CATALOG_DIGEST', 'CATALOG_FILE_SHA256', 'CONTRACT_VERSION', 'Problem', 'WORKLOAD_DIGEST_DOMAIN', 'WorkloadRegistrationDescriptor', 'WorkloadRegistrationDescriptorPreimage']
+__all__ = ['CATALOG_DIGEST', 'CATALOG_FILE_SHA256', 'CONTRACT_VERSION', 'Problem', 'REGISTRATION_FACTS_DIGEST_DOMAIN', 'RegistrationFacts', 'WORKLOAD_DIGEST_DOMAIN', 'WorkloadRegistrationDescriptor', 'WorkloadRegistrationDescriptorPreimage']

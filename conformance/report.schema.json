@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "FC-04B Descriptor JWS cross-language FC-S0 L0 report",
+  "title": "Foundation Contract and RegistrationFacts cross-language L0 report",
   "type": "object",
   "additionalProperties": false,
   "required": ["report_schema_version", "status", "scope", "kit", "contract_version", "schema_version", "vector_version", "catalog", "report_schema", "schemas", "openapi", "vector_artifacts", "jws_golden", "generator", "packages", "implementations", "git_head", "test_profile", "vectors", "problem", "environment", "time", "UNCOVERED"],
@@ -20,15 +20,16 @@
         "path": {"type": "string"},
         "sha256": {"$ref": "#/$defs/hash"},
         "catalog_version": {"type": "string"},
-        "catalog_digest": {"const": "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1"},
-        "recomputed_catalog_digest": {"const": "sha256:c5fb6755f176b0a45b2f8e3a077ccf1660f8cd0945225403750885d47f771bf1"},
+        "catalog_digest": {"const": "sha256:4cede95d80e2df7bb9921ee820efc0d063a00e9bd700e78eb12aaa0648f190a4"},
+        "recomputed_catalog_digest": {"const": "sha256:4cede95d80e2df7bb9921ee820efc0d063a00e9bd700e78eb12aaa0648f190a4"},
         "digest_algorithm": {"const": "artifact-identities-rfc8785-sha256-v1"}
       }
     },
     "report_schema": {"$ref": "#/$defs/file"},
     "schemas": {
       "type": "array",
-      "minItems": 3,
+      "minItems": 4,
+      "maxItems": 4,
       "items": {
         "type": "object",
         "required": ["path", "sha256", "source_id", "kind", "contract_version"],
@@ -49,8 +50,8 @@
     },
     "vector_artifacts": {
       "type": "array",
-      "minItems": 5,
-      "maxItems": 5,
+      "minItems": 6,
+      "maxItems": 6,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -120,12 +121,12 @@
       "additionalProperties": false,
       "required": ["name", "requirement", "level", "vector_count", "accepted_count", "rejected_count", "five_fields", "jws_fields", "rejected_empty_projection", "jws"],
       "properties": {
-        "name": {"const": "descriptor-jws-cross-language-l0-v1"},
-        "requirement": {"const": "FC-S0"},
+        "name": {"const": "foundation-contract-cross-language-l0-v2"},
+        "requirement": {"const": "FC-S0+FP-00"},
         "level": {"const": "L0"},
-        "vector_count": {"const": 145},
-        "accepted_count": {"const": 34},
-        "rejected_count": {"const": 111},
+        "vector_count": {"const": 170},
+        "accepted_count": {"const": 41},
+        "rejected_count": {"const": 129},
         "five_fields": {"const": ["vector_id", "canonical_hex", "digest", "accepted", "error_code"]},
         "jws_fields": {"const": ["jws", "verified_kids"]},
         "rejected_empty_projection": {"const": true},
@@ -142,7 +143,7 @@
         }
       }
     },
-    "vectors": {"type": "array", "minItems": 145, "maxItems": 145, "items": {"$ref": "#/$defs/comparison"}},
+    "vectors": {"type": "array", "minItems": 170, "maxItems": 170, "items": {"$ref": "#/$defs/comparison"}},
     "problem": {
       "type": "object",
       "additionalProperties": false,
