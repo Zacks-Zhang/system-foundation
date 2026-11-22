@@ -72,7 +72,7 @@ def action_steps(job: dict, repository: str) -> list[dict]:
 
 
 def check_job(name: str, job: dict, commands: list[str]) -> None:
-    require(job.get("runs-on") == "ubuntu-latest", f"{name}: ubuntu-latest is required")
+    require(job.get("runs-on") == "ubuntu-24.04", f"{name}: ubuntu-24.04 is required for the pinned toolchains")
     timeout = job.get("timeout-minutes")
     require(isinstance(timeout, int) and 0 < timeout <= 15, f"{name}: invalid timeout")
     require("continue-on-error" not in job, f"{name}: job errors must fail the check")
