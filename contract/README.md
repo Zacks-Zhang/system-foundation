@@ -20,7 +20,7 @@ uv run --project contract --frozen foundation-contract validate \
 uv run --project contract --frozen pytest contract/tests
 ```
 
-Wire Markdown 机器块是唯一机器输入。生成器维护 Wire 中 `BEGIN/END GENERATED: foundation-contract` 标记之间的片段；`--check` 只检测 source、生成片段、制品 hash、缺漏和额外文件，不写回。禁止手改 `contract/generated` 或生成片段绕过生成器。`schema://Name#/fragment` 是 Wire 构造块内的机械引用，生成器会展开成自包含 schema；生成物中不得残留该引用或文档根相对 `$defs` 指针。
+Wire Markdown 机器块是唯一机器输入。生成器维护 Wire 中 `BEGIN/END GENERATED: foundation-contract` 标记之间的片段；`--check` 只检测 source、生成片段、制品 hash、缺漏和额外文件，不写回。禁止手改 `contract/generated` 或生成片段绕过生成器。`schema://Name#/fragment` 是 Wire 构造块内的机械引用；生成器把引用定义合并到消费 schema 的本地 `$defs`，生成物不残留该自定义引用，所有 `#/$defs/...` 都可在同一 JSON Schema 内解析。OpenAPI component 副本会机械改写为 `#/components/schemas/<name>/$defs/...`，仍由 OpenAPI 校验器完整校验。
 
 ## S02 对象与 schema
 
@@ -58,13 +58,15 @@ OpenAPI 目前包含该领域实际使用的最小路径：Manifest 提交、Man
 
 `WorkloadDescriptor.key_thumbprints` 可省略；出现时仍要求字符串数组且元素唯一。`NamespaceOwnership.tenant_id` 与 `delegation_id` 均为可选字段：`GLOBAL` 禁止出现 `tenant_id`，`TENANT` 必须出现，未委托时直接省略 `delegation_id`，不得写 `null`。Manifest 的 `module_namespace` 必填，事件类型只能使用该反向域名的严格段后缀。所有 `time` 和 `effective_now` 固定为 `YYYY-MM-DDTHH:mm:ss.sssZ`，恰好三位小数且使用字面 `Z`。Manifest 与微前端签名只做 Compact protected header 结构、`crit:["b64"] + b64:true` 注册扩展、allowlist 字段和重复 `kid` 拒绝；生产 TrustBundle 查找与加密验签仍为 UNCOVERED。
 
+`EventSchema` 使用递归闭合的 `SchemaNode`：properties 中每个值必须是 Schema 节点对象，节点 type 只能是 `string`、`number`、`integer`、`boolean`、`null`、`array` 或 `object`；数组必须带递归 `items`，对象必须带闭合 properties 和 `additionalProperties:false`，raw scalar/array 作为属性定义会被拒绝。`event_type` 每段固定为 `[a-z][a-z0-9-]{0,62}`，并按段验证其动态 `module_namespace` 前缀和至少一个后缀段。
+
 固定 digest domain 由 generated catalog 提供，调用方不能替换：Manifest、ManifestSet、EffectiveActionDescriptor、ApprovalOperation、ApprovalRequest operation/payload 与 EventSchema 分别使用 Wire 第 1.3 章的既定 domain，算法统一为 `SHA-256(UTF-8(domain) || 0x00 || JCS(value))`。
 
 兼容元数据仍为 Contract `1.0`、`min_reader_minor=0`，feature 集保持 `approval-grant-v1` 与 `resource-instance-digest-v1` 不变；本片只把生成的 catalog/schema/vector 局部版本从 `0.1.0` 推进到 `0.2.0`。T01 的 170 条历史向量字节与 RegistrationFacts 四态保持不变，没有引入别名、默认 revision、可降级 category 或兼容层。若发现已发布 GA 消费者依赖旧 catalog 的固定 schema 数量，应停止并升级兼容决策。
 
 ## 向量与回归
 
-`contract/generated/vectors/` 当前执行 262 条向量：T01 历史 170 条保持 41 accepted / 129 rejected；原 RegistrationFacts 25 条保持 7/18 和四态 A；S02 新增 92 条为 26 accepted / 66 rejected。S02 向量操作名为 `manifest_validate`、`manifest_submission`、`manifest_set_validate`、`effective_action_validate`、`approval_request_derive`、`urn_validate`、`namespace_validate`。
+`contract/generated/vectors/` 当前执行 273 条向量：T01 历史 170 条保持 41 accepted / 129 rejected；原 RegistrationFacts 25 条保持 7/18 和四态 A；S02 新增 103 条为 27 accepted / 76 rejected。S02 向量操作名为 `manifest_validate`、`manifest_submission`、`manifest_set_validate`、`effective_action_validate`、`approval_request_derive`、`urn_validate`、`namespace_validate`。
 
 下游 runner 的输入和输出形状固定如下；`value_ref` 已由生成器展开为 `value`，跨语言实现不需要读取 Wire 的引用语法：
 

@@ -210,14 +210,33 @@ def test_manifest_schema_set_is_generated_without_custom_refs_or_empty_paths() -
         "/v1/foundation/workload-registrations",
         "/v1/foundation/workload-registrations/{workload_id}",
     }
-    generated = json.dumps(
-        [json.loads(path.read_bytes()) for path in (GENERATED / "json-schema").glob("*.json")]
-    )
+    generated_schemas = {
+        path.stem: json.loads(path.read_bytes())
+        for path in (GENERATED / "json-schema").glob("*.json")
+    }
+    generated = json.dumps(generated_schemas)
     assert "schema://" not in generated
-    assert '"#/$defs/' not in generated
+    assert generated_schemas["data-schema"]["properties"]["schema"]["$ref"] == "#/$defs/SchemaNode"
+    assert "SchemaNode" in generated_schemas["event-schema"]["$defs"]
+    event_type_pattern = generated_schemas["event-descriptor"]["properties"]["event_type"]["pattern"]
+    assert event_type_pattern == r"^(?!.*[\r\n])(?:[a-z][a-z0-9-]{0,62}\.)+[a-z][a-z0-9-]{0,62}$"
+    assert generated_schemas["manifest"]["properties"]["events"]["items"]["properties"]["event_type"]["pattern"] == event_type_pattern
+    assert openapi["components"]["schemas"]["EventDescriptor"]["properties"]["event_type"]["pattern"] == event_type_pattern
+    assert openapi["components"]["schemas"]["Manifest"]["properties"]["events"]["items"]["properties"]["event_type"]["pattern"] == event_type_pattern
+    openapi_event_schema = openapi["components"]["schemas"]["EventSchema"]
+    assert openapi_event_schema["$id"] == "#/components/schemas/EventSchema"
+    assert openapi_event_schema["$ref"] == "#/components/schemas/EventSchema/$defs/SchemaNode"
+    object_branch = next(
+        branch
+        for branch in openapi_event_schema["$defs"]["SchemaNode"]["anyOf"]
+        if branch.get("properties", {}).get("type") == {"const": "object"}
+    )
+    assert object_branch["properties"]["properties"]["additionalProperties"] == {
+        "$ref": "#/components/schemas/EventSchema/$defs/SchemaNode"
+    }
     manifest_vectors = next(block for block in specification.vector_blocks if block.source_id == "vectors.manifest.v1")
-    assert len(manifest_vectors.vectors) == 92
-    assert sum(vector["expected"]["accepted"] for vector in manifest_vectors.vectors) == 26
+    assert len(manifest_vectors.vectors) == 103
+    assert sum(vector["expected"]["accepted"] for vector in manifest_vectors.vectors) == 27
 
 
 def test_registration_facts_machine_slice_preserves_contract_compatibility() -> None:

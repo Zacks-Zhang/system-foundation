@@ -17,13 +17,20 @@ class GenerationError(ValueError):
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*", re.ASCII)
 _ANNOTATION_KEYS = {
     "$comment",
+    "$defs",
+    "$id",
+    "$schema",
     "default",
     "deprecated",
     "description",
     "examples",
+    "path",
     "readOnly",
     "title",
     "writeOnly",
+    "x-catalog-digest",
+    "x-contract-version",
+    "x-source-id",
 }
 _UNSUPPORTED_SHAPE_KEYS = {
     "$dynamicRef",
@@ -153,7 +160,7 @@ class _Compiler:
             allocated = self.reference_name(target_pointer)
             if target.get("type") == "object" and target.get("additionalProperties") is False:
                 return self.object_type(target, allocated, target_pointer)
-            if target_pointer in self.aliases:
+            if target_pointer in self.aliases or allocated in self.aliases:
                 return allocated
             if any(key in target for key in ("anyOf", "oneOf")):
                 if allocated in self.aliases:
@@ -321,7 +328,22 @@ def _types(schemas: list[dict[str, Any]], catalog: dict[str, Any]) -> bytes:
             wrapper = "Required" if field_name in required else "NotRequired"
             lines.append(f"    {field_name}: {wrapper}[{fields[field_name]}]")
         lines.extend(["", ""])
-    for name in sorted(aliases):
+    alias_names = set(aliases)
+    rendered_aliases: set[str] = set()
+    ordered_aliases: list[str] = []
+    remaining = sorted(alias_names)
+    while remaining:
+        ready = [
+            name for name in remaining
+            if (set(_IDENTIFIER.findall(aliases[name])) & alias_names) - {name} <= rendered_aliases
+        ]
+        if not ready:
+            raise GenerationError(f"generated aliases contain an unresolved dependency cycle: {remaining}")
+        name = ready[0]
+        ordered_aliases.append(name)
+        rendered_aliases.add(name)
+        remaining.remove(name)
+    for name in ordered_aliases:
         expression = aliases[name]
         if not expression:
             raise GenerationError(f"incomplete generated alias: {name}")

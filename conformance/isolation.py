@@ -118,6 +118,7 @@ NODE_EXPORTS = {
     "validateCompactShape",
     "validateDescriptor",
     "validateEffectiveAction",
+    "validateEventType",
     "validateFieldProjection",
     "validateManifest",
     "validateManifestSet",
@@ -518,11 +519,11 @@ for vector in manifest_document["vectors"]:
         assert all(result[field] is None for field in ("canonical_hex", "digest", "status", "operation_digest", "payload_digest") if field in result), vector["vector_id"]
     assert vector["forbidden_side_effects"] == ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]
     manifest_results.append(result)
-assert len(manifest_results) == 92
-assert len({item["vector_id"] for item in manifest_results}) == 92
+assert len(manifest_results) == 103
+assert len({item["vector_id"] for item in manifest_results}) == 103
 manifest_accepted = sum(item["accepted"] for item in manifest_results)
-assert (manifest_accepted, len(manifest_results) - manifest_accepted) == (26, 66)
-print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "registration_facts": {"vectors": 25, "accepted": registration_accepted, "rejected": 25 - registration_accepted}, "manifest": {"vectors": 92, "accepted": manifest_accepted, "rejected": 92 - manifest_accepted}}))
+assert (manifest_accepted, len(manifest_results) - manifest_accepted) == (27, 76)
+print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "registration_facts": {"vectors": 25, "accepted": registration_accepted, "rejected": 25 - registration_accepted}, "manifest": {"vectors": 103, "accepted": manifest_accepted, "rejected": 103 - manifest_accepted}}))
 '''
 
 NODE_CONSUMER = r'''
@@ -669,11 +670,11 @@ for (const vector of manifestDocument.vectors) {
   assert.deepEqual(vector.forbidden_side_effects, ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]);
   manifestResults.push(result);
 }
-assert.equal(manifestResults.length, 92);
-assert.equal(new Set(manifestResults.map((item) => item.vector_id)).size, 92);
+assert.equal(manifestResults.length, 103);
+assert.equal(new Set(manifestResults.map((item) => item.vector_id)).size, 103);
 const manifestAccepted = manifestResults.filter((item) => item.accepted).length;
-assert.equal(manifestAccepted, 26);
-console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, registration_facts: { vectors: 25, accepted: registrationAccepted, rejected: 25 - registrationAccepted }, manifest: { vectors: 92, accepted: manifestAccepted, rejected: 92 - manifestAccepted } }));
+assert.equal(manifestAccepted, 27);
+console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, registration_facts: { vectors: 25, accepted: registrationAccepted, rejected: 25 - registrationAccepted }, manifest: { vectors: 103, accepted: manifestAccepted, rejected: 103 - manifestAccepted } }));
 '''
 
 

@@ -136,9 +136,9 @@ def test_all_vectors_and_rejection_zero_side_effects(
     monkeypatch.setattr("http.client.HTTPConnection.request", forbidden_effect)
     monkeypatch.setattr("http.client.HTTPSConnection.request", forbidden_effect)
     results = {vector_id: _run_vector(vector) for vector_id, vector in vectors.items()}
-    assert len(results) == 262
-    assert sum(result["accepted"] for result in results.values()) == 67
-    assert sum(not result["accepted"] for result in results.values()) == 195
+    assert len(results) == 273
+    assert sum(result["accepted"] for result in results.values()) == 68
+    assert sum(not result["accepted"] for result in results.values()) == 205
     registration = [
         result for vector_id, result in results.items()
         if vector_id.startswith("registration.")
@@ -157,9 +157,9 @@ def test_all_vectors_and_rejection_zero_side_effects(
         result for vector_id, result in results.items()
         if vectors[vector_id]["operation"] in _MANIFEST_OPERATIONS
     ]
-    assert len(manifest) == 92
-    assert sum(result["accepted"] for result in manifest) == 26
-    assert sum(not result["accepted"] for result in manifest) == 66
+    assert len(manifest) == 103
+    assert sum(result["accepted"] for result in manifest) == 27
+    assert sum(not result["accepted"] for result in manifest) == 76
     for vector_id, result in results.items():
         _assert_result(vectors[vector_id], result, vectors)
 
@@ -209,7 +209,7 @@ def test_probe_cli_emits_stable_json_for_every_file(
             assert set(result) >= {"vector_id", "canonical_hex", "digest", "accepted", "error_code"}
             _assert_result(vector, result, vectors)
             seen.append(result["vector_id"])
-    assert len(seen) == 262
+    assert len(seen) == 273
     assert "manifest.reject.event-schema-empty-node" in seen
     assert set(seen) == set(vectors)
 

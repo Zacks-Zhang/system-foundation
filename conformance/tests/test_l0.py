@@ -438,8 +438,8 @@ def test_openapi_catalog_digest_binding_tamper_fails_cli(tmp_path, mutation):
 def test_catalog_identity_digest_known_answer():
     catalog_path = Path(__file__).parents[2] / "contract/generated/catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-    assert _recompute_catalog_digest(catalog) == "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70"
-    assert EXPECTED_CATALOG_DIGEST == "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70"
+    assert _recompute_catalog_digest(catalog) == "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8"
+    assert EXPECTED_CATALOG_DIGEST == "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8"
 
 
 def test_actual_catalog_inventory_and_source_bindings_are_derived():
@@ -610,6 +610,7 @@ def test_manifest_semantic_inventory_is_exact():
     [
         "operation_count", "submission_status", "approval_partial", "module_namespace",
         "event_namespace", "optional_key_thumbprints", "milliseconds", "crit_b64", "module_namespace_ownership",
+        "event_property_schema", "event_segment",
     ],
 )
 def test_manifest_semantic_inventory_fails_closed(mutation):
@@ -638,13 +639,20 @@ def test_manifest_semantic_inventory_fails_closed(mutation):
         vector = next(item for item in vectors if item["vector_id"] == "manifest.reject.b64-false")
         vector["expected"]["accepted"] = True
         vector["expected"]["error_code"] = None
-    else:
+    elif mutation == "module_namespace_ownership":
         vector = next(item for item in vectors if item["vector_id"] == "manifest.accept.owned-namespaces")
         ownership = next(
             item for item in vector["input"]["namespace_ownerships"]
             if item["namespace"] == vector["input"]["value"]["module_namespace"]
         )
         ownership["owner_publisher_id"] = "pub_other"
+    elif mutation == "event_property_schema":
+        vector = next(item for item in vectors if item["vector_id"] == "manifest.reject.event-property-string")
+        vector["expected"]["accepted"] = True
+        vector["expected"]["error_code"] = None
+    else:
+        vector = next(item for item in vectors if item["vector_id"] == "manifest.accept.event-type-63-byte-suffix")
+        vector["input"]["value"]["events"][0]["event_type"] += "a"
     with pytest.raises(ComparisonError):
         check_manifest_semantics(vectors)
 

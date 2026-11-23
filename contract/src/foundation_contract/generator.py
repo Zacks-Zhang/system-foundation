@@ -214,6 +214,19 @@ def _strip_generated_metadata(schema: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _merge_root_definitions(root: dict[str, Any], definitions: Any) -> None:
+    if not isinstance(definitions, dict) or not definitions:
+        return
+    target = root.setdefault("$defs", {})
+    if not isinstance(target, dict):
+        _fail("schema root $defs must be an object")
+    for name, definition in definitions.items():
+        existing = target.get(name)
+        if existing is not None and canonicalize(existing) != canonicalize(definition):
+            _fail(f"conflicting recursive schema definition: {name}")
+        target[name] = copy.deepcopy(definition)
+
+
 def _inline_schema_references(
     value: Any,
     schemas_by_name: dict[str, dict[str, Any]],
@@ -239,7 +252,10 @@ def _inline_schema_references(
         referenced = schemas_by_name[target]
         resolved = copy.deepcopy(_resolve_pointer(referenced, "#" + fragment if separator else "#"))
         if fragment:
-            return _inline_schema_references(resolved, schemas_by_name, root=root)
+            if root is None:
+                _fail("fragment schema references require a containing schema")
+            _merge_root_definitions(root, referenced.get("$defs"))
+            return {"$ref": "#/" + fragment.lstrip("#/")}
         return _inline_schema_references(_strip_generated_metadata(resolved), schemas_by_name, root=root)
     # Common references can add `$defs` to the root while this object is being
     # traversed. Snapshot items so insertion cannot invalidate the iteration.
@@ -253,6 +269,29 @@ def _inline_schema_references(
             for name, definition in result["$defs"].items()
         }
     return result
+
+
+def _openapi_component_schema(schema: dict[str, Any], component_name: str) -> dict[str, Any]:
+    """Make component-local `$defs` resolvable to openapi-spec-validator."""
+
+    value = copy.deepcopy(schema)
+    if "$defs" not in value:
+        return value
+    prefix = f"#/components/schemas/{component_name}"
+    value["$id"] = prefix
+
+    def rewrite(item: Any) -> Any:
+        if isinstance(item, list):
+            return [rewrite(child) for child in item]
+        if not isinstance(item, dict):
+            return copy.deepcopy(item)
+        result = {key: rewrite(child) for key, child in item.items()}
+        reference = result.get("$ref")
+        if isinstance(reference, str) and reference.startswith("#/$defs/"):
+            result["$ref"] = prefix + reference[1:]
+        return result
+
+    return rewrite(value)
 
 
 def _artifact_path(value: Any, prefix: str) -> str:
@@ -792,11 +831,18 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
     }
     catalog_digest = "sha256:" + hashlib.sha256(canonicalize(identity)).hexdigest()
     schemas: dict[str, dict[str, Any]] = {}
+    openapi_schemas: dict[str, dict[str, Any]] = {}
     contents: dict[str, bytes] = {}
     source_schemas = {block.name: block.schema for block in spec.schemas}
     for block in spec.schemas:
         materialized = copy.deepcopy(block.schema)
         value = _inline_schema_references(materialized, source_schemas, root=materialized)
+        if "$defs" in materialized:
+            value["$defs"] = _inline_schema_references(
+                materialized["$defs"],
+                source_schemas,
+                root=materialized,
+            )
         value = _materialize_revision_patterns(value)
         value["$schema"] = block.schema["$schema"]
         value["$id"] = block.schema["$id"]
@@ -805,6 +851,7 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
         value["x-contract-version"] = CONTRACT_VERSION
         value["x-catalog-digest"] = catalog_digest
         schemas[block.name] = value
+        openapi_schemas[block.name] = _openapi_component_schema(value, block.name)
         contents[block.artifact] = _json_bytes(value)
     for block in spec.vector_blocks:
         vector_artifact = {
@@ -828,7 +875,7 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
             "x-contract-version": CONTRACT_VERSION,
             "x-catalog-digest": catalog_digest,
         },
-        "components": {"schemas": schemas},
+        "components": {"schemas": openapi_schemas},
         "paths": {
             "/v1/foundation/manifests": {
                 "post": {

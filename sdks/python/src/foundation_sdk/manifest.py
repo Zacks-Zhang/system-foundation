@@ -255,6 +255,24 @@ def validate_urn(kind: str, value: str) -> str:
     return value
 
 
+def validate_event_type(module_namespace: str, event_type: str) -> str:
+    """Validate event type segments and their strict module_namespace prefix."""
+
+    if not isinstance(module_namespace, str) or not MODULE_NAMESPACE.fullmatch(module_namespace):
+        raise _invalid("module_namespace must be canonical lowercase reverse DNS")
+    if not isinstance(event_type, str):
+        raise _invalid("event_type must be a string")
+    event_segments = event_type.split(".")
+    namespace_segments = module_namespace.split(".")
+    if (
+        not all(SEGMENT.fullmatch(segment) for segment in event_segments)
+        or len(event_segments) <= len(namespace_segments)
+        or event_segments[: len(namespace_segments)] != namespace_segments
+    ):
+        raise _invalid("event_type must be a strict segment suffix of module_namespace")
+    return event_type
+
+
 def _validate_namespace(namespace: Any) -> None:
     if not isinstance(namespace, str) or not namespace or not namespace.isascii():
         raise _invalid("namespace must be non-empty ASCII")
@@ -436,23 +454,31 @@ def _validate_csp(csp: dict[str, Any]) -> None:
 
 def _walk_event_schema(value: Any) -> None:
     forbidden_keywords = {"$ref", "$dynamicRef", "$recursiveRef", "script", "javascript", "eval", "function", "remote"}
-    if isinstance(value, dict):
-        if forbidden_keywords & value.keys():
-            raise _invalid("event data schema contains a remote or executable keyword")
-        if value.get("type") == "object":
-            if value.get("additionalProperties") is not False:
-                raise _invalid("event schema object nodes must set additionalProperties=false")
-            properties = value.get("properties", {})
-            required = value.get("required", [])
-            if not set(required).issubset(properties.keys()):
-                raise _invalid("event schema required fields must exist in properties")
-        for key, item in value.items():
-            if key in {"fn", "transform", "customEvaluator"}:
-                raise _invalid("event data schema contains a custom evaluator")
-            _walk_event_schema(item)
-    elif isinstance(value, list):
-        for item in value:
-            _walk_event_schema(item)
+    if not isinstance(value, dict):
+        raise _invalid("event schema property values must be Schema node objects")
+    if forbidden_keywords & value.keys():
+        raise _invalid("event data schema contains a remote or executable keyword")
+    schema_type = value.get("type")
+    if schema_type not in {"string", "number", "integer", "boolean", "null", "array", "object"}:
+        raise _invalid("event schema nodes require a supported type")
+    if schema_type == "object":
+        if value.get("additionalProperties") is not False:
+            raise _invalid("event schema object nodes must set additionalProperties=false")
+        properties = value.get("properties")
+        if not isinstance(properties, dict) or not properties:
+            raise _invalid("event schema object nodes require a non-empty properties object")
+        required = value.get("required", [])
+        if not set(required).issubset(properties.keys()):
+            raise _invalid("event schema required fields must exist in properties")
+        for property_schema in properties.values():
+            _walk_event_schema(property_schema)
+    elif schema_type == "array":
+        if not isinstance(value.get("items"), dict):
+            raise _invalid("event schema array nodes require an object items schema")
+        _walk_event_schema(value["items"])
+    for key in ("fn", "transform", "customEvaluator"):
+        if key in value:
+            raise _invalid("event data schema contains a custom evaluator")
 
 
 def _validate_manifest_semantics(
@@ -563,11 +589,10 @@ def _validate_manifest_semantics(
 
     event_types: set[str] = set()
     for event in manifest["events"]:
+        validate_event_type(manifest["module_namespace"], event["event_type"])
         if event["event_type"] in event_types:
             raise _invalid("event_type values must be unique")
         event_types.add(event["event_type"])
-        if not event["event_type"].startswith(manifest["module_namespace"] + "."):
-            raise _invalid("event_type is outside the Manifest module_namespace")
         _walk_event_schema(event["data_schema"]["schema"])
         expected = event_schema_digest(event["data_schema"]["schema"])
         if event["data_schema"]["schema_digest"] != expected:

@@ -67,16 +67,16 @@ test("RegistrationFacts binding grammar precedes integrity comparisons", () => {
   }
 });
 
-test("catalog supplies all 262 vectors and preserves the T01 regression subset", (context) => {
-  assert.equal(vectors.length, 262);
-  assert.equal(vectorById.size, 262);
-  assert.equal(catalog.catalog_digest, "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70");
+test("catalog supplies all 273 vectors and preserves the T01 regression subset", (context) => {
+  assert.equal(vectors.length, 273);
+  assert.equal(vectorById.size, 273);
+  assert.equal(catalog.catalog_digest, "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8");
   const jws = vectors.filter((vector) => vector.operation.startsWith("workload_jws_"));
   assert.equal(jws.length, 75);
   assert.equal(jws.filter((vector) => vector.expected.accepted).length, 6);
   assert.equal(jws.filter((vector) => !vector.expected.accepted).length, 69);
-  assert.equal(vectors.filter((vector) => vector.expected.accepted).length, 67);
-  assert.equal(vectors.filter((vector) => !vector.expected.accepted).length, 195);
+  assert.equal(vectors.filter((vector) => vector.expected.accepted).length, 68);
+  assert.equal(vectors.filter((vector) => !vector.expected.accepted).length, 205);
   assert.deepEqual(
     Object.fromEntries(["invalid_request", "unauthenticated", "integrity_error"].map((code) => [
       code,
@@ -84,7 +84,7 @@ test("catalog supplies all 262 vectors and preserves the T01 regression subset",
     ])),
     { invalid_request: 49, unauthenticated: 11, integrity_error: 9 },
   );
-  assert.equal(vectors.length - jws.length, 187);
+  assert.equal(vectors.length - jws.length, 198);
   assert.deepEqual(Object.fromEntries(vectorSets.map(({ document }) => [
     document.source_id,
     {
@@ -95,7 +95,7 @@ test("catalog supplies all 262 vectors and preserves the T01 regression subset",
   ])), {
     "vectors.compatibility.v1": { count: 11, accepted: 3, rejected: 8 },
     "vectors.jcs.v1": { count: 16, accepted: 9, rejected: 7 },
-    "vectors.manifest.v1": { count: 92, accepted: 26, rejected: 66 },
+    "vectors.manifest.v1": { count: 103, accepted: 27, rejected: 76 },
     "vectors.problem.v1": { count: 15, accepted: 5, rejected: 10 },
     "vectors.registration-facts.v1": { count: 25, accepted: 7, rejected: 18 },
     "vectors.workload-registration-jws.v1": { count: 75, accepted: 6, rejected: 69 },
@@ -122,14 +122,14 @@ test("catalog supplies all 262 vectors and preserves the T01 regression subset",
   assert.equal(registrationFacts.filter((vector) => vector.expected.accepted).length, 7);
   assert.equal(registrationFacts.filter((vector) => !vector.expected.accepted).length, 18);
   const manifest = vectorSets.find(({ document }) => document.source_id === "vectors.manifest.v1").document.vectors;
-  assert.equal(manifest.length, 92);
-  assert.equal(manifest.filter((vector) => vector.expected.accepted).length, 26);
-  assert.equal(manifest.filter((vector) => !vector.expected.accepted).length, 66);
+  assert.equal(manifest.length, 103);
+  assert.equal(manifest.filter((vector) => vector.expected.accepted).length, 27);
+  assert.equal(manifest.filter((vector) => !vector.expected.accepted).length, 76);
   assert.deepEqual(
     [...new Set(vectors.map((vector) => vector.operation))].sort(),
     Object.keys(VECTOR_OPERATIONS).sort(),
   );
-  context.diagnostic("catalog loaded: 262 vectors (67 accepted, 195 rejected); legacy 170 (41 accepted, 129 rejected); Manifest 92 (26 accepted, 66 rejected); JWS 75 (6 accepted, 69 rejected); RegistrationFacts 25 (7 accepted, 18 rejected)");
+  context.diagnostic("catalog loaded: 273 vectors (68 accepted, 205 rejected); legacy 170 (41 accepted, 129 rejected); Manifest 103 (27 accepted, 76 rejected); JWS 75 (6 accepted, 69 rejected); RegistrationFacts 25 (7 accepted, 18 rejected)");
   for (const vector of vectors) {
     assert.deepEqual(vector.forbidden_side_effects, forbiddenSideEffects, vector.vector_id);
     assert.equal(Object.hasOwn(vector.expected, "accepted"), true, vector.vector_id);

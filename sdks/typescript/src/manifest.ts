@@ -445,6 +445,25 @@ export function validateUrn(kind: UrnKind, value: unknown): string {
   return value as string;
 }
 
+export function validateEventType(moduleNamespace: unknown, eventType: unknown): string {
+  if (typeof moduleNamespace !== "string" || !MODULE_NAMESPACE.test(moduleNamespace)) {
+    throw invalidRequest("module_namespace must be canonical lowercase reverse DNS");
+  }
+  if (typeof eventType !== "string") throw invalidRequest("event_type must be a string");
+  const eventSegments = eventType.split(".");
+  const namespaceSegments = moduleNamespace.split(".");
+  if (
+    !eventSegments.every((segment) => SEGMENT.test(segment))
+    || eventSegments.length <= namespaceSegments.length
+    || eventSegments.slice(0, namespaceSegments.length).some(
+      (segment, index) => segment !== namespaceSegments[index],
+    )
+  ) {
+    throw invalidRequest("event_type must be a strict segment suffix of module_namespace");
+  }
+  return eventType;
+}
+
 export function parseUrn(value: unknown, expectedKind?: UrnKind): ParsedUrn {
   if (typeof value !== "string") throw contractInvalid("URN must be a string", "invalid_urn");
   const match = /^urn:omni:(resource|action|capability|meter):/.exec(value);
@@ -673,35 +692,44 @@ function validateCsp(csp: Manifest["microfrontends"][number]["csp"]): void {
 }
 
 function walkEventSchema(value: unknown, ancestors = new Set<object>()): void {
-  if (Array.isArray(value)) {
-    if (ancestors.has(value)) throw invalidRequest("event data schema must not be cyclic");
-    ancestors.add(value);
-    for (const item of value) walkEventSchema(item, ancestors);
-    ancestors.delete(value);
-  } else if (isRecord(value)) {
-    if (ancestors.has(value)) throw invalidRequest("event data schema must not be cyclic");
-    const forbiddenKeywords = new Set(["$ref", "$dynamicRef", "$recursiveRef", "script", "javascript", "eval", "function", "remote"]);
-    if (Object.keys(value).some((key) => forbiddenKeywords.has(key))) {
-      throw invalidRequest("event data schema contains a remote or executable keyword");
-    }
-    if (Object.keys(value).some((key) => ["fn", "transform", "customEvaluator"].includes(key))) {
-      throw invalidRequest("event data schema contains a custom evaluator");
-    }
-    if (value.type === "object") {
+  if (!isRecord(value)) throw invalidRequest("event schema property values must be Schema node objects");
+  if (ancestors.has(value)) throw invalidRequest("event data schema must not be cyclic");
+  const forbiddenKeywords = new Set(["$ref", "$dynamicRef", "$recursiveRef", "script", "javascript", "eval", "function", "remote"]);
+  if (Object.keys(value).some((key) => forbiddenKeywords.has(key))) {
+    throw invalidRequest("event data schema contains a remote or executable keyword");
+  }
+  if (Object.keys(value).some((key) => ["fn", "transform", "customEvaluator"].includes(key))) {
+    throw invalidRequest("event data schema contains a custom evaluator");
+  }
+  const schemaType = value.type;
+  if (!["string", "number", "integer", "boolean", "null", "array", "object"].includes(schemaType as string)) {
+    throw invalidRequest("event schema nodes require a supported type");
+  }
+  ancestors.add(value);
+  try {
+    if (schemaType === "object") {
       if (value.additionalProperties !== false) {
         throw invalidRequest("event schema object nodes must set additionalProperties=false");
       }
       const properties = value.properties;
+      if (!isRecord(properties) || Object.keys(properties).length === 0) {
+        throw invalidRequest("event schema object nodes require a non-empty properties object");
+      }
       const required = value.required ?? [];
-      if (!isRecord(properties) || !Array.isArray(required) || !required.every((field) => typeof field === "string")) {
-        throw invalidRequest("event schema object nodes require properties and a string required array");
+      if (!Array.isArray(required) || !required.every((field) => typeof field === "string")) {
+        throw invalidRequest("event schema object nodes require a string required array");
       }
       if (required.some((field) => !Object.hasOwn(properties, field))) {
         throw invalidRequest("event schema required fields must exist in properties");
       }
+      for (const propertySchema of Object.values(properties)) walkEventSchema(propertySchema, ancestors);
+    } else if (schemaType === "array") {
+      if (!isRecord(value.items)) {
+        throw invalidRequest("event schema array nodes require an object items schema");
+      }
+      walkEventSchema(value.items, ancestors);
     }
-    ancestors.add(value);
-    for (const item of Object.values(value)) walkEventSchema(item, ancestors);
+  } finally {
     ancestors.delete(value);
   }
 }
@@ -819,11 +847,9 @@ function validateManifestSemantics(
 
   const eventTypes = new Set<string>();
   for (const event of manifest.events) {
+    validateEventType(manifest.module_namespace, event.event_type);
     if (eventTypes.has(event.event_type)) throw invalidRequest("event_type values must be unique");
     eventTypes.add(event.event_type);
-    if (!event.event_type.startsWith(`${manifest.module_namespace}.`)) {
-      throw invalidRequest("event_type is outside the Manifest module_namespace");
-    }
     walkEventSchema(event.data_schema.schema);
     if (event.data_schema.schema_digest !== eventSchemaDigest(event.data_schema.schema)) {
       throw new ContractError("integrity_error", "EventSchema schema_digest mismatch");

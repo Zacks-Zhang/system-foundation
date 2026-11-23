@@ -20,9 +20,9 @@ S02 实现的语义是：
 - URN 与 namespace 按严格小写 ASCII、精确 segment 和 ownership 范围校验，不执行大小写折叠、Unicode 修正、punycode 改写或 namespace 提升。
 - `manifest_submission` 只返回 `ACCEPTED` 或 `IDEMPOTENT`；拒绝不返回 status。其余未知 operation、source 路由或额外输出字段 fail-closed。
 
-全部新 schema、OpenAPI components、Python/TypeScript 类型和语言中立向量由同一 Wire 机器块生成。当前 catalog 包含 26 个 schema、7 个向量文件和 1 个 OpenAPI，共 34 个制品，digest 为 `sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70`。历史六文件仍为 170 条（41 accepted / 129 rejected）；Manifest 为 92 条（26 accepted / 66 rejected），总计 262 条（67 accepted / 195 rejected）。
+全部新 schema、OpenAPI components、Python/TypeScript 类型和语言中立向量由同一 Wire 机器块生成。当前 catalog 包含 26 个 schema、7 个向量文件和 1 个 OpenAPI，共 34 个制品，digest 为 `sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8`。历史六文件仍为 170 条（41 accepted / 129 rejected）；Manifest 为 103 条（27 accepted / 76 rejected），总计 273 条（68 accepted / 205 rejected）。
 
-第二轮契约修复把 `module_namespace` 固定为必填的小写反向域名，并作为 Manifest 事件名域的来源；事件类型必须落在该 namespace 下，且该 namespace 必须有由同一 `publisher_id` 声明的 ownership。`namespace_validate` 同时支持直接 namespace 候选和委托前缀，因此 module namespace 不借用 resource/action URN 的临时豁免。EventSchema 必须显式闭合、拒绝空节点，并且 `required` 只能引用已声明属性。`created_at`、namespace 的 `valid_until` 和 `effective_now` 必须使用 `YYYY-MM-DDTHH:mm:ss.sssZ`：UTC、字面量 `Z` 且恰好三位毫秒；无毫秒、四位毫秒、年份 `0000`、非 UTC offset 和 naive 时间均拒绝。Manifest submission 拒绝低于既有 revision 的提交、超过当前 reader minor 的 `min_reader_minor` 和未知 feature；尚未覆盖的 reader 应等待升级，而不是忽略或降级。
+第二轮契约修复把 `module_namespace` 固定为必填的小写反向域名，并作为 Manifest 事件名域的来源；事件类型必须落在该 namespace 下，且该 namespace 必须有由同一 `publisher_id` 声明的 ownership。`namespace_validate` 同时支持直接 namespace 候选和委托前缀，因此 module namespace 不借用 resource/action URN 的临时豁免。EventSchema 必须显式闭合、拒绝空节点，`required` 只能引用已声明属性，`properties` 的每个值必须是 schema 对象；字符串、数字、数组、布尔值或 null 不能占据 property schema 位置。完整 `event_type` 使用 full segment 文法 `(?:[a-z][a-z0-9-]{0,62}\\.)+[a-z][a-z0-9-]{0,62}`：每个点分段长度为 1..63 字节，首、中、尾都不能为空，数字不能作为任一段首字符，并仍必须位于 `module_namespace` 下。`created_at`、namespace 的 `valid_until` 和 `effective_now` 必须使用 `YYYY-MM-DDTHH:mm:ss.sssZ`：UTC、字面量 `Z` 且恰好三位毫秒；无毫秒、四位毫秒、年份 `0000`、非 UTC offset 和 naive 时间均拒绝。Manifest submission 拒绝低于既有 revision 的提交、超过当前 reader minor 的 `min_reader_minor` 和未知 feature；尚未覆盖的 reader 应等待升级，而不是忽略或降级。
 
 同一轮还固定：Manifest/Microfrontend 签名数组中的重复 `kid` 拒绝；JWS protected header 仅支持 RFC 7797 已注册 `crit:["b64"]` 与 `b64:true` 组合，`b64:false` 和未知 crit 扩展拒绝。此校验只检查 Compact protected header 结构，不执行生产 TrustBundle 查找或密码学验签。`workload.key_thumbprints` 可省略但一旦出现必须唯一；`NamespaceOwnership.tenant_id`/`delegation_id` 用字段缺席表示无值，不得写 `null`；Approval target 的空数组投影被禁止，而 `null` 表示未限制；Foundation action 必须满足最低风险（create/update 至少 `LOCAL_WRITE`、副作用与幂等，delete 至少 `LOCAL_WRITE`，manage 至少 `FRESH_SENSITIVE`，execute 不得为 `PUBLIC_NONSECURITY`）；同一 action 的冲突 approval Hook 拒绝。这里只实现 Manifest/Resource/Action/URN 的声明级校验，Policy 决策引擎、Hook 执行、事件发布/消费运行时及真实 Approval 组件仍为 **UNCOVERED**。
 
@@ -55,7 +55,7 @@ RegistrationFacts 是只含 `{manifest,workload}` 的闭合对象，不含 `micr
 - 完整 Contract 1.0 读者从初始全集起即必须支持 Manifest 四态；其他对象和 workload 状态语义不变。
 - 新 schema、OpenAPI components、catalog、双语言类型和语言中立向量必须由同一 Wire 机器块及各自固定生成器产生，不得手改生成物。
 
-RegistrationFacts 切片保持 25 条（7 accepted / 18 rejected），并包含在上面的 170 条历史回归中。Python wheel、Python sdist 和 npm tarball 的三个隔离消费者分别执行同一组历史回归与全部 92 条 Manifest 公共 API 向量。
+RegistrationFacts 切片保持 25 条（7 accepted / 18 rejected），并包含在上面的 170 条历史回归中。Python wheel、Python sdist 和 npm tarball 的三个隔离消费者分别执行同一组历史回归与全部 103 条 Manifest 公共 API 向量。
 
 ## 验证与回退
 

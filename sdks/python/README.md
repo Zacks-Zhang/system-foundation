@@ -56,7 +56,8 @@ assert checked.digest == manifest["manifest_digest"] == manifest_digest(manifest
 - URN 只接受规定的小写 ASCII 文法；原字节就是 canonical form。不得做 Unicode NFC、大小写或 punycode 修正。namespace 归属只按 `:`、`.` 和 `/` 的完整段边界判断，不允许字符串前缀冒充。
 - `NamespaceOwnership.tenant_id`/`delegation_id` 使用字段缺席表达无值，GLOBAL 禁止出现 tenant_id，TENANT 必须存在；tenant namespace 仍按运行时段长和文法验证。
 - `validate_namespace_ownership` 的 `kind` 支持 `namespace`、resource、action、capability 和 meter。Manifest 带 ownership 校验时，module_namespace 与全部 resource/action/meter namespace 都必须由同一 publisher 的 ownership 覆盖。
-- EventSchema 的每个 object 节点必须 `additionalProperties:false`，`required` 必须是已声明 properties 的子集。同时禁止远程 `$ref`、脚本、求值器和自定义转换关键字；`event_schema_digest` 使用独立 domain。
+- EventSchema 使用递归 `SchemaNode`：每个节点必须是带受支持 `type` 的对象，属性值位置只能放 SchemaNode 对象；object 节点必须 `additionalProperties:false`、具有非空 properties，且 `required` 是其子集；array 节点必须有 items。同时禁止远程 `$ref`、脚本、求值器和自定义转换关键字。
+- `event_type` 必须严格位于 `module_namespace` 下并至少增加一个后缀段；每段为 1..63 字节的 `[a-z][a-z0-9-]*`，数字不能作为段首，空段和尾随点拒绝。
 - Manifest 与 Microfrontend artifact 的 Compact JWS 必须包含规范的 protected header，`digest_domain` 与对象用途一致，同一签名数组不得重复 `kid`。`crit` 仅允许精确值 `["b64"]` 且必须同时携带 `b64:true`；`b64:false`、单独 `b64` 或未知 `crit` 均拒绝。
 
 所有 Manifest API 对输入做深复制后验证，不原地修改调用方对象；拒绝路径不返回部分 canonical/digest 或派生 digest。

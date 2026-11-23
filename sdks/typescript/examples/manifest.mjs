@@ -11,6 +11,7 @@ import {
   parseUrn,
   requiredEffectiveCategory,
   validateEffectiveAction,
+  validateEventType,
   validateManifest,
   validateManifestSet,
   validateNamespaceOwnership,
@@ -102,6 +103,10 @@ function runExample() {
     ...(manifestInput.effective_now === undefined ? {} : { effectiveNow: manifestInput.effective_now }),
   });
   assert.equal(manifest.value.module_namespace, "com.acme.docs");
+  assert.equal(
+    validateEventType(manifest.value.module_namespace, manifest.value.events[0].event_type),
+    "com.acme.docs.created",
+  );
 
   const submissionInput = input("manifest.submission.accept");
   const submission = checkManifestSubmission(submissionInput.value, submissionInput.existing);

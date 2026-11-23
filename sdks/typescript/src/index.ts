@@ -149,6 +149,7 @@ export {
   parseUrn,
   requiredEffectiveCategory,
   validateEffectiveAction,
+  validateEventType,
   validateFieldProjection,
   validateManifest,
   validateManifestSet,

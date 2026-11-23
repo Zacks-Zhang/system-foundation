@@ -49,7 +49,7 @@ def test_checked_in_generated_files_cover_complete_catalog(repository_root: Path
     catalog = json.loads(catalog_path.read_bytes())
     output = repository_root / "sdks/python/src/foundation_sdk/_generated"
     assert main(["--catalog", str(catalog_path), "--output", str(output), "--check"]) == 0
-    assert CATALOG_DIGEST == "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70"
+    assert CATALOG_DIGEST == "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8"
     assert CATALOG_DIGEST == catalog["catalog_digest"]
     assert CATALOG_FILE_SHA256 == "sha256:" + hashlib.sha256(catalog_path.read_bytes()).hexdigest()
     generated = json.loads((output / "manifest.json").read_bytes())
@@ -102,6 +102,9 @@ def test_generation_is_reproducible_and_detects_drift(repository_root: Path, tmp
         "extensions", "manifest_digest", "signatures",
     })
     assert namespace["Manifest"].__optional_keys__ == frozenset()
+    event_node = namespace["EventSchemaSchemaNode"]
+    assert namespace["EventSchema"] is event_node
+    assert get_type_hints(namespace["EventSchemaSchemaNodeVariant1"], globalns=namespace, localns=namespace)["items"] == event_node
 
     changed = first / "types.py"
     changed.write_bytes(changed.read_bytes() + b"# hand edit\n")
@@ -118,7 +121,7 @@ def test_refs_unions_allof_maps_and_literals_generate_real_types(repository_root
     catalog_path = _copy_generated(source, copied)
     schema_path = copied / "json-schema/workload-descriptor.json"
     schema = json.loads(schema_path.read_bytes())
-    schema["$defs"] = {"Name": {"type": "string"}}
+    schema.setdefault("$defs", {})["Name"] = {"type": "string"}
     schema["properties"]["names"] = {"type": "array", "items": {"$ref": "#/$defs/Name"}}
     schema["properties"]["choice"] = {"oneOf": [{"const": 1}, {"type": "null"}]}
     schema["properties"]["merged"] = {

@@ -36,15 +36,15 @@ test("real npm tarball is isolated and passes an empty-directory consumer golden
   assert.equal(summary.isolatedConsumer.signatureGolden, true);
   assert.deepEqual(summary.isolatedConsumer.verifiedKids, ["foundation-registration-test-1"]);
   assert.deepEqual(summary.isolatedConsumer.manifest, {
-    vectors: 92,
-    accepted: 26,
-    rejected: 66,
+    vectors: 103,
+    accepted: 27,
+    rejected: 76,
     operation_counts: {
       approval_request_derive: 5,
       effective_action_validate: 11,
       manifest_set_validate: 4,
       manifest_submission: 8,
-      manifest_validate: 40,
+      manifest_validate: 51,
       namespace_validate: 12,
       urn_validate: 12,
     },

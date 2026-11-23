@@ -29,7 +29,7 @@ SUBMISSION_FIELDS = ("status",)
 JWS_OPERATIONS = {"workload_jws_sign", "workload_jws_verify"}
 APPROVAL_OPERATIONS = {"approval_request_derive"}
 SUBMISSION_OPERATIONS = {"manifest_submission"}
-EXPECTED_CATALOG_DIGEST = "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70"
+EXPECTED_CATALOG_DIGEST = "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8"
 CATALOG_DIGEST_ALGORITHM = "artifact-identities-rfc8785-sha256-v1"
 CATALOG_DIGEST_SCOPE = "catalog identity only; artifact content hashes are excluded to avoid a hash cycle"
 ARTIFACT_IDENTITY_FIELDS = ("path", "kind", "source_id", "contract_version")
@@ -375,11 +375,11 @@ def check_registration_facts_semantics(vectors: list[dict[str, Any]]) -> None:
 
 
 def check_manifest_semantics(vectors: list[dict[str, Any]]) -> None:
-    if len(vectors) != 92:
-        raise ComparisonError(f"Manifest expected 92 vectors, got {len(vectors)}")
+    if len(vectors) != 103:
+        raise ComparisonError(f"Manifest expected 103 vectors, got {len(vectors)}")
     ids = [vector.get("vector_id") for vector in vectors]
     if any(not isinstance(vector_id, str) or not vector_id for vector_id in ids) or len(ids) != len(set(ids)):
-        raise ComparisonError("Manifest vector IDs must be 92 unique non-empty strings")
+        raise ComparisonError("Manifest vector IDs must be 103 unique non-empty strings")
     counts = Counter(vector["operation"] for vector in vectors)
     accepted_counts = Counter(
         vector["operation"] for vector in vectors if vector["expected"]["accepted"]
@@ -389,7 +389,7 @@ def check_manifest_semantics(vectors: list[dict[str, Any]]) -> None:
         "effective_action_validate": 11,
         "manifest_set_validate": 4,
         "manifest_submission": 8,
-        "manifest_validate": 40,
+        "manifest_validate": 51,
         "namespace_validate": 12,
         "urn_validate": 12,
     }
@@ -398,7 +398,7 @@ def check_manifest_semantics(vectors: list[dict[str, Any]]) -> None:
         "effective_action_validate": 3,
         "manifest_set_validate": 3,
         "manifest_submission": 3,
-        "manifest_validate": 7,
+        "manifest_validate": 8,
         "namespace_validate": 4,
         "urn_validate": 4,
     }
@@ -407,8 +407,8 @@ def check_manifest_semantics(vectors: list[dict[str, Any]]) -> None:
             f"Manifest operation inventory differs: counts={dict(counts)} accepted={dict(accepted_counts)}"
         )
     accepted = sum(accepted_counts.values())
-    if (accepted, len(vectors) - accepted) != (26, 66):
-        raise ComparisonError(f"Manifest expected 26 accepted and 66 rejected, got {accepted}/{len(vectors) - accepted}")
+    if (accepted, len(vectors) - accepted) != (27, 76):
+        raise ComparisonError(f"Manifest expected 27 accepted and 76 rejected, got {accepted}/{len(vectors) - accepted}")
     for vector in vectors:
         operation = vector["operation"]
         expected = vector["expected"]
@@ -460,6 +460,17 @@ def check_manifest_semantics(vectors: list[dict[str, Any]]) -> None:
         "namespace.reject.effective-now-no-milliseconds": (False, "invalid_request"),
         "manifest.reject.module-namespace-not-owned": (False, "forbidden"),
         "namespace.accept.delegated-module-namespace": (True, None),
+        "manifest.reject.event-property-string": (False, "invalid_request"),
+        "manifest.reject.event-property-number": (False, "invalid_request"),
+        "manifest.reject.event-property-array": (False, "invalid_request"),
+        "manifest.reject.event-property-boolean": (False, "invalid_request"),
+        "manifest.reject.event-property-null": (False, "invalid_request"),
+        "manifest.accept.event-type-63-byte-suffix": (True, None),
+        "manifest.reject.event-type-numeric-middle-segment": (False, "invalid_request"),
+        "manifest.reject.event-type-numeric-final-segment": (False, "invalid_request"),
+        "manifest.reject.event-type-64-byte-segment": (False, "invalid_request"),
+        "manifest.reject.event-type-empty-segment": (False, "invalid_request"),
+        "manifest.reject.event-type-trailing-dot": (False, "invalid_request"),
     }
     for vector_id, outcome in required_outcomes.items():
         vector = by_id.get(vector_id)
@@ -516,6 +527,21 @@ def check_manifest_semantics(vectors: list[dict[str, Any]]) -> None:
         or delegated["ownership"]["delegation_revision"] != "2"
     ):
         raise ComparisonError("Delegated module namespace vector does not exercise its exact prefix")
+    for vector_id in (
+        "manifest.reject.event-property-string",
+        "manifest.reject.event-property-number",
+        "manifest.reject.event-property-array",
+        "manifest.reject.event-property-boolean",
+        "manifest.reject.event-property-null",
+    ):
+        properties = by_id[vector_id]["input"]["value"]["events"][0]["data_schema"]["schema"]["properties"]
+        if not isinstance(properties, dict) or any(isinstance(value, dict) for value in properties.values()):
+            raise ComparisonError(f"F-01 vector does not use a primitive property position: {vector_id}")
+    accepted_manifest = by_id["manifest.accept.event-type-63-byte-suffix"]["input"]["value"]
+    accepted_event = accepted_manifest["events"][0]
+    accepted_suffix = accepted_event["event_type"].removeprefix(accepted_manifest["module_namespace"] + ".")
+    if len(accepted_suffix.encode("ascii")) != 63 or not re.fullmatch(r"[a-z][a-z0-9-]{0,62}", accepted_suffix, re.ASCII):
+        raise ComparisonError("F-02 accepted event suffix must be one valid 63-byte segment")
     for vector in vectors:
         if vector["operation"] != "namespace_validate" or not vector["expected"]["accepted"]:
             continue
@@ -983,8 +1009,8 @@ def main() -> int:
     manifest_accepted = sum(vector["expected"]["accepted"] for vector in manifest_vectors)
     registration_vectors = vector_documents[REGISTRATION_SOURCE_ID][1]
     registration_accepted = sum(vector["expected"]["accepted"] for vector in registration_vectors)
-    if (len(manifest_vectors), manifest_accepted, len(manifest_vectors) - manifest_accepted) != (92, 26, 66):
-        raise ComparisonError("Manifest inventory differs from 92=26/66")
+    if (len(manifest_vectors), manifest_accepted, len(manifest_vectors) - manifest_accepted) != (103, 27, 76):
+        raise ComparisonError("Manifest inventory differs from 103=27/76")
     if (len(registration_vectors), registration_accepted, len(registration_vectors) - registration_accepted) != (25, 7, 18):
         raise ComparisonError("RegistrationFacts inventory differs from 25=7/18")
     if len(comparisons) != len(all_vectors):

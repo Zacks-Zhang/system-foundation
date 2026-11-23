@@ -1,136 +1,136 @@
 {
-  "catalog_digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
-  "catalog_file_sha256": "sha256:9de1f419ff89673711d2a248723379a021dbbc1eae8f76b3730a7e96bbcb8e3c",
+  "catalog_digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "catalog_file_sha256": "sha256:d2c24bc9422172bba08c4269a2f11b1270f925e2197eeff7bb234e403fe2dc19",
   "contract_version": "1.0",
   "generator_version": "0.2.0",
   "schemas": {
     "action-descriptor.json": {
-      "sha256": "sha256:1246ea2c580781afe884cde7dd80a9fb4dfd8bae32255fb3961ccc8c60d7fb1e",
+      "sha256": "sha256:c3323aa610afc63bc13400683324fd6aa5824ce023ebb2e451c0b1b20f2057e1",
       "source_id": "schema.action-descriptor.v1",
       "title": "ActionDescriptor"
     },
     "api-descriptor.json": {
-      "sha256": "sha256:2fc429fd554ea0e863ed280d3074331be00771afc17c96240f7b5a447c268507",
+      "sha256": "sha256:4323f0204999a3fb3a936da8be823d43a0c003b4f4f55d57a8612b6e421d5c1a",
       "source_id": "schema.api-descriptor.v1",
       "title": "ApiDescriptor"
     },
     "api-operation.json": {
-      "sha256": "sha256:5e336b81ea0007b7646663ea13a3325b943f6a6c22af29e90af144ce2b2e006a",
+      "sha256": "sha256:03b2bd0e5412f08df01cb24b07d924e9173ebd1738abd644d133c12990678dce",
       "source_id": "schema.api-operation.v1",
       "title": "ApiOperation"
     },
     "approval-request-operation.json": {
-      "sha256": "sha256:d7b0623427d6d78b4f1932ac99d606ceb7184eb70d08d303e0d33c0ee2c4d31f",
+      "sha256": "sha256:7b154849e9a31e5be76bfa5bb241f867a52091f5f32015d62077e4d87f03f4a9",
       "source_id": "schema.approval-request-operation.v1",
       "title": "ApprovalRequestOperation"
     },
     "common-types.json": {
-      "sha256": "sha256:b27c435a4c80b47afc45b1e0fb0270c99fd213b43972e56d68faf73409c6fe37",
+      "sha256": "sha256:5a22ce7f96050d66bb149df6e55a098846d8cdfcbbbac303e13661e17904105d",
       "source_id": "schema.common-types.v1",
       "title": "CommonTypes"
     },
     "data-schema.json": {
-      "sha256": "sha256:707318170f4d099db4bb5062354829b6c6647992a38fa20f14139da134d8489b",
+      "sha256": "sha256:a698efd98575c79c8906c6fef174c357741466b08986da3ff2f3777de89f072e",
       "source_id": "schema.data-schema.v1",
       "title": "DataSchema"
     },
     "effective-action-descriptor.json": {
-      "sha256": "sha256:8dcf20ae4bd1340374512b12ae958b62a0b8ed61dc7ddea504395b40eb936776",
+      "sha256": "sha256:109bc0d246bc8fd1c738bb1869f71e36ce5b17715550de19f7d53a9d98a8e9e8",
       "source_id": "schema.effective-action-descriptor.v1",
       "title": "EffectiveActionDescriptor"
     },
     "environment-binding.json": {
-      "sha256": "sha256:e9a5fa2232dccbc061401de5d87a34d6e27f59aa3dbc01eaf4f047a0763dabeb",
+      "sha256": "sha256:a3d521ae1a9edcd392b9c664a857cef025b416d26835bb3719b1a855add35885",
       "source_id": "schema.environment-binding.v1",
       "title": "EnvironmentBinding"
     },
     "event-descriptor.json": {
-      "sha256": "sha256:283146ca4ce787bd850b22a9e875f2e9fc874c610d3dfcbb7e8c30865c44be38",
+      "sha256": "sha256:3e62bb6f1cde8e6eea760e1703c66ad39d1a38455105e003f5228c1dd9ab5228",
       "source_id": "schema.event-descriptor.v1",
       "title": "EventDescriptor"
     },
     "event-schema.json": {
-      "sha256": "sha256:835a6392c240dd2d7a198423aa09c7eb170f5f0bc7a49698b6695fdaab3af9fd",
+      "sha256": "sha256:d9e06837a1221fb50a0e7019075de2459fa621551e89a412f5eaabfa35f56779",
       "source_id": "schema.event-schema.v1",
       "title": "EventSchema"
     },
     "hook-descriptor.json": {
-      "sha256": "sha256:7c818735ddab3b0f3fa0009a0700a4fbf7e8ebf0f3248174c285e730e5f2b983",
+      "sha256": "sha256:c387c8576f13bfb22582ff0d3d3c83f9ac093e9e1f563f8c0b8692a531ed49d3",
       "source_id": "schema.hook-descriptor.v1",
       "title": "HookDescriptor"
     },
     "manifest-set.json": {
-      "sha256": "sha256:c5ecca54ee52a4db18af16fec1236c203b6bfd13b28366a849835f713cfbef50",
+      "sha256": "sha256:480ecca2256fba32b5990b8ae886ac7958f1b21584203c282289cd4ef6352b3f",
       "source_id": "schema.manifest-set.v1",
       "title": "ManifestSet"
     },
     "manifest.json": {
-      "sha256": "sha256:e7188084d8a8575e2cc902c34ced96c9c4fdfaad45a1bb87dfa031b2e1727f72",
+      "sha256": "sha256:46409c1c085e5dd8bb291dc5df8bb61368ded3469187f6db9a43e1166e7400cc",
       "source_id": "schema.manifest.v1",
       "title": "Manifest"
     },
     "microfrontend-csp.json": {
-      "sha256": "sha256:f41eb0dd5945fc20bb5e15cd85b285277099d28c704e336ac403bdf1579859a9",
+      "sha256": "sha256:fc047ee4894a0593d95e4a4fda136a5d12ea4beb9713361df8696c85cef98df5",
       "source_id": "schema.microfrontend-csp.v1",
       "title": "MicrofrontendCSP"
     },
     "microfrontend-descriptor.json": {
-      "sha256": "sha256:072ac507f3b612e2c8113503828c25aa6653398568038e924fa796555292be08",
+      "sha256": "sha256:2529ea9a3704b76d9a98b6363e694f38126e0e25e977d9ee96f9d1e815fc5779",
       "source_id": "schema.microfrontend-descriptor.v1",
       "title": "MicrofrontendDescriptor"
     },
     "namespace-ownership.json": {
-      "sha256": "sha256:a05910648e7b82c432e4f733c5e6061d4aa462ebe65615a30f1978aab34bb085",
+      "sha256": "sha256:6bf111e71267dc42015d97b103684dafee4230172bec65aa2de392f4e7d6c5b4",
       "source_id": "schema.namespace-ownership.v1",
       "title": "NamespaceOwnership"
     },
     "problem.json": {
-      "sha256": "sha256:0f54f9463f8e0f7156e8131965fb5789b7d140a06042e99965a812ce8804e7ed",
+      "sha256": "sha256:488ce659ed107999cd5fe956a953bb6b3c5fb0fd64a37ac50d027aeae48b6544",
       "source_id": "schema.problem.v1",
       "title": "Problem"
     },
     "reconciliation-descriptor.json": {
-      "sha256": "sha256:194bda9b788236df1acd6c4a5feee4445d0f29eab4ca6a4f4dce101997d17762",
+      "sha256": "sha256:cd5bed0b77a0ad96504ddbc2018c957fcc4dcd1bdb43536eab942b160e490381",
       "source_id": "schema.reconciliation-descriptor.v1",
       "title": "ReconciliationDescriptor"
     },
     "registration-facts.json": {
-      "sha256": "sha256:c1b60646d7dc672e1d3f0cb5c9b7d16d3b6b3f599ccc54edbc135948783410d5",
+      "sha256": "sha256:baefef7321aa9833fd358d5a27314db9227d3433d6773ba08b2ac27a650de4f0",
       "source_id": "schema.registration-facts.v1",
       "title": "RegistrationFacts"
     },
     "resource-attribute.json": {
-      "sha256": "sha256:78581048eb057d9ac63767d199b7852d0ec4a0e85fbb984986f97295281bcd15",
+      "sha256": "sha256:d81d4dae85bdc1c1e93b53af2b2e18723186117c935cdc125abecd30666f36b5",
       "source_id": "schema.resource-attribute.v1",
       "title": "ResourceAttribute"
     },
     "resource-descriptor.json": {
-      "sha256": "sha256:a8f75aa9d54e956d71617ff1d9d42faff627ac047cbc4c6fbfc76a3dc75245a0",
+      "sha256": "sha256:2efd958834bdf016d52bd40f75ce455caf8f926859401d0f0cb586c8a06a9308",
       "source_id": "schema.resource-descriptor.v1",
       "title": "ResourceDescriptor"
     },
     "sdk-requirement.json": {
-      "sha256": "sha256:bcd62663606182004669fb0fdf296371305c0728f69f448bc322d717e753fa5d",
+      "sha256": "sha256:c25af4504095891f1db5620648104be22308d9532ba953aa1223f0622078a245",
       "source_id": "schema.sdk-requirement.v1",
       "title": "SdkRequirement"
     },
     "usage-meter-descriptor.json": {
-      "sha256": "sha256:b801f21d3a59d0167385df5b2d2f70d10618899bc97ae8d9689264c6cf6ae145",
+      "sha256": "sha256:9edc5b52e953c66eae5355d63ebc3ccaa6bd8a5eb616028dc395f31ef2f99f0b",
       "source_id": "schema.usage-meter-descriptor.v1",
       "title": "UsageMeterDescriptor"
     },
     "workload-descriptor.json": {
-      "sha256": "sha256:1b40e039051637a0d084cac52520333a8b97b4c8de0d9f575f1ecb56f42ea230",
+      "sha256": "sha256:3d09752b2ff66d6694597341004f233bee91abef4fa918b8d1b434e0f112ff9c",
       "source_id": "schema.workload-descriptor.v1",
       "title": "WorkloadDescriptor"
     },
     "workload-registration-descriptor-preimage.json": {
-      "sha256": "sha256:2a9d4a943174b8fcb53e3aa0171412e1c31eee57a225f2f52aaf78bcac0c9526",
+      "sha256": "sha256:811e739dc30275eca8548058e4ffcf22fb95c65bf589e391d6ced1fdad85d9e4",
       "source_id": "schema.workload-registration-descriptor-preimage.v1",
       "title": "WorkloadRegistrationDescriptorPreimage"
     },
     "workload-registration-descriptor.json": {
-      "sha256": "sha256:2fa39554f231fb8f27fb62b25ffbf5a46b6510c4ee025e0f022ff134cfebc8f1",
+      "sha256": "sha256:1785e02951dabef64f269ac567ff1db7b1baa9a2144f03f3ca66dd4ea914d888",
       "source_id": "schema.workload-registration-descriptor.v1",
       "title": "WorkloadRegistrationDescriptor"
     }

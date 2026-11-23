@@ -62,7 +62,7 @@ export async function checkPackage() {
       path.resolve(packageRoot, "../../contract/generated/vectors/manifest.json"),
       "utf8",
     ));
-    assert.equal(manifestDocument.vectors.length, 92);
+    assert.equal(manifestDocument.vectors.length, 103);
     const packDirectory = path.join(temporary, "pack");
     const extractDirectory = path.join(temporary, "extract");
     const installDirectory = path.join(temporary, "install");
@@ -251,12 +251,12 @@ export async function checkPackage() {
         }
         manifestResults.push(result);
       }
-      assert.equal(manifestResults.length, 92);
-      assert.equal(new Set(manifestResults.map((item) => item.vector_id)).size, 92);
+      assert.equal(manifestResults.length, 103);
+      assert.equal(new Set(manifestResults.map((item) => item.vector_id)).size, 103);
       const manifestAccepted = manifestResults.filter((item) => item.accepted).length;
       const manifestRejected = manifestResults.length - manifestAccepted;
-      assert.equal(manifestAccepted, 26);
-      assert.equal(manifestRejected, 66);
+      assert.equal(manifestAccepted, 27);
+      assert.equal(manifestRejected, 76);
       assert.equal(parseUrn("urn:omni:action:acme.docs:read", "action").namespace, "acme.docs");
       const manifestPath = path.resolve("node_modules/@foundation/sdk-core/package.json");
       const manifest = JSON.parse(await readFile(manifestPath, "utf8"));

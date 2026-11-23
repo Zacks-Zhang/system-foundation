@@ -150,7 +150,7 @@ def test_manifest_consumer_inventory_is_exact(artifacts):
         assert artifact in report["inventory"]
     document = json.loads((REPOSITORY / "contract/generated/vectors/manifest.json").read_text())
     accepted = sum(vector["expected"]["accepted"] for vector in document["vectors"])
-    assert (len(document["vectors"]), accepted, len(document["vectors"]) - accepted) == (92, 26, 66)
+    assert (len(document["vectors"]), accepted, len(document["vectors"]) - accepted) == (103, 27, 76)
 
 
 def test_forbidden_production_samples_fail_without_mutating_original(artifacts, tmp_path, artifact, entry, content, rule):

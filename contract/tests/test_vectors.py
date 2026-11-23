@@ -374,9 +374,9 @@ def test_manifest_vector_suite_is_complete(vectors: dict) -> None:
             )
         )
     ]
-    assert len(selected) == 92
-    assert sum(vector["expected"]["accepted"] for vector in selected) == 26
-    assert sum(not vector["expected"]["accepted"] for vector in selected) == 66
+    assert len(selected) == 103
+    assert sum(vector["expected"]["accepted"] for vector in selected) == 27
+    assert sum(not vector["expected"]["accepted"] for vector in selected) == 76
     assert {
         vector["operation"] for vector in selected
     } == {

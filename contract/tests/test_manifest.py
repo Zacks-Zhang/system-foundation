@@ -18,6 +18,7 @@ from foundation_contract.manifest import (
     event_schema_digest,
     manifest_digest,
     validate_effective_action,
+    validate_event_type,
     validate_manifest,
     validate_manifest_set,
     validate_namespace_ownership,
@@ -112,7 +113,19 @@ def test_schema_artifacts_are_complete_closed_and_self_contained() -> None:
             assert object_schema.get("additionalProperties") is False or object_schema.get("x-bounded-map") is True
         encoded = json.dumps(schema)
         assert "schema://" not in encoded
-        assert '"#/$defs/' not in encoded
+        def local_refs(value):
+            if isinstance(value, dict):
+                reference = value.get("$ref")
+                if isinstance(reference, str) and reference.startswith("#/$defs/"):
+                    yield reference
+                for item in value.values():
+                    yield from local_refs(item)
+            elif isinstance(value, list):
+                for item in value:
+                    yield from local_refs(item)
+        for reference in local_refs(schema):
+            definition = reference[len("#/$defs/"):].split("/", 1)[0]
+            assert definition in schema.get("$defs", {})
 
 
 def test_every_s02_named_object_has_a_non_empty_concrete_instance(vectors: dict) -> None:
@@ -546,9 +559,12 @@ def test_event_schema_and_registered_extensions_fail_closed(vectors: dict) -> No
 
 def test_event_schema_requires_type_at_every_supported_schema_node(vectors: dict) -> None:
     event_schema = json.loads((GENERATED / "json-schema/event-schema.json").read_bytes())
-    assert "additionalProperties" in event_schema["anyOf"][1]["required"]
+    node_branches = event_schema["$defs"]["SchemaNode"]["anyOf"]
+    object_branch = next(branch for branch in node_branches if branch.get("properties", {}).get("type") == {"const": "object"})
+    assert "additionalProperties" in object_branch["required"]
     validator = Draft202012Validator(event_schema)
     validator.validate({"type": "string"})
+    validator.validate({"type": "array", "items": {"type": "string"}})
     validator.validate(
         {
             "type": "object",
@@ -556,6 +572,24 @@ def test_event_schema_requires_type_at_every_supported_schema_node(vectors: dict
             "properties": {"document_id": {"type": "string"}},
         }
     )
+    recursive_schema = {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {
+            "child": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "values": {
+                        "type": "array",
+                        "items": {"type": "object", "additionalProperties": False, "properties": {"id": {"type": "string"}}},
+                    }
+                },
+            }
+        },
+    }
+    validator.validate(recursive_schema)
+    event_schema_digest(recursive_schema)
     for empty_node in (
         {},
         {
@@ -580,6 +614,25 @@ def test_event_schema_requires_type_at_every_supported_schema_node(vectors: dict
             }
         )
     assert caught.value.error_code == "invalid_request"
+    for raw_value in ("raw", 1, [], True, None):
+        with pytest.raises(ValidationError):
+            validator.validate(
+                {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "properties": {"document_id": raw_value},
+                }
+            )
+        _error(
+            "invalid_request",
+            lambda raw_value=raw_value: event_schema_digest(
+                {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "properties": {"document_id": raw_value},
+                }
+            ),
+        )
 
     manifest = copy.deepcopy(_manifest(vectors))
     manifest["events"][0]["data_schema"]["schema"] = {}
@@ -587,6 +640,40 @@ def test_event_schema_requires_type_at_every_supported_schema_node(vectors: dict
     vector = vectors["manifest.reject.event-schema-empty-node"]
     assert vector["operation"] == "manifest_validate"
     assert vector["expected"] == {"accepted": False, "error_code": "invalid_request"}
+    for vector_id in (
+        "manifest.reject.event-property-string",
+        "manifest.reject.event-property-number",
+        "manifest.reject.event-property-array",
+        "manifest.reject.event-property-boolean",
+        "manifest.reject.event-property-null",
+    ):
+        vector = vectors[vector_id]
+        assert vector["expected"] == {"accepted": False, "error_code": "invalid_request"}
+        value = vector["input"]["value"]
+        event_schema_value = value["events"][0]["data_schema"]["schema"]
+        expected_event_digest = "sha256:" + hashlib.sha256(
+            b"omni.foundation.event-schema.v1\x00" + canonicalize(event_schema_value)
+        ).hexdigest()
+        assert value["events"][0]["data_schema"]["schema_digest"] == expected_event_digest
+        assert value["manifest_digest"] == manifest_digest(value)
+
+
+def test_event_type_is_a_strict_63_byte_segment_suffix(vectors: dict) -> None:
+    accepted = "com.acme.docs." + "a" * 63
+    assert validate_event_type("com.acme.docs", accepted) == accepted
+    mval = vectors["manifest.accept.event-type-63-byte-suffix"]
+    validate_manifest(mval["input"]["value"])
+    for vector_id in (
+        "manifest.reject.event-type-numeric-middle-segment",
+        "manifest.reject.event-type-numeric-final-segment",
+        "manifest.reject.event-type-64-byte-segment",
+        "manifest.reject.event-type-empty-segment",
+        "manifest.reject.event-type-trailing-dot",
+    ):
+        value = vectors[vector_id]["input"]["value"]
+        with pytest.raises(ContractError) as caught:
+            validate_event_type(value["module_namespace"], value["events"][0]["event_type"])
+        assert caught.value.error_code == "invalid_request"
 
 
 def test_hook_expression_is_explicitly_s02_literal_true_only() -> None:
@@ -699,8 +786,8 @@ def test_s02_time_is_utc_only_and_never_leaks_type_error(vectors: dict) -> None:
     manifest_schema = json.loads((GENERATED / "json-schema/manifest.json").read_bytes())
     ownership_schema = json.loads((GENERATED / "json-schema/namespace-ownership.json").read_bytes())
     for pattern in (
-        manifest_schema["properties"]["created_at"]["pattern"],
-        ownership_schema["properties"]["valid_until"]["pattern"],
+        manifest_schema["$defs"]["time"]["pattern"],
+        ownership_schema["$defs"]["time"]["pattern"],
     ):
         assert pattern == time_schema["pattern"]
 

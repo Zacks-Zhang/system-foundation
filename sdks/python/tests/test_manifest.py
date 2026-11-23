@@ -21,7 +21,7 @@ from foundation_sdk import (
     validate_namespace_ownership,
     validate_urn,
 )
-from foundation_sdk.manifest import manifest_preimage
+from foundation_sdk.manifest import manifest_preimage, validate_event_type
 
 
 def _base(vectors: dict[str, dict]) -> dict:
@@ -350,3 +350,59 @@ def test_namespace_kind_and_module_namespace_ownership(vectors):
         effective_now=namespace["effective_now"],
     )
     assert result.namespace == "com.acme.docs"
+
+
+@pytest.mark.parametrize(
+    "vector_id",
+    [
+        "manifest.reject.event-property-string",
+        "manifest.reject.event-property-number",
+        "manifest.reject.event-property-array",
+        "manifest.reject.event-property-boolean",
+        "manifest.reject.event-property-null",
+        "manifest.reject.event-schema-open-object",
+        "manifest.reject.event-schema-required-missing",
+    ],
+)
+def test_event_schema_nodes_reject_non_objects_missing_type_and_open_objects(vectors, vector_id):
+    inputs = vectors[vector_id]["input"]
+    _error("invalid_request", lambda: validate_manifest(
+        inputs["value"],
+        registered_extension_namespaces=inputs.get("registered_extension_namespaces", ()),
+        namespace_ownerships=inputs.get("namespace_ownerships", ()),
+        effective_now=inputs.get("effective_now"),
+    ))
+
+
+@pytest.mark.parametrize(
+    "vector_id",
+    [
+        "manifest.reject.event-type-numeric-middle-segment",
+        "manifest.reject.event-type-numeric-final-segment",
+        "manifest.reject.event-type-64-byte-segment",
+        "manifest.reject.event-type-empty-segment",
+        "manifest.reject.event-type-trailing-dot",
+    ],
+)
+def test_event_type_grammar_rejects_invalid_segments(vectors, vector_id):
+    inputs = vectors[vector_id]["input"]
+    _error("invalid_request", lambda: validate_manifest(
+        inputs["value"],
+        registered_extension_namespaces=inputs.get("registered_extension_namespaces", ()),
+        namespace_ownerships=inputs.get("namespace_ownerships", ()),
+        effective_now=inputs.get("effective_now"),
+    ))
+
+
+def test_event_type_accepts_63_byte_strict_suffix(vectors):
+    inputs = vectors["manifest.accept.event-type-63-byte-suffix"]["input"]
+    value = inputs["value"]
+    suffix = value["events"][0]["event_type"].split(value["module_namespace"] + ".", 1)[1]
+    assert len(suffix.encode("ascii")) == 63
+    assert validate_event_type(value["module_namespace"], value["events"][0]["event_type"]) == value["events"][0]["event_type"]
+    validate_manifest(
+        value,
+        registered_extension_namespaces=inputs.get("registered_extension_namespaces", ()),
+        namespace_ownerships=inputs.get("namespace_ownerships", ()),
+        effective_now=inputs.get("effective_now"),
+    )

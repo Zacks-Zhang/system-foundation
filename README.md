@@ -16,7 +16,7 @@ system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权�
 - [L0 conformance](conformance/README.md)：按 catalog source/operation 路由，比较 Python、TypeScript 与 source expected 三方结果，并验证 wheel、sdist 和 npm tarball 的内容及隔离安装。
 - [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts 与 S02 初始全集补齐、无数据迁移的前提和未覆盖边界。
 
-按当前机器源复算，七份向量合计 262 条，包含 67 accepted 和 195 rejected。历史六文件保持 170 条（41/129），其中 RegistrationFacts 为 25 条（7/18）；S02 Manifest/Resource/Action/URN 为 92 条（26/66），覆盖 Manifest 与闭合嵌套对象、ManifestSet、declared/effective category、强制审批提升、Approval operation/payload 双 digest、submission status、URN/namespace 和拒绝无派生。Manifest 校验还固定 module namespace 与事件同域及该 namespace 的 publisher ownership 绑定、EventSchema 闭包、严格三位毫秒 UTC、reader minor/feature 兼容、Foundation action 最低风险、重复签名 `kid`、可选/重复 key thumbprint 和 Hook 冲突；JWS header 仅接受已注册 `crit:["b64"]` 与 `b64:true`，拒绝 `b64:false` 和未知 crit。这些是声明级契约，不包含策略引擎、事件运行时、Hook 执行或生产 TrustBundle。RegistrationFacts 的 Manifest 四态均可读取，只有 Manifest/workload 双方 ACTIVE 可执行；workload 三态不变。三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并执行历史回归与全部 92 条 Manifest 向量。以上范围只证明所记录契约与制品的 L0 行为，不构成真实服务、生产互操作或准入证明。
+按当前机器源复算，七份向量合计 273 条，包含 68 accepted 和 205 rejected。历史六文件保持 170 条（41/129），其中 RegistrationFacts 为 25 条（7/18）；S02 Manifest/Resource/Action/URN 为 103 条（27/76），覆盖 Manifest 与闭合嵌套对象、ManifestSet、declared/effective category、强制审批提升、Approval operation/payload 双 digest、submission status、URN/namespace 和拒绝无派生。Manifest 校验还固定 module namespace 与事件同域及该 namespace 的 publisher ownership 绑定、EventSchema 属性位置和 full-segment 文法、严格三位毫秒 UTC、reader minor/feature 兼容、Foundation action 最低风险、重复签名 `kid`、可选/重复 key thumbprint 和 Hook 冲突；JWS header 仅接受已注册 `crit:["b64"]` 与 `b64:true`，拒绝 `b64:false` 和未知 crit。这些是声明级契约，不包含策略引擎、事件运行时、Hook 执行或生产 TrustBundle。RegistrationFacts 的 Manifest 四态均可读取，只有 Manifest/workload 双方 ACTIVE 可执行；workload 三态不变。三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并执行历史回归与全部 103 条 Manifest 向量。以上范围只证明所记录契约与制品的 L0 行为，不构成真实服务、生产互操作或准入证明。
 
 当前未发布正式版本。Python 和 TypeScript 命令构建的是本地产物，TypeScript 包仍标记为 `private`。Context/Policy/Trust/Fence/Approval 实装、HTTP/Event/Audit/Usage 全量路径、真实 Foundation/RegistrationFacts/Fence/Core、生产 TrustBundle/bootstrap 与真实密钥管理、`registration_revision` 首次分配值及并发/恢复分配规则、生产消费者、完整 L2/L3、生产部署、安全、性能、灾备、供应链发布、生产准入和 GA 均为 **UNCOVERED**。
 
@@ -106,7 +106,7 @@ bash conformance/run-l0.sh
 bash conformance/check-isolation.sh
 ```
 
-两个入口默认在操作系统临时目录重新构建三种制品。L0 执行当前 262 条向量（67/195），其中历史 170 条、RegistrationFacts 25 条、Manifest 92 条；三个隔离消费者分别执行历史回归与全部 Manifest 向量。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；详细路由、报告和显式制品参数见 [conformance/README.md](conformance/README.md)。
+两个入口默认在操作系统临时目录重新构建三种制品。L0 执行当前 273 条向量（68/205），其中历史 170 条、RegistrationFacts 25 条、Manifest 103 条；三个隔离消费者分别执行历史回归与全部 Manifest 向量。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；详细路由、报告和显式制品参数见 [conformance/README.md](conformance/README.md)。
 
 CI 对上述 docs、contract、Python、TypeScript 和 conformance 五类检查分别提供真实信号。五类检查全绿和非作者独立审查是项目合并约定，不代表 GitHub branch protection 已配置，平台边界见 [docs/governance.md](docs/governance.md)。
 

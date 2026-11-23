@@ -23,8 +23,8 @@
           "properties": {"path": {"type": "string", "minLength": 1}, "sha256": {"$ref": "#/$defs/hash"}, "actual_sha256": {"$ref": "#/$defs/hash"}}
         },
         "catalog_version": {"type": "string", "minLength": 1},
-        "catalog_digest": {"const": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70"},
-        "recomputed_catalog_digest": {"const": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70"},
+        "catalog_digest": {"const": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8"},
+        "recomputed_catalog_digest": {"const": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8"},
         "digest_algorithm": {"const": "artifact-identities-rfc8785-sha256-v1"},
         "artifact_count": {"type": "integer", "minimum": 1},
         "artifact_digests": {"type": "object", "minProperties": 1, "additionalProperties": {"$ref": "#/$defs/prefixedHash"}}

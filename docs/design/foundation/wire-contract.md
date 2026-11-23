@@ -359,8 +359,8 @@ Manifest 不得含 AI 领域专用分支；知识、模型、Agent、工具等�
 | `MicrofrontendDescriptor.required_actions` | action URN[] | 只用于导航过滤，不是 API 授权 |
 | `MicrofrontendDescriptor.shell_api_range` | SemVer range | 与 Shell 独立协商 |
 | `MicrofrontendDescriptor.csp` | object | 固定 allowlist 的 `script_src`,`style_src`,`connect_src`,`img_src` |
-| `EventDescriptor.event_type` | reverse-DNS string | 必须为 Manifest `module_namespace` 加至少一个严格段后缀；CloudEvents `type` |
-| `EventDescriptor.data_schema` | object | JSON Schema 2020-12 的受限非可执行子集 |
+| `EventDescriptor.event_type` | reverse-DNS string | 每段 `[a-z][a-z0-9-]{0,62}`，必须为 Manifest `module_namespace` 加至少一个严格段后缀；CloudEvents `type` |
+| `EventDescriptor.data_schema` | object | JSON Schema 2020-12 的递归受限非可执行子集；properties 中每个值必须是 Schema 节点对象 |
 | `EventDescriptor.aggregate_type` | string | 通用聚合类型，不进入 Foundation 授权语义 |
 | `UsageMeterDescriptor.meter` | meter URN | namespace 归 publisher，Foundation 不解释单位业务含义 |
 | `UsageMeterDescriptor.unit` | string | 稳定展示单位，例如 `count`、`ms`；不内置 AI meter |
@@ -387,7 +387,7 @@ S02 的 `HookDescriptor.expression` 只是为审批提升和声明投影保留�
 | `ResourceAttribute.type` | enum | `STRING`,`NUMBER`,`BOOLEAN`,`TIME`,`STRING_SET` |
 | `ResourceAttribute.required` | boolean | 为 true 时业务必须在授权前提供，缺失即 fail-closed |
 | `ResourceAttribute.sensitive` | boolean | 为 true 时值不得进入审计、事件、trace 或错误 detail，只可携带 digest |
-| `EventDescriptor.data_schema.schema` | object | 内联 JSON Schema 2020-12 子集；每个 schema 节点必须有 `type`，对象节点必须显式 `additionalProperties:false`，required 必须存在于 properties；禁止远程 `$ref`、脚本关键字和自定义求值器 |
+| `EventDescriptor.data_schema.schema` | object | 根和每个属性值是递归 Schema 节点对象；必须有合法 `type`，对象节点必须显式 `additionalProperties:false`，required 必须存在于 properties；禁止原始标量/数组属性定义、远程 `$ref`、脚本关键字和自定义求值器 |
 | `EventDescriptor.data_schema.schema_digest` | `digest` | 对内联 schema 的 JCS 字节以 `omni.foundation.event-schema.v1` 摘要 |
 | `MicrofrontendDescriptor.csp.script_src` | `uri`[] | 无序唯一；只允许精确 HTTPS origin 或 nonce 表达式，空数组表示禁止脚本 |
 | `MicrofrontendDescriptor.csp.style_src` | `uri`[] | 同上；禁止 `unsafe-eval` 与 `unsafe-inline` |
@@ -395,6 +395,10 @@ S02 的 `HookDescriptor.expression` 只是为审批提升和声明投影保留�
 | `MicrofrontendDescriptor.csp.img_src` | `uri`[] | 只允许 HTTPS origin 或 `data:` 中经审核的静态类型 |
 | `extensions.<namespace>` | `json` | 键必须是已注册 namespace；JCS 序列化后不超过 16384 字节；不得含 secret、token、原始凭证或核心字段替代品 |
 | `signatures[]` | `jws` | 数组 1..8；同一 `kid` 不得重复；单个 compact JWS 不超过 16384 ASCII 字节 |
+
+`EventSchema` 的根和每个属性值是同一个递归 `SchemaNode`：只能是对象型节点；标量节点允许 `string`、`number`、`integer`、`boolean`、`null`，数组节点显式包含 `type:"array"` 与递归 `items`，对象节点包含 `type:"object"`、非空 `properties` 和 `additionalProperties:false`。原始字符串、数字、数组、布尔或 null 都不是合法属性 schema，必须拒绝。对象 `required` 中的每一项必须存在于 `properties`。
+
+`event_type` 按点号拆分后，每段必须匹配 `[a-z][a-z0-9-]{0,62}`，且前半段逐段等于 Manifest `module_namespace`、至少保留一个后缀段。数字开头、空段、连续点、尾随点或任意 64 字节段均拒绝；不得用字符串 `startswith` 替代段比较。
 
 `ApiDescriptor.operations` 按协议闭合：HTTP 使用 `method`+`path`，MCP 使用 `mcp_method`，WEBSOCKET 使用 `ws_message_type`；同一 operation 不得同时出现两种协议字段。路径参数名只做业务模板占位，不进入 Foundation 授权主体。
 
@@ -3377,197 +3381,10 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
       ],
       "properties": {
         "schema": {
-          "anyOf": [
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["type"],
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "enum": [
-                    "string",
-                    "number",
-                    "integer",
-                    "boolean",
-                    "null"
-                  ]
-                },
-                "description": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 512
-                },
-                "minimum": {
-                  "type": "number"
-                },
-                "maximum": {
-                  "type": "number"
-                },
-                "minLength": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 100000
-                },
-                "maxLength": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 100000
-                }
-              }
-            },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "type",
-                "properties",
-                "additionalProperties"
-              ],
-              "properties": {
-                "type": {
-                  "const": "object"
-                },
-                "description": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 512
-                },
-                "additionalProperties": {
-                  "const": false
-                },
-                "required": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$"
-                  },
-                  "x-unordered": true,
-                  "uniqueItems": true
-                },
-                "properties": {
-                  "type": "object",
-                  "minProperties": 1,
-                  "maxProperties": 128,
-                  "propertyNames": {
-                    "type": "string",
-                    "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$"
-                  },
-                  "additionalProperties": {
-                    "anyOf": [
-                      {"type": "string", "maxLength": 100000},
-                      {"type": "number"},
-                      {"type": "integer"},
-                      {"type": "boolean"},
-                      {"type": "null"},
-                      {"type": "array", "maxItems": 256, "items": {"anyOf": [{"type": "string", "maxLength": 100000}, {"type": "number"}, {"type": "integer"}, {"type": "boolean"}, {"type": "null"}]}},
-                      {"type": "object", "additionalProperties": false, "required": ["type"], "properties": {"type": {"type": "string", "enum": ["string", "number", "integer", "boolean", "null"]}, "description": {"type": "string", "minLength": 1, "maxLength": 512}, "minimum": {"type": "number"}, "maximum": {"type": "number"}, "minLength": {"type": "integer", "minimum": 0, "maximum": 100000}, "maxLength": {"type": "integer", "minimum": 0, "maximum": 100000}}}
-                    ]
-                  },
-                  "x-bounded-map": true
-                }
-              }
-            }
-          ]
+          "$ref": "schema://EventSchema#/$defs/SchemaNode"
         },
         "schema_digest": {
           "$ref": "schema://CommonTypes#/$defs/digest"
-        }
-      },
-      "$defs": {
-        "ScalarSchema": {
-          "anyOf": [
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["type"],
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "enum": [
-                    "string",
-                    "number",
-                    "integer",
-                    "boolean",
-                    "null"
-                  ]
-                },
-                "description": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 512
-                },
-                "minimum": {
-                  "type": "number"
-                },
-                "maximum": {
-                  "type": "number"
-                },
-                "minLength": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 100000
-                },
-                "maxLength": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 100000
-                }
-              }
-            },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "type",
-                "properties",
-                "additionalProperties"
-              ],
-              "properties": {
-                "type": {
-                  "const": "object"
-                },
-                "description": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 512
-                },
-                "additionalProperties": {
-                  "const": false
-                },
-                "required": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$"
-                  },
-                  "x-unordered": true,
-                  "uniqueItems": true
-                },
-                "properties": {
-                  "type": "object",
-                  "minProperties": 1,
-                  "maxProperties": 128,
-                  "propertyNames": {
-                    "type": "string",
-                    "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$"
-                  },
-                  "additionalProperties": {
-                    "anyOf": [
-                      {"type": "string", "maxLength": 100000},
-                      {"type": "number"},
-                      {"type": "integer"},
-                      {"type": "boolean"},
-                      {"type": "null"},
-                      {"type": "array", "maxItems": 256, "items": {"anyOf": [{"type": "string", "maxLength": 100000}, {"type": "number"}, {"type": "integer"}, {"type": "boolean"}, {"type": "null"}]}},
-                      {"type": "object", "additionalProperties": false, "required": ["type"], "properties": {"type": {"type": "string", "enum": ["string", "number", "integer", "boolean", "null"]}, "description": {"type": "string", "minLength": 1, "maxLength": 512}, "minimum": {"type": "number"}, "maximum": {"type": "number"}, "minLength": {"type": "integer", "minimum": 0, "maximum": 100000}, "maxLength": {"type": "integer", "minimum": 0, "maximum": 100000}}}
-                    ]
-                  },
-                  "x-bounded-map": true
-                }
-              }
-            }
-          ]
         }
       }
     }
@@ -3587,7 +3404,128 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "$id": "https://omni.foundation/schemas/event-schema.json",
       "title": "EventSchema",
-      "$ref": "schema://DataSchema#/properties/schema"
+      "$ref": "#/$defs/SchemaNode",
+      "$defs": {
+        "SchemaNode": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "string",
+                    "number",
+                    "integer",
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                },
+                "minimum": {
+                  "type": "number"
+                },
+                "maximum": {
+                  "type": "number"
+                },
+                "minLength": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000
+                },
+                "maxLength": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "items"
+              ],
+              "properties": {
+                "type": {
+                  "const": "array"
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                },
+                "items": {
+                  "$ref": "#/$defs/SchemaNode"
+                },
+                "minItems": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000
+                },
+                "maxItems": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "properties",
+                "additionalProperties"
+              ],
+              "properties": {
+                "type": {
+                  "const": "object"
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                },
+                "additionalProperties": {
+                  "const": false
+                },
+                "required": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$"
+                  },
+                  "x-unordered": true,
+                  "uniqueItems": true
+                },
+                "properties": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "maxProperties": 128,
+                  "propertyNames": {
+                    "type": "string",
+                    "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$"
+                  },
+                  "additionalProperties": {
+                    "$ref": "#/$defs/SchemaNode"
+                  },
+                  "x-bounded-map": true
+                }
+              }
+            }
+          ]
+        }
+      }
     }
   }
 }
@@ -3615,7 +3553,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
       "properties": {
         "event_type": {
           "type": "string",
-          "pattern": "^(?!.*[\\r\\n])[a-z0-9]+(?:\\.[a-z0-9-]+)+\\.[a-z][a-z0-9-]{0,63}$"
+          "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}\\.)+[a-z][a-z0-9-]{0,62}$"
         },
         "data_schema": {
           "$ref": "schema://DataSchema"
@@ -13247,6 +13185,2169 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
             "request_schema": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
           }
         ],
+        "hooks": [],
+        "microfrontends": [
+          {
+            "view_id": "documents-view",
+            "entry_uri": "https://app.example.com/view",
+            "artifact_digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+            "artifact_signatures": [
+              "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1pY3JvZnJvbnRlbmQtYXJ0aWZhY3QudjEiLCJraWQiOiJ2aWV3X3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWljcm9mcm9udGVuZC1hcnRpZmFjdCtqd3QifQ.e30.AA"
+            ],
+            "required_actions": [
+              "urn:omni:action:acme.docs:read"
+            ],
+            "shell_api_range": ">=1.0.0 <2.0.0",
+            "csp": {
+              "script_src": [
+                "https://app.example.com"
+              ],
+              "style_src": [
+                "https://app.example.com"
+              ],
+              "connect_src": [
+                "https://api.example.com"
+              ],
+              "img_src": [
+                "https://app.example.com"
+              ]
+            }
+          }
+        ],
+        "events": [
+          {
+            "event_type": "com.acme.docs.created",
+            "data_schema": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "document_id": "raw"
+                },
+                "required": [
+                  "document_id"
+                ]
+              },
+              "schema_digest": "sha256:f60d81962b128eb9f9a1d69188b3d79dfcfad28204a7da73e43295fac0001ba9"
+            },
+            "aggregate_type": "document"
+          }
+        ],
+        "usage_meters": [
+          {
+            "meter": "urn:omni:meter:acme.docs:document.reads",
+            "unit": "count",
+            "value_type": "INTEGER",
+            "aggregation": "SUM",
+            "correction_policy": "REVERSAL_ADJUSTMENT_V1",
+            "dimensions": []
+          }
+        ],
+        "environment_bindings": [
+          {
+            "environment_id": "prod",
+            "issuer_allowlist": [
+              "https://issuer.example.com"
+            ],
+            "endpoint_allowlist": [
+              "https://api.example.com"
+            ],
+            "expected_config_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+          }
+        ],
+        "reconciliation": {
+          "idempotency_scope": "MODULE",
+          "max_clock_skew_ms": 30000
+        },
+        "extensions": {},
+        "signatures": [
+          "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1hbmlmZXN0LnYxIiwia2lkIjoicHVibGlzaGVyX3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWFuaWZlc3Qrand0In0.e30.AA"
+        ],
+        "manifest_digest": "sha256:91c4b7c2a2d540de9320e5e32336e381282a415c7f396a156f54cd4e0289ed6f"
+      },
+      "value-40": {
+        "schema": "omni.foundation.manifest.v1",
+        "contract_version": "1.0",
+        "required_features": [
+          "approval-grant-v1",
+          "resource-instance-digest-v1"
+        ],
+        "min_reader_minor": 0,
+        "publisher_id": "pub_acme",
+        "module_id": "docs",
+        "module_namespace": "com.acme.docs",
+        "module_version": "1.0.0",
+        "manifest_revision": "7",
+        "created_at": "2026-11-23T10:00:00.000Z",
+        "workload": {
+          "workload_id": "wl_docs",
+          "issuer": "https://issuer.example.com",
+          "default_audiences": [
+            "https://api.example.com"
+          ],
+          "key_thumbprints": [
+            "thumb_example"
+          ]
+        },
+        "apis": [
+          {
+            "api_id": "documents",
+            "api_version": "1.0.0",
+            "protocol": "HTTP",
+            "base_uri": "https://docs.example.com",
+            "operations": [
+              {
+                "operation_id": "read_document",
+                "action": "urn:omni:action:acme.docs:read",
+                "method": "GET",
+                "path": "/documents/{document_id}"
+              }
+            ]
+          }
+        ],
+        "sdk_requirements": [
+          {
+            "language": "PYTHON",
+            "package_name": "foundation-sdk",
+            "package_version": ">=1.0.0 <2.0.0",
+            "min_contract_major": 1,
+            "min_contract_minor": 0
+          }
+        ],
+        "required_capabilities": [
+          "urn:omni:capability:foundation:approval.grant"
+        ],
+        "resources": [
+          {
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "display_name": "Document",
+            "attributes": [
+              {
+                "name": "document_id",
+                "type": "STRING",
+                "required": true,
+                "sensitive": false
+              }
+            ],
+            "data_scope_features": [
+              "document_id"
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "action": "urn:omni:action:acme.docs:read",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_READ",
+            "side_effect": false,
+            "max_stale_ms": 300000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:create",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:delete",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:request-approval",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "FRESH_SENSITIVE",
+            "side_effect": false,
+            "max_stale_ms": 0,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+          }
+        ],
+        "hooks": [],
+        "microfrontends": [
+          {
+            "view_id": "documents-view",
+            "entry_uri": "https://app.example.com/view",
+            "artifact_digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+            "artifact_signatures": [
+              "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1pY3JvZnJvbnRlbmQtYXJ0aWZhY3QudjEiLCJraWQiOiJ2aWV3X3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWljcm9mcm9udGVuZC1hcnRpZmFjdCtqd3QifQ.e30.AA"
+            ],
+            "required_actions": [
+              "urn:omni:action:acme.docs:read"
+            ],
+            "shell_api_range": ">=1.0.0 <2.0.0",
+            "csp": {
+              "script_src": [
+                "https://app.example.com"
+              ],
+              "style_src": [
+                "https://app.example.com"
+              ],
+              "connect_src": [
+                "https://api.example.com"
+              ],
+              "img_src": [
+                "https://app.example.com"
+              ]
+            }
+          }
+        ],
+        "events": [
+          {
+            "event_type": "com.acme.docs.created",
+            "data_schema": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "document_id": 1
+                },
+                "required": [
+                  "document_id"
+                ]
+              },
+              "schema_digest": "sha256:e40297e43415c08a9467719239d38e2b5c034dd6b156f9249d800af8f122eb1e"
+            },
+            "aggregate_type": "document"
+          }
+        ],
+        "usage_meters": [
+          {
+            "meter": "urn:omni:meter:acme.docs:document.reads",
+            "unit": "count",
+            "value_type": "INTEGER",
+            "aggregation": "SUM",
+            "correction_policy": "REVERSAL_ADJUSTMENT_V1",
+            "dimensions": []
+          }
+        ],
+        "environment_bindings": [
+          {
+            "environment_id": "prod",
+            "issuer_allowlist": [
+              "https://issuer.example.com"
+            ],
+            "endpoint_allowlist": [
+              "https://api.example.com"
+            ],
+            "expected_config_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+          }
+        ],
+        "reconciliation": {
+          "idempotency_scope": "MODULE",
+          "max_clock_skew_ms": 30000
+        },
+        "extensions": {},
+        "signatures": [
+          "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1hbmlmZXN0LnYxIiwia2lkIjoicHVibGlzaGVyX3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWFuaWZlc3Qrand0In0.e30.AA"
+        ],
+        "manifest_digest": "sha256:7e20b20e3c7e1d2fff4fa2f1008b36e794013a7d80f4665768f9257b8f50b1d9"
+      },
+      "value-41": {
+        "schema": "omni.foundation.manifest.v1",
+        "contract_version": "1.0",
+        "required_features": [
+          "approval-grant-v1",
+          "resource-instance-digest-v1"
+        ],
+        "min_reader_minor": 0,
+        "publisher_id": "pub_acme",
+        "module_id": "docs",
+        "module_namespace": "com.acme.docs",
+        "module_version": "1.0.0",
+        "manifest_revision": "7",
+        "created_at": "2026-11-23T10:00:00.000Z",
+        "workload": {
+          "workload_id": "wl_docs",
+          "issuer": "https://issuer.example.com",
+          "default_audiences": [
+            "https://api.example.com"
+          ],
+          "key_thumbprints": [
+            "thumb_example"
+          ]
+        },
+        "apis": [
+          {
+            "api_id": "documents",
+            "api_version": "1.0.0",
+            "protocol": "HTTP",
+            "base_uri": "https://docs.example.com",
+            "operations": [
+              {
+                "operation_id": "read_document",
+                "action": "urn:omni:action:acme.docs:read",
+                "method": "GET",
+                "path": "/documents/{document_id}"
+              }
+            ]
+          }
+        ],
+        "sdk_requirements": [
+          {
+            "language": "PYTHON",
+            "package_name": "foundation-sdk",
+            "package_version": ">=1.0.0 <2.0.0",
+            "min_contract_major": 1,
+            "min_contract_minor": 0
+          }
+        ],
+        "required_capabilities": [
+          "urn:omni:capability:foundation:approval.grant"
+        ],
+        "resources": [
+          {
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "display_name": "Document",
+            "attributes": [
+              {
+                "name": "document_id",
+                "type": "STRING",
+                "required": true,
+                "sensitive": false
+              }
+            ],
+            "data_scope_features": [
+              "document_id"
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "action": "urn:omni:action:acme.docs:read",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_READ",
+            "side_effect": false,
+            "max_stale_ms": 300000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:create",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:delete",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:request-approval",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "FRESH_SENSITIVE",
+            "side_effect": false,
+            "max_stale_ms": 0,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+          }
+        ],
+        "hooks": [],
+        "microfrontends": [
+          {
+            "view_id": "documents-view",
+            "entry_uri": "https://app.example.com/view",
+            "artifact_digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+            "artifact_signatures": [
+              "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1pY3JvZnJvbnRlbmQtYXJ0aWZhY3QudjEiLCJraWQiOiJ2aWV3X3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWljcm9mcm9udGVuZC1hcnRpZmFjdCtqd3QifQ.e30.AA"
+            ],
+            "required_actions": [
+              "urn:omni:action:acme.docs:read"
+            ],
+            "shell_api_range": ">=1.0.0 <2.0.0",
+            "csp": {
+              "script_src": [
+                "https://app.example.com"
+              ],
+              "style_src": [
+                "https://app.example.com"
+              ],
+              "connect_src": [
+                "https://api.example.com"
+              ],
+              "img_src": [
+                "https://app.example.com"
+              ]
+            }
+          }
+        ],
+        "events": [
+          {
+            "event_type": "com.acme.docs.created",
+            "data_schema": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "document_id": []
+                },
+                "required": [
+                  "document_id"
+                ]
+              },
+              "schema_digest": "sha256:e61638ea5f6d332caa409a7e03eca21e4b09f5205a42b68157429f75ec6cb90b"
+            },
+            "aggregate_type": "document"
+          }
+        ],
+        "usage_meters": [
+          {
+            "meter": "urn:omni:meter:acme.docs:document.reads",
+            "unit": "count",
+            "value_type": "INTEGER",
+            "aggregation": "SUM",
+            "correction_policy": "REVERSAL_ADJUSTMENT_V1",
+            "dimensions": []
+          }
+        ],
+        "environment_bindings": [
+          {
+            "environment_id": "prod",
+            "issuer_allowlist": [
+              "https://issuer.example.com"
+            ],
+            "endpoint_allowlist": [
+              "https://api.example.com"
+            ],
+            "expected_config_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+          }
+        ],
+        "reconciliation": {
+          "idempotency_scope": "MODULE",
+          "max_clock_skew_ms": 30000
+        },
+        "extensions": {},
+        "signatures": [
+          "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1hbmlmZXN0LnYxIiwia2lkIjoicHVibGlzaGVyX3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWFuaWZlc3Qrand0In0.e30.AA"
+        ],
+        "manifest_digest": "sha256:ceb34c37fd843dea503b0f514ad9b422b7e9197e978d4f08f17ec11950883014"
+      },
+      "value-42": {
+        "schema": "omni.foundation.manifest.v1",
+        "contract_version": "1.0",
+        "required_features": [
+          "approval-grant-v1",
+          "resource-instance-digest-v1"
+        ],
+        "min_reader_minor": 0,
+        "publisher_id": "pub_acme",
+        "module_id": "docs",
+        "module_namespace": "com.acme.docs",
+        "module_version": "1.0.0",
+        "manifest_revision": "7",
+        "created_at": "2026-11-23T10:00:00.000Z",
+        "workload": {
+          "workload_id": "wl_docs",
+          "issuer": "https://issuer.example.com",
+          "default_audiences": [
+            "https://api.example.com"
+          ],
+          "key_thumbprints": [
+            "thumb_example"
+          ]
+        },
+        "apis": [
+          {
+            "api_id": "documents",
+            "api_version": "1.0.0",
+            "protocol": "HTTP",
+            "base_uri": "https://docs.example.com",
+            "operations": [
+              {
+                "operation_id": "read_document",
+                "action": "urn:omni:action:acme.docs:read",
+                "method": "GET",
+                "path": "/documents/{document_id}"
+              }
+            ]
+          }
+        ],
+        "sdk_requirements": [
+          {
+            "language": "PYTHON",
+            "package_name": "foundation-sdk",
+            "package_version": ">=1.0.0 <2.0.0",
+            "min_contract_major": 1,
+            "min_contract_minor": 0
+          }
+        ],
+        "required_capabilities": [
+          "urn:omni:capability:foundation:approval.grant"
+        ],
+        "resources": [
+          {
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "display_name": "Document",
+            "attributes": [
+              {
+                "name": "document_id",
+                "type": "STRING",
+                "required": true,
+                "sensitive": false
+              }
+            ],
+            "data_scope_features": [
+              "document_id"
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "action": "urn:omni:action:acme.docs:read",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_READ",
+            "side_effect": false,
+            "max_stale_ms": 300000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:create",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:delete",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:request-approval",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "FRESH_SENSITIVE",
+            "side_effect": false,
+            "max_stale_ms": 0,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+          }
+        ],
+        "hooks": [],
+        "microfrontends": [
+          {
+            "view_id": "documents-view",
+            "entry_uri": "https://app.example.com/view",
+            "artifact_digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+            "artifact_signatures": [
+              "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1pY3JvZnJvbnRlbmQtYXJ0aWZhY3QudjEiLCJraWQiOiJ2aWV3X3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWljcm9mcm9udGVuZC1hcnRpZmFjdCtqd3QifQ.e30.AA"
+            ],
+            "required_actions": [
+              "urn:omni:action:acme.docs:read"
+            ],
+            "shell_api_range": ">=1.0.0 <2.0.0",
+            "csp": {
+              "script_src": [
+                "https://app.example.com"
+              ],
+              "style_src": [
+                "https://app.example.com"
+              ],
+              "connect_src": [
+                "https://api.example.com"
+              ],
+              "img_src": [
+                "https://app.example.com"
+              ]
+            }
+          }
+        ],
+        "events": [
+          {
+            "event_type": "com.acme.docs.created",
+            "data_schema": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "document_id": true
+                },
+                "required": [
+                  "document_id"
+                ]
+              },
+              "schema_digest": "sha256:927f2fb79104632d8ce8a34bb70ccaed71bf9e34ce66b76292e42348a3476bef"
+            },
+            "aggregate_type": "document"
+          }
+        ],
+        "usage_meters": [
+          {
+            "meter": "urn:omni:meter:acme.docs:document.reads",
+            "unit": "count",
+            "value_type": "INTEGER",
+            "aggregation": "SUM",
+            "correction_policy": "REVERSAL_ADJUSTMENT_V1",
+            "dimensions": []
+          }
+        ],
+        "environment_bindings": [
+          {
+            "environment_id": "prod",
+            "issuer_allowlist": [
+              "https://issuer.example.com"
+            ],
+            "endpoint_allowlist": [
+              "https://api.example.com"
+            ],
+            "expected_config_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+          }
+        ],
+        "reconciliation": {
+          "idempotency_scope": "MODULE",
+          "max_clock_skew_ms": 30000
+        },
+        "extensions": {},
+        "signatures": [
+          "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1hbmlmZXN0LnYxIiwia2lkIjoicHVibGlzaGVyX3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWFuaWZlc3Qrand0In0.e30.AA"
+        ],
+        "manifest_digest": "sha256:065243b6e44fd5a4d9c452698844a93e83d82609673c38333f00eea13af43c4c"
+      },
+      "value-43": {
+        "schema": "omni.foundation.manifest.v1",
+        "contract_version": "1.0",
+        "required_features": [
+          "approval-grant-v1",
+          "resource-instance-digest-v1"
+        ],
+        "min_reader_minor": 0,
+        "publisher_id": "pub_acme",
+        "module_id": "docs",
+        "module_namespace": "com.acme.docs",
+        "module_version": "1.0.0",
+        "manifest_revision": "7",
+        "created_at": "2026-11-23T10:00:00.000Z",
+        "workload": {
+          "workload_id": "wl_docs",
+          "issuer": "https://issuer.example.com",
+          "default_audiences": [
+            "https://api.example.com"
+          ],
+          "key_thumbprints": [
+            "thumb_example"
+          ]
+        },
+        "apis": [
+          {
+            "api_id": "documents",
+            "api_version": "1.0.0",
+            "protocol": "HTTP",
+            "base_uri": "https://docs.example.com",
+            "operations": [
+              {
+                "operation_id": "read_document",
+                "action": "urn:omni:action:acme.docs:read",
+                "method": "GET",
+                "path": "/documents/{document_id}"
+              }
+            ]
+          }
+        ],
+        "sdk_requirements": [
+          {
+            "language": "PYTHON",
+            "package_name": "foundation-sdk",
+            "package_version": ">=1.0.0 <2.0.0",
+            "min_contract_major": 1,
+            "min_contract_minor": 0
+          }
+        ],
+        "required_capabilities": [
+          "urn:omni:capability:foundation:approval.grant"
+        ],
+        "resources": [
+          {
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "display_name": "Document",
+            "attributes": [
+              {
+                "name": "document_id",
+                "type": "STRING",
+                "required": true,
+                "sensitive": false
+              }
+            ],
+            "data_scope_features": [
+              "document_id"
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "action": "urn:omni:action:acme.docs:read",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_READ",
+            "side_effect": false,
+            "max_stale_ms": 300000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:create",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:delete",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:request-approval",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "FRESH_SENSITIVE",
+            "side_effect": false,
+            "max_stale_ms": 0,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+          }
+        ],
+        "hooks": [],
+        "microfrontends": [
+          {
+            "view_id": "documents-view",
+            "entry_uri": "https://app.example.com/view",
+            "artifact_digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+            "artifact_signatures": [
+              "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1pY3JvZnJvbnRlbmQtYXJ0aWZhY3QudjEiLCJraWQiOiJ2aWV3X3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWljcm9mcm9udGVuZC1hcnRpZmFjdCtqd3QifQ.e30.AA"
+            ],
+            "required_actions": [
+              "urn:omni:action:acme.docs:read"
+            ],
+            "shell_api_range": ">=1.0.0 <2.0.0",
+            "csp": {
+              "script_src": [
+                "https://app.example.com"
+              ],
+              "style_src": [
+                "https://app.example.com"
+              ],
+              "connect_src": [
+                "https://api.example.com"
+              ],
+              "img_src": [
+                "https://app.example.com"
+              ]
+            }
+          }
+        ],
+        "events": [
+          {
+            "event_type": "com.acme.docs.created",
+            "data_schema": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "document_id": null
+                },
+                "required": [
+                  "document_id"
+                ]
+              },
+              "schema_digest": "sha256:ee588cc8352697d85a753cbca05db83ef66570c47150cffa91b2514081a1d81e"
+            },
+            "aggregate_type": "document"
+          }
+        ],
+        "usage_meters": [
+          {
+            "meter": "urn:omni:meter:acme.docs:document.reads",
+            "unit": "count",
+            "value_type": "INTEGER",
+            "aggregation": "SUM",
+            "correction_policy": "REVERSAL_ADJUSTMENT_V1",
+            "dimensions": []
+          }
+        ],
+        "environment_bindings": [
+          {
+            "environment_id": "prod",
+            "issuer_allowlist": [
+              "https://issuer.example.com"
+            ],
+            "endpoint_allowlist": [
+              "https://api.example.com"
+            ],
+            "expected_config_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+          }
+        ],
+        "reconciliation": {
+          "idempotency_scope": "MODULE",
+          "max_clock_skew_ms": 30000
+        },
+        "extensions": {},
+        "signatures": [
+          "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1hbmlmZXN0LnYxIiwia2lkIjoicHVibGlzaGVyX3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWFuaWZlc3Qrand0In0.e30.AA"
+        ],
+        "manifest_digest": "sha256:677541986072c32cf760a0377fd85d229318cfacc37fb0de5ad8d1bade807af1"
+      },
+      "value-44": {
+        "schema": "omni.foundation.manifest.v1",
+        "contract_version": "1.0",
+        "required_features": [
+          "approval-grant-v1",
+          "resource-instance-digest-v1"
+        ],
+        "min_reader_minor": 0,
+        "publisher_id": "pub_acme",
+        "module_id": "docs",
+        "module_namespace": "com.acme.docs",
+        "module_version": "1.0.0",
+        "manifest_revision": "7",
+        "created_at": "2026-11-23T10:00:00.000Z",
+        "workload": {
+          "workload_id": "wl_docs",
+          "issuer": "https://issuer.example.com",
+          "default_audiences": [
+            "https://api.example.com"
+          ],
+          "key_thumbprints": [
+            "thumb_example"
+          ]
+        },
+        "apis": [
+          {
+            "api_id": "documents",
+            "api_version": "1.0.0",
+            "protocol": "HTTP",
+            "base_uri": "https://docs.example.com",
+            "operations": [
+              {
+                "operation_id": "read_document",
+                "action": "urn:omni:action:acme.docs:read",
+                "method": "GET",
+                "path": "/documents/{document_id}"
+              }
+            ]
+          }
+        ],
+        "sdk_requirements": [
+          {
+            "language": "PYTHON",
+            "package_name": "foundation-sdk",
+            "package_version": ">=1.0.0 <2.0.0",
+            "min_contract_major": 1,
+            "min_contract_minor": 0
+          }
+        ],
+        "required_capabilities": [
+          "urn:omni:capability:foundation:approval.grant"
+        ],
+        "resources": [
+          {
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "display_name": "Document",
+            "attributes": [
+              {
+                "name": "document_id",
+                "type": "STRING",
+                "required": true,
+                "sensitive": false
+              }
+            ],
+            "data_scope_features": [
+              "document_id"
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "action": "urn:omni:action:acme.docs:read",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_READ",
+            "side_effect": false,
+            "max_stale_ms": 300000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:create",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:delete",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:request-approval",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "FRESH_SENSITIVE",
+            "side_effect": false,
+            "max_stale_ms": 0,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+          }
+        ],
+        "hooks": [],
+        "microfrontends": [
+          {
+            "view_id": "documents-view",
+            "entry_uri": "https://app.example.com/view",
+            "artifact_digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+            "artifact_signatures": [
+              "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1pY3JvZnJvbnRlbmQtYXJ0aWZhY3QudjEiLCJraWQiOiJ2aWV3X3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWljcm9mcm9udGVuZC1hcnRpZmFjdCtqd3QifQ.e30.AA"
+            ],
+            "required_actions": [
+              "urn:omni:action:acme.docs:read"
+            ],
+            "shell_api_range": ">=1.0.0 <2.0.0",
+            "csp": {
+              "script_src": [
+                "https://app.example.com"
+              ],
+              "style_src": [
+                "https://app.example.com"
+              ],
+              "connect_src": [
+                "https://api.example.com"
+              ],
+              "img_src": [
+                "https://app.example.com"
+              ]
+            }
+          }
+        ],
+        "events": [
+          {
+            "event_type": "com.acme.docs.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "data_schema": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "document_id"
+                ],
+                "properties": {
+                  "document_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "schema_digest": "sha256:d5b9dff1ddc5c81af9e49ec021089fddac3732867e6316cc200ac94d17c80b8d"
+            },
+            "aggregate_type": "document"
+          }
+        ],
+        "usage_meters": [
+          {
+            "meter": "urn:omni:meter:acme.docs:document.reads",
+            "unit": "count",
+            "value_type": "INTEGER",
+            "aggregation": "SUM",
+            "correction_policy": "REVERSAL_ADJUSTMENT_V1",
+            "dimensions": []
+          }
+        ],
+        "environment_bindings": [
+          {
+            "environment_id": "prod",
+            "issuer_allowlist": [
+              "https://issuer.example.com"
+            ],
+            "endpoint_allowlist": [
+              "https://api.example.com"
+            ],
+            "expected_config_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+          }
+        ],
+        "reconciliation": {
+          "idempotency_scope": "MODULE",
+          "max_clock_skew_ms": 30000
+        },
+        "extensions": {},
+        "signatures": [
+          "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1hbmlmZXN0LnYxIiwia2lkIjoicHVibGlzaGVyX3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWFuaWZlc3Qrand0In0.e30.AA"
+        ],
+        "manifest_digest": "sha256:c0055086641005f38600ef01c6ec26ae4bdb892c5d23311329a116f18b491296"
+      },
+      "value-45": {
+        "schema": "omni.foundation.manifest.v1",
+        "contract_version": "1.0",
+        "required_features": [
+          "approval-grant-v1",
+          "resource-instance-digest-v1"
+        ],
+        "min_reader_minor": 0,
+        "publisher_id": "pub_acme",
+        "module_id": "docs",
+        "module_namespace": "com.acme.docs",
+        "module_version": "1.0.0",
+        "manifest_revision": "7",
+        "created_at": "2026-11-23T10:00:00.000Z",
+        "workload": {
+          "workload_id": "wl_docs",
+          "issuer": "https://issuer.example.com",
+          "default_audiences": [
+            "https://api.example.com"
+          ],
+          "key_thumbprints": [
+            "thumb_example"
+          ]
+        },
+        "apis": [
+          {
+            "api_id": "documents",
+            "api_version": "1.0.0",
+            "protocol": "HTTP",
+            "base_uri": "https://docs.example.com",
+            "operations": [
+              {
+                "operation_id": "read_document",
+                "action": "urn:omni:action:acme.docs:read",
+                "method": "GET",
+                "path": "/documents/{document_id}"
+              }
+            ]
+          }
+        ],
+        "sdk_requirements": [
+          {
+            "language": "PYTHON",
+            "package_name": "foundation-sdk",
+            "package_version": ">=1.0.0 <2.0.0",
+            "min_contract_major": 1,
+            "min_contract_minor": 0
+          }
+        ],
+        "required_capabilities": [
+          "urn:omni:capability:foundation:approval.grant"
+        ],
+        "resources": [
+          {
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "display_name": "Document",
+            "attributes": [
+              {
+                "name": "document_id",
+                "type": "STRING",
+                "required": true,
+                "sensitive": false
+              }
+            ],
+            "data_scope_features": [
+              "document_id"
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "action": "urn:omni:action:acme.docs:read",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_READ",
+            "side_effect": false,
+            "max_stale_ms": 300000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:create",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:delete",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:request-approval",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "FRESH_SENSITIVE",
+            "side_effect": false,
+            "max_stale_ms": 0,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+          }
+        ],
+        "hooks": [],
+        "microfrontends": [
+          {
+            "view_id": "documents-view",
+            "entry_uri": "https://app.example.com/view",
+            "artifact_digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+            "artifact_signatures": [
+              "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1pY3JvZnJvbnRlbmQtYXJ0aWZhY3QudjEiLCJraWQiOiJ2aWV3X3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWljcm9mcm9udGVuZC1hcnRpZmFjdCtqd3QifQ.e30.AA"
+            ],
+            "required_actions": [
+              "urn:omni:action:acme.docs:read"
+            ],
+            "shell_api_range": ">=1.0.0 <2.0.0",
+            "csp": {
+              "script_src": [
+                "https://app.example.com"
+              ],
+              "style_src": [
+                "https://app.example.com"
+              ],
+              "connect_src": [
+                "https://api.example.com"
+              ],
+              "img_src": [
+                "https://app.example.com"
+              ]
+            }
+          }
+        ],
+        "events": [
+          {
+            "event_type": "com.acme.9docs.created",
+            "data_schema": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "document_id"
+                ],
+                "properties": {
+                  "document_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "schema_digest": "sha256:d5b9dff1ddc5c81af9e49ec021089fddac3732867e6316cc200ac94d17c80b8d"
+            },
+            "aggregate_type": "document"
+          }
+        ],
+        "usage_meters": [
+          {
+            "meter": "urn:omni:meter:acme.docs:document.reads",
+            "unit": "count",
+            "value_type": "INTEGER",
+            "aggregation": "SUM",
+            "correction_policy": "REVERSAL_ADJUSTMENT_V1",
+            "dimensions": []
+          }
+        ],
+        "environment_bindings": [
+          {
+            "environment_id": "prod",
+            "issuer_allowlist": [
+              "https://issuer.example.com"
+            ],
+            "endpoint_allowlist": [
+              "https://api.example.com"
+            ],
+            "expected_config_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+          }
+        ],
+        "reconciliation": {
+          "idempotency_scope": "MODULE",
+          "max_clock_skew_ms": 30000
+        },
+        "extensions": {},
+        "signatures": [
+          "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1hbmlmZXN0LnYxIiwia2lkIjoicHVibGlzaGVyX3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWFuaWZlc3Qrand0In0.e30.AA"
+        ],
+        "manifest_digest": "sha256:f79aeea99944e72a8bd57e90ee746b793682c6fa883a333541155826827f8503"
+      },
+      "value-46": {
+        "schema": "omni.foundation.manifest.v1",
+        "contract_version": "1.0",
+        "required_features": [
+          "approval-grant-v1",
+          "resource-instance-digest-v1"
+        ],
+        "min_reader_minor": 0,
+        "publisher_id": "pub_acme",
+        "module_id": "docs",
+        "module_namespace": "com.acme.docs",
+        "module_version": "1.0.0",
+        "manifest_revision": "7",
+        "created_at": "2026-11-23T10:00:00.000Z",
+        "workload": {
+          "workload_id": "wl_docs",
+          "issuer": "https://issuer.example.com",
+          "default_audiences": [
+            "https://api.example.com"
+          ],
+          "key_thumbprints": [
+            "thumb_example"
+          ]
+        },
+        "apis": [
+          {
+            "api_id": "documents",
+            "api_version": "1.0.0",
+            "protocol": "HTTP",
+            "base_uri": "https://docs.example.com",
+            "operations": [
+              {
+                "operation_id": "read_document",
+                "action": "urn:omni:action:acme.docs:read",
+                "method": "GET",
+                "path": "/documents/{document_id}"
+              }
+            ]
+          }
+        ],
+        "sdk_requirements": [
+          {
+            "language": "PYTHON",
+            "package_name": "foundation-sdk",
+            "package_version": ">=1.0.0 <2.0.0",
+            "min_contract_major": 1,
+            "min_contract_minor": 0
+          }
+        ],
+        "required_capabilities": [
+          "urn:omni:capability:foundation:approval.grant"
+        ],
+        "resources": [
+          {
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "display_name": "Document",
+            "attributes": [
+              {
+                "name": "document_id",
+                "type": "STRING",
+                "required": true,
+                "sensitive": false
+              }
+            ],
+            "data_scope_features": [
+              "document_id"
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "action": "urn:omni:action:acme.docs:read",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_READ",
+            "side_effect": false,
+            "max_stale_ms": 300000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:create",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:delete",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:request-approval",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "FRESH_SENSITIVE",
+            "side_effect": false,
+            "max_stale_ms": 0,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+          }
+        ],
+        "hooks": [],
+        "microfrontends": [
+          {
+            "view_id": "documents-view",
+            "entry_uri": "https://app.example.com/view",
+            "artifact_digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+            "artifact_signatures": [
+              "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1pY3JvZnJvbnRlbmQtYXJ0aWZhY3QudjEiLCJraWQiOiJ2aWV3X3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWljcm9mcm9udGVuZC1hcnRpZmFjdCtqd3QifQ.e30.AA"
+            ],
+            "required_actions": [
+              "urn:omni:action:acme.docs:read"
+            ],
+            "shell_api_range": ">=1.0.0 <2.0.0",
+            "csp": {
+              "script_src": [
+                "https://app.example.com"
+              ],
+              "style_src": [
+                "https://app.example.com"
+              ],
+              "connect_src": [
+                "https://api.example.com"
+              ],
+              "img_src": [
+                "https://app.example.com"
+              ]
+            }
+          }
+        ],
+        "events": [
+          {
+            "event_type": "com.acme.docs.9created",
+            "data_schema": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "document_id"
+                ],
+                "properties": {
+                  "document_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "schema_digest": "sha256:d5b9dff1ddc5c81af9e49ec021089fddac3732867e6316cc200ac94d17c80b8d"
+            },
+            "aggregate_type": "document"
+          }
+        ],
+        "usage_meters": [
+          {
+            "meter": "urn:omni:meter:acme.docs:document.reads",
+            "unit": "count",
+            "value_type": "INTEGER",
+            "aggregation": "SUM",
+            "correction_policy": "REVERSAL_ADJUSTMENT_V1",
+            "dimensions": []
+          }
+        ],
+        "environment_bindings": [
+          {
+            "environment_id": "prod",
+            "issuer_allowlist": [
+              "https://issuer.example.com"
+            ],
+            "endpoint_allowlist": [
+              "https://api.example.com"
+            ],
+            "expected_config_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+          }
+        ],
+        "reconciliation": {
+          "idempotency_scope": "MODULE",
+          "max_clock_skew_ms": 30000
+        },
+        "extensions": {},
+        "signatures": [
+          "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1hbmlmZXN0LnYxIiwia2lkIjoicHVibGlzaGVyX3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWFuaWZlc3Qrand0In0.e30.AA"
+        ],
+        "manifest_digest": "sha256:7bcdfb8407cd3eaf4ec482d28962124c8144563850d48e3564aa729506caa01a"
+      },
+      "value-47": {
+        "schema": "omni.foundation.manifest.v1",
+        "contract_version": "1.0",
+        "required_features": [
+          "approval-grant-v1",
+          "resource-instance-digest-v1"
+        ],
+        "min_reader_minor": 0,
+        "publisher_id": "pub_acme",
+        "module_id": "docs",
+        "module_namespace": "com.acme.docs",
+        "module_version": "1.0.0",
+        "manifest_revision": "7",
+        "created_at": "2026-11-23T10:00:00.000Z",
+        "workload": {
+          "workload_id": "wl_docs",
+          "issuer": "https://issuer.example.com",
+          "default_audiences": [
+            "https://api.example.com"
+          ],
+          "key_thumbprints": [
+            "thumb_example"
+          ]
+        },
+        "apis": [
+          {
+            "api_id": "documents",
+            "api_version": "1.0.0",
+            "protocol": "HTTP",
+            "base_uri": "https://docs.example.com",
+            "operations": [
+              {
+                "operation_id": "read_document",
+                "action": "urn:omni:action:acme.docs:read",
+                "method": "GET",
+                "path": "/documents/{document_id}"
+              }
+            ]
+          }
+        ],
+        "sdk_requirements": [
+          {
+            "language": "PYTHON",
+            "package_name": "foundation-sdk",
+            "package_version": ">=1.0.0 <2.0.0",
+            "min_contract_major": 1,
+            "min_contract_minor": 0
+          }
+        ],
+        "required_capabilities": [
+          "urn:omni:capability:foundation:approval.grant"
+        ],
+        "resources": [
+          {
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "display_name": "Document",
+            "attributes": [
+              {
+                "name": "document_id",
+                "type": "STRING",
+                "required": true,
+                "sensitive": false
+              }
+            ],
+            "data_scope_features": [
+              "document_id"
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "action": "urn:omni:action:acme.docs:read",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_READ",
+            "side_effect": false,
+            "max_stale_ms": 300000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:create",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:delete",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:request-approval",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "FRESH_SENSITIVE",
+            "side_effect": false,
+            "max_stale_ms": 0,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+          }
+        ],
+        "hooks": [],
+        "microfrontends": [
+          {
+            "view_id": "documents-view",
+            "entry_uri": "https://app.example.com/view",
+            "artifact_digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+            "artifact_signatures": [
+              "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1pY3JvZnJvbnRlbmQtYXJ0aWZhY3QudjEiLCJraWQiOiJ2aWV3X3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWljcm9mcm9udGVuZC1hcnRpZmFjdCtqd3QifQ.e30.AA"
+            ],
+            "required_actions": [
+              "urn:omni:action:acme.docs:read"
+            ],
+            "shell_api_range": ">=1.0.0 <2.0.0",
+            "csp": {
+              "script_src": [
+                "https://app.example.com"
+              ],
+              "style_src": [
+                "https://app.example.com"
+              ],
+              "connect_src": [
+                "https://api.example.com"
+              ],
+              "img_src": [
+                "https://app.example.com"
+              ]
+            }
+          }
+        ],
+        "events": [
+          {
+            "event_type": "com.acme.docs.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "data_schema": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "document_id"
+                ],
+                "properties": {
+                  "document_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "schema_digest": "sha256:d5b9dff1ddc5c81af9e49ec021089fddac3732867e6316cc200ac94d17c80b8d"
+            },
+            "aggregate_type": "document"
+          }
+        ],
+        "usage_meters": [
+          {
+            "meter": "urn:omni:meter:acme.docs:document.reads",
+            "unit": "count",
+            "value_type": "INTEGER",
+            "aggregation": "SUM",
+            "correction_policy": "REVERSAL_ADJUSTMENT_V1",
+            "dimensions": []
+          }
+        ],
+        "environment_bindings": [
+          {
+            "environment_id": "prod",
+            "issuer_allowlist": [
+              "https://issuer.example.com"
+            ],
+            "endpoint_allowlist": [
+              "https://api.example.com"
+            ],
+            "expected_config_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+          }
+        ],
+        "reconciliation": {
+          "idempotency_scope": "MODULE",
+          "max_clock_skew_ms": 30000
+        },
+        "extensions": {},
+        "signatures": [
+          "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1hbmlmZXN0LnYxIiwia2lkIjoicHVibGlzaGVyX3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWFuaWZlc3Qrand0In0.e30.AA"
+        ],
+        "manifest_digest": "sha256:e2f7e4292b8a7517e09a5f3f145af02a1bb76ab9cc3f99a15f34a8ff661b41c3"
+      },
+      "value-48": {
+        "schema": "omni.foundation.manifest.v1",
+        "contract_version": "1.0",
+        "required_features": [
+          "approval-grant-v1",
+          "resource-instance-digest-v1"
+        ],
+        "min_reader_minor": 0,
+        "publisher_id": "pub_acme",
+        "module_id": "docs",
+        "module_namespace": "com.acme.docs",
+        "module_version": "1.0.0",
+        "manifest_revision": "7",
+        "created_at": "2026-11-23T10:00:00.000Z",
+        "workload": {
+          "workload_id": "wl_docs",
+          "issuer": "https://issuer.example.com",
+          "default_audiences": [
+            "https://api.example.com"
+          ],
+          "key_thumbprints": [
+            "thumb_example"
+          ]
+        },
+        "apis": [
+          {
+            "api_id": "documents",
+            "api_version": "1.0.0",
+            "protocol": "HTTP",
+            "base_uri": "https://docs.example.com",
+            "operations": [
+              {
+                "operation_id": "read_document",
+                "action": "urn:omni:action:acme.docs:read",
+                "method": "GET",
+                "path": "/documents/{document_id}"
+              }
+            ]
+          }
+        ],
+        "sdk_requirements": [
+          {
+            "language": "PYTHON",
+            "package_name": "foundation-sdk",
+            "package_version": ">=1.0.0 <2.0.0",
+            "min_contract_major": 1,
+            "min_contract_minor": 0
+          }
+        ],
+        "required_capabilities": [
+          "urn:omni:capability:foundation:approval.grant"
+        ],
+        "resources": [
+          {
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "display_name": "Document",
+            "attributes": [
+              {
+                "name": "document_id",
+                "type": "STRING",
+                "required": true,
+                "sensitive": false
+              }
+            ],
+            "data_scope_features": [
+              "document_id"
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "action": "urn:omni:action:acme.docs:read",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_READ",
+            "side_effect": false,
+            "max_stale_ms": 300000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:create",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:delete",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:request-approval",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "FRESH_SENSITIVE",
+            "side_effect": false,
+            "max_stale_ms": 0,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+          }
+        ],
+        "hooks": [],
+        "microfrontends": [
+          {
+            "view_id": "documents-view",
+            "entry_uri": "https://app.example.com/view",
+            "artifact_digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+            "artifact_signatures": [
+              "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1pY3JvZnJvbnRlbmQtYXJ0aWZhY3QudjEiLCJraWQiOiJ2aWV3X3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWljcm9mcm9udGVuZC1hcnRpZmFjdCtqd3QifQ.e30.AA"
+            ],
+            "required_actions": [
+              "urn:omni:action:acme.docs:read"
+            ],
+            "shell_api_range": ">=1.0.0 <2.0.0",
+            "csp": {
+              "script_src": [
+                "https://app.example.com"
+              ],
+              "style_src": [
+                "https://app.example.com"
+              ],
+              "connect_src": [
+                "https://api.example.com"
+              ],
+              "img_src": [
+                "https://app.example.com"
+              ]
+            }
+          }
+        ],
+        "events": [
+          {
+            "event_type": "com.acme..docs.created",
+            "data_schema": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "document_id"
+                ],
+                "properties": {
+                  "document_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "schema_digest": "sha256:d5b9dff1ddc5c81af9e49ec021089fddac3732867e6316cc200ac94d17c80b8d"
+            },
+            "aggregate_type": "document"
+          }
+        ],
+        "usage_meters": [
+          {
+            "meter": "urn:omni:meter:acme.docs:document.reads",
+            "unit": "count",
+            "value_type": "INTEGER",
+            "aggregation": "SUM",
+            "correction_policy": "REVERSAL_ADJUSTMENT_V1",
+            "dimensions": []
+          }
+        ],
+        "environment_bindings": [
+          {
+            "environment_id": "prod",
+            "issuer_allowlist": [
+              "https://issuer.example.com"
+            ],
+            "endpoint_allowlist": [
+              "https://api.example.com"
+            ],
+            "expected_config_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+          }
+        ],
+        "reconciliation": {
+          "idempotency_scope": "MODULE",
+          "max_clock_skew_ms": 30000
+        },
+        "extensions": {},
+        "signatures": [
+          "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1hbmlmZXN0LnYxIiwia2lkIjoicHVibGlzaGVyX3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWFuaWZlc3Qrand0In0.e30.AA"
+        ],
+        "manifest_digest": "sha256:cf91e8c15524989a972d0658ae15bfc55d923b196cdc881afeaac271e7961143"
+      },
+      "value-49": {
+        "schema": "omni.foundation.manifest.v1",
+        "contract_version": "1.0",
+        "required_features": [
+          "approval-grant-v1",
+          "resource-instance-digest-v1"
+        ],
+        "min_reader_minor": 0,
+        "publisher_id": "pub_acme",
+        "module_id": "docs",
+        "module_namespace": "com.acme.docs",
+        "module_version": "1.0.0",
+        "manifest_revision": "7",
+        "created_at": "2026-11-23T10:00:00.000Z",
+        "workload": {
+          "workload_id": "wl_docs",
+          "issuer": "https://issuer.example.com",
+          "default_audiences": [
+            "https://api.example.com"
+          ],
+          "key_thumbprints": [
+            "thumb_example"
+          ]
+        },
+        "apis": [
+          {
+            "api_id": "documents",
+            "api_version": "1.0.0",
+            "protocol": "HTTP",
+            "base_uri": "https://docs.example.com",
+            "operations": [
+              {
+                "operation_id": "read_document",
+                "action": "urn:omni:action:acme.docs:read",
+                "method": "GET",
+                "path": "/documents/{document_id}"
+              }
+            ]
+          }
+        ],
+        "sdk_requirements": [
+          {
+            "language": "PYTHON",
+            "package_name": "foundation-sdk",
+            "package_version": ">=1.0.0 <2.0.0",
+            "min_contract_major": 1,
+            "min_contract_minor": 0
+          }
+        ],
+        "required_capabilities": [
+          "urn:omni:capability:foundation:approval.grant"
+        ],
+        "resources": [
+          {
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "display_name": "Document",
+            "attributes": [
+              {
+                "name": "document_id",
+                "type": "STRING",
+                "required": true,
+                "sensitive": false
+              }
+            ],
+            "data_scope_features": [
+              "document_id"
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "action": "urn:omni:action:acme.docs:read",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_READ",
+            "side_effect": false,
+            "max_stale_ms": 300000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:create",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:delete",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:request-approval",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "FRESH_SENSITIVE",
+            "side_effect": false,
+            "max_stale_ms": 0,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+          }
+        ],
+        "hooks": [],
+        "microfrontends": [
+          {
+            "view_id": "documents-view",
+            "entry_uri": "https://app.example.com/view",
+            "artifact_digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+            "artifact_signatures": [
+              "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1pY3JvZnJvbnRlbmQtYXJ0aWZhY3QudjEiLCJraWQiOiJ2aWV3X3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWljcm9mcm9udGVuZC1hcnRpZmFjdCtqd3QifQ.e30.AA"
+            ],
+            "required_actions": [
+              "urn:omni:action:acme.docs:read"
+            ],
+            "shell_api_range": ">=1.0.0 <2.0.0",
+            "csp": {
+              "script_src": [
+                "https://app.example.com"
+              ],
+              "style_src": [
+                "https://app.example.com"
+              ],
+              "connect_src": [
+                "https://api.example.com"
+              ],
+              "img_src": [
+                "https://app.example.com"
+              ]
+            }
+          }
+        ],
+        "events": [
+          {
+            "event_type": "com.acme.docs.created.",
+            "data_schema": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "document_id"
+                ],
+                "properties": {
+                  "document_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "schema_digest": "sha256:d5b9dff1ddc5c81af9e49ec021089fddac3732867e6316cc200ac94d17c80b8d"
+            },
+            "aggregate_type": "document"
+          }
+        ],
+        "usage_meters": [
+          {
+            "meter": "urn:omni:meter:acme.docs:document.reads",
+            "unit": "count",
+            "value_type": "INTEGER",
+            "aggregation": "SUM",
+            "correction_policy": "REVERSAL_ADJUSTMENT_V1",
+            "dimensions": []
+          }
+        ],
+        "environment_bindings": [
+          {
+            "environment_id": "prod",
+            "issuer_allowlist": [
+              "https://issuer.example.com"
+            ],
+            "endpoint_allowlist": [
+              "https://api.example.com"
+            ],
+            "expected_config_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+          }
+        ],
+        "reconciliation": {
+          "idempotency_scope": "MODULE",
+          "max_clock_skew_ms": 30000
+        },
+        "extensions": {},
+        "signatures": [
+          "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLm1hbmlmZXN0LnYxIiwia2lkIjoicHVibGlzaGVyX3NpZ25hdHVyZSIsInR5cCI6Im9tbmktbWFuaWZlc3Qrand0In0.e30.AA"
+        ],
+        "manifest_digest": "sha256:2ceff3e11f2402a20276447eab8608e66ac5e0f26285c0d15a897aab94f0be43"
+      },
+      "value-50": {
+        "schema": "omni.foundation.manifest.v1",
+        "contract_version": "1.0",
+        "required_features": [
+          "approval-grant-v1",
+          "resource-instance-digest-v1"
+        ],
+        "min_reader_minor": 0,
+        "publisher_id": "pub_acme",
+        "module_id": "docs",
+        "module_namespace": "com.acme.docs",
+        "module_version": "1.0.0",
+        "manifest_revision": "7",
+        "created_at": "2026-11-23T10:00:00.000Z",
+        "workload": {
+          "workload_id": "wl_docs",
+          "issuer": "https://issuer.example.com",
+          "default_audiences": [
+            "https://api.example.com"
+          ],
+          "key_thumbprints": [
+            "thumb_example"
+          ]
+        },
+        "apis": [
+          {
+            "api_id": "documents",
+            "api_version": "1.0.0",
+            "protocol": "HTTP",
+            "base_uri": "https://docs.example.com",
+            "operations": [
+              {
+                "operation_id": "read_document",
+                "action": "urn:omni:action:acme.docs:read",
+                "method": "GET",
+                "path": "/documents/{document_id}"
+              }
+            ]
+          }
+        ],
+        "sdk_requirements": [
+          {
+            "language": "PYTHON",
+            "package_name": "foundation-sdk",
+            "package_version": ">=1.0.0 <2.0.0",
+            "min_contract_major": 1,
+            "min_contract_minor": 0
+          }
+        ],
+        "required_capabilities": [
+          "urn:omni:capability:foundation:approval.grant"
+        ],
+        "resources": [
+          {
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "display_name": "Document",
+            "attributes": [
+              {
+                "name": "document_id",
+                "type": "STRING",
+                "required": true,
+                "sensitive": false
+              }
+            ],
+            "data_scope_features": [
+              "document_id"
+            ]
+          }
+        ],
+        "actions": [
+          {
+            "action": "urn:omni:action:acme.docs:read",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_READ",
+            "side_effect": false,
+            "max_stale_ms": 300000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:create",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:delete",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "LOCAL_WRITE",
+            "side_effect": true,
+            "max_stale_ms": 60000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": true,
+            "request_schema": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+          },
+          {
+            "action": "urn:omni:action:acme.docs:request-approval",
+            "resource_type": "urn:omni:resource:acme.docs:document",
+            "declared_category": "FRESH_SENSITIVE",
+            "side_effect": false,
+            "max_stale_ms": 0,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "idempotency_required": false,
+            "request_schema": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+          }
+        ],
         "hooks": [
           {
             "hook_id": "approval-a",
@@ -13361,7 +15462,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         ],
         "manifest_digest": "sha256:f289806dc9d4005c6f1e02bff8468176da657c39414505ff403da9d8685b92ad"
       },
-      "value-40": {
+      "value-51": {
         "schema": "omni.foundation.manifest.v1",
         "contract_version": "1.0",
         "required_features": [
@@ -13559,7 +15660,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         ],
         "manifest_digest": "sha256:bf5ea2f44874e0c9f7c349f241dc4158b7251b094ecc6d9b5145c683bd4eb56b"
       },
-      "value-41": {
+      "value-52": {
         "schema": "omni.foundation.manifest.v1",
         "contract_version": "1.0",
         "required_features": [
@@ -13757,7 +15858,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         ],
         "manifest_digest": "sha256:d828c9291c71e098872dadb7229b2d5d948057d6ac962af8927e8c2640b4ec86"
       },
-      "value-42": {
+      "value-53": {
         "schema": "omni.foundation.manifest.v1",
         "contract_version": "1.0",
         "required_features": [
@@ -13955,7 +16056,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         ],
         "manifest_digest": "sha256:260e0dd9649514485159de655080329f6e83d7f0273ce44f6657d68ff7ddec0c"
       },
-      "value-43": {
+      "value-54": {
         "schema": "omni.foundation.manifest.v1",
         "contract_version": "1.0",
         "required_features": [
@@ -14154,7 +16255,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         ],
         "manifest_digest": "sha256:f18c0a30ff4bfe4ee3260c6cb5bab4bbcae43c60451bbb58933052a2f321d12c"
       },
-      "value-44": {
+      "value-55": {
         "schema": "omni.foundation.manifest.v1",
         "contract_version": "1.0",
         "required_features": [
@@ -14353,7 +16454,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         ],
         "manifest_digest": "sha256:e09aaa912e1411f62b312d084020cceac39175970abcf06cfd5dd3cea9979fa9"
       },
-      "value-45": {
+      "value-56": {
         "schema": "omni.foundation.manifest.v1",
         "contract_version": "1.0",
         "required_features": [
@@ -14551,7 +16652,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         ],
         "manifest_digest": "sha256:2a9047ed2945ae73fd2e7921c816e467201a10e91959112ab1613a593f22f97f"
       },
-      "value-46": {
+      "value-57": {
         "schema": "omni.foundation.manifest.v1",
         "contract_version": "1.0",
         "required_features": [
@@ -14749,7 +16850,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         ],
         "manifest_digest": "sha256:1976a11b21ad1c59b603be3794fe46f01a2a85e53db91bb2b973a0e0384eba1d"
       },
-      "value-47": {
+      "value-58": {
         "schema": "omni.foundation.manifest.v1",
         "contract_version": "1.0",
         "required_features": [
@@ -14947,7 +17048,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         ],
         "manifest_digest": "sha256:3cafbf4176d95ae57c559a9782363c4e940e7ee29201d59ec981a046d57bf2d6"
       },
-      "value-48": {
+      "value-59": {
         "schema": "omni.foundation.manifest.v1",
         "contract_version": "1.0",
         "required_features": [
@@ -15146,7 +17247,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         ],
         "manifest_digest": "sha256:becc09d1ac1f0dc466b422e78203cefc2789d4b739db3b3f85daf9c292819b64"
       },
-      "value-49": {
+      "value-60": {
         "schema": "omni.foundation.manifest-set.v1",
         "contract_version": "1.0",
         "entries": [
@@ -15166,7 +17267,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
           }
         ]
       },
-      "value-50": {
+      "value-61": {
         "schema": "omni.foundation.manifest-set.v1",
         "contract_version": "1.0",
         "entries": [
@@ -15193,7 +17294,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
           }
         ]
       },
-      "value-51": {
+      "value-62": {
         "schema": "omni.foundation.manifest-set.v1",
         "contract_version": "1.0",
         "entries": [
@@ -15213,7 +17314,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
           }
         ]
       },
-      "value-52": {
+      "value-63": {
         "schema": "omni.foundation.effective-action-descriptor.v1",
         "contract_version": "1.0",
         "action": "urn:omni:action:acme.docs:delete",
@@ -15234,7 +17335,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "effective_revision": "2",
         "action_descriptor_digest": "sha256:cbbaf031580404f9d49829b9055ba0154bf9014ac8e919597f286f80d3819f19"
       },
-      "manifest-53": {
+      "manifest-64": {
         "schema": "omni.foundation.manifest.v1",
         "contract_version": "1.0",
         "required_features": [
@@ -15448,7 +17549,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         ],
         "manifest_digest": "sha256:3bfbc410e274f17d1c2e2ee64a0998fd5b8e69bf16678900146e15519f884289"
       },
-      "approval-request-effective-54": {
+      "approval-request-effective-65": {
         "schema": "omni.foundation.effective-action-descriptor.v1",
         "contract_version": "1.0",
         "action": "urn:omni:action:acme.docs:request-approval",
@@ -15465,7 +17566,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "effective_revision": "1",
         "action_descriptor_digest": "sha256:ef735432d89fbd917b269184efc4887341886be3c813eb4e5031dfb3ce0c6e46"
       },
-      "value-55": {
+      "value-66": {
         "schema": "omni.foundation.effective-action-descriptor.v1",
         "contract_version": "1.0",
         "action": "urn:omni:action:acme.docs:delete",
@@ -15486,7 +17587,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "effective_revision": "2",
         "action_descriptor_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
       },
-      "value-56": {
+      "value-67": {
         "schema": "omni.foundation.effective-action-descriptor.v1",
         "contract_version": "1.0",
         "action": "urn:omni:action:acme.docs:read",
@@ -15503,7 +17604,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "effective_revision": "1",
         "action_descriptor_digest": "sha256:d0119d24b74c1148d5ff1c720cc0f280c5fd11f940278625a77f8404edde8dfa"
       },
-      "value-57": {
+      "value-68": {
         "schema": "omni.foundation.effective-action-descriptor.v1",
         "contract_version": "1.0",
         "action": "urn:omni:action:acme.docs:read",
@@ -15520,7 +17621,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "effective_revision": "1",
         "action_descriptor_digest": "sha256:80b210b4e633a9c38cb6baf7b93e9bf05d70916e33ced82afdfb4e2165dccdef"
       },
-      "value-58": {
+      "value-69": {
         "schema": "omni.foundation.effective-action-descriptor.v1",
         "contract_version": "1.0",
         "action": "urn:omni:action:acme.docs:delete",
@@ -15541,7 +17642,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "effective_revision": "2",
         "action_descriptor_digest": "sha256:447f93c98eec250ae8ac8eed4135b63e96f6f42cc71c108d018e19b66df8fc89"
       },
-      "value-59": {
+      "value-70": {
         "schema": "omni.foundation.effective-action-descriptor.v1",
         "contract_version": "1.0",
         "action": "urn:omni:action:acme.docs:delete",
@@ -15558,7 +17659,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "effective_revision": "2",
         "action_descriptor_digest": "sha256:140c740e1a108553782f562b21b30c29a095a4082f08e19cfa596514afecb87d"
       },
-      "approval-request-effective-60": {
+      "approval-request-effective-71": {
         "schema": "omni.foundation.effective-action-descriptor.v1",
         "contract_version": "1.0",
         "action": "urn:omni:action:acme.docs:request-approval",
@@ -16052,7 +18153,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "provenance": "wire-contract.md 2-3"
       },
       {
-        "vector_id": "manifest.reject.conflicting-approval-hooks",
+        "vector_id": "manifest.reject.event-property-string",
         "operation": "manifest_validate",
         "input": {
           "value_ref": "value-39"
@@ -16064,7 +18165,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "provenance": "wire-contract.md 2-3"
       },
       {
-        "vector_id": "manifest.reject.foundation-delete-risk",
+        "vector_id": "manifest.reject.event-property-number",
         "operation": "manifest_validate",
         "input": {
           "value_ref": "value-40"
@@ -16076,7 +18177,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "provenance": "wire-contract.md 2-3"
       },
       {
-        "vector_id": "manifest.reject.foundation-manage-risk",
+        "vector_id": "manifest.reject.event-property-array",
         "operation": "manifest_validate",
         "input": {
           "value_ref": "value-41"
@@ -16088,7 +18189,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "provenance": "wire-contract.md 2-3"
       },
       {
-        "vector_id": "manifest.reject.foundation-execute-risk",
+        "vector_id": "manifest.reject.event-property-boolean",
         "operation": "manifest_validate",
         "input": {
           "value_ref": "value-42"
@@ -16100,7 +18201,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "provenance": "wire-contract.md 2-3"
       },
       {
-        "vector_id": "manifest.reject.duplicate-signature-kid",
+        "vector_id": "manifest.reject.event-property-null",
         "operation": "manifest_validate",
         "input": {
           "value_ref": "value-43"
@@ -16112,10 +18213,144 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "provenance": "wire-contract.md 2-3"
       },
       {
-        "vector_id": "manifest.reject.microfrontend-duplicate-signature-kid",
+        "vector_id": "manifest.accept.event-type-63-byte-suffix",
         "operation": "manifest_validate",
         "input": {
           "value_ref": "value-44"
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b22616374696f6e73223a5b7b22616374696f6e223a2275726e3a6f6d6e693a616374696f6e3a61636d652e646f63733a637265617465222c22617070726f76616c5f74656d706c6174655f6964223a6e756c6c2c22617070726f76616c5f74656d706c6174655f7265766973696f6e223a6e756c6c2c226465636c617265645f63617465676f7279223a224c4f43414c5f5752495445222c226964656d706f74656e63795f7265717569726564223a747275652c226d61785f7374616c655f6d73223a36303030302c22726571756573745f736368656d61223a227368613235363a32323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232222c227265736f757263655f74797065223a2275726e3a6f6d6e693a7265736f757263653a61636d652e646f63733a646f63756d656e74222c22736964655f656666656374223a747275657d2c7b22616374696f6e223a2275726e3a6f6d6e693a616374696f6e3a61636d652e646f63733a64656c657465222c22617070726f76616c5f74656d706c6174655f6964223a6e756c6c2c22617070726f76616c5f74656d706c6174655f7265766973696f6e223a6e756c6c2c226465636c617265645f63617465676f7279223a224c4f43414c5f5752495445222c226964656d706f74656e63795f7265717569726564223a747275652c226d61785f7374616c655f6d73223a36303030302c22726571756573745f736368656d61223a227368613235363a33333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333222c227265736f757263655f74797065223a2275726e3a6f6d6e693a7265736f757263653a61636d652e646f63733a646f63756d656e74222c22736964655f656666656374223a747275657d2c7b22616374696f6e223a2275726e3a6f6d6e693a616374696f6e3a61636d652e646f63733a72656164222c22617070726f76616c5f74656d706c6174655f6964223a6e756c6c2c22617070726f76616c5f74656d706c6174655f7265766973696f6e223a6e756c6c2c226465636c617265645f63617465676f7279223a224c4f43414c5f52454144222c226964656d706f74656e63795f7265717569726564223a66616c73652c226d61785f7374616c655f6d73223a3330303030302c22726571756573745f736368656d61223a227368613235363a31313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131222c227265736f757263655f74797065223a2275726e3a6f6d6e693a7265736f757263653a61636d652e646f63733a646f63756d656e74222c22736964655f656666656374223a66616c73657d2c7b22616374696f6e223a2275726e3a6f6d6e693a616374696f6e3a61636d652e646f63733a726571756573742d617070726f76616c222c22617070726f76616c5f74656d706c6174655f6964223a6e756c6c2c22617070726f76616c5f74656d706c6174655f7265766973696f6e223a6e756c6c2c226465636c617265645f63617465676f7279223a2246524553485f53454e534954495645222c226964656d706f74656e63795f7265717569726564223a66616c73652c226d61785f7374616c655f6d73223a302c22726571756573745f736368656d61223a227368613235363a34343434343434343434343434343434343434343434343434343434343434343434343434343434343434343434343434343434343434343434343434343434222c227265736f757263655f74797065223a2275726e3a6f6d6e693a7265736f757263653a61636d652e646f63733a646f63756d656e74222c22736964655f656666656374223a66616c73657d5d2c2261706973223a5b7b226170695f6964223a22646f63756d656e7473222c226170695f76657273696f6e223a22312e302e30222c22626173655f757269223a2268747470733a2f2f646f63732e6578616d706c652e636f6d222c226f7065726174696f6e73223a5b7b22616374696f6e223a2275726e3a6f6d6e693a616374696f6e3a61636d652e646f63733a72656164222c226d6574686f64223a22474554222c226f7065726174696f6e5f6964223a22726561645f646f63756d656e74222c2270617468223a222f646f63756d656e74732f7b646f63756d656e745f69647d227d5d2c2270726f746f636f6c223a2248545450227d5d2c22636f6e74726163745f76657273696f6e223a22312e30222c22637265617465645f6174223a22323032362d31312d32335431303a30303a30302e3030305a222c22656e7669726f6e6d656e745f62696e64696e6773223a5b7b22656e64706f696e745f616c6c6f776c697374223a5b2268747470733a2f2f6170692e6578616d706c652e636f6d225d2c22656e7669726f6e6d656e745f6964223a2270726f64222c2265787065637465645f636f6e6669675f646967657374223a227368613235363a35353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535222c226973737565725f616c6c6f776c697374223a5b2268747470733a2f2f6973737565722e6578616d706c652e636f6d225d7d5d2c226576656e7473223a5b7b226167677265676174655f74797065223a22646f63756d656e74222c22646174615f736368656d61223a7b22736368656d61223a7b226164646974696f6e616c50726f70657274696573223a66616c73652c2270726f70657274696573223a7b22646f63756d656e745f6964223a7b226d696e4c656e677468223a312c2274797065223a22737472696e67227d7d2c227265717569726564223a5b22646f63756d656e745f6964225d2c2274797065223a226f626a656374227d2c22736368656d615f646967657374223a227368613235363a64356239646666316464633563383161663965343965633032313038396664646163333733323836376536333136636332303061633934643137633830623864227d2c226576656e745f74797065223a22636f6d2e61636d652e646f63732e616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161227d5d2c22657874656e73696f6e73223a7b7d2c22686f6f6b73223a5b5d2c226d616e69666573745f7265766973696f6e223a2237222c226d6963726f66726f6e74656e6473223a5b7b2261727469666163745f646967657374223a227368613235363a36363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636222c2261727469666163745f7369676e617475726573223a5b2265794a68624763694f694a465a45525451534973496d4e76626e527959574e3058335a6c636e4e70623234694f6949784c6a41694c434a6b6157646c633352665a47397459576c75496a6f69623231756153356d623356755a474630615739754c6d317059334a765a6e4a76626e526c626d517459584a3061575a6859335175646a45694c434a72615751694f694a326157563358334e705a323568644856795a534973496e523563434936496d3974626d6b7462576c6a636d396d636d3975644756755a433168636e52705a6d466a644374716433516966512e6533302e4141225d2c22637370223a7b22636f6e6e6563745f737263223a5b2268747470733a2f2f6170692e6578616d706c652e636f6d225d2c22696d675f737263223a5b2268747470733a2f2f6170702e6578616d706c652e636f6d225d2c227363726970745f737263223a5b2268747470733a2f2f6170702e6578616d706c652e636f6d225d2c227374796c655f737263223a5b2268747470733a2f2f6170702e6578616d706c652e636f6d225d7d2c22656e7472795f757269223a2268747470733a2f2f6170702e6578616d706c652e636f6d2f76696577222c2272657175697265645f616374696f6e73223a5b2275726e3a6f6d6e693a616374696f6e3a61636d652e646f63733a72656164225d2c227368656c6c5f6170695f72616e6765223a223e3d312e302e30203c322e302e30222c22766965775f6964223a22646f63756d656e74732d76696577227d5d2c226d696e5f7265616465725f6d696e6f72223a302c226d6f64756c655f6964223a22646f6373222c226d6f64756c655f6e616d657370616365223a22636f6d2e61636d652e646f6373222c226d6f64756c655f76657273696f6e223a22312e302e30222c227075626c69736865725f6964223a227075625f61636d65222c227265636f6e63696c696174696f6e223a7b226964656d706f74656e63795f73636f7065223a224d4f44554c45222c226d61785f636c6f636b5f736b65775f6d73223a33303030307d2c2272657175697265645f6361706162696c6974696573223a5b2275726e3a6f6d6e693a6361706162696c6974793a666f756e646174696f6e3a617070726f76616c2e6772616e74225d2c2272657175697265645f6665617475726573223a5b22617070726f76616c2d6772616e742d7631222c227265736f757263652d696e7374616e63652d6469676573742d7631225d2c227265736f7572636573223a5b7b2261747472696275746573223a5b7b226e616d65223a22646f63756d656e745f6964222c227265717569726564223a747275652c2273656e736974697665223a66616c73652c2274797065223a22535452494e47227d5d2c22646174615f73636f70655f6665617475726573223a5b22646f63756d656e745f6964225d2c22646973706c61795f6e616d65223a22446f63756d656e74222c227265736f757263655f74797065223a2275726e3a6f6d6e693a7265736f757263653a61636d652e646f63733a646f63756d656e74227d5d2c22736368656d61223a226f6d6e692e666f756e646174696f6e2e6d616e69666573742e7631222c2273646b5f726571756972656d656e7473223a5b7b226c616e6775616765223a22505954484f4e222c226d696e5f636f6e74726163745f6d616a6f72223a312c226d696e5f636f6e74726163745f6d696e6f72223a302c227061636b6167655f6e616d65223a22666f756e646174696f6e2d73646b222c227061636b6167655f76657273696f6e223a223e3d312e302e30203c322e302e30227d5d2c2275736167655f6d6574657273223a5b7b226167677265676174696f6e223a2253554d222c22636f7272656374696f6e5f706f6c696379223a22524556455253414c5f41444a5553544d454e545f5631222c2264696d656e73696f6e73223a5b5d2c226d65746572223a2275726e3a6f6d6e693a6d657465723a61636d652e646f63733a646f63756d656e742e7265616473222c22756e6974223a22636f756e74222c2276616c75655f74797065223a22494e5445474552227d5d2c22776f726b6c6f6164223a7b2264656661756c745f61756469656e636573223a5b2268747470733a2f2f6170692e6578616d706c652e636f6d225d2c22697373756572223a2268747470733a2f2f6973737565722e6578616d706c652e636f6d222c226b65795f7468756d627072696e7473223a5b227468756d625f6578616d706c65225d2c22776f726b6c6f61645f6964223a22776c5f646f6373227d7d",
+          "digest": "sha256:c0055086641005f38600ef01c6ec26ae4bdb892c5d23311329a116f18b491296"
+        },
+        "provenance": "wire-contract.md 2-3"
+      },
+      {
+        "vector_id": "manifest.reject.event-type-numeric-middle-segment",
+        "operation": "manifest_validate",
+        "input": {
+          "value_ref": "value-45"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "wire-contract.md 2-3"
+      },
+      {
+        "vector_id": "manifest.reject.event-type-numeric-final-segment",
+        "operation": "manifest_validate",
+        "input": {
+          "value_ref": "value-46"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "wire-contract.md 2-3"
+      },
+      {
+        "vector_id": "manifest.reject.event-type-64-byte-segment",
+        "operation": "manifest_validate",
+        "input": {
+          "value_ref": "value-47"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "wire-contract.md 2-3"
+      },
+      {
+        "vector_id": "manifest.reject.event-type-empty-segment",
+        "operation": "manifest_validate",
+        "input": {
+          "value_ref": "value-48"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "wire-contract.md 2-3"
+      },
+      {
+        "vector_id": "manifest.reject.event-type-trailing-dot",
+        "operation": "manifest_validate",
+        "input": {
+          "value_ref": "value-49"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "wire-contract.md 2-3"
+      },
+      {
+        "vector_id": "manifest.reject.conflicting-approval-hooks",
+        "operation": "manifest_validate",
+        "input": {
+          "value_ref": "value-50"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "wire-contract.md 2-3"
+      },
+      {
+        "vector_id": "manifest.reject.foundation-delete-risk",
+        "operation": "manifest_validate",
+        "input": {
+          "value_ref": "value-51"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "wire-contract.md 2-3"
+      },
+      {
+        "vector_id": "manifest.reject.foundation-manage-risk",
+        "operation": "manifest_validate",
+        "input": {
+          "value_ref": "value-52"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "wire-contract.md 2-3"
+      },
+      {
+        "vector_id": "manifest.reject.foundation-execute-risk",
+        "operation": "manifest_validate",
+        "input": {
+          "value_ref": "value-53"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "wire-contract.md 2-3"
+      },
+      {
+        "vector_id": "manifest.reject.duplicate-signature-kid",
+        "operation": "manifest_validate",
+        "input": {
+          "value_ref": "value-54"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "wire-contract.md 2-3"
+      },
+      {
+        "vector_id": "manifest.reject.microfrontend-duplicate-signature-kid",
+        "operation": "manifest_validate",
+        "input": {
+          "value_ref": "value-55"
         },
         "expected": {
           "accepted": false,
@@ -16554,7 +18789,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
               "manifest_digest": "sha256:f18c0a30ff4bfe4ee3260c6cb5bab4bbcae43c60451bbb58933052a2f321d12c"
             }
           ],
-          "value_ref": "value-45"
+          "value_ref": "value-56"
         },
         "expected": {
           "accepted": true,
@@ -17389,7 +19624,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
               "manifest_digest": "sha256:f18c0a30ff4bfe4ee3260c6cb5bab4bbcae43c60451bbb58933052a2f321d12c"
             }
           ],
-          "value_ref": "value-46"
+          "value_ref": "value-57"
         },
         "expected": {
           "accepted": false,
@@ -17402,7 +19637,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "operation": "manifest_submission",
         "input": {
           "existing": [],
-          "value_ref": "value-47"
+          "value_ref": "value-58"
         },
         "expected": {
           "accepted": false,
@@ -17415,7 +19650,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "operation": "manifest_submission",
         "input": {
           "existing": [],
-          "value_ref": "value-48"
+          "value_ref": "value-59"
         },
         "expected": {
           "accepted": false,
@@ -17441,7 +19676,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "vector_id": "manifest-set.reorder",
         "operation": "manifest_set_validate",
         "input": {
-          "value_ref": "value-49"
+          "value_ref": "value-60"
         },
         "expected": {
           "accepted": true,
@@ -17455,7 +19690,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "vector_id": "manifest-set.dedupe",
         "operation": "manifest_set_validate",
         "input": {
-          "value_ref": "value-50"
+          "value_ref": "value-61"
         },
         "expected": {
           "accepted": true,
@@ -17469,7 +19704,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "vector_id": "manifest-set.revision-conflict",
         "operation": "manifest_set_validate",
         "input": {
-          "value_ref": "value-51"
+          "value_ref": "value-62"
         },
         "expected": {
           "accepted": false,
@@ -17501,9 +19736,9 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "input": {
           "policy_approval_required": false,
           "hook_approval_required": false,
-          "value_ref": "value-52",
-          "manifest_ref": "manifest-53",
-          "approval_request_effective_ref": "approval-request-effective-54"
+          "value_ref": "value-63",
+          "manifest_ref": "manifest-64",
+          "approval_request_effective_ref": "approval-request-effective-65"
         },
         "expected": {
           "accepted": true,
@@ -17533,7 +19768,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "operation": "effective_action_validate",
         "input": {
           "policy_approval_required": true,
-          "value_ref": "value-55",
+          "value_ref": "value-66",
           "manifest_ref": "manifest",
           "approval_request_effective_ref": "request-effective"
         },
@@ -17547,7 +19782,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "vector_id": "effective-action.reject.declared-mismatch",
         "operation": "effective_action_validate",
         "input": {
-          "value_ref": "value-56",
+          "value_ref": "value-67",
           "manifest_ref": "manifest"
         },
         "expected": {
@@ -17560,7 +19795,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "vector_id": "effective-action.reject.downgrade",
         "operation": "effective_action_validate",
         "input": {
-          "value_ref": "value-57",
+          "value_ref": "value-68",
           "manifest_ref": "manifest"
         },
         "expected": {
@@ -17588,7 +19823,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "operation": "effective_action_validate",
         "input": {
           "hook_approval_required": true,
-          "value_ref": "value-58",
+          "value_ref": "value-69",
           "manifest_ref": "manifest",
           "approval_request_effective_ref": "request-effective"
         },
@@ -17603,7 +19838,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "operation": "effective_action_validate",
         "input": {
           "policy_approval_required": true,
-          "value_ref": "value-59",
+          "value_ref": "value-70",
           "manifest_ref": "manifest",
           "approval_request_effective_ref": "request-effective"
         },
@@ -17620,7 +19855,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
           "policy_approval_required": true,
           "value_ref": "critical-effective",
           "manifest_ref": "manifest",
-          "approval_request_effective_ref": "approval-request-effective-60"
+          "approval_request_effective_ref": "approval-request-effective-71"
         },
         "expected": {
           "accepted": false,

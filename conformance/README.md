@@ -21,7 +21,7 @@ export FC04A_TS_TARBALL=/path/foundation-sdk-core-0.1.0.tgz
 
 ## Catalog 与路由
 
-`run-l0.sh` 从 `contract/generated/catalog.json` 推导全部制品与实际计数。当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70`，包含 26 个 JSON Schema、7 个向量文件和 1 个 OpenAPI，共 34 个制品。Runner 会独立校验：
+`run-l0.sh` 从 `contract/generated/catalog.json` 推导全部制品与实际计数。当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8`，包含 26 个 JSON Schema、7 个向量文件和 1 个 OpenAPI，共 34 个制品。Runner 会独立校验：
 
 - Wire source 的实际 SHA-256 与 catalog `source.sha256` 一致。
 - catalog artifact identities 经 RFC 8785 JCS 和 SHA-256 重算后等于声明的 catalog digest 与 S02 基线。
@@ -41,21 +41,21 @@ export FC04A_TS_TARBALL=/path/foundation-sdk-core-0.1.0.tgz
 
 ## 实际计数
 
-当前 7 个文件共执行 262 条唯一向量，其中 67 accepted、195 rejected；source expected、Python 和 TypeScript 三方逐条比较。
+当前 7 个文件共执行 273 条唯一向量，其中 68 accepted、205 rejected；source expected、Python 和 TypeScript 三方逐条比较。
 
 | 域 | 向量 | accepted | rejected |
 | --- | ---: | ---: | ---: |
 | 历史六文件回归 | 170 | 41 | 129 |
 | T01 RegistrationFacts | 25 | 7 | 18 |
-| S02 Manifest/Resource/Action/URN | 92 | 26 | 66 |
+| S02 Manifest/Resource/Action/URN | 103 | 27 | 76 |
 
-历史回归继续覆盖 JCS、兼容性、Problem、RegistrationFacts 和 Descriptor JWS。S02 的 92 条覆盖 Manifest 与全部闭合嵌套对象、ManifestSet、declared/effective category、强制审批提升、ApprovalRequestOperation/Payload 双 digest、submission status、URN/namespace 字节规则及拒绝无派生。新增负例固定 `module_namespace` 与事件类型同域及 publisher ownership 绑定、EventSchema 闭合并引用已声明字段、严格 `YYYY-MM-DDTHH:mm:ss.sssZ` 三位毫秒 UTC、reader minor/feature 兼容、Foundation action 最低风险、重复签名 `kid`、重复/可选 key thumbprint、Approval 空投影与 Hook 冲突。JWS protected header 允许 `crit:["b64"]` 与 `b64:true` 的已注册组合，拒绝 `b64:false` 和未知 crit 扩展；这不等同生产 TrustBundle 或密码学信任已完成。Policy/Hook 仅覆盖声明级契约，不表示策略引擎或 Hook 执行已实现。S02 不选择 `registration_revision` 首值、并发或恢复分配规则。
+历史回归继续覆盖 JCS、兼容性、Problem、RegistrationFacts 和 Descriptor JWS。S02 的 103 条覆盖 Manifest 与全部闭合嵌套对象、ManifestSet、declared/effective category、强制审批提升、ApprovalRequestOperation/Payload 双 digest、submission status、URN/namespace 字节规则及拒绝无派生。新增负例固定 `module_namespace` 与事件类型同域及 publisher ownership 绑定、EventSchema 闭合属性位置、严格 `YYYY-MM-DDTHH:mm:ss.sssZ` 三位毫秒 UTC、reader minor/feature 兼容、Foundation action 最低风险、重复签名 `kid`、重复/可选 key thumbprint、Approval 空投影与 Hook 冲突。F-01 的五个 primitive property 值负例要求 `properties` 的每个值都是 schema 对象；F-02 的六个 full-segment 向量要求完整 `event_type` 匹配 `(?:[a-z][a-z0-9-]{0,62}\\.)+[a-z][a-z0-9-]{0,62}`，并在 `module_namespace` 下校验事件后缀，每段长度为 1..63 字节，首/中/尾不能为空或以数字开头。JWS protected header 允许 `crit:["b64"]` 与 `b64:true` 的已注册组合，拒绝 `b64:false` 和未知 crit 扩展；这不等同生产 TrustBundle 或密码学信任已完成。Policy/Hook 仅覆盖声明级契约，不表示策略引擎或 Hook 执行已实现。S02 不选择 `registration_revision` 首值、并发或恢复分配规则。
 
 报告写入 `conformance/reports/l0-report.json`，包含 catalog/source/artifact digest、schema inventory（26 个 schema、25 个顶层 object schema、26 个唯一 title）、三方向量结果、operation/domain 汇总、历史与专项精确计数及每个 operation 的三方样本；实际报告由 `report.schema.json` 校验。报告目录被忽略，不提交本机路径或临时结果。
 
 ## 制品隔离
 
-`check-isolation.sh` 检查源码与三种归档中的公开导出、生产依赖、文件名和内容边界。wheel、sdist、npm tarball 三个隔离消费者都执行完整 T01 回归和全部 92 条 Manifest 向量；每端都必须得到 26 accepted / 66 rejected，验证 submission status、Approval operation/payload digest、URN/namespace 与 module namespace ownership，以及拒绝空派生。每端还执行 25 条 RegistrationFacts 向量和独立 test-only Descriptor JWS golden。
+`check-isolation.sh` 检查源码与三种归档中的公开导出、生产依赖、文件名和内容边界。wheel、sdist、npm tarball 三个隔离消费者都执行完整 T01 回归和全部 103 条 Manifest 向量；每端都必须得到 27 accepted / 76 rejected，验证 submission status、Approval operation/payload digest、URN/namespace、module namespace ownership、EventSchema property 位置与 full-segment 文法，以及拒绝空派生。每端还执行 25 条 RegistrationFacts 向量和独立 test-only Descriptor JWS golden。
 
 归档不得含 conformance runner、测试向量、测试私钥、test-only trust root、远程取钥、contract generator、关闭验签开关或 fake Foundation 生产组件。npm tarball 必须实际含 `dist/manifest.js`、`dist/manifest.d.ts`；Python sdist 必须实际含 `src/foundation_sdk/manifest.py`。隔离报告写入 `conformance/reports/isolation-report.json`。
 

@@ -215,242 +215,242 @@ export const generatedCatalog = {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/action-descriptor.json",
-      "sha256": "sha256:1246ea2c580781afe884cde7dd80a9fb4dfd8bae32255fb3961ccc8c60d7fb1e",
+      "sha256": "sha256:c3323aa610afc63bc13400683324fd6aa5824ce023ebb2e451c0b1b20f2057e1",
       "source_id": "schema.action-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/api-descriptor.json",
-      "sha256": "sha256:2fc429fd554ea0e863ed280d3074331be00771afc17c96240f7b5a447c268507",
+      "sha256": "sha256:4323f0204999a3fb3a936da8be823d43a0c003b4f4f55d57a8612b6e421d5c1a",
       "source_id": "schema.api-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/api-operation.json",
-      "sha256": "sha256:5e336b81ea0007b7646663ea13a3325b943f6a6c22af29e90af144ce2b2e006a",
+      "sha256": "sha256:03b2bd0e5412f08df01cb24b07d924e9173ebd1738abd644d133c12990678dce",
       "source_id": "schema.api-operation.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/approval-request-operation.json",
-      "sha256": "sha256:d7b0623427d6d78b4f1932ac99d606ceb7184eb70d08d303e0d33c0ee2c4d31f",
+      "sha256": "sha256:7b154849e9a31e5be76bfa5bb241f867a52091f5f32015d62077e4d87f03f4a9",
       "source_id": "schema.approval-request-operation.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/common-types.json",
-      "sha256": "sha256:b27c435a4c80b47afc45b1e0fb0270c99fd213b43972e56d68faf73409c6fe37",
+      "sha256": "sha256:5a22ce7f96050d66bb149df6e55a098846d8cdfcbbbac303e13661e17904105d",
       "source_id": "schema.common-types.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/data-schema.json",
-      "sha256": "sha256:707318170f4d099db4bb5062354829b6c6647992a38fa20f14139da134d8489b",
+      "sha256": "sha256:a698efd98575c79c8906c6fef174c357741466b08986da3ff2f3777de89f072e",
       "source_id": "schema.data-schema.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/effective-action-descriptor.json",
-      "sha256": "sha256:8dcf20ae4bd1340374512b12ae958b62a0b8ed61dc7ddea504395b40eb936776",
+      "sha256": "sha256:109bc0d246bc8fd1c738bb1869f71e36ce5b17715550de19f7d53a9d98a8e9e8",
       "source_id": "schema.effective-action-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/environment-binding.json",
-      "sha256": "sha256:e9a5fa2232dccbc061401de5d87a34d6e27f59aa3dbc01eaf4f047a0763dabeb",
+      "sha256": "sha256:a3d521ae1a9edcd392b9c664a857cef025b416d26835bb3719b1a855add35885",
       "source_id": "schema.environment-binding.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/event-descriptor.json",
-      "sha256": "sha256:283146ca4ce787bd850b22a9e875f2e9fc874c610d3dfcbb7e8c30865c44be38",
+      "sha256": "sha256:3e62bb6f1cde8e6eea760e1703c66ad39d1a38455105e003f5228c1dd9ab5228",
       "source_id": "schema.event-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/event-schema.json",
-      "sha256": "sha256:835a6392c240dd2d7a198423aa09c7eb170f5f0bc7a49698b6695fdaab3af9fd",
+      "sha256": "sha256:d9e06837a1221fb50a0e7019075de2459fa621551e89a412f5eaabfa35f56779",
       "source_id": "schema.event-schema.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/hook-descriptor.json",
-      "sha256": "sha256:7c818735ddab3b0f3fa0009a0700a4fbf7e8ebf0f3248174c285e730e5f2b983",
+      "sha256": "sha256:c387c8576f13bfb22582ff0d3d3c83f9ac093e9e1f563f8c0b8692a531ed49d3",
       "source_id": "schema.hook-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/manifest-set.json",
-      "sha256": "sha256:c5ecca54ee52a4db18af16fec1236c203b6bfd13b28366a849835f713cfbef50",
+      "sha256": "sha256:480ecca2256fba32b5990b8ae886ac7958f1b21584203c282289cd4ef6352b3f",
       "source_id": "schema.manifest-set.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/manifest.json",
-      "sha256": "sha256:e7188084d8a8575e2cc902c34ced96c9c4fdfaad45a1bb87dfa031b2e1727f72",
+      "sha256": "sha256:46409c1c085e5dd8bb291dc5df8bb61368ded3469187f6db9a43e1166e7400cc",
       "source_id": "schema.manifest.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/microfrontend-csp.json",
-      "sha256": "sha256:f41eb0dd5945fc20bb5e15cd85b285277099d28c704e336ac403bdf1579859a9",
+      "sha256": "sha256:fc047ee4894a0593d95e4a4fda136a5d12ea4beb9713361df8696c85cef98df5",
       "source_id": "schema.microfrontend-csp.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/microfrontend-descriptor.json",
-      "sha256": "sha256:072ac507f3b612e2c8113503828c25aa6653398568038e924fa796555292be08",
+      "sha256": "sha256:2529ea9a3704b76d9a98b6363e694f38126e0e25e977d9ee96f9d1e815fc5779",
       "source_id": "schema.microfrontend-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/namespace-ownership.json",
-      "sha256": "sha256:a05910648e7b82c432e4f733c5e6061d4aa462ebe65615a30f1978aab34bb085",
+      "sha256": "sha256:6bf111e71267dc42015d97b103684dafee4230172bec65aa2de392f4e7d6c5b4",
       "source_id": "schema.namespace-ownership.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/problem.json",
-      "sha256": "sha256:0f54f9463f8e0f7156e8131965fb5789b7d140a06042e99965a812ce8804e7ed",
+      "sha256": "sha256:488ce659ed107999cd5fe956a953bb6b3c5fb0fd64a37ac50d027aeae48b6544",
       "source_id": "schema.problem.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/reconciliation-descriptor.json",
-      "sha256": "sha256:194bda9b788236df1acd6c4a5feee4445d0f29eab4ca6a4f4dce101997d17762",
+      "sha256": "sha256:cd5bed0b77a0ad96504ddbc2018c957fcc4dcd1bdb43536eab942b160e490381",
       "source_id": "schema.reconciliation-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/registration-facts.json",
-      "sha256": "sha256:c1b60646d7dc672e1d3f0cb5c9b7d16d3b6b3f599ccc54edbc135948783410d5",
+      "sha256": "sha256:baefef7321aa9833fd358d5a27314db9227d3433d6773ba08b2ac27a650de4f0",
       "source_id": "schema.registration-facts.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/resource-attribute.json",
-      "sha256": "sha256:78581048eb057d9ac63767d199b7852d0ec4a0e85fbb984986f97295281bcd15",
+      "sha256": "sha256:d81d4dae85bdc1c1e93b53af2b2e18723186117c935cdc125abecd30666f36b5",
       "source_id": "schema.resource-attribute.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/resource-descriptor.json",
-      "sha256": "sha256:a8f75aa9d54e956d71617ff1d9d42faff627ac047cbc4c6fbfc76a3dc75245a0",
+      "sha256": "sha256:2efd958834bdf016d52bd40f75ce455caf8f926859401d0f0cb586c8a06a9308",
       "source_id": "schema.resource-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/sdk-requirement.json",
-      "sha256": "sha256:bcd62663606182004669fb0fdf296371305c0728f69f448bc322d717e753fa5d",
+      "sha256": "sha256:c25af4504095891f1db5620648104be22308d9532ba953aa1223f0622078a245",
       "source_id": "schema.sdk-requirement.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/usage-meter-descriptor.json",
-      "sha256": "sha256:b801f21d3a59d0167385df5b2d2f70d10618899bc97ae8d9689264c6cf6ae145",
+      "sha256": "sha256:9edc5b52e953c66eae5355d63ebc3ccaa6bd8a5eb616028dc395f31ef2f99f0b",
       "source_id": "schema.usage-meter-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/workload-descriptor.json",
-      "sha256": "sha256:1b40e039051637a0d084cac52520333a8b97b4c8de0d9f575f1ecb56f42ea230",
+      "sha256": "sha256:3d09752b2ff66d6694597341004f233bee91abef4fa918b8d1b434e0f112ff9c",
       "source_id": "schema.workload-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/workload-registration-descriptor-preimage.json",
-      "sha256": "sha256:2a9d4a943174b8fcb53e3aa0171412e1c31eee57a225f2f52aaf78bcac0c9526",
+      "sha256": "sha256:811e739dc30275eca8548058e4ffcf22fb95c65bf589e391d6ced1fdad85d9e4",
       "source_id": "schema.workload-registration-descriptor-preimage.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/workload-registration-descriptor.json",
-      "sha256": "sha256:2fa39554f231fb8f27fb62b25ffbf5a46b6510c4ee025e0f022ff134cfebc8f1",
+      "sha256": "sha256:1785e02951dabef64f269ac567ff1db7b1baa9a2144f03f3ca66dd4ea914d888",
       "source_id": "schema.workload-registration-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "openapi",
       "path": "openapi/foundation.json",
-      "sha256": "sha256:585b75ca5b2203873a13b854f4834bbf88abfa5900b2a9fa8ce6def9c1c1f94a",
+      "sha256": "sha256:44d66717e0c121d6660f0335266ef56f0f3d8429295ee64945114a39ba6e50b7",
       "source_id": "catalog.s02.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/compatibility.json",
-      "sha256": "sha256:4d2f587f379b5c87e917d7009d908ced4b6b820efb1360dfbc458035464240eb",
+      "sha256": "sha256:10860ff7a7a45b31b4868a300d2c9d35f584411bb18c18555fae504203b32fe1",
       "source_id": "vectors.compatibility.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/jcs.json",
-      "sha256": "sha256:a62cf3d40df3313a71f6b6abb2f891824f9a875b01b190a3038f3554fa75f639",
+      "sha256": "sha256:f76cd8cb89d0a9f27a252d235349a2886b0affc91f5b18f97623dc79473487bd",
       "source_id": "vectors.jcs.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/manifest.json",
-      "sha256": "sha256:bd12d3e0c1e6ed28dbee03a287a8faf7861f6730e2422613f4b56c5319cd8b91",
+      "sha256": "sha256:5ccf0e4970011868cae6486ded7086e5e733729db350c472ad208e7727bed024",
       "source_id": "vectors.manifest.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/problem.json",
-      "sha256": "sha256:37e8bcccbb03fdf4262b2f625c4a0ef493adf03ba4bac0f2db378c1dd248af0e",
+      "sha256": "sha256:e165e71cdade1ffae8a378f80242f04802317be77e136fb7520a769aea99e68d",
       "source_id": "vectors.problem.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/registration-facts.json",
-      "sha256": "sha256:771e92fe596e2ec75d18586559e35e657addbb0371df51a2bd124c3e387cbcbb",
+      "sha256": "sha256:d33d6e970373b8c7ff3d62e182d62423203729639c9e8fbe26fa06d2f11c18c5",
       "source_id": "vectors.registration-facts.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/workload-registration-jws.json",
-      "sha256": "sha256:bcd8fc4a4fe78754e4e5d10d07fc57fa0e47bb1e12abc103ac15ba4686bc2164",
+      "sha256": "sha256:3bc7e49549710d56598a30324dc72ef8385cf17c78ef76939f7a4c4e5546ba86",
       "source_id": "vectors.workload-registration-jws.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/workload-registration.json",
-      "sha256": "sha256:e7e3d18810475b09d36add173456bf8b41a5b38861ebebfb69fc68f7534a24c0",
+      "sha256": "sha256:0d45b2f0924d886f117abfb101147749c025414fd4f8478af4595c3948f34dcc",
       "source_id": "vectors.workload-registration.v1"
     }
   ],
-  "catalog_digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "catalog_digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "catalog_version": "0.2.0",
   "contract_version": "1.0",
   "digest_scope": "catalog identity only; artifact content hashes are excluded to avoid a hash cycle",
@@ -580,7 +580,7 @@ export const generatedCatalog = {
   "schema_version": "0.2.0",
   "source": {
     "path": "docs/design/foundation/wire-contract.md",
-    "sha256": "b55560235dda52bd79dc2ccc30144e3837c7e86cdb1fdfda8b58f3da81907729"
+    "sha256": "798bc2035567ea82419943df6d041a46a01fcf8d657aaab690eda9f5cf59e233"
   },
   "uncovered": [
     "registration_revision 首次分配值、并发和恢复分配规则",
@@ -597,132 +597,284 @@ export const generatedCatalog = {
 export const sourceDigests = {
   "catalog": {
     "path": "catalog.json",
-    "sha256": "sha256:9de1f419ff89673711d2a248723379a021dbbc1eae8f76b3730a7e96bbcb8e3c"
+    "sha256": "sha256:d2c24bc9422172bba08c4269a2f11b1270f925e2197eeff7bb234e403fe2dc19"
   },
-  "catalogDigest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "catalogDigest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "schemas": [
     {
       "path": "json-schema/action-descriptor.json",
-      "sha256": "sha256:1246ea2c580781afe884cde7dd80a9fb4dfd8bae32255fb3961ccc8c60d7fb1e"
+      "sha256": "sha256:c3323aa610afc63bc13400683324fd6aa5824ce023ebb2e451c0b1b20f2057e1"
     },
     {
       "path": "json-schema/api-descriptor.json",
-      "sha256": "sha256:2fc429fd554ea0e863ed280d3074331be00771afc17c96240f7b5a447c268507"
+      "sha256": "sha256:4323f0204999a3fb3a936da8be823d43a0c003b4f4f55d57a8612b6e421d5c1a"
     },
     {
       "path": "json-schema/api-operation.json",
-      "sha256": "sha256:5e336b81ea0007b7646663ea13a3325b943f6a6c22af29e90af144ce2b2e006a"
+      "sha256": "sha256:03b2bd0e5412f08df01cb24b07d924e9173ebd1738abd644d133c12990678dce"
     },
     {
       "path": "json-schema/approval-request-operation.json",
-      "sha256": "sha256:d7b0623427d6d78b4f1932ac99d606ceb7184eb70d08d303e0d33c0ee2c4d31f"
+      "sha256": "sha256:7b154849e9a31e5be76bfa5bb241f867a52091f5f32015d62077e4d87f03f4a9"
     },
     {
       "path": "json-schema/common-types.json",
-      "sha256": "sha256:b27c435a4c80b47afc45b1e0fb0270c99fd213b43972e56d68faf73409c6fe37"
+      "sha256": "sha256:5a22ce7f96050d66bb149df6e55a098846d8cdfcbbbac303e13661e17904105d"
     },
     {
       "path": "json-schema/data-schema.json",
-      "sha256": "sha256:707318170f4d099db4bb5062354829b6c6647992a38fa20f14139da134d8489b"
+      "sha256": "sha256:a698efd98575c79c8906c6fef174c357741466b08986da3ff2f3777de89f072e"
     },
     {
       "path": "json-schema/effective-action-descriptor.json",
-      "sha256": "sha256:8dcf20ae4bd1340374512b12ae958b62a0b8ed61dc7ddea504395b40eb936776"
+      "sha256": "sha256:109bc0d246bc8fd1c738bb1869f71e36ce5b17715550de19f7d53a9d98a8e9e8"
     },
     {
       "path": "json-schema/environment-binding.json",
-      "sha256": "sha256:e9a5fa2232dccbc061401de5d87a34d6e27f59aa3dbc01eaf4f047a0763dabeb"
+      "sha256": "sha256:a3d521ae1a9edcd392b9c664a857cef025b416d26835bb3719b1a855add35885"
     },
     {
       "path": "json-schema/event-descriptor.json",
-      "sha256": "sha256:283146ca4ce787bd850b22a9e875f2e9fc874c610d3dfcbb7e8c30865c44be38"
+      "sha256": "sha256:3e62bb6f1cde8e6eea760e1703c66ad39d1a38455105e003f5228c1dd9ab5228"
     },
     {
       "path": "json-schema/event-schema.json",
-      "sha256": "sha256:835a6392c240dd2d7a198423aa09c7eb170f5f0bc7a49698b6695fdaab3af9fd"
+      "sha256": "sha256:d9e06837a1221fb50a0e7019075de2459fa621551e89a412f5eaabfa35f56779"
     },
     {
       "path": "json-schema/hook-descriptor.json",
-      "sha256": "sha256:7c818735ddab3b0f3fa0009a0700a4fbf7e8ebf0f3248174c285e730e5f2b983"
+      "sha256": "sha256:c387c8576f13bfb22582ff0d3d3c83f9ac093e9e1f563f8c0b8692a531ed49d3"
     },
     {
       "path": "json-schema/manifest-set.json",
-      "sha256": "sha256:c5ecca54ee52a4db18af16fec1236c203b6bfd13b28366a849835f713cfbef50"
+      "sha256": "sha256:480ecca2256fba32b5990b8ae886ac7958f1b21584203c282289cd4ef6352b3f"
     },
     {
       "path": "json-schema/manifest.json",
-      "sha256": "sha256:e7188084d8a8575e2cc902c34ced96c9c4fdfaad45a1bb87dfa031b2e1727f72"
+      "sha256": "sha256:46409c1c085e5dd8bb291dc5df8bb61368ded3469187f6db9a43e1166e7400cc"
     },
     {
       "path": "json-schema/microfrontend-csp.json",
-      "sha256": "sha256:f41eb0dd5945fc20bb5e15cd85b285277099d28c704e336ac403bdf1579859a9"
+      "sha256": "sha256:fc047ee4894a0593d95e4a4fda136a5d12ea4beb9713361df8696c85cef98df5"
     },
     {
       "path": "json-schema/microfrontend-descriptor.json",
-      "sha256": "sha256:072ac507f3b612e2c8113503828c25aa6653398568038e924fa796555292be08"
+      "sha256": "sha256:2529ea9a3704b76d9a98b6363e694f38126e0e25e977d9ee96f9d1e815fc5779"
     },
     {
       "path": "json-schema/namespace-ownership.json",
-      "sha256": "sha256:a05910648e7b82c432e4f733c5e6061d4aa462ebe65615a30f1978aab34bb085"
+      "sha256": "sha256:6bf111e71267dc42015d97b103684dafee4230172bec65aa2de392f4e7d6c5b4"
     },
     {
       "path": "json-schema/problem.json",
-      "sha256": "sha256:0f54f9463f8e0f7156e8131965fb5789b7d140a06042e99965a812ce8804e7ed"
+      "sha256": "sha256:488ce659ed107999cd5fe956a953bb6b3c5fb0fd64a37ac50d027aeae48b6544"
     },
     {
       "path": "json-schema/reconciliation-descriptor.json",
-      "sha256": "sha256:194bda9b788236df1acd6c4a5feee4445d0f29eab4ca6a4f4dce101997d17762"
+      "sha256": "sha256:cd5bed0b77a0ad96504ddbc2018c957fcc4dcd1bdb43536eab942b160e490381"
     },
     {
       "path": "json-schema/registration-facts.json",
-      "sha256": "sha256:c1b60646d7dc672e1d3f0cb5c9b7d16d3b6b3f599ccc54edbc135948783410d5"
+      "sha256": "sha256:baefef7321aa9833fd358d5a27314db9227d3433d6773ba08b2ac27a650de4f0"
     },
     {
       "path": "json-schema/resource-attribute.json",
-      "sha256": "sha256:78581048eb057d9ac63767d199b7852d0ec4a0e85fbb984986f97295281bcd15"
+      "sha256": "sha256:d81d4dae85bdc1c1e93b53af2b2e18723186117c935cdc125abecd30666f36b5"
     },
     {
       "path": "json-schema/resource-descriptor.json",
-      "sha256": "sha256:a8f75aa9d54e956d71617ff1d9d42faff627ac047cbc4c6fbfc76a3dc75245a0"
+      "sha256": "sha256:2efd958834bdf016d52bd40f75ce455caf8f926859401d0f0cb586c8a06a9308"
     },
     {
       "path": "json-schema/sdk-requirement.json",
-      "sha256": "sha256:bcd62663606182004669fb0fdf296371305c0728f69f448bc322d717e753fa5d"
+      "sha256": "sha256:c25af4504095891f1db5620648104be22308d9532ba953aa1223f0622078a245"
     },
     {
       "path": "json-schema/usage-meter-descriptor.json",
-      "sha256": "sha256:b801f21d3a59d0167385df5b2d2f70d10618899bc97ae8d9689264c6cf6ae145"
+      "sha256": "sha256:9edc5b52e953c66eae5355d63ebc3ccaa6bd8a5eb616028dc395f31ef2f99f0b"
     },
     {
       "path": "json-schema/workload-descriptor.json",
-      "sha256": "sha256:1b40e039051637a0d084cac52520333a8b97b4c8de0d9f575f1ecb56f42ea230"
+      "sha256": "sha256:3d09752b2ff66d6694597341004f233bee91abef4fa918b8d1b434e0f112ff9c"
     },
     {
       "path": "json-schema/workload-registration-descriptor-preimage.json",
-      "sha256": "sha256:2a9d4a943174b8fcb53e3aa0171412e1c31eee57a225f2f52aaf78bcac0c9526"
+      "sha256": "sha256:811e739dc30275eca8548058e4ffcf22fb95c65bf589e391d6ced1fdad85d9e4"
     },
     {
       "path": "json-schema/workload-registration-descriptor.json",
-      "sha256": "sha256:2fa39554f231fb8f27fb62b25ffbf5a46b6510c4ee025e0f022ff134cfebc8f1"
+      "sha256": "sha256:1785e02951dabef64f269ac567ff1db7b1baa9a2144f03f3ca66dd4ea914d888"
     }
   ]
 } as const;
 
 export const actionDescriptorSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    }
+  },
   "$id": "https://omni.foundation/schemas/action-descriptor.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
     "action": {
-      "maxLength": 512,
-      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
-      "type": "string"
+      "$ref": "#/$defs/action_urn"
     },
     "approval_template_id": {
       "anyOf": [
         {
-          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-          "type": "string"
+          "$ref": "#/$defs/id"
         },
         {
           "type": "null"
@@ -732,9 +884,7 @@ export const actionDescriptorSchema = {
     "approval_template_revision": {
       "anyOf": [
         {
-          "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
-          "type": "string",
-          "x-revision-max": "18446744073709551615"
+          "$ref": "#/$defs/revision"
         },
         {
           "type": "null"
@@ -760,13 +910,10 @@ export const actionDescriptorSchema = {
       "type": "integer"
     },
     "request_schema": {
-      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
-      "type": "string"
+      "$ref": "#/$defs/digest"
     },
     "resource_type": {
-      "maxLength": 512,
-      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
-      "type": "string"
+      "$ref": "#/$defs/resource_urn"
     },
     "side_effect": {
       "type": "boolean"
@@ -785,19 +932,173 @@ export const actionDescriptorSchema = {
   ],
   "title": "ActionDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.action-descriptor.v1"
 } as const;
 
 export const apiDescriptorSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    }
+  },
   "$id": "https://omni.foundation/schemas/api-descriptor.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
     "api_id": {
-      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-      "type": "string"
+      "$ref": "#/$defs/id"
     },
     "api_version": {
       "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
@@ -813,9 +1114,7 @@ export const apiDescriptorSchema = {
         "additionalProperties": false,
         "properties": {
           "action": {
-            "maxLength": 512,
-            "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
-            "type": "string"
+            "$ref": "#/$defs/action_urn"
           },
           "mcp_method": {
             "maxLength": 128,
@@ -835,8 +1134,7 @@ export const apiDescriptorSchema = {
             "type": "string"
           },
           "operation_id": {
-            "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-            "type": "string"
+            "$ref": "#/$defs/id"
           },
           "path": {
             "maxLength": 2048,
@@ -844,8 +1142,7 @@ export const apiDescriptorSchema = {
             "type": "string"
           },
           "ws_message_type": {
-            "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-            "type": "string"
+            "$ref": "#/$defs/id"
           }
         },
         "required": [
@@ -877,20 +1174,173 @@ export const apiDescriptorSchema = {
   ],
   "title": "ApiDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.api-descriptor.v1"
 } as const;
 
 export const apiOperationSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    }
+  },
   "$id": "https://omni.foundation/schemas/api-operation.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
     "action": {
-      "maxLength": 512,
-      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
-      "type": "string"
+      "$ref": "#/$defs/action_urn"
     },
     "mcp_method": {
       "maxLength": 128,
@@ -910,8 +1360,7 @@ export const apiOperationSchema = {
       "type": "string"
     },
     "operation_id": {
-      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-      "type": "string"
+      "$ref": "#/$defs/id"
     },
     "path": {
       "maxLength": 2048,
@@ -919,8 +1368,7 @@ export const apiOperationSchema = {
       "type": "string"
     },
     "ws_message_type": {
-      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-      "type": "string"
+      "$ref": "#/$defs/id"
     }
   },
   "required": [
@@ -929,28 +1377,179 @@ export const apiOperationSchema = {
   ],
   "title": "ApiOperation",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.api-operation.v1"
 } as const;
 
 export const approvalRequestOperationSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    }
+  },
   "$id": "https://omni.foundation/schemas/approval-request-operation.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
     "approval_operation_digest": {
-      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
-      "type": "string"
+      "$ref": "#/$defs/digest"
     },
     "approval_request_action": {
-      "maxLength": 512,
-      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
-      "type": "string"
+      "$ref": "#/$defs/action_urn"
     },
     "target_scope_digest": {
-      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
-      "type": "string"
+      "$ref": "#/$defs/digest"
     }
   },
   "required": [
@@ -960,7 +1559,7 @@ export const approvalRequestOperationSchema = {
   ],
   "title": "ApprovalRequestOperation",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.approval-request-operation.v1"
 } as const;
@@ -1134,14 +1733,14 @@ export const commonTypesSchema = {
   ],
   "title": "CommonTypes",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.common-types.v1"
 } as const;
 
 export const dataSchemaSchema = {
   "$defs": {
-    "ScalarSchema": {
+    "SchemaNode": {
       "anyOf": [
         {
           "additionalProperties": false,
@@ -1186,174 +1785,31 @@ export const dataSchemaSchema = {
         {
           "additionalProperties": false,
           "properties": {
-            "additionalProperties": {
-              "const": false
-            },
             "description": {
               "maxLength": 512,
               "minLength": 1,
               "type": "string"
             },
-            "properties": {
-              "additionalProperties": {
-                "anyOf": [
-                  {
-                    "maxLength": 100000,
-                    "type": "string"
-                  },
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "items": {
-                      "anyOf": [
-                        {
-                          "maxLength": 100000,
-                          "type": "string"
-                        },
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "integer"
-                        },
-                        {
-                          "type": "boolean"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "maxItems": 256,
-                    "type": "array"
-                  },
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "description": {
-                        "maxLength": 512,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "maxLength": {
-                        "maximum": 100000,
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "maximum": {
-                        "type": "number"
-                      },
-                      "minLength": {
-                        "maximum": 100000,
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "minimum": {
-                        "type": "number"
-                      },
-                      "type": {
-                        "enum": [
-                          "string",
-                          "number",
-                          "integer",
-                          "boolean",
-                          "null"
-                        ],
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "type"
-                    ],
-                    "type": "object"
-                  }
-                ]
-              },
-              "maxProperties": 128,
-              "minProperties": 1,
-              "propertyNames": {
-                "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
-                "type": "string"
-              },
-              "type": "object",
-              "x-bounded-map": true
+            "items": {
+              "$ref": "#/$defs/SchemaNode"
             },
-            "required": {
-              "items": {
-                "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
-                "type": "string"
-              },
-              "type": "array",
-              "uniqueItems": true,
-              "x-unordered": true
+            "maxItems": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "minItems": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
             },
             "type": {
-              "const": "object"
+              "const": "array"
             }
           },
           "required": [
             "type",
-            "properties",
-            "additionalProperties"
-          ],
-          "type": "object"
-        }
-      ]
-    }
-  },
-  "$id": "https://omni.foundation/schemas/data-schema.json",
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "additionalProperties": false,
-  "properties": {
-    "schema": {
-      "anyOf": [
-        {
-          "additionalProperties": false,
-          "properties": {
-            "description": {
-              "maxLength": 512,
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxLength": {
-              "maximum": 100000,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "maximum": {
-              "type": "number"
-            },
-            "minLength": {
-              "maximum": 100000,
-              "minimum": 0,
-              "type": "integer"
-            },
-            "minimum": {
-              "type": "number"
-            },
-            "type": {
-              "enum": [
-                "string",
-                "number",
-                "integer",
-                "boolean",
-                "null"
-              ],
-              "type": "string"
-            }
-          },
-          "required": [
-            "type"
+            "items"
           ],
           "type": "object"
         },
@@ -1370,88 +1826,7 @@ export const dataSchemaSchema = {
             },
             "properties": {
               "additionalProperties": {
-                "anyOf": [
-                  {
-                    "maxLength": 100000,
-                    "type": "string"
-                  },
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "items": {
-                      "anyOf": [
-                        {
-                          "maxLength": 100000,
-                          "type": "string"
-                        },
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "integer"
-                        },
-                        {
-                          "type": "boolean"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "maxItems": 256,
-                    "type": "array"
-                  },
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "description": {
-                        "maxLength": 512,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "maxLength": {
-                        "maximum": 100000,
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "maximum": {
-                        "type": "number"
-                      },
-                      "minLength": {
-                        "maximum": 100000,
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "minimum": {
-                        "type": "number"
-                      },
-                      "type": {
-                        "enum": [
-                          "string",
-                          "number",
-                          "integer",
-                          "boolean",
-                          "null"
-                        ],
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "type"
-                    ],
-                    "type": "object"
-                  }
-                ]
+                "$ref": "#/$defs/SchemaNode"
               },
               "maxProperties": 128,
               "minProperties": 1,
@@ -1484,9 +1859,169 @@ export const dataSchemaSchema = {
         }
       ]
     },
-    "schema_digest": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
       "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
       "type": "string"
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    }
+  },
+  "$id": "https://omni.foundation/schemas/data-schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "$ref": "#/$defs/SchemaNode"
+    },
+    "schema_digest": {
+      "$ref": "#/$defs/digest"
     }
   },
   "required": [
@@ -1495,31 +2030,181 @@ export const dataSchemaSchema = {
   ],
   "title": "DataSchema",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.data-schema.v1"
 } as const;
 
 export const effectiveActionDescriptorSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    }
+  },
   "$id": "https://omni.foundation/schemas/effective-action-descriptor.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
     "action": {
-      "maxLength": 512,
-      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
-      "type": "string"
+      "$ref": "#/$defs/action_urn"
     },
     "action_descriptor_digest": {
-      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
-      "type": "string"
+      "$ref": "#/$defs/digest"
     },
     "approval_request_action": {
       "anyOf": [
         {
-          "maxLength": 512,
-          "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
-          "type": "string"
+          "$ref": "#/$defs/action_urn"
         },
         {
           "type": "null"
@@ -1554,8 +2239,7 @@ export const effectiveActionDescriptorSchema = {
     "approval_template_id": {
       "anyOf": [
         {
-          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-          "type": "string"
+          "$ref": "#/$defs/id"
         },
         {
           "type": "null"
@@ -1565,9 +2249,7 @@ export const effectiveActionDescriptorSchema = {
     "approval_template_revision": {
       "anyOf": [
         {
-          "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
-          "type": "string",
-          "x-revision-max": "18446744073709551615"
+          "$ref": "#/$defs/revision"
         },
         {
           "type": "null"
@@ -1604,20 +2286,15 @@ export const effectiveActionDescriptorSchema = {
       "type": "integer"
     },
     "effective_revision": {
-      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
-      "type": "string",
-      "x-revision-max": "18446744073709551615"
+      "$ref": "#/$defs/revision"
     },
     "manifest_digest": {
-      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
-      "type": "string"
+      "$ref": "#/$defs/digest"
     },
     "oa_capability": {
       "anyOf": [
         {
-          "maxLength": 512,
-          "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
-          "type": "string"
+          "$ref": "#/$defs/capability_urn"
         },
         {
           "type": "null"
@@ -1625,9 +2302,7 @@ export const effectiveActionDescriptorSchema = {
       ]
     },
     "resource_type": {
-      "maxLength": 512,
-      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
-      "type": "string"
+      "$ref": "#/$defs/resource_urn"
     },
     "schema": {
       "const": "omni.foundation.effective-action-descriptor.v1",
@@ -1653,12 +2328,167 @@ export const effectiveActionDescriptorSchema = {
   ],
   "title": "EffectiveActionDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.effective-action-descriptor.v1"
 } as const;
 
 export const environmentBindingSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    }
+  },
   "$id": "https://omni.foundation/schemas/environment-binding.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
@@ -1674,14 +2504,12 @@ export const environmentBindingSchema = {
       "x-unordered": true
     },
     "environment_id": {
-      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-      "type": "string"
+      "$ref": "#/$defs/id"
     },
     "expected_config_digest": {
       "anyOf": [
         {
-          "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
-          "type": "string"
+          "$ref": "#/$defs/digest"
         },
         {
           "type": "null"
@@ -1706,12 +2534,286 @@ export const environmentBindingSchema = {
   ],
   "title": "EnvironmentBinding",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.environment-binding.v1"
 } as const;
 
 export const eventDescriptorSchema = {
+  "$defs": {
+    "SchemaNode": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxLength": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maximum": {
+              "type": "number"
+            },
+            "minLength": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "minimum": {
+              "type": "number"
+            },
+            "type": {
+              "enum": [
+                "string",
+                "number",
+                "integer",
+                "boolean",
+                "null"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            "items": {
+              "$ref": "#/$defs/SchemaNode"
+            },
+            "maxItems": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "minItems": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "array"
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "additionalProperties": {
+              "const": false
+            },
+            "description": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            "properties": {
+              "additionalProperties": {
+                "$ref": "#/$defs/SchemaNode"
+              },
+              "maxProperties": 128,
+              "minProperties": 1,
+              "propertyNames": {
+                "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
+                "type": "string"
+              },
+              "type": "object",
+              "x-bounded-map": true
+            },
+            "required": {
+              "items": {
+                "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "type": {
+              "const": "object"
+            }
+          },
+          "required": [
+            "type",
+            "properties",
+            "additionalProperties"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    }
+  },
   "$id": "https://omni.foundation/schemas/event-descriptor.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
@@ -1721,351 +2823,13 @@ export const eventDescriptorSchema = {
       "type": "string"
     },
     "data_schema": {
-      "$defs": {
-        "ScalarSchema": {
-          "anyOf": [
-            {
-              "additionalProperties": false,
-              "properties": {
-                "description": {
-                  "maxLength": 512,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "maxLength": {
-                  "maximum": 100000,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "maximum": {
-                  "type": "number"
-                },
-                "minLength": {
-                  "maximum": 100000,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "minimum": {
-                  "type": "number"
-                },
-                "type": {
-                  "enum": [
-                    "string",
-                    "number",
-                    "integer",
-                    "boolean",
-                    "null"
-                  ],
-                  "type": "string"
-                }
-              },
-              "required": [
-                "type"
-              ],
-              "type": "object"
-            },
-            {
-              "additionalProperties": false,
-              "properties": {
-                "additionalProperties": {
-                  "const": false
-                },
-                "description": {
-                  "maxLength": 512,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "properties": {
-                  "additionalProperties": {
-                    "anyOf": [
-                      {
-                        "maxLength": 100000,
-                        "type": "string"
-                      },
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "integer"
-                      },
-                      {
-                        "type": "boolean"
-                      },
-                      {
-                        "type": "null"
-                      },
-                      {
-                        "items": {
-                          "anyOf": [
-                            {
-                              "maxLength": 100000,
-                              "type": "string"
-                            },
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "integer"
-                            },
-                            {
-                              "type": "boolean"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "maxItems": 256,
-                        "type": "array"
-                      },
-                      {
-                        "additionalProperties": false,
-                        "properties": {
-                          "description": {
-                            "maxLength": 512,
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "maxLength": {
-                            "maximum": 100000,
-                            "minimum": 0,
-                            "type": "integer"
-                          },
-                          "maximum": {
-                            "type": "number"
-                          },
-                          "minLength": {
-                            "maximum": 100000,
-                            "minimum": 0,
-                            "type": "integer"
-                          },
-                          "minimum": {
-                            "type": "number"
-                          },
-                          "type": {
-                            "enum": [
-                              "string",
-                              "number",
-                              "integer",
-                              "boolean",
-                              "null"
-                            ],
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "type"
-                        ],
-                        "type": "object"
-                      }
-                    ]
-                  },
-                  "maxProperties": 128,
-                  "minProperties": 1,
-                  "propertyNames": {
-                    "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
-                    "type": "string"
-                  },
-                  "type": "object",
-                  "x-bounded-map": true
-                },
-                "required": {
-                  "items": {
-                    "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
-                    "type": "string"
-                  },
-                  "type": "array",
-                  "uniqueItems": true,
-                  "x-unordered": true
-                },
-                "type": {
-                  "const": "object"
-                }
-              },
-              "required": [
-                "type",
-                "properties",
-                "additionalProperties"
-              ],
-              "type": "object"
-            }
-          ]
-        }
-      },
       "additionalProperties": false,
       "properties": {
         "schema": {
-          "anyOf": [
-            {
-              "additionalProperties": false,
-              "properties": {
-                "description": {
-                  "maxLength": 512,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "maxLength": {
-                  "maximum": 100000,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "maximum": {
-                  "type": "number"
-                },
-                "minLength": {
-                  "maximum": 100000,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "minimum": {
-                  "type": "number"
-                },
-                "type": {
-                  "enum": [
-                    "string",
-                    "number",
-                    "integer",
-                    "boolean",
-                    "null"
-                  ],
-                  "type": "string"
-                }
-              },
-              "required": [
-                "type"
-              ],
-              "type": "object"
-            },
-            {
-              "additionalProperties": false,
-              "properties": {
-                "additionalProperties": {
-                  "const": false
-                },
-                "description": {
-                  "maxLength": 512,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "properties": {
-                  "additionalProperties": {
-                    "anyOf": [
-                      {
-                        "maxLength": 100000,
-                        "type": "string"
-                      },
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "integer"
-                      },
-                      {
-                        "type": "boolean"
-                      },
-                      {
-                        "type": "null"
-                      },
-                      {
-                        "items": {
-                          "anyOf": [
-                            {
-                              "maxLength": 100000,
-                              "type": "string"
-                            },
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "integer"
-                            },
-                            {
-                              "type": "boolean"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "maxItems": 256,
-                        "type": "array"
-                      },
-                      {
-                        "additionalProperties": false,
-                        "properties": {
-                          "description": {
-                            "maxLength": 512,
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "maxLength": {
-                            "maximum": 100000,
-                            "minimum": 0,
-                            "type": "integer"
-                          },
-                          "maximum": {
-                            "type": "number"
-                          },
-                          "minLength": {
-                            "maximum": 100000,
-                            "minimum": 0,
-                            "type": "integer"
-                          },
-                          "minimum": {
-                            "type": "number"
-                          },
-                          "type": {
-                            "enum": [
-                              "string",
-                              "number",
-                              "integer",
-                              "boolean",
-                              "null"
-                            ],
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "type"
-                        ],
-                        "type": "object"
-                      }
-                    ]
-                  },
-                  "maxProperties": 128,
-                  "minProperties": 1,
-                  "propertyNames": {
-                    "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
-                    "type": "string"
-                  },
-                  "type": "object",
-                  "x-bounded-map": true
-                },
-                "required": {
-                  "items": {
-                    "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
-                    "type": "string"
-                  },
-                  "type": "array",
-                  "uniqueItems": true,
-                  "x-unordered": true
-                },
-                "type": {
-                  "const": "object"
-                }
-              },
-              "required": [
-                "type",
-                "properties",
-                "additionalProperties"
-              ],
-              "type": "object"
-            }
-          ]
+          "$ref": "#/$defs/SchemaNode"
         },
         "schema_digest": {
-          "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
-          "type": "string"
+          "$ref": "#/$defs/digest"
         }
       },
       "required": [
@@ -2075,7 +2839,7 @@ export const eventDescriptorSchema = {
       "type": "object"
     },
     "event_type": {
-      "pattern": "^(?!.*[\\r\\n])[a-z0-9]+(?:\\.[a-z0-9-]+)+\\.[a-z][a-z0-9-]{0,63}$",
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}\\.)+[a-z][a-z0-9-]{0,62}$",
       "type": "string"
     }
   },
@@ -2086,78 +2850,207 @@ export const eventDescriptorSchema = {
   ],
   "title": "EventDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.event-descriptor.v1"
 } as const;
 
 export const eventSchemaSchema = {
-  "$id": "https://omni.foundation/schemas/event-schema.json",
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "anyOf": [
-    {
-      "additionalProperties": false,
-      "properties": {
-        "description": {
-          "maxLength": 512,
-          "minLength": 1,
-          "type": "string"
-        },
-        "maxLength": {
-          "maximum": 100000,
-          "minimum": 0,
-          "type": "integer"
-        },
-        "maximum": {
-          "type": "number"
-        },
-        "minLength": {
-          "maximum": 100000,
-          "minimum": 0,
-          "type": "integer"
-        },
-        "minimum": {
-          "type": "number"
-        },
-        "type": {
-          "enum": [
-            "string",
-            "number",
-            "integer",
-            "boolean",
-            "null"
+  "$defs": {
+    "SchemaNode": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxLength": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maximum": {
+              "type": "number"
+            },
+            "minLength": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "minimum": {
+              "type": "number"
+            },
+            "type": {
+              "enum": [
+                "string",
+                "number",
+                "integer",
+                "boolean",
+                "null"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
           ],
-          "type": "string"
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            "items": {
+              "$ref": "#/$defs/SchemaNode"
+            },
+            "maxItems": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "minItems": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "array"
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "additionalProperties": {
+              "const": false
+            },
+            "description": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            "properties": {
+              "additionalProperties": {
+                "$ref": "#/$defs/SchemaNode"
+              },
+              "maxProperties": 128,
+              "minProperties": 1,
+              "propertyNames": {
+                "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
+                "type": "string"
+              },
+              "type": "object",
+              "x-bounded-map": true
+            },
+            "required": {
+              "items": {
+                "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "type": {
+              "const": "object"
+            }
+          },
+          "required": [
+            "type",
+            "properties",
+            "additionalProperties"
+          ],
+          "type": "object"
         }
-      },
-      "required": [
-        "type"
-      ],
-      "type": "object"
+      ]
+    }
+  },
+  "$id": "https://omni.foundation/schemas/event-schema.json",
+  "$ref": "#/$defs/SchemaNode",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EventSchema",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.event-schema.v1"
+} as const;
+
+export const hookDescriptorSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
     },
-    {
-      "additionalProperties": false,
-      "properties": {
-        "additionalProperties": {
-          "const": false
-        },
-        "description": {
-          "maxLength": 512,
-          "minLength": 1,
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
           "type": "string"
         },
-        "properties": {
-          "additionalProperties": {
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
             "anyOf": [
               {
-                "maxLength": 100000,
+                "maxLength": 16384,
                 "type": "string"
               },
               {
                 "type": "number"
               },
               {
-                "type": "integer"
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
               },
               {
                 "type": "boolean"
@@ -2167,16 +3060,21 @@ export const eventSchemaSchema = {
               },
               {
                 "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
                   "anyOf": [
                     {
-                      "maxLength": 100000,
+                      "maxLength": 16384,
                       "type": "string"
                     },
                     {
                       "type": "number"
-                    },
-                    {
-                      "type": "integer"
                     },
                     {
                       "type": "boolean"
@@ -2186,97 +3084,71 @@ export const eventSchemaSchema = {
                     }
                   ]
                 },
-                "maxItems": 256,
-                "type": "array"
-              },
-              {
-                "additionalProperties": false,
-                "properties": {
-                  "description": {
-                    "maxLength": 512,
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "maxLength": {
-                    "maximum": 100000,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "maximum": {
-                    "type": "number"
-                  },
-                  "minLength": {
-                    "maximum": 100000,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "minimum": {
-                    "type": "number"
-                  },
-                  "type": {
-                    "enum": [
-                      "string",
-                      "number",
-                      "integer",
-                      "boolean",
-                      "null"
-                    ],
-                    "type": "string"
-                  }
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
                 },
-                "required": [
-                  "type"
-                ],
-                "type": "object"
+                "type": "object",
+                "x-bounded-map": true
               }
             ]
           },
-          "maxProperties": 128,
-          "minProperties": 1,
+          "maxProperties": 256,
           "propertyNames": {
-            "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
+            "maxLength": 128,
             "type": "string"
           },
           "type": "object",
           "x-bounded-map": true
-        },
-        "required": {
-          "items": {
-            "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
-            "type": "string"
-          },
-          "type": "array",
-          "uniqueItems": true,
-          "x-unordered": true
-        },
-        "type": {
-          "const": "object"
         }
-      },
-      "required": [
-        "type",
-        "properties",
-        "additionalProperties"
-      ],
-      "type": "object"
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
     }
-  ],
-  "title": "EventSchema",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
-  "x-contract-version": "1.0",
-  "x-source-id": "schema.event-schema.v1"
-} as const;
-
-export const hookDescriptorSchema = {
+  },
   "$id": "https://omni.foundation/schemas/hook-descriptor.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
     "actions": {
       "items": {
-        "maxLength": 512,
-        "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
-        "type": "string"
+        "$ref": "#/$defs/action_urn"
       },
       "minItems": 1,
       "type": "array",
@@ -2286,8 +3158,7 @@ export const hookDescriptorSchema = {
     "approval_template_id": {
       "anyOf": [
         {
-          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-          "type": "string"
+          "$ref": "#/$defs/id"
         },
         {
           "type": "null"
@@ -2297,9 +3168,7 @@ export const hookDescriptorSchema = {
     "approval_template_revision": {
       "anyOf": [
         {
-          "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
-          "type": "string",
-          "x-revision-max": "18446744073709551615"
+          "$ref": "#/$defs/revision"
         },
         {
           "type": "null"
@@ -2321,8 +3190,7 @@ export const hookDescriptorSchema = {
       "type": "object"
     },
     "hook_id": {
-      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-      "type": "string"
+      "$ref": "#/$defs/id"
     },
     "output_schema": {
       "additionalProperties": false,
@@ -2363,12 +3231,167 @@ export const hookDescriptorSchema = {
   ],
   "title": "HookDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.hook-descriptor.v1"
 } as const;
 
 export const manifestSetSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    }
+  },
   "$id": "https://omni.foundation/schemas/manifest-set.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
@@ -2382,26 +3405,19 @@ export const manifestSetSchema = {
         "additionalProperties": false,
         "properties": {
           "action": {
-            "maxLength": 512,
-            "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
-            "type": "string"
+            "$ref": "#/$defs/action_urn"
           },
           "manifest_digest": {
-            "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
-            "type": "string"
+            "$ref": "#/$defs/digest"
           },
           "manifest_revision": {
-            "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
-            "type": "string",
-            "x-revision-max": "18446744073709551615"
+            "$ref": "#/$defs/revision"
           },
           "module_id": {
-            "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-            "type": "string"
+            "$ref": "#/$defs/id"
           },
           "publisher_id": {
-            "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-            "type": "string"
+            "$ref": "#/$defs/id"
           }
         },
         "required": [
@@ -2429,12 +3445,286 @@ export const manifestSetSchema = {
   ],
   "title": "ManifestSet",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.manifest-set.v1"
 } as const;
 
 export const manifestSchema = {
+  "$defs": {
+    "SchemaNode": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxLength": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maximum": {
+              "type": "number"
+            },
+            "minLength": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "minimum": {
+              "type": "number"
+            },
+            "type": {
+              "enum": [
+                "string",
+                "number",
+                "integer",
+                "boolean",
+                "null"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "description": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            "items": {
+              "$ref": "#/$defs/SchemaNode"
+            },
+            "maxItems": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "minItems": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "array"
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "additionalProperties": {
+              "const": false
+            },
+            "description": {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            "properties": {
+              "additionalProperties": {
+                "$ref": "#/$defs/SchemaNode"
+              },
+              "maxProperties": 128,
+              "minProperties": 1,
+              "propertyNames": {
+                "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
+                "type": "string"
+              },
+              "type": "object",
+              "x-bounded-map": true
+            },
+            "required": {
+              "items": {
+                "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "type": {
+              "const": "object"
+            }
+          },
+          "required": [
+            "type",
+            "properties",
+            "additionalProperties"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    }
+  },
   "$id": "https://omni.foundation/schemas/manifest.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
@@ -2444,15 +3734,12 @@ export const manifestSchema = {
         "additionalProperties": false,
         "properties": {
           "action": {
-            "maxLength": 512,
-            "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
-            "type": "string"
+            "$ref": "#/$defs/action_urn"
           },
           "approval_template_id": {
             "anyOf": [
               {
-                "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-                "type": "string"
+                "$ref": "#/$defs/id"
               },
               {
                 "type": "null"
@@ -2462,9 +3749,7 @@ export const manifestSchema = {
           "approval_template_revision": {
             "anyOf": [
               {
-                "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
-                "type": "string",
-                "x-revision-max": "18446744073709551615"
+                "$ref": "#/$defs/revision"
               },
               {
                 "type": "null"
@@ -2490,13 +3775,10 @@ export const manifestSchema = {
             "type": "integer"
           },
           "request_schema": {
-            "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
-            "type": "string"
+            "$ref": "#/$defs/digest"
           },
           "resource_type": {
-            "maxLength": 512,
-            "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
-            "type": "string"
+            "$ref": "#/$defs/resource_urn"
           },
           "side_effect": {
             "type": "boolean"
@@ -2525,8 +3807,7 @@ export const manifestSchema = {
         "additionalProperties": false,
         "properties": {
           "api_id": {
-            "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-            "type": "string"
+            "$ref": "#/$defs/id"
           },
           "api_version": {
             "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
@@ -2542,9 +3823,7 @@ export const manifestSchema = {
               "additionalProperties": false,
               "properties": {
                 "action": {
-                  "maxLength": 512,
-                  "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
-                  "type": "string"
+                  "$ref": "#/$defs/action_urn"
                 },
                 "mcp_method": {
                   "maxLength": 128,
@@ -2564,8 +3843,7 @@ export const manifestSchema = {
                   "type": "string"
                 },
                 "operation_id": {
-                  "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-                  "type": "string"
+                  "$ref": "#/$defs/id"
                 },
                 "path": {
                   "maxLength": 2048,
@@ -2573,8 +3851,7 @@ export const manifestSchema = {
                   "type": "string"
                 },
                 "ws_message_type": {
-                  "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-                  "type": "string"
+                  "$ref": "#/$defs/id"
                 }
               },
               "required": [
@@ -2616,9 +3893,7 @@ export const manifestSchema = {
       "type": "string"
     },
     "created_at": {
-      "format": "date-time",
-      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
-      "type": "string"
+      "$ref": "#/$defs/time"
     },
     "environment_bindings": {
       "items": {
@@ -2635,14 +3910,12 @@ export const manifestSchema = {
             "x-unordered": true
           },
           "environment_id": {
-            "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-            "type": "string"
+            "$ref": "#/$defs/id"
           },
           "expected_config_digest": {
             "anyOf": [
               {
-                "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
-                "type": "string"
+                "$ref": "#/$defs/digest"
               },
               {
                 "type": "null"
@@ -2680,351 +3953,13 @@ export const manifestSchema = {
             "type": "string"
           },
           "data_schema": {
-            "$defs": {
-              "ScalarSchema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "description": {
-                        "maxLength": 512,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "maxLength": {
-                        "maximum": 100000,
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "maximum": {
-                        "type": "number"
-                      },
-                      "minLength": {
-                        "maximum": 100000,
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "minimum": {
-                        "type": "number"
-                      },
-                      "type": {
-                        "enum": [
-                          "string",
-                          "number",
-                          "integer",
-                          "boolean",
-                          "null"
-                        ],
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "type"
-                    ],
-                    "type": "object"
-                  },
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "additionalProperties": {
-                        "const": false
-                      },
-                      "description": {
-                        "maxLength": 512,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "properties": {
-                        "additionalProperties": {
-                          "anyOf": [
-                            {
-                              "maxLength": 100000,
-                              "type": "string"
-                            },
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "integer"
-                            },
-                            {
-                              "type": "boolean"
-                            },
-                            {
-                              "type": "null"
-                            },
-                            {
-                              "items": {
-                                "anyOf": [
-                                  {
-                                    "maxLength": 100000,
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "number"
-                                  },
-                                  {
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "boolean"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "maxItems": 256,
-                              "type": "array"
-                            },
-                            {
-                              "additionalProperties": false,
-                              "properties": {
-                                "description": {
-                                  "maxLength": 512,
-                                  "minLength": 1,
-                                  "type": "string"
-                                },
-                                "maxLength": {
-                                  "maximum": 100000,
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "maximum": {
-                                  "type": "number"
-                                },
-                                "minLength": {
-                                  "maximum": 100000,
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "minimum": {
-                                  "type": "number"
-                                },
-                                "type": {
-                                  "enum": [
-                                    "string",
-                                    "number",
-                                    "integer",
-                                    "boolean",
-                                    "null"
-                                  ],
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "type"
-                              ],
-                              "type": "object"
-                            }
-                          ]
-                        },
-                        "maxProperties": 128,
-                        "minProperties": 1,
-                        "propertyNames": {
-                          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
-                          "type": "string"
-                        },
-                        "type": "object",
-                        "x-bounded-map": true
-                      },
-                      "required": {
-                        "items": {
-                          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
-                          "type": "string"
-                        },
-                        "type": "array",
-                        "uniqueItems": true,
-                        "x-unordered": true
-                      },
-                      "type": {
-                        "const": "object"
-                      }
-                    },
-                    "required": [
-                      "type",
-                      "properties",
-                      "additionalProperties"
-                    ],
-                    "type": "object"
-                  }
-                ]
-              }
-            },
             "additionalProperties": false,
             "properties": {
               "schema": {
-                "anyOf": [
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "description": {
-                        "maxLength": 512,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "maxLength": {
-                        "maximum": 100000,
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "maximum": {
-                        "type": "number"
-                      },
-                      "minLength": {
-                        "maximum": 100000,
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "minimum": {
-                        "type": "number"
-                      },
-                      "type": {
-                        "enum": [
-                          "string",
-                          "number",
-                          "integer",
-                          "boolean",
-                          "null"
-                        ],
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "type"
-                    ],
-                    "type": "object"
-                  },
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "additionalProperties": {
-                        "const": false
-                      },
-                      "description": {
-                        "maxLength": 512,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "properties": {
-                        "additionalProperties": {
-                          "anyOf": [
-                            {
-                              "maxLength": 100000,
-                              "type": "string"
-                            },
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "integer"
-                            },
-                            {
-                              "type": "boolean"
-                            },
-                            {
-                              "type": "null"
-                            },
-                            {
-                              "items": {
-                                "anyOf": [
-                                  {
-                                    "maxLength": 100000,
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "number"
-                                  },
-                                  {
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "boolean"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "maxItems": 256,
-                              "type": "array"
-                            },
-                            {
-                              "additionalProperties": false,
-                              "properties": {
-                                "description": {
-                                  "maxLength": 512,
-                                  "minLength": 1,
-                                  "type": "string"
-                                },
-                                "maxLength": {
-                                  "maximum": 100000,
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "maximum": {
-                                  "type": "number"
-                                },
-                                "minLength": {
-                                  "maximum": 100000,
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "minimum": {
-                                  "type": "number"
-                                },
-                                "type": {
-                                  "enum": [
-                                    "string",
-                                    "number",
-                                    "integer",
-                                    "boolean",
-                                    "null"
-                                  ],
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "type"
-                              ],
-                              "type": "object"
-                            }
-                          ]
-                        },
-                        "maxProperties": 128,
-                        "minProperties": 1,
-                        "propertyNames": {
-                          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
-                          "type": "string"
-                        },
-                        "type": "object",
-                        "x-bounded-map": true
-                      },
-                      "required": {
-                        "items": {
-                          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
-                          "type": "string"
-                        },
-                        "type": "array",
-                        "uniqueItems": true,
-                        "x-unordered": true
-                      },
-                      "type": {
-                        "const": "object"
-                      }
-                    },
-                    "required": [
-                      "type",
-                      "properties",
-                      "additionalProperties"
-                    ],
-                    "type": "object"
-                  }
-                ]
+                "$ref": "#/$defs/SchemaNode"
               },
               "schema_digest": {
-                "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
-                "type": "string"
+                "$ref": "#/$defs/digest"
               }
             },
             "required": [
@@ -3034,7 +3969,7 @@ export const manifestSchema = {
             "type": "object"
           },
           "event_type": {
-            "pattern": "^(?!.*[\\r\\n])[a-z0-9]+(?:\\.[a-z0-9-]+)+\\.[a-z][a-z0-9-]{0,63}$",
+            "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}\\.)+[a-z][a-z0-9-]{0,62}$",
             "type": "string"
           }
         },
@@ -3051,102 +3986,7 @@ export const manifestSchema = {
     },
     "extensions": {
       "additionalProperties": {
-        "anyOf": [
-          {
-            "maxLength": 16384,
-            "type": "string"
-          },
-          {
-            "type": "number"
-          },
-          {
-            "type": "boolean"
-          },
-          {
-            "type": "null"
-          },
-          {
-            "items": {
-              "anyOf": [
-                {
-                  "maxLength": 16384,
-                  "type": "string"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "maxItems": 256,
-            "type": "array"
-          },
-          {
-            "additionalProperties": {
-              "anyOf": [
-                {
-                  "maxLength": 16384,
-                  "type": "string"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                },
-                {
-                  "items": {
-                    "maxLength": 16384,
-                    "type": "string"
-                  },
-                  "maxItems": 256,
-                  "type": "array"
-                },
-                {
-                  "additionalProperties": {
-                    "anyOf": [
-                      {
-                        "maxLength": 16384,
-                        "type": "string"
-                      },
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "boolean"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "maxProperties": 256,
-                  "propertyNames": {
-                    "maxLength": 128,
-                    "type": "string"
-                  },
-                  "type": "object",
-                  "x-bounded-map": true
-                }
-              ]
-            },
-            "maxProperties": 256,
-            "propertyNames": {
-              "maxLength": 128,
-              "type": "string"
-            },
-            "type": "object",
-            "x-bounded-map": true
-          }
-        ]
+        "$ref": "#/$defs/json"
       },
       "maxProperties": 128,
       "propertyNames": {
@@ -3162,9 +4002,7 @@ export const manifestSchema = {
         "properties": {
           "actions": {
             "items": {
-              "maxLength": 512,
-              "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
-              "type": "string"
+              "$ref": "#/$defs/action_urn"
             },
             "minItems": 1,
             "type": "array",
@@ -3174,8 +4012,7 @@ export const manifestSchema = {
           "approval_template_id": {
             "anyOf": [
               {
-                "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-                "type": "string"
+                "$ref": "#/$defs/id"
               },
               {
                 "type": "null"
@@ -3185,9 +4022,7 @@ export const manifestSchema = {
           "approval_template_revision": {
             "anyOf": [
               {
-                "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
-                "type": "string",
-                "x-revision-max": "18446744073709551615"
+                "$ref": "#/$defs/revision"
               },
               {
                 "type": "null"
@@ -3209,8 +4044,7 @@ export const manifestSchema = {
             "type": "object"
           },
           "hook_id": {
-            "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-            "type": "string"
+            "$ref": "#/$defs/id"
           },
           "output_schema": {
             "additionalProperties": false,
@@ -3256,27 +4090,21 @@ export const manifestSchema = {
       "x-unordered": true
     },
     "manifest_digest": {
-      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
-      "type": "string"
+      "$ref": "#/$defs/digest"
     },
     "manifest_revision": {
-      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
-      "type": "string",
-      "x-revision-max": "18446744073709551615"
+      "$ref": "#/$defs/revision"
     },
     "microfrontends": {
       "items": {
         "additionalProperties": false,
         "properties": {
           "artifact_digest": {
-            "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
-            "type": "string"
+            "$ref": "#/$defs/digest"
           },
           "artifact_signatures": {
             "items": {
-              "maxLength": 16384,
-              "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
-              "type": "string"
+              "$ref": "#/$defs/jws"
             },
             "maxItems": 8,
             "minItems": 1,
@@ -3343,9 +4171,7 @@ export const manifestSchema = {
           },
           "required_actions": {
             "items": {
-              "maxLength": 512,
-              "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
-              "type": "string"
+              "$ref": "#/$defs/action_urn"
             },
             "type": "array",
             "uniqueItems": true,
@@ -3356,8 +4182,7 @@ export const manifestSchema = {
             "type": "string"
           },
           "view_id": {
-            "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-            "type": "string"
+            "$ref": "#/$defs/id"
           }
         },
         "required": [
@@ -3381,8 +4206,7 @@ export const manifestSchema = {
       "type": "integer"
     },
     "module_id": {
-      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-      "type": "string"
+      "$ref": "#/$defs/id"
     },
     "module_namespace": {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})+$",
@@ -3393,8 +4217,7 @@ export const manifestSchema = {
       "type": "string"
     },
     "publisher_id": {
-      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-      "type": "string"
+      "$ref": "#/$defs/id"
     },
     "reconciliation": {
       "additionalProperties": false,
@@ -3420,9 +4243,7 @@ export const manifestSchema = {
     },
     "required_capabilities": {
       "items": {
-        "maxLength": 512,
-        "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
-        "type": "string"
+        "$ref": "#/$defs/capability_urn"
       },
       "type": "array",
       "uniqueItems": true,
@@ -3493,9 +4314,7 @@ export const manifestSchema = {
             "type": "string"
           },
           "resource_type": {
-            "maxLength": 512,
-            "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
-            "type": "string"
+            "$ref": "#/$defs/resource_urn"
           }
         },
         "required": [
@@ -3560,9 +4379,7 @@ export const manifestSchema = {
     },
     "signatures": {
       "items": {
-        "maxLength": 16384,
-        "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
-        "type": "string"
+        "$ref": "#/$defs/jws"
       },
       "maxItems": 8,
       "minItems": 1,
@@ -3596,9 +4413,7 @@ export const manifestSchema = {
             "x-unordered": true
           },
           "meter": {
-            "maxLength": 512,
-            "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
-            "type": "string"
+            "$ref": "#/$defs/meter_urn"
           },
           "unit": {
             "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_.-]{0,31}$",
@@ -3656,8 +4471,7 @@ export const manifestSchema = {
           "x-unordered": true
         },
         "workload_id": {
-          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-          "type": "string"
+          "$ref": "#/$defs/id"
         }
       },
       "required": [
@@ -3696,7 +4510,7 @@ export const manifestSchema = {
   ],
   "title": "Manifest",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.manifest.v1"
 } as const;
@@ -3755,25 +4569,177 @@ export const microfrontendCSPSchema = {
   ],
   "title": "MicrofrontendCSP",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.microfrontend-csp.v1"
 } as const;
 
 export const microfrontendDescriptorSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    }
+  },
   "$id": "https://omni.foundation/schemas/microfrontend-descriptor.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
     "artifact_digest": {
-      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
-      "type": "string"
+      "$ref": "#/$defs/digest"
     },
     "artifact_signatures": {
       "items": {
-        "maxLength": 16384,
-        "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
-        "type": "string"
+        "$ref": "#/$defs/jws"
       },
       "maxItems": 8,
       "minItems": 1,
@@ -3840,9 +4806,7 @@ export const microfrontendDescriptorSchema = {
     },
     "required_actions": {
       "items": {
-        "maxLength": 512,
-        "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
-        "type": "string"
+        "$ref": "#/$defs/action_urn"
       },
       "type": "array",
       "uniqueItems": true,
@@ -3853,8 +4817,7 @@ export const microfrontendDescriptorSchema = {
       "type": "string"
     },
     "view_id": {
-      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-      "type": "string"
+      "$ref": "#/$defs/id"
     }
   },
   "required": [
@@ -3868,12 +4831,167 @@ export const microfrontendDescriptorSchema = {
   ],
   "title": "MicrofrontendDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.microfrontend-descriptor.v1"
 } as const;
 
 export const namespaceOwnershipSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    }
+  },
   "$id": "https://omni.foundation/schemas/namespace-ownership.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
@@ -3918,29 +5036,23 @@ export const namespaceOwnershipSchema = {
   "properties": {
     "allowed_prefixes": {
       "items": {
-        "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
-        "type": "string"
+        "$ref": "#/$defs/namespace"
       },
       "type": "array",
       "uniqueItems": true,
       "x-unordered": true
     },
     "delegation_id": {
-      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-      "type": "string"
+      "$ref": "#/$defs/id"
     },
     "delegation_revision": {
-      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
-      "type": "string",
-      "x-revision-max": "18446744073709551615"
+      "$ref": "#/$defs/revision"
     },
     "namespace": {
-      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
-      "type": "string"
+      "$ref": "#/$defs/namespace"
     },
     "owner_publisher_id": {
-      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-      "type": "string"
+      "$ref": "#/$defs/id"
     },
     "scope": {
       "enum": [
@@ -3950,13 +5062,10 @@ export const namespaceOwnershipSchema = {
       "type": "string"
     },
     "tenant_id": {
-      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
-      "type": "string"
+      "$ref": "#/$defs/tenant_id"
     },
     "valid_until": {
-      "format": "date-time",
-      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
-      "type": "string"
+      "$ref": "#/$defs/time"
     }
   },
   "required": [
@@ -3969,7 +5078,7 @@ export const namespaceOwnershipSchema = {
   ],
   "title": "NamespaceOwnership",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.namespace-ownership.v1"
 } as const;
@@ -4134,7 +5243,7 @@ export const problemSchema = {
   ],
   "title": "Problem",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.problem.v1"
 } as const;
@@ -4163,7 +5272,7 @@ export const reconciliationDescriptorSchema = {
   ],
   "title": "ReconciliationDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.reconciliation-descriptor.v1"
 } as const;
@@ -4247,7 +5356,7 @@ export const registrationFactsSchema = {
   ],
   "title": "RegistrationFacts",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.registration-facts.v1"
 } as const;
@@ -4286,12 +5395,167 @@ export const resourceAttributeSchema = {
   ],
   "title": "ResourceAttribute",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.resource-attribute.v1"
 } as const;
 
 export const resourceDescriptorSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    }
+  },
   "$id": "https://omni.foundation/schemas/resource-descriptor.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
@@ -4348,9 +5612,7 @@ export const resourceDescriptorSchema = {
       "type": "string"
     },
     "resource_type": {
-      "maxLength": 512,
-      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
-      "type": "string"
+      "$ref": "#/$defs/resource_urn"
     }
   },
   "required": [
@@ -4361,7 +5623,7 @@ export const resourceDescriptorSchema = {
   ],
   "title": "ResourceDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.resource-descriptor.v1"
 } as const;
@@ -4405,12 +5667,167 @@ export const sdkRequirementSchema = {
   ],
   "title": "SdkRequirement",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.sdk-requirement.v1"
 } as const;
 
 export const usageMeterDescriptorSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    }
+  },
   "$id": "https://omni.foundation/schemas/usage-meter-descriptor.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
@@ -4437,9 +5854,7 @@ export const usageMeterDescriptorSchema = {
       "x-unordered": true
     },
     "meter": {
-      "maxLength": 512,
-      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
-      "type": "string"
+      "$ref": "#/$defs/meter_urn"
     },
     "unit": {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_.-]{0,31}$",
@@ -4463,12 +5878,167 @@ export const usageMeterDescriptorSchema = {
   ],
   "title": "UsageMeterDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.usage-meter-descriptor.v1"
 } as const;
 
 export const workloadDescriptorSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    }
+  },
   "$id": "https://omni.foundation/schemas/workload-descriptor.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
@@ -4500,8 +6070,7 @@ export const workloadDescriptorSchema = {
       "x-unordered": true
     },
     "workload_id": {
-      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
-      "type": "string"
+      "$ref": "#/$defs/id"
     }
   },
   "required": [
@@ -4511,7 +6080,7 @@ export const workloadDescriptorSchema = {
   ],
   "title": "WorkloadDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.workload-descriptor.v1"
 } as const;
@@ -4556,7 +6125,7 @@ export const workloadRegistrationDescriptorPreimageSchema = {
   ],
   "title": "WorkloadRegistrationDescriptorPreimage",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.workload-registration-descriptor-preimage.v1"
 } as const;
@@ -4617,7 +6186,7 @@ export const workloadRegistrationDescriptorSchema = {
   ],
   "title": "WorkloadRegistrationDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "x-contract-version": "1.0",
   "x-source-id": "schema.workload-registration-descriptor.v1"
 } as const;
@@ -4683,45 +6252,45 @@ export const schemasByTitle = {
 export type SchemaTitle = keyof typeof schemasByTitle;
 
 export type ActionDescriptor = {
-  readonly "action": string;
-  readonly "approval_template_id": string | null;
-  readonly "approval_template_revision": string | null;
+  readonly "action": ActionDescriptorActionUrn;
+  readonly "approval_template_id": ActionDescriptorId | null;
+  readonly "approval_template_revision": ActionDescriptorRevision | null;
   readonly "declared_category": ("PUBLIC_NONSECURITY" | "LOCAL_READ" | "LOCAL_WRITE" | "FRESH_SENSITIVE" | "CRITICAL_APPROVAL") & string;
   readonly "idempotency_required": boolean;
   readonly "max_stale_ms": number;
-  readonly "request_schema": string;
-  readonly "resource_type": string;
+  readonly "request_schema": ActionDescriptorDigest;
+  readonly "resource_type": ActionDescriptorResourceUrn;
   readonly "side_effect": boolean;
 };
 
 export type ApiDescriptor = {
-  readonly "api_id": string;
+  readonly "api_id": ApiDescriptorId;
   readonly "api_version": string;
   readonly "base_uri": string;
   readonly "operations": ReadonlyArray<{
-  readonly "action": string;
+  readonly "action": ApiDescriptorActionUrn;
   readonly "mcp_method"?: string;
   readonly "method"?: ("GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE") & string;
-  readonly "operation_id": string;
+  readonly "operation_id": ApiDescriptorId;
   readonly "path"?: string;
-  readonly "ws_message_type"?: string;
+  readonly "ws_message_type"?: ApiDescriptorId;
 }>;
   readonly "protocol": ("HTTP" | "MCP" | "WEBSOCKET") & string;
 };
 
 export type ApiOperation = {
-  readonly "action": string;
+  readonly "action": ApiOperationActionUrn;
   readonly "mcp_method"?: string;
   readonly "method"?: ("GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE") & string;
-  readonly "operation_id": string;
+  readonly "operation_id": ApiOperationId;
   readonly "path"?: string;
-  readonly "ws_message_type"?: string;
+  readonly "ws_message_type"?: ApiOperationId;
 };
 
 export type ApprovalRequestOperation = {
-  readonly "approval_operation_digest": string;
-  readonly "approval_request_action": string;
-  readonly "target_scope_digest": string;
+  readonly "approval_operation_digest": ApprovalRequestOperationDigest;
+  readonly "approval_request_action": ApprovalRequestOperationActionUrn;
+  readonly "target_scope_digest": ApprovalRequestOperationDigest;
 };
 
 export type CommonTypes = {
@@ -4729,116 +6298,56 @@ export type CommonTypes = {
 };
 
 export type DataSchema = {
-  readonly "schema": ({
-  readonly "description"?: string;
-  readonly "maxLength"?: number;
-  readonly "maximum"?: number;
-  readonly "minLength"?: number;
-  readonly "minimum"?: number;
-  readonly "type": ("string" | "number" | "integer" | "boolean" | "null") & string;
-}) | ({
-  readonly "additionalProperties": false;
-  readonly "description"?: string;
-  readonly "properties": Readonly<Record<string, string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | ({
-  readonly "description"?: string;
-  readonly "maxLength"?: number;
-  readonly "maximum"?: number;
-  readonly "minLength"?: number;
-  readonly "minimum"?: number;
-  readonly "type": ("string" | "number" | "integer" | "boolean" | "null") & string;
-})>>;
-  readonly "required"?: ReadonlyArray<string>;
-  readonly "type": "object";
-});
-  readonly "schema_digest": string;
+  readonly "schema": DataSchemaSchemaNode;
+  readonly "schema_digest": DataSchemaDigest;
 };
 
 export type EffectiveActionDescriptor = {
-  readonly "action": string;
-  readonly "action_descriptor_digest": string;
-  readonly "approval_request_action": string | null;
+  readonly "action": EffectiveActionDescriptorActionUrn;
+  readonly "action_descriptor_digest": EffectiveActionDescriptorDigest;
+  readonly "approval_request_action": EffectiveActionDescriptorActionUrn | null;
   readonly "approval_request_field_projection": {
   readonly "fields": ReadonlyArray<string>;
 } | null;
-  readonly "approval_template_id": string | null;
-  readonly "approval_template_revision": string | null;
+  readonly "approval_template_id": EffectiveActionDescriptorId | null;
+  readonly "approval_template_revision": EffectiveActionDescriptorRevision | null;
   readonly "contract_version": "1.0" & string;
   readonly "declared_category": ("PUBLIC_NONSECURITY" | "LOCAL_READ" | "LOCAL_WRITE" | "FRESH_SENSITIVE" | "CRITICAL_APPROVAL") & string;
   readonly "effective_category": ("PUBLIC_NONSECURITY" | "LOCAL_READ" | "LOCAL_WRITE" | "FRESH_SENSITIVE" | "CRITICAL_APPROVAL") & string;
   readonly "effective_max_stale_ms": number;
-  readonly "effective_revision": string;
-  readonly "manifest_digest": string;
-  readonly "oa_capability": string | null;
-  readonly "resource_type": string;
+  readonly "effective_revision": EffectiveActionDescriptorRevision;
+  readonly "manifest_digest": EffectiveActionDescriptorDigest;
+  readonly "oa_capability": EffectiveActionDescriptorCapabilityUrn | null;
+  readonly "resource_type": EffectiveActionDescriptorResourceUrn;
   readonly "schema": "omni.foundation.effective-action-descriptor.v1" & string;
 };
 
 export type EnvironmentBinding = {
   readonly "endpoint_allowlist": ReadonlyArray<string>;
-  readonly "environment_id": string;
-  readonly "expected_config_digest"?: string | null;
+  readonly "environment_id": EnvironmentBindingId;
+  readonly "expected_config_digest"?: EnvironmentBindingDigest | null;
   readonly "issuer_allowlist": ReadonlyArray<string>;
 };
 
 export type EventDescriptor = {
   readonly "aggregate_type": string;
   readonly "data_schema": {
-  readonly "schema": ({
-  readonly "description"?: string;
-  readonly "maxLength"?: number;
-  readonly "maximum"?: number;
-  readonly "minLength"?: number;
-  readonly "minimum"?: number;
-  readonly "type": ("string" | "number" | "integer" | "boolean" | "null") & string;
-}) | ({
-  readonly "additionalProperties": false;
-  readonly "description"?: string;
-  readonly "properties": Readonly<Record<string, string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | ({
-  readonly "description"?: string;
-  readonly "maxLength"?: number;
-  readonly "maximum"?: number;
-  readonly "minLength"?: number;
-  readonly "minimum"?: number;
-  readonly "type": ("string" | "number" | "integer" | "boolean" | "null") & string;
-})>>;
-  readonly "required"?: ReadonlyArray<string>;
-  readonly "type": "object";
-});
-  readonly "schema_digest": string;
+  readonly "schema": EventDescriptorSchemaNode;
+  readonly "schema_digest": EventDescriptorDigest;
 };
   readonly "event_type": string;
 };
 
-export type EventSchema = ({
-  readonly "description"?: string;
-  readonly "maxLength"?: number;
-  readonly "maximum"?: number;
-  readonly "minLength"?: number;
-  readonly "minimum"?: number;
-  readonly "type": ("string" | "number" | "integer" | "boolean" | "null") & string;
-}) | ({
-  readonly "additionalProperties": false;
-  readonly "description"?: string;
-  readonly "properties": Readonly<Record<string, string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | ({
-  readonly "description"?: string;
-  readonly "maxLength"?: number;
-  readonly "maximum"?: number;
-  readonly "minLength"?: number;
-  readonly "minimum"?: number;
-  readonly "type": ("string" | "number" | "integer" | "boolean" | "null") & string;
-})>>;
-  readonly "required"?: ReadonlyArray<string>;
-  readonly "type": "object";
-});
+export type EventSchema = EventSchemaSchemaNode;
 
 export type HookDescriptor = {
-  readonly "actions": ReadonlyArray<string>;
-  readonly "approval_template_id": string | null;
-  readonly "approval_template_revision": string | null;
+  readonly "actions": ReadonlyArray<HookDescriptorActionUrn>;
+  readonly "approval_template_id": HookDescriptorId | null;
+  readonly "approval_template_revision": HookDescriptorRevision | null;
   readonly "expression": {
   readonly "operator": "TRUE" & string;
 };
-  readonly "hook_id": string;
+  readonly "hook_id": HookDescriptorId;
   readonly "output_schema": {
   readonly "fields": ReadonlyArray<string>;
 };
@@ -4848,96 +6357,76 @@ export type HookDescriptor = {
 export type ManifestSet = {
   readonly "contract_version": "1.0" & string;
   readonly "entries": ReadonlyArray<{
-  readonly "action": string;
-  readonly "manifest_digest": string;
-  readonly "manifest_revision": string;
-  readonly "module_id": string;
-  readonly "publisher_id": string;
+  readonly "action": ManifestSetActionUrn;
+  readonly "manifest_digest": ManifestSetDigest;
+  readonly "manifest_revision": ManifestSetRevision;
+  readonly "module_id": ManifestSetId;
+  readonly "publisher_id": ManifestSetId;
 }>;
   readonly "schema": "omni.foundation.manifest-set.v1" & string;
 };
 
 export type Manifest = {
   readonly "actions": ReadonlyArray<{
-  readonly "action": string;
-  readonly "approval_template_id": string | null;
-  readonly "approval_template_revision": string | null;
+  readonly "action": ManifestActionUrn;
+  readonly "approval_template_id": ManifestId | null;
+  readonly "approval_template_revision": ManifestRevision | null;
   readonly "declared_category": ("PUBLIC_NONSECURITY" | "LOCAL_READ" | "LOCAL_WRITE" | "FRESH_SENSITIVE" | "CRITICAL_APPROVAL") & string;
   readonly "idempotency_required": boolean;
   readonly "max_stale_ms": number;
-  readonly "request_schema": string;
-  readonly "resource_type": string;
+  readonly "request_schema": ManifestDigest;
+  readonly "resource_type": ManifestResourceUrn;
   readonly "side_effect": boolean;
 }>;
   readonly "apis": ReadonlyArray<{
-  readonly "api_id": string;
+  readonly "api_id": ManifestId;
   readonly "api_version": string;
   readonly "base_uri": string;
   readonly "operations": ReadonlyArray<{
-  readonly "action": string;
+  readonly "action": ManifestActionUrn;
   readonly "mcp_method"?: string;
   readonly "method"?: ("GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE") & string;
-  readonly "operation_id": string;
+  readonly "operation_id": ManifestId;
   readonly "path"?: string;
-  readonly "ws_message_type"?: string;
+  readonly "ws_message_type"?: ManifestId;
 }>;
   readonly "protocol": ("HTTP" | "MCP" | "WEBSOCKET") & string;
 }>;
   readonly "contract_version": "1.0" & string;
-  readonly "created_at": string;
+  readonly "created_at": ManifestTime;
   readonly "environment_bindings"?: ReadonlyArray<{
   readonly "endpoint_allowlist": ReadonlyArray<string>;
-  readonly "environment_id": string;
-  readonly "expected_config_digest"?: string | null;
+  readonly "environment_id": ManifestId;
+  readonly "expected_config_digest"?: ManifestDigest | null;
   readonly "issuer_allowlist": ReadonlyArray<string>;
 }>;
   readonly "events": ReadonlyArray<{
   readonly "aggregate_type": string;
   readonly "data_schema": {
-  readonly "schema": ({
-  readonly "description"?: string;
-  readonly "maxLength"?: number;
-  readonly "maximum"?: number;
-  readonly "minLength"?: number;
-  readonly "minimum"?: number;
-  readonly "type": ("string" | "number" | "integer" | "boolean" | "null") & string;
-}) | ({
-  readonly "additionalProperties": false;
-  readonly "description"?: string;
-  readonly "properties": Readonly<Record<string, string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | ({
-  readonly "description"?: string;
-  readonly "maxLength"?: number;
-  readonly "maximum"?: number;
-  readonly "minLength"?: number;
-  readonly "minimum"?: number;
-  readonly "type": ("string" | "number" | "integer" | "boolean" | "null") & string;
-})>>;
-  readonly "required"?: ReadonlyArray<string>;
-  readonly "type": "object";
-});
-  readonly "schema_digest": string;
+  readonly "schema": ManifestSchemaNode;
+  readonly "schema_digest": ManifestDigest;
 };
   readonly "event_type": string;
 }>;
-  readonly "extensions": Readonly<Record<string, string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>)>>;
+  readonly "extensions": Readonly<Record<string, ManifestJson>>;
   readonly "hooks": ReadonlyArray<{
-  readonly "actions": ReadonlyArray<string>;
-  readonly "approval_template_id": string | null;
-  readonly "approval_template_revision": string | null;
+  readonly "actions": ReadonlyArray<ManifestActionUrn>;
+  readonly "approval_template_id": ManifestId | null;
+  readonly "approval_template_revision": ManifestRevision | null;
   readonly "expression": {
   readonly "operator": "TRUE" & string;
 };
-  readonly "hook_id": string;
+  readonly "hook_id": ManifestId;
   readonly "output_schema": {
   readonly "fields": ReadonlyArray<string>;
 };
   readonly "point": ("PRE_DECISION" | "POST_DECISION" | "FIELD_PROJECTION" | "REQUIRE_APPROVAL") & string;
 }>;
-  readonly "manifest_digest": string;
-  readonly "manifest_revision": string;
+  readonly "manifest_digest": ManifestDigest;
+  readonly "manifest_revision": ManifestRevision;
   readonly "microfrontends": ReadonlyArray<{
-  readonly "artifact_digest": string;
-  readonly "artifact_signatures": ReadonlyArray<string>;
+  readonly "artifact_digest": ManifestDigest;
+  readonly "artifact_signatures": ReadonlyArray<ManifestJws>;
   readonly "csp": {
   readonly "connect_src": ReadonlyArray<string>;
   readonly "img_src": ReadonlyArray<string>;
@@ -4945,20 +6434,20 @@ export type Manifest = {
   readonly "style_src": ReadonlyArray<string>;
 };
   readonly "entry_uri": string;
-  readonly "required_actions": ReadonlyArray<string>;
+  readonly "required_actions": ReadonlyArray<ManifestActionUrn>;
   readonly "shell_api_range": string;
-  readonly "view_id": string;
+  readonly "view_id": ManifestId;
 }>;
   readonly "min_reader_minor": number;
-  readonly "module_id": string;
+  readonly "module_id": ManifestId;
   readonly "module_namespace": string;
   readonly "module_version": string;
-  readonly "publisher_id": string;
+  readonly "publisher_id": ManifestId;
   readonly "reconciliation": {
   readonly "idempotency_scope": ("MODULE" | "ENVIRONMENT") & string;
   readonly "max_clock_skew_ms": number;
 };
-  readonly "required_capabilities": ReadonlyArray<string>;
+  readonly "required_capabilities": ReadonlyArray<ManifestCapabilityUrn>;
   readonly "required_features": ReadonlyArray<string>;
   readonly "resources": ReadonlyArray<{
   readonly "attributes": ReadonlyArray<{
@@ -4969,7 +6458,7 @@ export type Manifest = {
 }>;
   readonly "data_scope_features": ReadonlyArray<string>;
   readonly "display_name": string;
-  readonly "resource_type": string;
+  readonly "resource_type": ManifestResourceUrn;
 }>;
   readonly "schema": "omni.foundation.manifest.v1" & string;
   readonly "sdk_requirements": ReadonlyArray<{
@@ -4979,12 +6468,12 @@ export type Manifest = {
   readonly "package_name": string;
   readonly "package_version": string;
 }>;
-  readonly "signatures": ReadonlyArray<string>;
+  readonly "signatures": ReadonlyArray<ManifestJws>;
   readonly "usage_meters": ReadonlyArray<{
   readonly "aggregation": ("SUM" | "MAX" | "LAST") & string;
   readonly "correction_policy": "REVERSAL_ADJUSTMENT_V1" & string;
   readonly "dimensions": ReadonlyArray<string>;
-  readonly "meter": string;
+  readonly "meter": ManifestMeterUrn;
   readonly "unit": string;
   readonly "value_type": ("INTEGER" | "DECIMAL_STRING") & string;
 }>;
@@ -4992,7 +6481,7 @@ export type Manifest = {
   readonly "default_audiences": ReadonlyArray<string>;
   readonly "issuer": string;
   readonly "key_thumbprints"?: ReadonlyArray<string>;
-  readonly "workload_id": string;
+  readonly "workload_id": ManifestId;
 };
 };
 
@@ -5004,8 +6493,8 @@ export type MicrofrontendCSP = {
 };
 
 export type MicrofrontendDescriptor = {
-  readonly "artifact_digest": string;
-  readonly "artifact_signatures": ReadonlyArray<string>;
+  readonly "artifact_digest": MicrofrontendDescriptorDigest;
+  readonly "artifact_signatures": ReadonlyArray<MicrofrontendDescriptorJws>;
   readonly "csp": {
   readonly "connect_src": ReadonlyArray<string>;
   readonly "img_src": ReadonlyArray<string>;
@@ -5013,20 +6502,20 @@ export type MicrofrontendDescriptor = {
   readonly "style_src": ReadonlyArray<string>;
 };
   readonly "entry_uri": string;
-  readonly "required_actions": ReadonlyArray<string>;
+  readonly "required_actions": ReadonlyArray<MicrofrontendDescriptorActionUrn>;
   readonly "shell_api_range": string;
-  readonly "view_id": string;
+  readonly "view_id": MicrofrontendDescriptorId;
 };
 
 export type NamespaceOwnership = ({
-  readonly "allowed_prefixes": ReadonlyArray<string>;
-  readonly "delegation_id"?: string;
-  readonly "delegation_revision": string;
-  readonly "namespace": string;
-  readonly "owner_publisher_id": string;
+  readonly "allowed_prefixes": ReadonlyArray<NamespaceOwnershipNamespace>;
+  readonly "delegation_id"?: NamespaceOwnershipId;
+  readonly "delegation_revision": NamespaceOwnershipRevision;
+  readonly "namespace": NamespaceOwnershipNamespace;
+  readonly "owner_publisher_id": NamespaceOwnershipId;
   readonly "scope": ("GLOBAL" | "TENANT") & string;
-  readonly "tenant_id"?: string;
-  readonly "valid_until": string;
+  readonly "tenant_id"?: NamespaceOwnershipTenantId;
+  readonly "valid_until": NamespaceOwnershipTime;
 });
 
 export type Problem = ({
@@ -5080,7 +6569,7 @@ export type ResourceDescriptor = {
 }>;
   readonly "data_scope_features": ReadonlyArray<string>;
   readonly "display_name": string;
-  readonly "resource_type": string;
+  readonly "resource_type": ResourceDescriptorResourceUrn;
 };
 
 export type SdkRequirement = {
@@ -5095,7 +6584,7 @@ export type UsageMeterDescriptor = {
   readonly "aggregation": ("SUM" | "MAX" | "LAST") & string;
   readonly "correction_policy": "REVERSAL_ADJUSTMENT_V1" & string;
   readonly "dimensions": ReadonlyArray<string>;
-  readonly "meter": string;
+  readonly "meter": UsageMeterDescriptorMeterUrn;
   readonly "unit": string;
   readonly "value_type": ("INTEGER" | "DECIMAL_STRING") & string;
 };
@@ -5104,7 +6593,7 @@ export type WorkloadDescriptor = {
   readonly "default_audiences": ReadonlyArray<string>;
   readonly "issuer": string;
   readonly "key_thumbprints"?: ReadonlyArray<string>;
-  readonly "workload_id": string;
+  readonly "workload_id": WorkloadDescriptorId;
 };
 
 export type WorkloadRegistrationDescriptorPreimage = {
@@ -5126,6 +6615,110 @@ export type WorkloadRegistrationDescriptor = {
   readonly "workload_id": string;
   readonly "workload_key_thumbprint": string;
 };
+
+export type ActionDescriptorActionUrn = string;
+
+export type ActionDescriptorCapabilityUrn = string;
+
+export type ActionDescriptorDigest = string;
+
+export type ActionDescriptorId = string;
+
+export type ActionDescriptorJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type ActionDescriptorJws = string;
+
+export type ActionDescriptorMeterUrn = string;
+
+export type ActionDescriptorNamespace = string;
+
+export type ActionDescriptorResourceUrn = string;
+
+export type ActionDescriptorRevision = string;
+
+export type ActionDescriptorSemver = string;
+
+export type ActionDescriptorTenantId = string;
+
+export type ActionDescriptorTime = string;
+
+export type ApiDescriptorActionUrn = string;
+
+export type ApiDescriptorCapabilityUrn = string;
+
+export type ApiDescriptorDigest = string;
+
+export type ApiDescriptorId = string;
+
+export type ApiDescriptorJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type ApiDescriptorJws = string;
+
+export type ApiDescriptorMeterUrn = string;
+
+export type ApiDescriptorNamespace = string;
+
+export type ApiDescriptorResourceUrn = string;
+
+export type ApiDescriptorRevision = string;
+
+export type ApiDescriptorSemver = string;
+
+export type ApiDescriptorTenantId = string;
+
+export type ApiDescriptorTime = string;
+
+export type ApiOperationActionUrn = string;
+
+export type ApiOperationCapabilityUrn = string;
+
+export type ApiOperationDigest = string;
+
+export type ApiOperationId = string;
+
+export type ApiOperationJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type ApiOperationJws = string;
+
+export type ApiOperationMeterUrn = string;
+
+export type ApiOperationNamespace = string;
+
+export type ApiOperationResourceUrn = string;
+
+export type ApiOperationRevision = string;
+
+export type ApiOperationSemver = string;
+
+export type ApiOperationTenantId = string;
+
+export type ApiOperationTime = string;
+
+export type ApprovalRequestOperationActionUrn = string;
+
+export type ApprovalRequestOperationCapabilityUrn = string;
+
+export type ApprovalRequestOperationDigest = string;
+
+export type ApprovalRequestOperationId = string;
+
+export type ApprovalRequestOperationJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type ApprovalRequestOperationJws = string;
+
+export type ApprovalRequestOperationMeterUrn = string;
+
+export type ApprovalRequestOperationNamespace = string;
+
+export type ApprovalRequestOperationResourceUrn = string;
+
+export type ApprovalRequestOperationRevision = string;
+
+export type ApprovalRequestOperationSemver = string;
+
+export type ApprovalRequestOperationTenantId = string;
+
+export type ApprovalRequestOperationTime = string;
 
 export type CommonTypesActionUrn = string;
 
@@ -5153,27 +6746,401 @@ export type CommonTypesTenantId = string;
 
 export type CommonTypesTime = string;
 
-export type DataSchemaScalarSchema = ({
+export type DataSchemaSchemaNode = ({
   readonly "description"?: string;
   readonly "maxLength"?: number;
   readonly "maximum"?: number;
   readonly "minLength"?: number;
   readonly "minimum"?: number;
   readonly "type": ("string" | "number" | "integer" | "boolean" | "null") & string;
-}) | ({
+}) | {
+  readonly "description"?: string;
+  readonly "items": DataSchemaSchemaNode;
+  readonly "maxItems"?: number;
+  readonly "minItems"?: number;
+  readonly "type": "array";
+} | {
   readonly "additionalProperties": false;
   readonly "description"?: string;
-  readonly "properties": Readonly<Record<string, string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | ({
+  readonly "properties": Readonly<Record<string, DataSchemaSchemaNode>>;
+  readonly "required"?: ReadonlyArray<string>;
+  readonly "type": "object";
+};
+
+export type DataSchemaActionUrn = string;
+
+export type DataSchemaCapabilityUrn = string;
+
+export type DataSchemaDigest = string;
+
+export type DataSchemaId = string;
+
+export type DataSchemaJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type DataSchemaJws = string;
+
+export type DataSchemaMeterUrn = string;
+
+export type DataSchemaNamespace = string;
+
+export type DataSchemaResourceUrn = string;
+
+export type DataSchemaRevision = string;
+
+export type DataSchemaSemver = string;
+
+export type DataSchemaTenantId = string;
+
+export type DataSchemaTime = string;
+
+export type EffectiveActionDescriptorActionUrn = string;
+
+export type EffectiveActionDescriptorCapabilityUrn = string;
+
+export type EffectiveActionDescriptorDigest = string;
+
+export type EffectiveActionDescriptorId = string;
+
+export type EffectiveActionDescriptorJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type EffectiveActionDescriptorJws = string;
+
+export type EffectiveActionDescriptorMeterUrn = string;
+
+export type EffectiveActionDescriptorNamespace = string;
+
+export type EffectiveActionDescriptorResourceUrn = string;
+
+export type EffectiveActionDescriptorRevision = string;
+
+export type EffectiveActionDescriptorSemver = string;
+
+export type EffectiveActionDescriptorTenantId = string;
+
+export type EffectiveActionDescriptorTime = string;
+
+export type EnvironmentBindingActionUrn = string;
+
+export type EnvironmentBindingCapabilityUrn = string;
+
+export type EnvironmentBindingDigest = string;
+
+export type EnvironmentBindingId = string;
+
+export type EnvironmentBindingJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type EnvironmentBindingJws = string;
+
+export type EnvironmentBindingMeterUrn = string;
+
+export type EnvironmentBindingNamespace = string;
+
+export type EnvironmentBindingResourceUrn = string;
+
+export type EnvironmentBindingRevision = string;
+
+export type EnvironmentBindingSemver = string;
+
+export type EnvironmentBindingTenantId = string;
+
+export type EnvironmentBindingTime = string;
+
+export type EventDescriptorSchemaNode = ({
   readonly "description"?: string;
   readonly "maxLength"?: number;
   readonly "maximum"?: number;
   readonly "minLength"?: number;
   readonly "minimum"?: number;
   readonly "type": ("string" | "number" | "integer" | "boolean" | "null") & string;
-})>>;
+}) | {
+  readonly "description"?: string;
+  readonly "items": EventDescriptorSchemaNode;
+  readonly "maxItems"?: number;
+  readonly "minItems"?: number;
+  readonly "type": "array";
+} | {
+  readonly "additionalProperties": false;
+  readonly "description"?: string;
+  readonly "properties": Readonly<Record<string, EventDescriptorSchemaNode>>;
   readonly "required"?: ReadonlyArray<string>;
   readonly "type": "object";
-});
+};
+
+export type EventDescriptorActionUrn = string;
+
+export type EventDescriptorCapabilityUrn = string;
+
+export type EventDescriptorDigest = string;
+
+export type EventDescriptorId = string;
+
+export type EventDescriptorJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type EventDescriptorJws = string;
+
+export type EventDescriptorMeterUrn = string;
+
+export type EventDescriptorNamespace = string;
+
+export type EventDescriptorResourceUrn = string;
+
+export type EventDescriptorRevision = string;
+
+export type EventDescriptorSemver = string;
+
+export type EventDescriptorTenantId = string;
+
+export type EventDescriptorTime = string;
+
+export type EventSchemaSchemaNode = ({
+  readonly "description"?: string;
+  readonly "maxLength"?: number;
+  readonly "maximum"?: number;
+  readonly "minLength"?: number;
+  readonly "minimum"?: number;
+  readonly "type": ("string" | "number" | "integer" | "boolean" | "null") & string;
+}) | {
+  readonly "description"?: string;
+  readonly "items": EventSchemaSchemaNode;
+  readonly "maxItems"?: number;
+  readonly "minItems"?: number;
+  readonly "type": "array";
+} | {
+  readonly "additionalProperties": false;
+  readonly "description"?: string;
+  readonly "properties": Readonly<Record<string, EventSchemaSchemaNode>>;
+  readonly "required"?: ReadonlyArray<string>;
+  readonly "type": "object";
+};
+
+export type HookDescriptorActionUrn = string;
+
+export type HookDescriptorCapabilityUrn = string;
+
+export type HookDescriptorDigest = string;
+
+export type HookDescriptorId = string;
+
+export type HookDescriptorJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type HookDescriptorJws = string;
+
+export type HookDescriptorMeterUrn = string;
+
+export type HookDescriptorNamespace = string;
+
+export type HookDescriptorResourceUrn = string;
+
+export type HookDescriptorRevision = string;
+
+export type HookDescriptorSemver = string;
+
+export type HookDescriptorTenantId = string;
+
+export type HookDescriptorTime = string;
+
+export type ManifestSetActionUrn = string;
+
+export type ManifestSetCapabilityUrn = string;
+
+export type ManifestSetDigest = string;
+
+export type ManifestSetId = string;
+
+export type ManifestSetJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type ManifestSetJws = string;
+
+export type ManifestSetMeterUrn = string;
+
+export type ManifestSetNamespace = string;
+
+export type ManifestSetResourceUrn = string;
+
+export type ManifestSetRevision = string;
+
+export type ManifestSetSemver = string;
+
+export type ManifestSetTenantId = string;
+
+export type ManifestSetTime = string;
+
+export type ManifestSchemaNode = ({
+  readonly "description"?: string;
+  readonly "maxLength"?: number;
+  readonly "maximum"?: number;
+  readonly "minLength"?: number;
+  readonly "minimum"?: number;
+  readonly "type": ("string" | "number" | "integer" | "boolean" | "null") & string;
+}) | {
+  readonly "description"?: string;
+  readonly "items": ManifestSchemaNode;
+  readonly "maxItems"?: number;
+  readonly "minItems"?: number;
+  readonly "type": "array";
+} | {
+  readonly "additionalProperties": false;
+  readonly "description"?: string;
+  readonly "properties": Readonly<Record<string, ManifestSchemaNode>>;
+  readonly "required"?: ReadonlyArray<string>;
+  readonly "type": "object";
+};
+
+export type ManifestActionUrn = string;
+
+export type ManifestCapabilityUrn = string;
+
+export type ManifestDigest = string;
+
+export type ManifestId = string;
+
+export type ManifestJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type ManifestJws = string;
+
+export type ManifestMeterUrn = string;
+
+export type ManifestNamespace = string;
+
+export type ManifestResourceUrn = string;
+
+export type ManifestRevision = string;
+
+export type ManifestSemver = string;
+
+export type ManifestTenantId = string;
+
+export type ManifestTime = string;
+
+export type MicrofrontendDescriptorActionUrn = string;
+
+export type MicrofrontendDescriptorCapabilityUrn = string;
+
+export type MicrofrontendDescriptorDigest = string;
+
+export type MicrofrontendDescriptorId = string;
+
+export type MicrofrontendDescriptorJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type MicrofrontendDescriptorJws = string;
+
+export type MicrofrontendDescriptorMeterUrn = string;
+
+export type MicrofrontendDescriptorNamespace = string;
+
+export type MicrofrontendDescriptorResourceUrn = string;
+
+export type MicrofrontendDescriptorRevision = string;
+
+export type MicrofrontendDescriptorSemver = string;
+
+export type MicrofrontendDescriptorTenantId = string;
+
+export type MicrofrontendDescriptorTime = string;
+
+export type NamespaceOwnershipActionUrn = string;
+
+export type NamespaceOwnershipCapabilityUrn = string;
+
+export type NamespaceOwnershipDigest = string;
+
+export type NamespaceOwnershipId = string;
+
+export type NamespaceOwnershipJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type NamespaceOwnershipJws = string;
+
+export type NamespaceOwnershipMeterUrn = string;
+
+export type NamespaceOwnershipNamespace = string;
+
+export type NamespaceOwnershipResourceUrn = string;
+
+export type NamespaceOwnershipRevision = string;
+
+export type NamespaceOwnershipSemver = string;
+
+export type NamespaceOwnershipTenantId = string;
+
+export type NamespaceOwnershipTime = string;
+
+export type ResourceDescriptorActionUrn = string;
+
+export type ResourceDescriptorCapabilityUrn = string;
+
+export type ResourceDescriptorDigest = string;
+
+export type ResourceDescriptorId = string;
+
+export type ResourceDescriptorJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type ResourceDescriptorJws = string;
+
+export type ResourceDescriptorMeterUrn = string;
+
+export type ResourceDescriptorNamespace = string;
+
+export type ResourceDescriptorResourceUrn = string;
+
+export type ResourceDescriptorRevision = string;
+
+export type ResourceDescriptorSemver = string;
+
+export type ResourceDescriptorTenantId = string;
+
+export type ResourceDescriptorTime = string;
+
+export type UsageMeterDescriptorActionUrn = string;
+
+export type UsageMeterDescriptorCapabilityUrn = string;
+
+export type UsageMeterDescriptorDigest = string;
+
+export type UsageMeterDescriptorId = string;
+
+export type UsageMeterDescriptorJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type UsageMeterDescriptorJws = string;
+
+export type UsageMeterDescriptorMeterUrn = string;
+
+export type UsageMeterDescriptorNamespace = string;
+
+export type UsageMeterDescriptorResourceUrn = string;
+
+export type UsageMeterDescriptorRevision = string;
+
+export type UsageMeterDescriptorSemver = string;
+
+export type UsageMeterDescriptorTenantId = string;
+
+export type UsageMeterDescriptorTime = string;
+
+export type WorkloadDescriptorActionUrn = string;
+
+export type WorkloadDescriptorCapabilityUrn = string;
+
+export type WorkloadDescriptorDigest = string;
+
+export type WorkloadDescriptorId = string;
+
+export type WorkloadDescriptorJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type WorkloadDescriptorJws = string;
+
+export type WorkloadDescriptorMeterUrn = string;
+
+export type WorkloadDescriptorNamespace = string;
+
+export type WorkloadDescriptorResourceUrn = string;
+
+export type WorkloadDescriptorRevision = string;
+
+export type WorkloadDescriptorSemver = string;
+
+export type WorkloadDescriptorTenantId = string;
+
+export type WorkloadDescriptorTime = string;
 
 export const descriptorPreimageSchema = workloadRegistrationDescriptorPreimageSchema;
 
