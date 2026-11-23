@@ -9,6 +9,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
+from urllib.parse import urlsplit
 
 from jsonschema import Draft202012Validator, SchemaError
 from openapi_spec_validator import validate as validate_openapi
@@ -275,10 +276,10 @@ def _openapi_component_schema(schema: dict[str, Any], component_name: str) -> di
     """Make component-local `$defs` resolvable to openapi-spec-validator."""
 
     value = copy.deepcopy(schema)
+    value.pop("$id", None)
     if "$defs" not in value:
         return value
     prefix = f"#/components/schemas/{component_name}"
-    value["$id"] = prefix
 
     def rewrite(item: Any) -> Any:
         if isinstance(item, list):
@@ -292,6 +293,25 @@ def _openapi_component_schema(schema: dict[str, Any], component_name: str) -> di
         return result
 
     return rewrite(value)
+
+
+def validate_openapi_components(openapi: dict[str, Any]) -> None:
+    """Validate component schemas and forbid non-empty component $id fragments."""
+
+    components = openapi.get("components", {}).get("schemas", {})
+    if not isinstance(components, dict):
+        _fail("OpenAPI component schemas must be an object")
+    for name, schema in components.items():
+        if not isinstance(schema, dict):
+            _fail(f"OpenAPI component schema is not an object: {name}")
+        identifier = schema.get("$id")
+        if isinstance(identifier, str) and urlsplit(identifier).fragment:
+            _fail(f"OpenAPI component $id must not contain a non-empty fragment: {name}")
+        try:
+            Draft202012Validator.check_schema(schema)
+        except SchemaError as error:
+            raise ContractError("invalid_request", f"invalid OpenAPI component schema: {name}") from error
+    validate_openapi(openapi)
 
 
 def _artifact_path(value: Any, prefix: str) -> str:
@@ -999,7 +1019,7 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
             },
         },
     }
-    validate_openapi(openapi)
+    validate_openapi_components(openapi)
     contents["openapi/foundation.json"] = _json_bytes(openapi)
     artifacts = [
         {**item, "sha256": "sha256:" + hashlib.sha256(contents[item["path"]]).hexdigest()}
@@ -1104,4 +1124,4 @@ def validate_catalog(catalog_path: Path) -> None:
     for relative, content in expected.items():
         if relative.startswith("json-schema/"):
             Draft202012Validator.check_schema(json.loads(content))
-    validate_openapi(json.loads(expected["openapi/foundation.json"]))
+    validate_openapi_components(json.loads(expected["openapi/foundation.json"]))

@@ -25,6 +25,7 @@ import {
   registrationFactsSchema,
   schemasByPath,
   schemasByTitle,
+  sourceDigests,
 } from "../dist/_generated/index.js";
 
 const execute = promisify(execFile);
@@ -71,6 +72,24 @@ test("generated CommonTypes time schema rejects year zero and requires milliseco
   assert.equal(validateTime("0000-01-01T00:00:00.000Z"), false);
   assert.equal(validateTime("2026-11-23T10:00:00Z"), false);
   assert.equal(validateTime("2026-11-23T10:00:00.0000Z"), false);
+});
+
+test("OpenAPI components are self-contained without root $id fields", async () => {
+  assert.equal(
+    sourceDigests.catalog.sha256,
+    "sha256:5da721e24356dc6dd7931e75c1dd5613692cf72c3cba4f4a57dda0bb716fae90",
+  );
+  const artifact = generatedCatalog.artifacts.find((candidate) => candidate.kind === "openapi");
+  assert.ok(artifact);
+  assert.equal(artifact.sha256, "sha256:98ad5fdc163869b7e3b8e82cf9573116254c35a36abea218a17a948a3b667fde");
+  const document = JSON.parse(await readFile(
+    path.join(repositoryRoot, "contract/generated", artifact.path),
+    "utf8",
+  ));
+  const components = document.components.schemas;
+  assert.equal(Object.keys(components).length, 26);
+  assert.equal(Object.values(components).filter((schema) => Object.hasOwn(schema, "$defs")).length, 18);
+  assert.equal(Object.values(components).filter((schema) => Object.hasOwn(schema, "$id")).length, 0);
 });
 
 test("generator derives new schemas, $defs refs, unions, intersections and bounded maps", async (context) => {

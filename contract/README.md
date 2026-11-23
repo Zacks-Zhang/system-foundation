@@ -20,7 +20,7 @@ uv run --project contract --frozen foundation-contract validate \
 uv run --project contract --frozen pytest contract/tests
 ```
 
-Wire Markdown 机器块是唯一机器输入。生成器维护 Wire 中 `BEGIN/END GENERATED: foundation-contract` 标记之间的片段；`--check` 只检测 source、生成片段、制品 hash、缺漏和额外文件，不写回。禁止手改 `contract/generated` 或生成片段绕过生成器。`schema://Name#/fragment` 是 Wire 构造块内的机械引用；生成器把引用定义合并到消费 schema 的本地 `$defs`，生成物不残留该自定义引用，所有 `#/$defs/...` 都可在同一 JSON Schema 内解析。OpenAPI component 副本会机械改写为 `#/components/schemas/<name>/$defs/...`，仍由 OpenAPI 校验器完整校验。
+Wire Markdown 机器块是唯一机器输入。生成器维护 Wire 中 `BEGIN/END GENERATED: foundation-contract` 标记之间的片段；`--check` 只检测 source、生成片段、制品 hash、缺漏和额外文件，不写回。禁止手改 `contract/generated` 或生成片段绕过生成器。`schema://Name#/fragment` 是 Wire 构造块内的机械引用；生成器把引用定义合并到消费 schema 的本地 `$defs`，生成物不残留该自定义引用，所有独立 JSON Schema 的 `#/$defs/...` 都可在其自身 canonical absolute `$id` 下解析。OpenAPI component 副本移除 `$id`，递归引用机械改写为 `#/components/schemas/<name>/$defs/...`，由文档根解析；全部 components 必须通过 Draft 2020-12 metaschema 和 OpenAPI 校验，不得含非空 fragment `$id`。
 
 ## S02 对象与 schema
 

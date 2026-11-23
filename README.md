@@ -16,6 +16,8 @@ system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权�
 - [L0 conformance](conformance/README.md)：按 catalog source/operation 路由，比较 Python、TypeScript 与 source expected 三方结果，并验证 wheel、sdist 和 npm tarball 的内容及隔离安装。
 - [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts 与 S02 初始全集补齐、无数据迁移的前提和未覆盖边界。
 
+当前 catalog identity 为 `sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8`，catalog 文件 SHA-256 为 `sha256:5da721e24356dc6dd7931e75c1dd5613692cf72c3cba4f4a57dda0bb716fae90`，OpenAPI SHA-256 为 `sha256:98ad5fdc163869b7e3b8e82cf9573116254c35a36abea218a17a948a3b667fde`。
+
 按当前机器源复算，七份向量合计 273 条，包含 68 accepted 和 205 rejected。历史六文件保持 170 条（41/129），其中 RegistrationFacts 为 25 条（7/18）；S02 Manifest/Resource/Action/URN 为 103 条（27/76），覆盖 Manifest 与闭合嵌套对象、ManifestSet、declared/effective category、强制审批提升、Approval operation/payload 双 digest、submission status、URN/namespace 和拒绝无派生。Manifest 校验还固定 module namespace 与事件同域及该 namespace 的 publisher ownership 绑定、EventSchema 属性位置和 full-segment 文法、严格三位毫秒 UTC、reader minor/feature 兼容、Foundation action 最低风险、重复签名 `kid`、可选/重复 key thumbprint 和 Hook 冲突；JWS header 仅接受已注册 `crit:["b64"]` 与 `b64:true`，拒绝 `b64:false` 和未知 crit。这些是声明级契约，不包含策略引擎、事件运行时、Hook 执行或生产 TrustBundle。RegistrationFacts 的 Manifest 四态均可读取，只有 Manifest/workload 双方 ACTIVE 可执行；workload 三态不变。三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并执行历史回归与全部 103 条 Manifest 向量。以上范围只证明所记录契约与制品的 L0 行为，不构成真实服务、生产互操作或准入证明。
 
 当前未发布正式版本。Python 和 TypeScript 命令构建的是本地产物，TypeScript 包仍标记为 `private`。Context/Policy/Trust/Fence/Approval 实装、HTTP/Event/Audit/Usage 全量路径、真实 Foundation/RegistrationFacts/Fence/Core、生产 TrustBundle/bootstrap 与真实密钥管理、`registration_revision` 首次分配值及并发/恢复分配规则、生产消费者、完整 L2/L3、生产部署、安全、性能、灾备、供应链发布、生产准入和 GA 均为 **UNCOVERED**。
@@ -67,7 +69,7 @@ uv run --project contract --frozen pytest contract/tests
 
 Wire Markdown 机器块是唯一机器输入；`contract/generated` 和 Wire 中标记包围的生成片段均由生成器维护。`--check` 检测 source/artifact drift、漏文件和手改，不写回。Workload 与 RegistrationFacts canonical bytes/digest、四态读取和仅 ACTIVE 执行、RFC 8785、重复键、domain separator、版本/feature 和 Problem 的正负语义测试均由该项目执行，`scripts/check_docs.py` 不再维护另一套近似实现。
 
-局部 OpenAPI 包含 26 个本片与历史 components，以及 Manifest 提交/读取和 Workload Registration 的四条实际路径；第 10 章其余 API、HTTP 行为、真实服务和身份/策略/信任组件仍未实现，不能当作完整 Foundation API。
+局部 OpenAPI 包含 26 个本片与历史 components，以及 Manifest 提交/读取和 Workload Registration 的四条实际路径。26 个 components 均通过标准 Draft 2020-12 metaschema 校验，其中 18 个带本地 `$defs`，且均不保留 `$id`；含非空 fragment 的 `$id` 或非法 component schema 会由 conformance 拒绝。第 10 章其余 API、HTTP 行为、真实服务和身份/策略/信任组件仍未实现，不能当作完整 Foundation API。
 
 ## Python SDK 验证与构建
 

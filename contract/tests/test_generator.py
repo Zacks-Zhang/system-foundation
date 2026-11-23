@@ -1,13 +1,24 @@
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
+from jsonschema import Draft202012Validator, ValidationError
 from openapi_spec_validator import validate as validate_openapi
+from referencing import Registry, Resource
+from referencing.jsonschema import DRAFT202012
 
 from foundation_contract.errors import ContractError
-from foundation_contract.generator import decimal_lexical_pattern, generate, parse_specification, validate_catalog
+from foundation_contract.generator import (
+    decimal_lexical_pattern,
+    generate,
+    parse_specification,
+    validate_catalog,
+    validate_openapi_components,
+)
 
 from conftest import CATALOG, GENERATED, REPO_ROOT, SOURCE
 
@@ -224,7 +235,7 @@ def test_manifest_schema_set_is_generated_without_custom_refs_or_empty_paths() -
     assert openapi["components"]["schemas"]["EventDescriptor"]["properties"]["event_type"]["pattern"] == event_type_pattern
     assert openapi["components"]["schemas"]["Manifest"]["properties"]["events"]["items"]["properties"]["event_type"]["pattern"] == event_type_pattern
     openapi_event_schema = openapi["components"]["schemas"]["EventSchema"]
-    assert openapi_event_schema["$id"] == "#/components/schemas/EventSchema"
+    assert all("$id" not in schema for schema in openapi["components"]["schemas"].values())
     assert openapi_event_schema["$ref"] == "#/components/schemas/EventSchema/$defs/SchemaNode"
     object_branch = next(
         branch
@@ -237,6 +248,67 @@ def test_manifest_schema_set_is_generated_without_custom_refs_or_empty_paths() -
     manifest_vectors = next(block for block in specification.vector_blocks if block.source_id == "vectors.manifest.v1")
     assert len(manifest_vectors.vectors) == 103
     assert sum(vector["expected"]["accepted"] for vector in manifest_vectors.vectors) == 27
+
+
+def test_openapi_components_resolve_concrete_schema_node_paths() -> None:
+    openapi = json.loads((GENERATED / "openapi/foundation.json").read_bytes())
+    for name, schema in openapi["components"]["schemas"].items():
+        identifier = schema.get("$id")
+        assert identifier is None, name
+        Draft202012Validator.check_schema(schema)
+    for path in sorted((GENERATED / "json-schema").glob("*.json")):
+        schema = json.loads(path.read_bytes())
+        parsed = urlsplit(schema["$id"])
+        assert parsed.scheme == "https" and parsed.netloc and not parsed.fragment
+
+    openapi_uri = "https://openapi.test/foundation.json"
+    registry = Registry().with_resource(
+        openapi_uri,
+        Resource(contents=openapi, specification=DRAFT202012),
+    )
+
+    def component_validator(name: str) -> Draft202012Validator:
+        return Draft202012Validator(
+            {"$ref": f"{openapi_uri}#/components/schemas/{name}"},
+            registry=registry,
+        )
+
+    event_validator = component_validator("EventSchema")
+    event_validator.validate(
+        {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "child": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "properties": {"ids": {"type": "array", "items": {"type": "string"}}},
+                }
+            },
+        }
+    )
+    for raw_value in ("raw", 1, [], True, None):
+        with pytest.raises(ValidationError):
+            event_validator.validate(
+                {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "properties": {"bad": raw_value},
+                }
+            )
+
+    manifest_vectors = json.loads((GENERATED / "vectors/manifest.json").read_bytes())["vectors"]
+    base = next(vector for vector in manifest_vectors if vector["vector_id"] == "manifest.accept.base")["input"]["value"]
+    component_validator("Manifest").validate(base)
+    suffix_vector = next(
+        vector for vector in manifest_vectors if vector["vector_id"] == "manifest.accept.event-type-63-byte-suffix"
+    )
+    component_validator("Manifest").validate(suffix_vector["input"]["value"])
+
+    broken = copy.deepcopy(openapi)
+    broken["components"]["schemas"]["EventSchema"]["$id"] = "#/components/schemas/EventSchema"
+    with pytest.raises(ContractError, match="non-empty fragment"):
+        validate_openapi_components(broken)
 
 
 def test_registration_facts_machine_slice_preserves_contract_compatibility() -> None:

@@ -452,6 +452,12 @@ def test_actual_catalog_inventory_and_source_bindings_are_derived():
     assert len(inspected["artifact_digests"]) == inspected["artifact_count"]
     assert inspected["source"]["sha256"] == inspected["source"]["actual_sha256"]
     assert inspected["catalog_digest"] == EXPECTED_CATALOG_DIGEST
+    assert inspected["openapi_summary"] == {
+        "component_count": 26,
+        "component_defs_count": 18,
+        "component_id_count": 0,
+        "draft_2020_12_validated": True,
+    }
 
 
 def test_catalog_source_sha_tamper_fails(tmp_path):
@@ -474,6 +480,28 @@ def test_common_types_time_pattern_must_explicitly_exclude_year_zero(tmp_path):
     _sync_artifact_sha(catalog, generated, "json-schema/common-types.json")
     catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
     with pytest.raises(ComparisonError, match="exclude year 0000"):
+        inspect_catalog(repository)
+
+
+@pytest.mark.parametrize("mutation", ["nonempty_fragment", "invalid_schema"])
+def test_openapi_component_schema_regressions_fail(tmp_path, mutation):
+    repository = _temporary_contract_repository(tmp_path)
+    generated = repository / "contract/generated"
+    openapi_path = generated / "openapi/foundation.json"
+    document = json.loads(openapi_path.read_text())
+    component = document["components"]["schemas"]["Manifest"]
+    if mutation == "nonempty_fragment":
+        component["$id"] = "https://omni.foundation/schemas/manifest.json#fragment"
+        match = "non-empty fragment"
+    else:
+        component["type"] = "not-a-json-schema-type"
+        match = "not a valid Draft 2020-12 schema"
+    openapi_path.write_text(json.dumps(document), encoding="utf-8")
+    catalog_path = generated / "catalog.json"
+    catalog = json.loads(catalog_path.read_text())
+    _sync_artifact_sha(catalog, generated, "openapi/foundation.json")
+    catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+    with pytest.raises(ComparisonError, match=match):
         inspect_catalog(repository)
 
 

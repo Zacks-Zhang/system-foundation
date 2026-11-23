@@ -395,7 +395,7 @@
       "contract_version": "1.0",
       "kind": "openapi",
       "path": "openapi/foundation.json",
-      "sha256": "sha256:44d66717e0c121d6660f0335266ef56f0f3d8429295ee64945114a39ba6e50b7",
+      "sha256": "sha256:98ad5fdc163869b7e3b8e82cf9573116254c35a36abea218a17a948a3b667fde",
       "source_id": "catalog.s02.v1"
     },
     {

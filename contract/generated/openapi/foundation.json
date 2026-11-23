@@ -157,7 +157,6 @@
             "type": "string"
           }
         },
-        "$id": "#/components/schemas/ActionDescriptor",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -385,7 +384,6 @@
             "type": "string"
           }
         },
-        "$id": "#/components/schemas/ApiDescriptor",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -626,7 +624,6 @@
             "type": "string"
           }
         },
-        "$id": "#/components/schemas/ApiOperation",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -828,7 +825,6 @@
             "type": "string"
           }
         },
-        "$id": "#/components/schemas/ApprovalRequestOperation",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -1009,7 +1005,6 @@
             "type": "string"
           }
         },
-        "$id": "#/components/schemas/CommonTypes",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -1301,7 +1296,6 @@
             "type": "string"
           }
         },
-        "$id": "#/components/schemas/DataSchema",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -1478,7 +1472,6 @@
             "type": "string"
           }
         },
-        "$id": "#/components/schemas/EffectiveActionDescriptor",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -1775,7 +1768,6 @@
             "type": "string"
           }
         },
-        "$id": "#/components/schemas/EnvironmentBinding",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -2099,7 +2091,6 @@
             "type": "string"
           }
         },
-        "$id": "#/components/schemas/EventDescriptor",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -2261,7 +2252,6 @@
             ]
           }
         },
-        "$id": "#/components/schemas/EventSchema",
         "$ref": "#/components/schemas/EventSchema/$defs/SchemaNode",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "EventSchema",
@@ -2425,7 +2415,6 @@
             "type": "string"
           }
         },
-        "$id": "#/components/schemas/HookDescriptor",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -2793,7 +2782,6 @@
             "type": "string"
           }
         },
-        "$id": "#/components/schemas/Manifest",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -3738,7 +3726,6 @@
             "type": "string"
           }
         },
-        "$id": "#/components/schemas/ManifestSet",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -3796,7 +3783,6 @@
         "x-source-id": "schema.manifest-set.v1"
       },
       "MicrofrontendCSP": {
-        "$id": "https://omni.foundation/schemas/microfrontend-csp.json",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -4009,7 +3995,6 @@
             "type": "string"
           }
         },
-        "$id": "#/components/schemas/MicrofrontendDescriptor",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -4270,7 +4255,6 @@
             "type": "string"
           }
         },
-        "$id": "#/components/schemas/NamespaceOwnership",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "allOf": [
@@ -4361,7 +4345,6 @@
         "x-source-id": "schema.namespace-ownership.v1"
       },
       "Problem": {
-        "$id": "https://omni.foundation/schemas/problem-v1.json",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "allOf": [
@@ -4525,7 +4508,6 @@
         "x-source-id": "schema.problem.v1"
       },
       "ReconciliationDescriptor": {
-        "$id": "https://omni.foundation/schemas/reconciliation-descriptor.json",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -4553,7 +4535,6 @@
         "x-source-id": "schema.reconciliation-descriptor.v1"
       },
       "RegistrationFacts": {
-        "$id": "https://omni.foundation/schemas/registration-facts-v1.json",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -4636,7 +4617,6 @@
         "x-source-id": "schema.registration-facts.v1"
       },
       "ResourceAttribute": {
-        "$id": "https://omni.foundation/schemas/resource-attribute.json",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -4829,7 +4809,6 @@
             "type": "string"
           }
         },
-        "$id": "#/components/schemas/ResourceDescriptor",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -4901,7 +4880,6 @@
         "x-source-id": "schema.resource-descriptor.v1"
       },
       "SdkRequirement": {
-        "$id": "https://omni.foundation/schemas/sdk-requirement.json",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -5099,7 +5077,6 @@
             "type": "string"
           }
         },
-        "$id": "#/components/schemas/UsageMeterDescriptor",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -5309,7 +5286,6 @@
             "type": "string"
           }
         },
-        "$id": "#/components/schemas/WorkloadDescriptor",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -5355,7 +5331,6 @@
         "x-source-id": "schema.workload-descriptor.v1"
       },
       "WorkloadRegistrationDescriptor": {
-        "$id": "https://omni.foundation/schemas/workload-registration-descriptor-v1.json",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
@@ -5415,7 +5390,6 @@
         "x-source-id": "schema.workload-registration-descriptor.v1"
       },
       "WorkloadRegistrationDescriptorPreimage": {
-        "$id": "https://omni.foundation/schemas/workload-registration-descriptor-preimage-v1.json",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {

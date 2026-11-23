@@ -3,7 +3,7 @@
   "title": "Foundation S02 catalog-driven cross-language L0 report",
   "type": "object",
   "additionalProperties": false,
-  "required": ["report_schema_version", "status", "scope", "kit", "contract_version", "schema_version", "vector_version", "catalog", "report_schema", "schema_inventory", "openapi", "vector_artifacts", "vector_counts", "operation_counts", "domain_summaries", "historical_regression", "registration_facts", "manifest", "jws_golden", "generator", "packages", "implementations", "git_head", "test_profile", "vectors", "samples", "problem", "environment", "time", "UNCOVERED"],
+  "required": ["report_schema_version", "status", "scope", "kit", "contract_version", "schema_version", "vector_version", "catalog", "report_schema", "schema_inventory", "openapi", "openapi_summary", "vector_artifacts", "vector_counts", "operation_counts", "domain_summaries", "historical_regression", "registration_facts", "manifest", "jws_golden", "generator", "packages", "implementations", "git_head", "test_profile", "vectors", "samples", "problem", "environment", "time", "UNCOVERED"],
   "properties": {
     "report_schema_version": {"const": "3.0.0"},
     "status": {"const": "PASS"},
@@ -42,6 +42,17 @@
       }
     },
     "openapi": {"$ref": "#/$defs/artifactIdentity"},
+    "openapi_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["component_count", "component_defs_count", "component_id_count", "draft_2020_12_validated"],
+      "properties": {
+        "component_count": {"type": "integer", "minimum": 1},
+        "component_defs_count": {"type": "integer", "minimum": 0},
+        "component_id_count": {"const": 0},
+        "draft_2020_12_validated": {"const": true}
+      }
+    },
     "vector_artifacts": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/vectorArtifact"}},
     "vector_counts": {
       "type": "object", "additionalProperties": false,

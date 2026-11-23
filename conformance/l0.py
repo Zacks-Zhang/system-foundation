@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 from typing import Any
+from urllib.parse import urlsplit
 
 from jsonschema import Draft202012Validator
 import rfc8785
@@ -718,6 +719,19 @@ def _x_catalog_digests(value: Any) -> list[Any]:
     return values
 
 
+def _recursive_schema_ids(value: Any) -> list[str]:
+    identifiers = []
+    if isinstance(value, dict):
+        if isinstance(value.get("$id"), str):
+            identifiers.append(value["$id"])
+        for item in value.values():
+            identifiers.extend(_recursive_schema_ids(item))
+    elif isinstance(value, list):
+        for item in value:
+            identifiers.extend(_recursive_schema_ids(item))
+    return identifiers
+
+
 def _require_x_catalog_digests(document: Any, *, count: int, expected: str, label: str) -> None:
     values = _x_catalog_digests(document)
     if len(values) != count or any(value != expected for value in values):
@@ -819,8 +833,27 @@ def inspect_catalog(repository: Path = REPOSITORY) -> dict[str, Any]:
     if not isinstance(paths, dict) or "/v1/foundation/manifests" not in paths:
         raise ComparisonError("OpenAPI is missing the delivered Manifest path")
     components = openapi_document.get("components", {}).get("schemas", {})
-    if not isinstance(components, dict) or "Manifest" not in components:
+    if not isinstance(components, dict) or not components or "Manifest" not in components:
         raise ComparisonError("OpenAPI is missing the Manifest component")
+    component_id_count = 0
+    component_defs_count = 0
+    for name, component in components.items():
+        if not isinstance(component, dict):
+            raise ComparisonError(f"OpenAPI component must be an object: {name}")
+        for identifier in _recursive_schema_ids(component):
+            component_id_count += 1
+            if urlsplit(identifier).fragment:
+                raise ComparisonError(
+                    f"OpenAPI component $id must not contain a non-empty fragment: {name}"
+                )
+        try:
+            Draft202012Validator.check_schema(component)
+        except Exception as error:
+            raise ComparisonError(f"OpenAPI component is not a valid Draft 2020-12 schema: {name}: {error}") from error
+        if isinstance(component.get("$defs"), dict) and component["$defs"]:
+            component_defs_count += 1
+    if component_id_count:
+        raise ComparisonError("OpenAPI components must not retain $id")
     return {
         "catalog_path": catalog_path,
         "catalog": catalog,
@@ -830,6 +863,12 @@ def inspect_catalog(repository: Path = REPOSITORY) -> dict[str, Any]:
         "schemas": schema_inventory,
         "vector_artifacts": sorted(vector_artifacts, key=lambda item: item["path"]),
         "openapi": openapi_artifact,
+        "openapi_summary": {
+            "component_count": len(components),
+            "component_defs_count": component_defs_count,
+            "component_id_count": component_id_count,
+            "draft_2020_12_validated": True,
+        },
         "schema_count": len(schema_artifacts),
         "object_schema_count": sum(schema["object"] for schema in schema_inventory),
         "title_count": len(titles),
@@ -1094,6 +1133,7 @@ def main() -> int:
             "artifacts": inspected["schemas"],
         },
         "openapi": inspected["openapi"],
+        "openapi_summary": inspected["openapi_summary"],
         "vector_artifacts": vector_summaries,
         "vector_counts": {
             "total": len(all_vectors),

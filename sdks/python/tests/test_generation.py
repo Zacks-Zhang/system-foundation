@@ -51,6 +51,9 @@ def test_checked_in_generated_files_cover_complete_catalog(repository_root: Path
     assert main(["--catalog", str(catalog_path), "--output", str(output), "--check"]) == 0
     assert CATALOG_DIGEST == "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8"
     assert CATALOG_DIGEST == catalog["catalog_digest"]
+    assert CATALOG_FILE_SHA256 == (
+        "sha256:5da721e24356dc6dd7931e75c1dd5613692cf72c3cba4f4a57dda0bb716fae90"
+    )
     assert CATALOG_FILE_SHA256 == "sha256:" + hashlib.sha256(catalog_path.read_bytes()).hexdigest()
     generated = json.loads((output / "manifest.json").read_bytes())
     generated_titles = {value["title"] for value in generated["schemas"].values()}

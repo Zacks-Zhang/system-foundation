@@ -21,11 +21,12 @@ export FC04A_TS_TARBALL=/path/foundation-sdk-core-0.1.0.tgz
 
 ## Catalog 与路由
 
-`run-l0.sh` 从 `contract/generated/catalog.json` 推导全部制品与实际计数。当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8`，包含 26 个 JSON Schema、7 个向量文件和 1 个 OpenAPI，共 34 个制品。Runner 会独立校验：
+`run-l0.sh` 从 `contract/generated/catalog.json` 推导全部制品与实际计数。当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8`、catalog 文件 SHA-256 `sha256:5da721e24356dc6dd7931e75c1dd5613692cf72c3cba4f4a57dda0bb716fae90`，OpenAPI SHA-256 `sha256:98ad5fdc163869b7e3b8e82cf9573116254c35a36abea218a17a948a3b667fde`。Catalog 包含 26 个 JSON Schema、7 个向量文件和 1 个 OpenAPI，共 34 个制品。Runner 会独立校验：
 
 - Wire source 的实际 SHA-256 与 catalog `source.sha256` 一致。
 - catalog artifact identities 经 RFC 8785 JCS 和 SHA-256 重算后等于声明的 catalog digest 与 S02 基线。
 - 34 个制品的实际摘要、唯一 path/source ID、26 个 schema 的 catalog binding、OpenAPI `info` 与全部 component binding。
+- OpenAPI 的 26 个 components 逐个通过标准 `Draft202012Validator.check_schema`；其中 18 个包含非空本地 `$defs`，所有 components 均不得保留 `$id`，含非空 fragment 的 `$id` 和非法 schema 关键字直接失败。
 - 7 个向量文件 envelope 的 catalog/contract/vector version 与 `source_id`，以及跨文件全局唯一 vector ID。
 
 路由只按 catalog `source_id` 和 operation capability 选择，未知 source、operation 或错配组合立即失败：
