@@ -1,0 +1,51 @@
+{
+  "$id": "https://omni.foundation/schemas/api-operation.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "mcp_method": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9]*(?:\\.[a-z][a-z0-9]*)*$",
+      "type": "string"
+    },
+    "method": {
+      "enum": [
+        "GET",
+        "HEAD",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "type": "string"
+    },
+    "operation_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "path": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "type": "string"
+    },
+    "ws_message_type": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "operation_id",
+    "action"
+  ],
+  "title": "ApiOperation",
+  "type": "object",
+  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.api-operation.v1"
+}

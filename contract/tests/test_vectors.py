@@ -2,12 +2,22 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 
 import pytest
 
 from foundation_contract.errors import ContractError
 from foundation_contract.generator import FORBIDDEN_SIDE_EFFECTS
 from foundation_contract.jsonio import canonicalize, canonicalize_json
+from foundation_contract.manifest import (
+    check_manifest_submission,
+    derive_approval_request,
+    validate_effective_action,
+    validate_manifest,
+    validate_manifest_set,
+    validate_namespace_ownership,
+    validate_urn,
+)
 from foundation_contract.semantics import (
     PREIMAGE_FIELDS,
     check_compatibility,
@@ -20,6 +30,7 @@ from foundation_contract.workload_jws import (
     sign_workload_registration_descriptor,
     verify_workload_registration_descriptor,
 )
+from conftest import GENERATED
 from test_only_trust import TestOnlyTrustView, parse_test_time
 
 
@@ -133,6 +144,74 @@ def _run_vector(vector: dict, vectors: dict) -> None:
         assert result.canonical.hex() == expected["canonical_hex"]
         assert result.digest == expected["digest"]
         assert result.value == inputs["value"]
+    elif operation == "manifest_validate":
+        inputs = vector["input"]
+        run = lambda: validate_manifest(
+            inputs["value"],
+            registered_extension_namespaces=inputs.get("registered_extension_namespaces", []),
+            namespace_ownerships=inputs.get("namespace_ownerships", []),
+            effective_now=inputs.get("effective_now"),
+        )
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        result = run()
+        assert result.canonical.hex() == expected["canonical_hex"]
+        assert result.digest == expected["digest"]
+    elif operation == "manifest_submission":
+        run = lambda: check_manifest_submission(vector["input"]["value"], vector["input"]["existing"])
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        result = run()
+        assert result.status == expected["status"]
+    elif operation == "manifest_set_validate":
+        run = lambda: validate_manifest_set(vector["input"]["value"])
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        result = run()
+        assert result.canonical.hex() == expected["canonical_hex"]
+        assert result.digest == expected["digest"]
+    elif operation == "effective_action_validate":
+        inputs = vector["input"]
+        run = lambda: validate_effective_action(
+            inputs["value"],
+            manifest=inputs["manifest"],
+            policy_approval_required=inputs["policy_approval_required"],
+            hook_approval_required=inputs["hook_approval_required"],
+            approval_request_effective=inputs.get("approval_request_effective"),
+        )
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        result = run()
+        assert result.canonical.hex() == expected["canonical_hex"]
+        assert result.digest == expected["digest"]
+    elif operation == "approval_request_derive":
+        run = lambda: derive_approval_request(**vector["input"])
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        result = run()
+        assert result.operation_canonical.hex() == expected["canonical_hex"]
+        assert result.operation_digest == expected["digest"] == expected["operation_digest"]
+        assert result.payload_digest == expected["payload_digest"]
+    elif operation == "urn_validate":
+        inputs = vector["input"]
+        run = lambda: validate_urn(inputs["kind"], inputs["value"])
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+    elif operation == "namespace_validate":
+        inputs = vector["input"]
+        run = lambda: validate_namespace_ownership(
+            inputs["ownership"],
+            kind=inputs["kind"],
+            value=inputs["value"],
+            effective_now=inputs["effective_now"],
+        )
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
     elif operation == "problem":
         inputs = vector["input"]
         run = lambda: problem_details(
@@ -203,7 +282,19 @@ def test_legacy_70_vectors_retain_exact_canonical_bytes(vectors: dict) -> None:
     legacy = {
         key: value
         for key, value in vectors.items()
-        if not key.startswith(("workload.jws.", "registration."))
+        if not key.startswith(
+            (
+                "workload.jws.",
+                "registration.",
+                "manifest.",
+                "manifest-set.",
+                "effective-action.",
+                "approval-request.",
+                "microfrontend.",
+                "urn.",
+                "namespace.",
+            )
+        )
     }
     assert len(legacy) == 70
     stream = b"\n".join(canonicalize(legacy[key]) for key in sorted(legacy))
@@ -226,3 +317,74 @@ def test_registration_facts_vector_suite_is_complete(vectors: dict) -> None:
             assert set(expected) == {"accepted", "error_code", "canonical_hex", "digest"}
         else:
             assert set(expected) == {"accepted", "error_code"}
+
+
+def test_t01_170_vectors_are_preserved(vectors: dict) -> None:
+    historical = {
+        key: value
+        for key, value in vectors.items()
+        if not key.startswith(
+            (
+                "manifest.",
+                "manifest-set.",
+                "effective-action.",
+                "approval-request.",
+                "microfrontend.",
+                "urn.",
+                "namespace.",
+            )
+        )
+    }
+    assert len(historical) == 170
+    assert sum(vector["expected"]["accepted"] for vector in historical.values()) == 41
+    assert sum(not vector["expected"]["accepted"] for vector in historical.values()) == 129
+
+
+def test_t01_170_vector_arrays_are_byte_exact() -> None:
+    block_names = (
+        "compatibility",
+        "jcs",
+        "problem",
+        "registration-facts",
+        "workload-registration",
+        "workload-registration-jws",
+    )
+    streams = [
+        canonicalize(json.loads((GENERATED / "vectors" / f"{name}.json").read_bytes())["vectors"])
+        for name in block_names
+    ]
+    assert hashlib.sha256(b"\n".join(streams)).hexdigest() == (
+        "73dc82e9afc2a9c1693db3b4bbbc3574b3e3c0f217c5b67ca5dcfd616d98393e"
+    )
+
+
+def test_manifest_vector_suite_is_complete(vectors: dict) -> None:
+    selected = [
+        vector
+        for key, vector in vectors.items()
+        if key.startswith(
+            (
+                "manifest.",
+                "manifest-set.",
+                "effective-action.",
+                "approval-request.",
+                "microfrontend.",
+                "urn.",
+                "namespace.",
+            )
+        )
+    ]
+    assert len(selected) == 92
+    assert sum(vector["expected"]["accepted"] for vector in selected) == 26
+    assert sum(not vector["expected"]["accepted"] for vector in selected) == 66
+    assert {
+        vector["operation"] for vector in selected
+    } == {
+        "approval_request_derive",
+        "effective_action_validate",
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate",
+        "namespace_validate",
+        "urn_validate",
+    }

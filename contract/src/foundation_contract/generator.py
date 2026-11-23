@@ -16,16 +16,10 @@ from openapi_spec_validator import validate as validate_openapi
 from .errors import ContractError
 from .jsonio import canonicalize, parse_json
 
-GENERATOR_VERSION = "0.1.0"
+GENERATOR_VERSION = "0.2.0"
 CONTRACT_VERSION = "1.0"
 BEGIN_MARKER = "<!-- BEGIN GENERATED: foundation-contract -->"
 END_MARKER = "<!-- END GENERATED: foundation-contract -->"
-SCHEMA_NAMES = {
-    "WorkloadRegistrationDescriptorPreimage",
-    "WorkloadRegistrationDescriptor",
-    "RegistrationFacts",
-    "Problem",
-}
 FORBIDDEN_SIDE_EFFECTS = [
     "business_write",
     "grant_consumption",
@@ -128,7 +122,13 @@ def _check_closed_objects(value: Any) -> None:
     if value is True or not isinstance(value, dict) or not value:
         _fail("schema positions must be non-empty objects or false; unrestricted schemas are forbidden")
     if value.get("type") == "object" and value.get("additionalProperties") is not False:
-        _fail("every schema object must set additionalProperties:false")
+        bounded_map = (
+            value.get("x-bounded-map") is True
+            and "propertyNames" in value
+            and isinstance(value.get("additionalProperties"), dict)
+        )
+        if not bounded_map:
+            _fail("every schema object must be closed or declare a bounded map")
     for keyword in ("additionalProperties", "unevaluatedProperties", "propertyNames", "items", "unevaluatedItems", "contains", "not", "if", "then", "else", "contentSchema"):
         if keyword in value:
             if keyword == "additionalProperties" and value[keyword] is False:
@@ -192,6 +192,69 @@ def _count_revision_markers(value: Any) -> int:
     return 0
 
 
+def _resolve_pointer(value: Any, fragment: str) -> Any:
+    if fragment in {"", "#"}:
+        return value
+    if not fragment.startswith("#/"):
+        _fail(f"unsupported schema reference fragment: {fragment}")
+    current = value
+    for encoded in fragment[2:].split("/"):
+        part = encoded.replace("~1", "/").replace("~0", "~")
+        if not isinstance(current, dict) or part not in current:
+            _fail(f"unresolved schema reference fragment: {fragment}")
+        current = current[part]
+    return current
+
+
+def _strip_generated_metadata(schema: dict[str, Any]) -> dict[str, Any]:
+    return {
+        key: copy.deepcopy(value)
+        for key, value in schema.items()
+        if key not in {"$schema", "$id", "title", "x-source-id", "x-contract-version", "x-catalog-digest"}
+    }
+
+
+def _inline_schema_references(
+    value: Any,
+    schemas_by_name: dict[str, dict[str, Any]],
+    *,
+    root: Any | None = None,
+) -> Any:
+    """Resolve Wire-only `schema://Name#/fragment` references mechanically.
+
+    Every custom reference is inlined. Generated artifacts therefore remain
+    self-contained JSON Schema documents without a custom runtime resolver or
+    a document-root-relative `$defs` pointer.
+    """
+
+    if isinstance(value, list):
+        return [_inline_schema_references(item, schemas_by_name, root=root) for item in value]
+    if not isinstance(value, dict):
+        return copy.deepcopy(value)
+    reference = value.get("$ref")
+    if isinstance(reference, str) and reference.startswith("schema://"):
+        target, separator, fragment = reference[len("schema://") :].partition("#")
+        if target not in schemas_by_name:
+            _fail(f"unknown schema reference: {reference}")
+        referenced = schemas_by_name[target]
+        resolved = copy.deepcopy(_resolve_pointer(referenced, "#" + fragment if separator else "#"))
+        if fragment:
+            return _inline_schema_references(resolved, schemas_by_name, root=root)
+        return _inline_schema_references(_strip_generated_metadata(resolved), schemas_by_name, root=root)
+    # Common references can add `$defs` to the root while this object is being
+    # traversed. Snapshot items so insertion cannot invalidate the iteration.
+    result = {
+        key: _inline_schema_references(item, schemas_by_name, root=root)
+        for key, item in list(value.items())
+    }
+    if "$defs" in result and isinstance(result["$defs"], dict):
+        result["$defs"] = {
+            name: _inline_schema_references(definition, schemas_by_name, root=result)
+            for name, definition in result["$defs"].items()
+        }
+    return result
+
+
 def _artifact_path(value: Any, prefix: str) -> str:
     if not isinstance(value, str) or not value or "\\" in value:
         _fail("artifact path must be a non-empty POSIX relative path")
@@ -249,7 +312,19 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
     _require_keys(
         expected,
         {"accepted", "error_code"},
-        {"canonical_hex", "canonical_raw_text", "digest", "digest_not_equal", "jws", "verified_kids", "reason", "status", "equivalent_to"},
+        {
+            "canonical_hex",
+            "canonical_raw_text",
+            "digest",
+            "digest_not_equal",
+            "jws",
+            "operation_digest",
+            "payload_digest",
+            "verified_kids",
+            "reason",
+            "status",
+            "equivalent_to",
+        },
     )
     if not isinstance(expected["accepted"], bool):
         _fail("vector accepted must be boolean")
@@ -293,6 +368,20 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
             _fail(f"{operation} accepted vector requires independent canonical bytes and digest answers")
         if not expected["accepted"] and answers & expected.keys():
             _fail(f"{operation} rejected vector must not provide canonical bytes or digest answers")
+    if operation in {"manifest_validate", "manifest_set_validate", "effective_action_validate", "approval_request_derive"}:
+        answers = {"canonical_hex", "digest"}
+        if expected["accepted"] and (
+            not answers.issubset(expected)
+            or not all(isinstance(expected[key], str) and expected[key] for key in answers)
+        ):
+            _fail(f"{operation} accepted vector requires independent canonical bytes and digest answers")
+    if operation == "approval_request_derive" and expected["accepted"]:
+        for key in ("operation_digest", "payload_digest"):
+            if not isinstance(expected.get(key), str) or not expected[key]:
+                _fail("approval_request_derive accepted vector requires both derived digests")
+    if operation == "manifest_submission" and expected["accepted"]:
+        if expected.get("status") not in {"ACCEPTED", "IDEMPOTENT"}:
+            _fail("accepted manifest_submission vector requires status ACCEPTED or IDEMPOTENT")
     if operation in {"jcs", "descriptor", "digest", "digest_without_separator"}:
         _require_keys(source_input, set(), {"value", "value_ref", "raw_text", "raw_base64", "mutations"})
         choices = [key for key in ("value", "value_ref", "raw_text", "raw_base64") if key in source_input]
@@ -392,6 +481,126 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
                 "issuer": source_input["issuer"],
                 "effective_now": source_input["effective_now"],
             }
+    elif operation in {"manifest_validate", "manifest_set_validate"}:
+        common = {"value", "value_ref", "mutations"}
+        extras = {"effective_now", "registered_extension_namespaces", "namespace_ownerships"}
+        _require_keys(source_input, set(), common | extras)
+        choices = [key for key in ("value", "value_ref") if key in source_input]
+        if len(choices) != 1:
+            _fail(f"{operation} requires exactly one Manifest input representation")
+        if choices[0] == "value":
+            if "mutations" in source_input or not isinstance(source_input["value"], dict):
+                _fail(f"{operation} inline value must be an object without mutations")
+            resolved_value = copy.deepcopy(source_input["value"])
+        else:
+            reference = source_input["value_ref"]
+            if reference not in values or not isinstance(values[reference], dict):
+                _fail(f"unknown {operation} value reference: {reference}")
+            resolved_value = copy.deepcopy(values[reference])
+            for mutation in source_input.get("mutations", []):
+                _apply_mutation(resolved_value, mutation)
+        resolved["input"] = {
+            "value": resolved_value,
+            **{key: copy.deepcopy(source_input[key]) for key in sorted(extras) if key in source_input},
+        }
+    elif operation == "manifest_submission":
+        common = {"value", "value_ref", "mutations"}
+        _require_keys(source_input, {"existing"}, common)
+        choices = [key for key in ("value", "value_ref") if key in source_input]
+        if len(choices) != 1:
+            _fail("manifest_submission requires exactly one Manifest input representation")
+        if choices[0] == "value":
+            if "mutations" in source_input or not isinstance(source_input["value"], dict):
+                _fail("manifest_submission inline value must be an object without mutations")
+            resolved_value = copy.deepcopy(source_input["value"])
+        else:
+            reference = source_input["value_ref"]
+            if reference not in values or not isinstance(values[reference], dict):
+                _fail(f"unknown manifest_submission value reference: {reference}")
+            resolved_value = copy.deepcopy(values[reference])
+            for mutation in source_input.get("mutations", []):
+                _apply_mutation(resolved_value, mutation)
+        resolved["input"] = {"value": resolved_value, "existing": copy.deepcopy(source_input["existing"])}
+    elif operation == "effective_action_validate":
+        common = {
+            "value",
+            "value_ref",
+            "mutations",
+            "manifest",
+            "manifest_ref",
+            "policy_approval_required",
+            "hook_approval_required",
+            "approval_request_effective",
+            "approval_request_effective_ref",
+        }
+        _require_keys(source_input, set(), common)
+        manifest_choices = [key for key in ("manifest", "manifest_ref") if key in source_input]
+        if len(manifest_choices) != 1:
+            _fail("effective_action_validate requires exactly one Manifest input")
+        if manifest_choices[0] == "manifest_ref":
+            reference = source_input["manifest_ref"]
+            if reference not in values or not isinstance(values[reference], dict):
+                _fail(f"unknown effective_action_validate manifest_ref: {reference}")
+            resolved_manifest = copy.deepcopy(values[reference])
+        else:
+            resolved_manifest = copy.deepcopy(source_input["manifest"])
+        choices = [key for key in ("value", "value_ref") if key in source_input]
+        if len(choices) != 1:
+            _fail("effective_action_validate requires exactly one descriptor representation")
+        if choices[0] == "value":
+            if "mutations" in source_input or not isinstance(source_input["value"], dict):
+                _fail("effective_action_validate inline value must be an object without mutations")
+            resolved_value = copy.deepcopy(source_input["value"])
+        else:
+            reference = source_input["value_ref"]
+            if reference not in values or not isinstance(values[reference], dict):
+                _fail(f"unknown effective_action_validate value reference: {reference}")
+            resolved_value = copy.deepcopy(values[reference])
+            for mutation in source_input.get("mutations", []):
+                _apply_mutation(resolved_value, mutation)
+        request_choices = [
+            key for key in ("approval_request_effective", "approval_request_effective_ref")
+            if key in source_input
+        ]
+        if len(request_choices) > 1:
+            _fail("effective_action_validate accepts only one approval request descriptor input")
+        resolved_request = None
+        if request_choices:
+            if request_choices[0] == "approval_request_effective_ref":
+                reference = source_input["approval_request_effective_ref"]
+                if reference not in values or not isinstance(values[reference], dict):
+                    _fail(f"unknown approval_request_effective_ref: {reference}")
+                resolved_request = copy.deepcopy(values[reference])
+            else:
+                resolved_request = copy.deepcopy(source_input["approval_request_effective"])
+        resolved["input"] = {
+            "value": resolved_value,
+            "manifest": resolved_manifest,
+            "policy_approval_required": source_input.get("policy_approval_required", False),
+            "hook_approval_required": source_input.get("hook_approval_required", False),
+            **(
+                {"approval_request_effective": resolved_request}
+                if resolved_request is not None
+                else {}
+            ),
+        }
+    elif operation == "approval_request_derive":
+        _require_keys(
+            source_input,
+            {
+                "target_scope_digest",
+                "approval_request_action",
+                "approval_operation",
+                "target_field_projection",
+                "approval_request_field_projection",
+            },
+        )
+        if not isinstance(source_input["approval_operation"], dict):
+            _fail("approval_operation must be an object")
+    elif operation == "urn_validate":
+        _require_keys(source_input, {"kind", "value"})
+    elif operation == "namespace_validate":
+        _require_keys(source_input, {"ownership", "kind", "value", "effective_now"})
     elif operation == "compatibility":
         _require_keys(source_input, {"contract_version", "reader_major", "reader_minor", "min_reader_minor", "required_features", "reader_features"})
     elif operation == "problem":
@@ -399,6 +608,18 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
     else:
         _fail(f"unknown vector operation: {operation}")
     resolved["forbidden_side_effects"] = list(side_effects)
+    if operation in {
+        "manifest_validate",
+        "manifest_submission",
+        "manifest_set_validate",
+        "effective_action_validate",
+        "approval_request_derive",
+        "urn_validate",
+        "namespace_validate",
+    } and not expected["accepted"]:
+        forbidden = {"canonical_hex", "canonical_raw_text", "digest", "operation_digest", "payload_digest", "status"} & expected.keys()
+        if forbidden:
+            _fail(f"{operation} rejected vector must not provide derived outputs: {sorted(forbidden)}")
     return resolved
 
 
@@ -424,7 +645,27 @@ def parse_specification(source: str) -> Specification:
         if not isinstance(payload, dict):
             _fail(f"payload is not an object: {source_id}")
         if kind == "catalog":
-            _require_keys(payload, {"source_path", "catalog_version", "schema_version", "vector_version", "reader_minor", "features", "workload_digest_domain", "registration_facts_digest_domain", "uncovered"})
+            _require_keys(
+                payload,
+                {
+                    "source_path",
+                    "catalog_version",
+                    "schema_version",
+                    "vector_version",
+                    "reader_minor",
+                    "features",
+                    "workload_digest_domain",
+                    "registration_facts_digest_domain",
+                    "manifest_digest_domain",
+                    "manifest_set_digest_domain",
+                    "effective_action_digest_domain",
+                    "approval_operation_digest_domain",
+                    "approval_request_operation_digest_domain",
+                    "approval_request_payload_digest_domain",
+                    "event_schema_digest_domain",
+                    "uncovered",
+                },
+            )
             catalogs.append((source_id, payload))
         elif kind == "json-schema":
             _require_keys(payload, {"name", "artifact", "schema"})
@@ -437,6 +678,8 @@ def parse_specification(source: str) -> Specification:
                 Draft202012Validator.check_schema(schema)
             except SchemaError as error:
                 raise ContractError("invalid_request", f"invalid JSON Schema in {source_id}") from error
+            if schema.get("title") != payload["name"]:
+                _fail(f"schema title must equal payload name: {source_id}")
             schemas.append(SchemaBlock(source_id, payload["name"], payload["artifact"], schema))
         elif kind == "problem-mapping":
             _require_keys(payload, {"errors"})
@@ -466,10 +709,13 @@ def parse_specification(source: str) -> Specification:
             _fail(f"unknown machine block kind: {kind}")
     if len(catalogs) != 1:
         _fail("exactly one catalog machine block is required")
-    if {schema.name for schema in schemas} != SCHEMA_NAMES:
-        _fail("the required FC-01A schema set is incomplete")
-    if sum(_count_revision_markers(schema.schema) for schema in schemas) != 5:
-        _fail("exactly five revision schemas must use the mechanical uint64 range")
+    schema_names = [schema.name for schema in schemas]
+    if len(schema_names) != len(set(schema_names)):
+        _fail("duplicate generated schema names")
+    if len(schemas) < 5:
+        _fail("the machine schema collection is incomplete")
+    if sum(_count_revision_markers(schema.schema) for schema in schemas) < 5:
+        _fail("revision fields must use the mechanical uint64 range")
     artifact_paths = [schema.artifact for schema in schemas]
     artifact_paths.extend(block.artifact for block in vector_blocks)
     artifact_paths.append("openapi/foundation.json")
@@ -502,7 +748,7 @@ def _render_fragment(spec: Specification) -> str:
         "| --- | --- |",
         *(f"| `{path}` | `{source_id}` / Contract `{CONTRACT_VERSION}` |" for path, source_id in sorted(rows)),
         "",
-        f"catalog/schema/vector/generator SemVer：`{spec.catalog['catalog_version']}` / `{spec.catalog['schema_version']}` / `{spec.catalog['vector_version']}` / `{GENERATOR_VERSION}`。OpenAPI 只有共享 components 与空 paths。",
+        f"catalog/schema/vector/generator SemVer：`{spec.catalog['catalog_version']}` / `{spec.catalog['schema_version']}` / `{spec.catalog['vector_version']}` / `{GENERATOR_VERSION}`。OpenAPI 覆盖本片 Manifest 提交/读取、revision 与 Workload registration 路径及共享 components；第 10 章其余路径仍为 UNCOVERED。",
         "",
         "本纵切不覆盖：" + "；".join(spec.catalog["uncovered"]) + "。",
         "",
@@ -547,8 +793,14 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
     catalog_digest = "sha256:" + hashlib.sha256(canonicalize(identity)).hexdigest()
     schemas: dict[str, dict[str, Any]] = {}
     contents: dict[str, bytes] = {}
+    source_schemas = {block.name: block.schema for block in spec.schemas}
     for block in spec.schemas:
-        value = _materialize_revision_patterns(copy.deepcopy(block.schema))
+        materialized = copy.deepcopy(block.schema)
+        value = _inline_schema_references(materialized, source_schemas, root=materialized)
+        value = _materialize_revision_patterns(value)
+        value["$schema"] = block.schema["$schema"]
+        value["$id"] = block.schema["$id"]
+        value["title"] = block.name
         value["x-source-id"] = block.source_id
         value["x-contract-version"] = CONTRACT_VERSION
         value["x-catalog-digest"] = catalog_digest
@@ -570,14 +822,135 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
     openapi = {
         "openapi": "3.1.0",
         "info": {
-            "title": "Foundation FC-01A partial contract",
+            "title": "Foundation Contract 1.0 Manifest/Resource/Action/URN slice",
             "version": catalog["catalog_version"],
             "x-source-id": spec.catalog_id,
             "x-contract-version": CONTRACT_VERSION,
             "x-catalog-digest": catalog_digest,
         },
         "components": {"schemas": schemas},
-        "paths": {},
+        "paths": {
+            "/v1/foundation/manifests": {
+                "post": {
+                    "operationId": "acceptManifest",
+                    "summary": "Accept one immutable Manifest revision or replay the same digest",
+                    "requestBody": {
+                        "required": True,
+                        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Manifest"}}},
+                    },
+                    "responses": {
+                        "200": {
+                            "description": "Accepted or idempotent replay",
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "type": "object",
+                                        "additionalProperties": False,
+                                        "required": ["status", "manifest_digest"],
+                                        "properties": {
+                                            "status": {"type": "string", "enum": ["ACCEPTED", "IDEMPOTENT"]},
+                                            "manifest_digest": {"type": "string", "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$"},
+                                        },
+                                    }
+                                }
+                            },
+                        },
+                        "409": {
+                            "description": "Same revision with a different digest, or an integrity failure",
+                            "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}},
+                        },
+                    },
+                }
+            },
+            "/v1/foundation/manifests/{publisher_id}/{module_id}/revisions/{revision}": {
+                "get": {
+                    "operationId": "getManifestRevision",
+                    "summary": "Read one immutable Manifest revision",
+                    "parameters": [
+                        {
+                            "name": "publisher_id",
+                            "in": "path",
+                            "required": True,
+                            "schema": {"type": "string", "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$"},
+                        },
+                        {
+                            "name": "module_id",
+                            "in": "path",
+                            "required": True,
+                            "schema": {"type": "string", "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$"},
+                        },
+                        {
+                            "name": "revision",
+                            "in": "path",
+                            "required": True,
+                            "schema": {"type": "string", "pattern": decimal_lexical_pattern()},
+                        },
+                    ],
+                    "responses": {
+                        "200": {
+                            "description": "The immutable Manifest",
+                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Manifest"}}},
+                        },
+                        "404": {
+                            "description": "Manifest revision not found",
+                            "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}},
+                        },
+                    },
+                }
+            },
+            "/v1/foundation/workload-registrations": {
+                "post": {
+                    "operationId": "registerWorkload",
+                    "summary": "Accept one immutable Workload registration descriptor",
+                    "requestBody": {
+                        "required": True,
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/WorkloadRegistrationDescriptor"}
+                            }
+                        },
+                    },
+                    "responses": {
+                        "200": {
+                            "description": "The accepted or idempotent registration descriptor",
+                            "content": {
+                                "application/json": {
+                                    "schema": {"$ref": "#/components/schemas/WorkloadRegistrationDescriptor"}
+                                }
+                            },
+                        },
+                        "409": {
+                            "description": "Registration revision or descriptor integrity conflict",
+                            "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}},
+                        },
+                    },
+                }
+            },
+            "/v1/foundation/workload-registrations/{workload_id}": {
+                "get": {
+                    "operationId": "getWorkloadRegistrationFacts",
+                    "summary": "Read the current workload registration state facts",
+                    "parameters": [
+                        {
+                            "name": "workload_id",
+                            "in": "path",
+                            "required": True,
+                            "schema": {"type": "string", "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$"},
+                        }
+                    ],
+                    "responses": {
+                        "200": {
+                            "description": "Current RegistrationFacts",
+                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RegistrationFacts"}}},
+                        },
+                        "404": {
+                            "description": "Workload registration not found",
+                            "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}},
+                        },
+                    },
+                }
+            },
+        },
     }
     validate_openapi(openapi)
     contents["openapi/foundation.json"] = _json_bytes(openapi)
@@ -590,6 +963,13 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
         "catalog_digest": catalog_digest,
         "workload_digest_domain": catalog["workload_digest_domain"],
         "registration_facts_digest_domain": catalog["registration_facts_digest_domain"],
+        "manifest_digest_domain": catalog["manifest_digest_domain"],
+        "manifest_set_digest_domain": catalog["manifest_set_digest_domain"],
+        "effective_action_digest_domain": catalog["effective_action_digest_domain"],
+        "approval_operation_digest_domain": catalog["approval_operation_digest_domain"],
+        "approval_request_operation_digest_domain": catalog["approval_request_operation_digest_domain"],
+        "approval_request_payload_digest_domain": catalog["approval_request_payload_digest_domain"],
+        "event_schema_digest_domain": catalog["event_schema_digest_domain"],
         "uncovered": catalog["uncovered"],
         "problem_errors": spec.problem_errors,
         "artifacts": artifacts,

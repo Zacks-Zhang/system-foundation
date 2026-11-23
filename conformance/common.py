@@ -73,7 +73,7 @@ def prepare_artifacts(repository: Path) -> dict[str, object]:
         )
         return artifacts
 
-    temporary = Path(tempfile.mkdtemp(prefix="fc04a-build-"))
+    temporary = Path(tempfile.mkdtemp(prefix="fc04a-build-")).resolve()
     source = temporary / "source"
     distribution = temporary / "dist"
     source.mkdir()

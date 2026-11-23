@@ -1,0 +1,379 @@
+{
+  "$id": "https://omni.foundation/schemas/event-descriptor.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "aggregate_type": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "data_schema": {
+      "$defs": {
+        "ScalarSchema": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "description": {
+                  "maxLength": 512,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxLength": {
+                  "maximum": 100000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "maximum": {
+                  "type": "number"
+                },
+                "minLength": {
+                  "maximum": 100000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "minimum": {
+                  "type": "number"
+                },
+                "type": {
+                  "enum": [
+                    "string",
+                    "number",
+                    "integer",
+                    "boolean",
+                    "null"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "additionalProperties": {
+                  "const": false
+                },
+                "description": {
+                  "maxLength": 512,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "properties": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "maxLength": 100000,
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "items": {
+                          "anyOf": [
+                            {
+                              "maxLength": 100000,
+                              "type": "string"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "maxItems": 256,
+                        "type": "array"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "description": {
+                            "maxLength": 512,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "maxLength": {
+                            "maximum": 100000,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "maximum": {
+                            "type": "number"
+                          },
+                          "minLength": {
+                            "maximum": 100000,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "minimum": {
+                            "type": "number"
+                          },
+                          "type": {
+                            "enum": [
+                              "string",
+                              "number",
+                              "integer",
+                              "boolean",
+                              "null"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "type"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "maxProperties": 128,
+                  "minProperties": 1,
+                  "propertyNames": {
+                    "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "x-bounded-map": true
+                },
+                "required": {
+                  "items": {
+                    "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "uniqueItems": true,
+                  "x-unordered": true
+                },
+                "type": {
+                  "const": "object"
+                }
+              },
+              "required": [
+                "type",
+                "properties",
+                "additionalProperties"
+              ],
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "description": {
+                  "maxLength": 512,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxLength": {
+                  "maximum": 100000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "maximum": {
+                  "type": "number"
+                },
+                "minLength": {
+                  "maximum": 100000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "minimum": {
+                  "type": "number"
+                },
+                "type": {
+                  "enum": [
+                    "string",
+                    "number",
+                    "integer",
+                    "boolean",
+                    "null"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "additionalProperties": {
+                  "const": false
+                },
+                "description": {
+                  "maxLength": 512,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "properties": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "maxLength": 100000,
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "items": {
+                          "anyOf": [
+                            {
+                              "maxLength": 100000,
+                              "type": "string"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "maxItems": 256,
+                        "type": "array"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "description": {
+                            "maxLength": 512,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "maxLength": {
+                            "maximum": 100000,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "maximum": {
+                            "type": "number"
+                          },
+                          "minLength": {
+                            "maximum": 100000,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "minimum": {
+                            "type": "number"
+                          },
+                          "type": {
+                            "enum": [
+                              "string",
+                              "number",
+                              "integer",
+                              "boolean",
+                              "null"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "type"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "maxProperties": 128,
+                  "minProperties": 1,
+                  "propertyNames": {
+                    "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "x-bounded-map": true
+                },
+                "required": {
+                  "items": {
+                    "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "uniqueItems": true,
+                  "x-unordered": true
+                },
+                "type": {
+                  "const": "object"
+                }
+              },
+              "required": [
+                "type",
+                "properties",
+                "additionalProperties"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "schema_digest": {
+          "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "schema_digest"
+      ],
+      "type": "object"
+    },
+    "event_type": {
+      "pattern": "^(?!.*[\\r\\n])[a-z0-9]+(?:\\.[a-z0-9-]+)+\\.[a-z][a-z0-9-]{0,63}$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "event_type",
+    "data_schema",
+    "aggregate_type"
+  ],
+  "title": "EventDescriptor",
+  "type": "object",
+  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.event-descriptor.v1"
+}

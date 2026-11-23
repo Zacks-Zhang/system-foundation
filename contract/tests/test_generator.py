@@ -7,7 +7,7 @@ import pytest
 from openapi_spec_validator import validate as validate_openapi
 
 from foundation_contract.errors import ContractError
-from foundation_contract.generator import generate, parse_specification, validate_catalog
+from foundation_contract.generator import decimal_lexical_pattern, generate, parse_specification, validate_catalog
 
 from conftest import CATALOG, GENERATED, REPO_ROOT, SOURCE
 
@@ -31,7 +31,23 @@ def test_generate_is_deterministic_and_check_is_clean(tmp_path: Path) -> None:
     openapi = json.loads((output / "openapi/foundation.json").read_bytes())
     assert set(openapi) == {"openapi", "info", "components", "paths"}
     assert openapi["openapi"] == "3.1.0"
-    assert openapi["paths"] == {}
+    assert set(openapi["paths"]) == {
+        "/v1/foundation/manifests",
+        "/v1/foundation/manifests/{publisher_id}/{module_id}/revisions/{revision}",
+        "/v1/foundation/workload-registrations",
+        "/v1/foundation/workload-registrations/{workload_id}",
+    }
+    assert "Manifest" in openapi["components"]["schemas"]
+    assert "EffectiveActionDescriptor" in openapi["components"]["schemas"]
+    parameters = {
+        parameter["name"]: parameter
+        for parameter in openapi["paths"][
+            "/v1/foundation/manifests/{publisher_id}/{module_id}/revisions/{revision}"
+        ]["get"]["parameters"]
+    }
+    assert parameters["publisher_id"]["schema"]["pattern"] == "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$"
+    assert parameters["module_id"]["schema"]["pattern"] == parameters["publisher_id"]["schema"]["pattern"]
+    assert parameters["revision"]["schema"]["pattern"] == decimal_lexical_pattern()
     validate_openapi(openapi)
 
 
@@ -120,7 +136,7 @@ def test_output_root_symlink_is_rejected(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "replacement",
     [
-        ('  "source_id": "catalog.fc-01a.v1"', '  "source_id": "schema.problem.v1"'),
+        ('  "source_id": "catalog.s02.v1"', '  "source_id": "schema.problem.v1"'),
         ('  "kind": "catalog",', '  "kind": "unknown",'),
         ('  "kind": "catalog",', '  "kind": "catalog",\n  "unknown_key": true,'),
         ('  "contract_version": "1.0",\n  "kind": "catalog",', '  "kind": "catalog",'),
@@ -135,7 +151,7 @@ def test_output_root_symlink_is_rejected(tmp_path: Path) -> None:
             '"items": {"type": "string", "maxLength": 16384, "pattern": "^(?!.*[\\\\r\\\\n])[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+$"}',
             '"prefixItems": [{"type": "string", "maxLength": 16384, "pattern": "^(?!.*[\\\\r\\\\n])[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+$"}],\n          "unevaluatedItems": true',
         ),
-        ('  "source_id": "catalog.fc-01a.v1",', '  "source_id": "catalog.fc-01a.v1",\n  "source_id": "duplicate",'),
+        ('  "source_id": "catalog.s02.v1",', '  "source_id": "catalog.s02.v1",\n  "source_id": "duplicate",'),
         ('"artifact": "json-schema/problem.json"', '"artifact": "../problem.json"'),
         ('"artifact": "json-schema/problem.json"', '"artifact": "/tmp/problem.json"'),
         ('"artifact": "vectors/jcs.json"', '"artifact": "vectors/workload-registration.json"'),
@@ -160,7 +176,48 @@ def test_final_catalog_validates(monkeypatch: pytest.MonkeyPatch) -> None:
     assert catalog["catalog_digest"].startswith("sha256:")
     assert "artifact content hashes are excluded" in catalog["digest_scope"]
     assert len(catalog["problem_errors"]) == 22
+    assert len(catalog["artifacts"]) == 34
+    assert catalog["manifest_digest_domain"] == "omni.foundation.manifest.v1"
+    assert catalog["approval_request_operation_digest_domain"] == "omni.foundation.approval-request-operation.v1"
     assert all(path.is_file() for path in GENERATED.rglob("*.json"))
+
+
+def test_manifest_schema_set_is_generated_without_custom_refs_or_empty_paths() -> None:
+    specification = parse_specification(SOURCE.read_text(encoding="utf-8"))
+    names = {schema.name for schema in specification.schemas}
+    assert {
+        "Manifest",
+        "WorkloadDescriptor",
+        "EnvironmentBinding",
+        "ReconciliationDescriptor",
+        "ResourceDescriptor",
+        "ActionDescriptor",
+        "EffectiveActionDescriptor",
+        "ApiDescriptor",
+        "HookDescriptor",
+        "MicrofrontendDescriptor",
+        "EventDescriptor",
+        "EventSchema",
+        "UsageMeterDescriptor",
+        "NamespaceOwnership",
+        "ManifestSet",
+        "ApprovalRequestOperation",
+    } <= names
+    openapi = json.loads((GENERATED / "openapi/foundation.json").read_bytes())
+    assert set(openapi["paths"]) == {
+        "/v1/foundation/manifests",
+        "/v1/foundation/manifests/{publisher_id}/{module_id}/revisions/{revision}",
+        "/v1/foundation/workload-registrations",
+        "/v1/foundation/workload-registrations/{workload_id}",
+    }
+    generated = json.dumps(
+        [json.loads(path.read_bytes()) for path in (GENERATED / "json-schema").glob("*.json")]
+    )
+    assert "schema://" not in generated
+    assert '"#/$defs/' not in generated
+    manifest_vectors = next(block for block in specification.vector_blocks if block.source_id == "vectors.manifest.v1")
+    assert len(manifest_vectors.vectors) == 92
+    assert sum(vector["expected"]["accepted"] for vector in manifest_vectors.vectors) == 26
 
 
 def test_registration_facts_machine_slice_preserves_contract_compatibility() -> None:

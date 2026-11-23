@@ -3,12 +3,21 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+from typing import Literal, get_type_hints
 
 import pytest
 
 from foundation_sdk._generated import CATALOG_DIGEST, CATALOG_FILE_SHA256
 from foundation_sdk_generator import GenerationError, generate
 from foundation_sdk_generator.cli import main
+
+
+HISTORICAL = {
+    "Problem",
+    "RegistrationFacts",
+    "WorkloadRegistrationDescriptor",
+    "WorkloadRegistrationDescriptorPreimage",
+}
 
 
 def _snapshot(root: Path) -> dict[str, str]:
@@ -19,12 +28,48 @@ def _snapshot(root: Path) -> dict[str, str]:
     }
 
 
-def test_checked_in_generated_files_and_source_digests(repository_root: Path) -> None:
-    catalog = repository_root / "contract/generated/catalog.json"
+def _copy_generated(source: Path, destination: Path) -> Path:
+    for path in source.rglob("*.json"):
+        target = destination / path.relative_to(source)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(path.read_bytes())
+    return destination / "catalog.json"
+
+
+def _sync_artifact(catalog_path: Path, relative: str) -> None:
+    catalog = json.loads(catalog_path.read_bytes())
+    path = catalog_path.parent / relative
+    artifact = next(item for item in catalog["artifacts"] if item["path"] == relative)
+    artifact["sha256"] = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+    catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+
+
+def test_checked_in_generated_files_cover_complete_catalog(repository_root: Path) -> None:
+    catalog_path = repository_root / "contract/generated/catalog.json"
+    catalog = json.loads(catalog_path.read_bytes())
     output = repository_root / "sdks/python/src/foundation_sdk/_generated"
-    assert main(["--catalog", str(catalog), "--output", str(output), "--check"]) == 0
-    assert CATALOG_FILE_SHA256 == "sha256:" + hashlib.sha256(catalog.read_bytes()).hexdigest()
-    assert CATALOG_DIGEST == "sha256:4cede95d80e2df7bb9921ee820efc0d063a00e9bd700e78eb12aaa0648f190a4"
+    assert main(["--catalog", str(catalog_path), "--output", str(output), "--check"]) == 0
+    assert CATALOG_DIGEST == "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70"
+    assert CATALOG_DIGEST == catalog["catalog_digest"]
+    assert CATALOG_FILE_SHA256 == "sha256:" + hashlib.sha256(catalog_path.read_bytes()).hexdigest()
+    generated = json.loads((output / "manifest.json").read_bytes())
+    generated_titles = {value["title"] for value in generated["schemas"].values()}
+    catalog_titles = {
+        artifact["path"].removeprefix("json-schema/").removesuffix(".json")
+        for artifact in catalog["artifacts"]
+        if artifact["kind"] == "json-schema"
+    }
+    assert HISTORICAL <= generated_titles
+    assert len(generated["schemas"]) == 26
+    assert len(catalog_titles) == 26
+    schema_titles = {
+        json.loads((catalog_path.parent / artifact["path"]).read_bytes())["title"]
+        for artifact in catalog["artifacts"]
+        if artifact["kind"] == "json-schema"
+    }
+    assert generated_titles == schema_titles
+    generated_types = (output / "types.py").read_text(encoding="utf-8")
+    assert all(f"class {title}(TypedDict):" in generated_types or f"{title} = " in generated_types for title in generated_titles)
 
 
 def test_generation_is_reproducible_and_detects_drift(repository_root: Path, tmp_path: Path) -> None:
@@ -36,46 +81,105 @@ def test_generation_is_reproducible_and_detects_drift(repository_root: Path, tmp
     generate(catalog, second)
     assert _snapshot(first) == _snapshot(second)
     generate(catalog, first, check=True)
+
     types = first.joinpath("types.py").read_text(encoding="utf-8")
-    assert "class RegistrationFacts(TypedDict):" in types
-    assert 'Literal["ACCEPTED", "ACTIVE", "DISABLED", "REVOKED"]' in types
-    assert 'Literal["ACTIVE", "DISABLED", "REVOKED"]' in types
-    manifest_type = types.split("class RegistrationFactsManifest", 1)[1].split(
-        "class RegistrationFactsWorkload", 1
-    )[0]
-    workload_type = types.split("class RegistrationFactsWorkload", 1)[1].split(
-        "class RegistrationFacts(", 1
-    )[0]
-    assert 'Literal["ACCEPTED", "ACTIVE", "DISABLED", "REVOKED"]' in manifest_type
-    assert 'Literal["ACTIVE", "DISABLED", "REVOKED"]' in workload_type
-    assert '"ACCEPTED"' not in workload_type
-    manifest = json.loads(first.joinpath("manifest.json").read_bytes())
-    assert set(manifest["schemas"]) == {
-        "problem.json",
-        "registration-facts.json",
-        "workload-registration-descriptor-preimage.json",
-        "workload-registration-descriptor.json",
-    }
+    assert "from typing import Literal, NotRequired, Required, TypedDict" in types
+    assert "Any" not in types
+    namespace: dict[str, object] = {}
+    exec(compile(types, "generated-types.py", "exec"), namespace)
+    facts = namespace["RegistrationFacts"]
+    manifest_facts = namespace["RegistrationFactsManifest"]
+    workload_facts = namespace["RegistrationFactsWorkload"]
+    assert get_type_hints(manifest_facts, globalns=namespace, localns=namespace)["state"] == Literal["ACCEPTED", "ACTIVE", "DISABLED", "REVOKED"]
+    assert get_type_hints(workload_facts, globalns=namespace, localns=namespace)["state"] == Literal["ACTIVE", "DISABLED", "REVOKED"]
+    assert facts.__required_keys__ == frozenset({"manifest", "workload"})
+    assert namespace["Manifest"].__required_keys__ == frozenset({
+        "schema", "contract_version", "required_features", "min_reader_minor",
+        "publisher_id", "module_id", "module_namespace", "module_version", "manifest_revision",
+        "created_at", "workload", "apis", "sdk_requirements",
+        "required_capabilities", "resources", "actions", "hooks", "environment_bindings",
+        "microfrontends", "events", "usage_meters", "reconciliation",
+        "extensions", "manifest_digest", "signatures",
+    })
+    assert namespace["Manifest"].__optional_keys__ == frozenset()
 
     changed = first / "types.py"
     changed.write_bytes(changed.read_bytes() + b"# hand edit\n")
     with pytest.raises(GenerationError, match="changed=.*types.py"):
         generate(catalog, first, check=True)
-
-    changed.write_bytes(second.joinpath("types.py").read_bytes())
     changed.unlink()
     with pytest.raises(GenerationError, match="missing=.*types.py"):
         generate(catalog, first, check=True)
 
 
+def test_refs_unions_allof_maps_and_literals_generate_real_types(repository_root: Path, tmp_path: Path) -> None:
+    source = repository_root / "contract/generated"
+    copied = tmp_path / "generated"
+    catalog_path = _copy_generated(source, copied)
+    schema_path = copied / "json-schema/workload-descriptor.json"
+    schema = json.loads(schema_path.read_bytes())
+    schema["$defs"] = {"Name": {"type": "string"}}
+    schema["properties"]["names"] = {"type": "array", "items": {"$ref": "#/$defs/Name"}}
+    schema["properties"]["choice"] = {"oneOf": [{"const": 1}, {"type": "null"}]}
+    schema["properties"]["merged"] = {
+        "allOf": [{
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {"identifier": {"type": "string"}},
+            "required": ["identifier"],
+        }]
+    }
+    schema["properties"]["labels"] = {
+        "type": "object",
+        "x-bounded-map": True,
+        "propertyNames": {"type": "string"},
+        "additionalProperties": {"type": ["string", "null"]},
+    }
+    schema_path.write_text(json.dumps(schema, sort_keys=True), encoding="utf-8")
+    _sync_artifact(catalog_path, "json-schema/workload-descriptor.json")
+
+    output = tmp_path / "output"
+    generate(catalog_path, output)
+    text = (output / "types.py").read_text(encoding="utf-8")
+    namespace: dict[str, object] = {}
+    exec(compile(text, "generated-types.py", "exec"), namespace)
+    hints = get_type_hints(namespace["WorkloadDescriptor"], globalns=namespace, localns=namespace)
+    assert hints["names"] == list[str]
+    assert hints["choice"] == Literal[1] | None
+    assert hints["labels"] == dict[str, str | None]
+    assert get_type_hints(namespace["WorkloadDescriptorMerged"], globalns=namespace, localns=namespace)["identifier"] is str
+
+
 def test_schema_source_drift_fails_before_generation(repository_root: Path, tmp_path: Path) -> None:
     source = repository_root / "contract/generated"
     copied = tmp_path / "generated"
-    for path in source.rglob("*.json"):
-        destination = copied / path.relative_to(source)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_bytes(path.read_bytes())
+    catalog_path = _copy_generated(source, copied)
     schema = copied / "json-schema/problem.json"
     schema.write_bytes(schema.read_bytes() + b"\n")
     with pytest.raises(GenerationError, match="schema digest mismatch"):
-        generate(copied / "catalog.json", tmp_path / "output")
+        generate(catalog_path, tmp_path / "output")
+
+
+@pytest.mark.parametrize("mutation", ["external-ref", "unknown-shape", "mixed-object"])
+def test_unsupported_or_ambiguous_schema_shapes_fail_closed(
+    repository_root: Path, tmp_path: Path, mutation: str
+) -> None:
+    source = repository_root / "contract/generated"
+    copied = tmp_path / "generated"
+    catalog_path = _copy_generated(source, copied)
+    schema_path = copied / "json-schema/workload-descriptor.json"
+    schema = json.loads(schema_path.read_bytes())
+    if mutation == "external-ref":
+        schema["properties"]["bad"] = {"$ref": "https://example.com/schema.json"}
+    elif mutation == "unknown-shape":
+        schema["properties"]["bad"] = {"not": {"type": "string"}}
+    else:
+        schema["properties"]["bad"] = {
+            "type": "object",
+            "additionalProperties": {"type": "string"},
+            "properties": {"fixed": {"type": "string"}},
+        }
+    schema_path.write_text(json.dumps(schema, sort_keys=True), encoding="utf-8")
+    _sync_artifact(catalog_path, "json-schema/workload-descriptor.json")
+    with pytest.raises(GenerationError, match="unsupported|unrestricted|fixed fields|local JSON Pointer"):
+        generate(catalog_path, tmp_path / "output")

@@ -14,9 +14,11 @@ from l0 import (
     FIELDS,
     ComparisonError,
     _recompute_catalog_digest,
+    check_manifest_semantics,
     check_registration_facts_semantics,
     compare_problem_results,
     compare_probe_results,
+    inspect_catalog,
 )
 from isolation import _node_exports
 
@@ -109,12 +111,19 @@ def test_expected_unconstrained_accepted_fields_are_not_forced_to_null():
     assert comparison["python"]["canonical_hex"] == "00"
 
 
-def test_non_jws_diagnostics_are_not_part_of_closed_five_field_projection():
+def test_compatibility_diagnostic_is_excluded_from_closed_five_field_projection():
     values = [item("compatibility.minor-equality-and-exact-features")]
     values[0]["reason"] = "diagnostic only"
     vectors = [vector_for(values[0], operation="compatibility")]
     comparison = compare_probe_results(vectors, values, deepcopy(values))[0]
     assert tuple(comparison["python"]) == FIELDS
+
+
+def test_unrecognized_ordinary_diagnostic_fails_closed(tmp_path):
+    values = [item("manifest.validate")]
+    values[0]["unexpected"] = "not part of the contract"
+    vectors = [vector_for(values[0], operation="manifest_validate")]
+    assert_comparison_nonzero(tmp_path, vectors, values, deepcopy(values), match="closed fields")
 
 
 def test_digest_not_equal_is_enforced_for_both_sides(tmp_path):
@@ -181,7 +190,7 @@ def test_jws_probe_requires_closed_seven_keys(tmp_path, mutation, both):
             del target[0]["verified_kids"]
         else:
             target[0]["unexpected"] = None
-    assert_comparison_nonzero(tmp_path, [jws_vector(jws_item())], python, typescript, match="seven closed fields")
+    assert_comparison_nonzero(tmp_path, [jws_vector(jws_item())], python, typescript, match="closed fields")
 
 
 @pytest.mark.parametrize("field,value", [
@@ -329,6 +338,9 @@ def _temporary_contract_repository(tmp_path):
     for filename in ("l0.py", "common.py"):
         shutil.copy2(repository / "conformance" / filename, conformance / filename)
     shutil.copytree(repository / "contract/generated", temporary_repository / "contract/generated")
+    source = temporary_repository / "docs/design/foundation/wire-contract.md"
+    source.parent.mkdir(parents=True)
+    shutil.copy2(repository / "docs/design/foundation/wire-contract.md", source)
     return temporary_repository
 
 
@@ -360,7 +372,7 @@ def test_invalid_catalog_openapi_json_fails_cli(tmp_path):
     output = tmp_path / "l0-report.json"
     completed = _run_temporary_l0(temporary_repository, output)
     assert completed.returncode == 1
-    assert "FC-04B FAIL" in completed.stderr
+    assert "S02-L0 FAIL" in completed.stderr
     assert "Expecting value" in completed.stderr
     assert "artifact digest mismatch" not in completed.stderr
     assert not output.exists()
@@ -388,7 +400,7 @@ def test_synchronized_catalog_and_vector_digest_tamper_fails_cli(tmp_path, self_
 
     output = tmp_path / "synchronized-report.json"
     completed = _run_temporary_l0(repository, output)
-    expected_error = "FC-04B baseline" if self_consistent else "independently recomputed identity"
+    expected_error = "S02 baseline" if self_consistent else "independently recomputed identity"
     assert completed.returncode == 1
     assert expected_error in completed.stderr
     assert not output.exists()
@@ -426,8 +438,28 @@ def test_openapi_catalog_digest_binding_tamper_fails_cli(tmp_path, mutation):
 def test_catalog_identity_digest_known_answer():
     catalog_path = Path(__file__).parents[2] / "contract/generated/catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-    assert _recompute_catalog_digest(catalog) == "sha256:4cede95d80e2df7bb9921ee820efc0d063a00e9bd700e78eb12aaa0648f190a4"
-    assert EXPECTED_CATALOG_DIGEST == "sha256:4cede95d80e2df7bb9921ee820efc0d063a00e9bd700e78eb12aaa0648f190a4"
+    assert _recompute_catalog_digest(catalog) == "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70"
+    assert EXPECTED_CATALOG_DIGEST == "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70"
+
+
+def test_actual_catalog_inventory_and_source_bindings_are_derived():
+    inspected = inspect_catalog()
+    assert inspected["schema_count"] == 26
+    assert inspected["object_schema_count"] == 25
+    assert inspected["title_count"] == 26
+    assert inspected["vector_file_count"] == 7
+    assert inspected["artifact_count"] == 34
+    assert len(inspected["artifact_digests"]) == inspected["artifact_count"]
+    assert inspected["source"]["sha256"] == inspected["source"]["actual_sha256"]
+    assert inspected["catalog_digest"] == EXPECTED_CATALOG_DIGEST
+
+
+def test_catalog_source_sha_tamper_fails(tmp_path):
+    repository = _temporary_contract_repository(tmp_path)
+    source = repository / "docs/design/foundation/wire-contract.md"
+    source.write_bytes(source.read_bytes() + b"\n")
+    with pytest.raises(ComparisonError, match="catalog source digest mismatch"):
+        inspect_catalog(repository)
 
 
 def _registration_vector(
@@ -529,6 +561,123 @@ def test_registration_facts_semantic_inventory_fails_closed(mutation):
         del vectors[0]["expected"]["canonical_hex"]
     with pytest.raises(ComparisonError):
         check_registration_facts_semantics(vectors)
+
+
+def _actual_manifest_vectors():
+    inspected = inspect_catalog()
+    artifact = next(
+        item for item in inspected["vector_artifacts"]
+        if item["source_id"] == "vectors.manifest.v1"
+    )
+    document = json.loads((inspected["catalog_path"].parent / artifact["path"]).read_text())
+    return document["vectors"]
+
+
+def test_manifest_semantic_inventory_is_exact():
+    check_manifest_semantics(_actual_manifest_vectors())
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "operation_count", "submission_status", "approval_partial", "module_namespace",
+        "event_namespace", "optional_key_thumbprints", "milliseconds", "crit_b64", "module_namespace_ownership",
+    ],
+)
+def test_manifest_semantic_inventory_fails_closed(mutation):
+    vectors = deepcopy(_actual_manifest_vectors())
+    if mutation == "operation_count":
+        vectors[0]["operation"] = "manifest_set_validate"
+    elif mutation == "submission_status":
+        vector = next(item for item in vectors if item["operation"] == "manifest_submission" and item["expected"]["accepted"])
+        vector["expected"]["status"] = "REJECTED"
+    elif mutation == "approval_partial":
+        vector = next(item for item in vectors if item["operation"] == "approval_request_derive" and not item["expected"]["accepted"])
+        vector["expected"]["payload_digest"] = "sha256:" + "0" * 64
+    elif mutation == "module_namespace":
+        vector = next(item for item in vectors if item["vector_id"] == "manifest.accept.base")
+        del vector["input"]["value"]["module_namespace"]
+    elif mutation == "event_namespace":
+        vector = next(item for item in vectors if item["vector_id"] == "manifest.accept.base")
+        vector["input"]["value"]["events"][0]["event_type"] = "com.other.docs.created"
+    elif mutation == "optional_key_thumbprints":
+        vector = next(item for item in vectors if item["vector_id"] == "manifest.accept.optional-key-thumbprints")
+        vector["input"]["value"]["workload"]["key_thumbprints"] = ["unexpected"]
+    elif mutation == "milliseconds":
+        vector = next(item for item in vectors if item["vector_id"] == "manifest.accept.created-at-milliseconds")
+        vector["input"]["value"]["created_at"] = "2026-11-23T10:00:00Z"
+    elif mutation == "crit_b64":
+        vector = next(item for item in vectors if item["vector_id"] == "manifest.reject.b64-false")
+        vector["expected"]["accepted"] = True
+        vector["expected"]["error_code"] = None
+    else:
+        vector = next(item for item in vectors if item["vector_id"] == "manifest.accept.owned-namespaces")
+        ownership = next(
+            item for item in vector["input"]["namespace_ownerships"]
+            if item["namespace"] == vector["input"]["value"]["module_namespace"]
+        )
+        ownership["owner_publisher_id"] = "pub_other"
+    with pytest.raises(ComparisonError):
+        check_manifest_semantics(vectors)
+
+
+@pytest.mark.parametrize("size", [1, 2, 7])
+def test_probe_comparison_generalizes_over_document_sizes(size):
+    python = [item(f"digest-{index}") for index in range(size)]
+    vectors = [vector_for(value) for value in python]
+    result = compare_probe_results(vectors, python, deepcopy(python))
+    assert len(result) == size
+    assert all(comparison["matched"] for comparison in result)
+
+
+def test_mixed_operation_projection_keeps_operation_specific_closed_outputs():
+    standard = item("manifest.validate")
+    submission = {**item("manifest.submission"), "status": "IDEMPOTENT"}
+    approval = {**item("approval.derive"), "operation_digest": "sha256:" + "1" * 64, "payload_digest": "sha256:" + "2" * 64}
+    jws = jws_item("workload.jws.verify")
+    values = [standard, submission, approval, jws]
+    vectors = [
+        vector_for(standard, operation="manifest_validate"),
+        {**vector_for(submission, operation="manifest_submission"), "expected": {**vector_for(submission, operation="manifest_submission")["expected"], "status": "IDEMPOTENT"}},
+        {**vector_for(approval, operation="approval_request_derive"), "expected": {**vector_for(approval, operation="approval_request_derive")["expected"], "operation_digest": approval["operation_digest"], "payload_digest": approval["payload_digest"]}},
+        jws_vector(jws),
+    ]
+    result = compare_probe_results(vectors, values, deepcopy(values))
+    assert [tuple(comparison["python"]) for comparison in result] == [
+        tuple(values[0]),
+        tuple(values[1]),
+        tuple(values[2]),
+        tuple(values[3]),
+    ]
+
+
+@pytest.mark.parametrize(
+    "operation,field,value",
+    [
+        ("manifest_submission", "status", "ACCEPTED"),
+        ("approval_request_derive", "operation_digest", "sha256:" + "1" * 64),
+        ("approval_request_derive", "payload_digest", "sha256:" + "2" * 64),
+    ],
+)
+def test_rejected_operation_specific_outputs_must_be_empty(tmp_path, operation, field, value):
+    result = item("rejected", accepted=False)
+    if operation == "manifest_submission":
+        result["status"] = None
+    else:
+        result.update(operation_digest=None, payload_digest=None)
+    vector = vector_for(result, operation=operation)
+    python = [deepcopy(result)]
+    python[0][field] = value
+    assert_comparison_nonzero(tmp_path, [vector], python, [deepcopy(result)], match="must be empty")
+
+
+def test_unknown_or_incompatible_source_route_fails_closed():
+    values = [item("manifest.validate")]
+    vectors = [vector_for(values[0], operation="manifest_validate")]
+    with pytest.raises(ComparisonError, match="unknown vector source route"):
+        compare_probe_results(vectors, values, deepcopy(values), source_id="vectors.unknown.v1")
+    with pytest.raises(ComparisonError, match="not routed"):
+        compare_probe_results(vectors, values, deepcopy(values), source_id="vectors.jcs.v1")
 
 
 def test_report_schema_is_valid():

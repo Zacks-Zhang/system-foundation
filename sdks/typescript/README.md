@@ -1,6 +1,6 @@
 # @foundation/sdk-core
 
-FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其 catalog 指定的四份 JSON Schema 生成；不维护第二套手写字段模型。包内提供 RFC 8785、RegistrationFacts 读取与执行门禁、Descriptor digest、Ed25519 Compact JWS 签名与验签，以及 full Descriptor 的六字段绑定校验。
+FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其 catalog 指定的全部 JSON Schema 动态生成；不维护第二套手写字段模型。当前 S02 使用 catalog digest `sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70`，生成 26 个 schema/34 个 artifacts，并提供 RFC 8785、Manifest/ManifestSet、EffectiveAction、审批请求摘要、URN/namespace、RegistrationFacts、Descriptor digest 与 Ed25519 Compact JWS 语义。
 
 ## 安装与配置
 
@@ -35,7 +35,7 @@ node scripts/generate.mjs \
   --out /tmp/foundation-sdk-generated
 ```
 
-`--check` 比较完整期望文件集，手改、漏生成和额外文件都会失败，且检查过程不写文件。生成物记录原始 catalog 字节的 SHA-256、catalog 自身的 `catalog_digest`，以及每份 schema 的 catalog 路径和原始字节 SHA-256。每份 schema 的 `x-catalog-digest` 必须与 catalog 一致。
+`--check` 比较完整期望文件集，手改、漏生成和额外文件都会失败，且检查过程不写文件。生成器从 catalog 枚举全部 JSON Schema，递归输出 root schema 与 `$defs` 类型，支持本地 `$ref`、`anyOf`/`oneOf`/`allOf`、nullable/type 数组、闭合对象和有界 map；未知类型构造直接失败，不生成 `any` 隐藏问题。生成物记录原始 catalog 字节的 SHA-256、catalog 自身的 `catalog_digest`，以及每份 schema 的 catalog 路径和原始字节 SHA-256。每份 schema 的 `x-catalog-digest` 必须与 catalog 一致。
 
 ## 构建与测试
 
@@ -47,7 +47,7 @@ npm run build
 node scripts/check-package.mjs
 ```
 
-测试逐一执行 catalog 指定的六份向量，共 170 条（41 条接受、129 条拒绝）。其中 Descriptor JWS 为 75 条，RegistrationFacts 为 25 条（7 条接受、18 条拒绝），同时覆盖读取与执行正负例。`dist/conformance.js` 是本地 probe：
+测试逐一执行 catalog 指定的七份向量，共 262 条（67 条接受、195 条拒绝）。其中 Manifest 为 92 条（26 条接受、66 条拒绝），Descriptor JWS 为 75 条，RegistrationFacts 为 25 条（7 条接受、18 条拒绝）。历史 T01 子集仍固定为 170 条（41 条接受、129 条拒绝）。`dist/conformance.js` 是本地 probe：
 
 ```sh
 node dist/conformance.js \
@@ -55,7 +55,34 @@ node dist/conformance.js \
   --vector ../../contract/generated/vectors/registration-facts.json
 ```
 
-TypeScript 使用 NodeNext ESM 和 `tsc`，构建输出 `dist`，包含声明文件且不包含 source map。npm 生产 tarball 不包含 probe、test-only trust 适配器、生成器、测试、向量、fixture 或上游 contract 文件，也不暴露 conformance bin 或 export。`scripts/check-package.mjs` 使用真实 tarball 在空目录安装，并从外部输入测试私钥和本地 trust view 实际执行签名与验签。
+TypeScript 使用 NodeNext ESM 和 `tsc`，构建输出 `dist`，包含声明文件且不包含 source map。npm 生产 tarball 固定为 18 个文件，包含 `dist/manifest.js` 与 `dist/manifest.d.ts`，不包含 probe、test-only trust 适配器、生成器、测试、向量、fixture 或上游 contract 文件，也不暴露 conformance bin 或 export。`scripts/check-package.mjs` 使用真实 tarball 在空目录安装，保留 Descriptor/JWS 消费验证，并从安装包公共 API 实际执行全部 92 条 Manifest 向量。
+
+## Manifest / Resource / Action / URN API
+
+`src/manifest.ts` 由 catalog 中同一套生成 schema 和 digest domain 驱动：
+
+- `validateManifest` 校验闭合结构、签名线值、Manifest digest、资源/action/meter/API/Hook/view/event/extension/namespace 语义。
+- `checkManifestSubmission` 区分 `ACCEPTED`、同 digest 的 `IDEMPOTENT` 重放，以及同 revision 不同 digest 的 `revision_conflict`。
+- `validateManifestSet` 按 `publisher_id,module_id,manifest_revision,manifest_digest,action` 排序并去重，输入换序或重复不改变 digest。
+- `validateEffectiveAction` 校验 declared/effective category、风险提升、模板/OA capability、独立审批申请 action 和完整 action descriptor digest。
+- `deriveApprovalRequest` 生成 `ApprovalRequestOperation` 与完整 `ApprovalOperation` payload 的域分隔双摘要。
+- `validateUrn`/`parseUrn` 与 `validateNamespaceOwnership` 按严格 ASCII bytes 和 segment 边界处理 resource、action、capability、meter 及 GLOBAL/TENANT namespace。
+- `eventSchemaDigest` 对受限内联 JSON Schema 计算 `omni.foundation.event-schema.v1` 摘要。
+
+本地可执行示例展示 Manifest、submission、ManifestSet、审批提升、双摘要、URN 和 namespace：
+
+```sh
+npm run build
+node examples/manifest.mjs
+```
+
+同一示例也可作为只消费输入、不读取 `expected` 控制分支的公共探针，输出全部 Manifest 向量的闭结果：
+
+```sh
+node examples/manifest.mjs \
+  --catalog ../../contract/generated/catalog.json \
+  --vector ../../contract/generated/vectors/manifest.json
+```
 
 ## RegistrationFacts API
 
@@ -99,7 +126,7 @@ console.log({ readable, executable });
 - `executable: true` 额外要求 manifest 和 workload 都为 `ACTIVE`。manifest 的 `ACCEPTED`、`DISABLED`、`REVOKED` 与 workload 的非 ACTIVE 状态都抛出 `ContractError("forbidden", ...)`；不把 `DISABLED` 映射成 `REVOKED`，也不把它当成未知枚举。
 - 未知或缺失 state、额外字段抛出 `invalid_request`；对象 digest 或两项绑定不匹配抛出 `integrity_error`。校验失败抛错，不返回部分 facts；conformance 的拒绝结果固定为 `canonical_hex=null`、`digest=null`，没有业务写、permit、成功审计或外部发送。
 
-完整可运行示例在构建后执行：
+RegistrationFacts 完整可运行示例在构建后执行：
 
 ```sh
 node examples/registration-facts.mjs

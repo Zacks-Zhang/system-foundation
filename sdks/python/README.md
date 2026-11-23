@@ -1,6 +1,6 @@
-# Foundation Python SDK（Contract 1.0 局部切片）
+# Foundation Python SDK（Contract 1.0 S02 纵切）
 
-本包提供 Python 3.12 的只读契约类型、JCS/摘要、WorkloadRegistrationDescriptor 与 RegistrationFacts 校验。当前不是完整 SDK GA，不包含真实 Fence/Core、生产 TrustBundle、注册状态分配或本地 PEP。
+本包提供 Python 3.12 的生成类型、JCS/摘要、Manifest/Resource/Action/URN 语义、WorkloadRegistrationDescriptor 与 RegistrationFacts 校验。当前不是完整 SDK GA，不包含真实 Fence/Core、生产 TrustBundle、注册状态分配或本地 PEP。
 
 ## 安装与生成
 
@@ -14,7 +14,52 @@ uv run --project sdks/python --frozen foundation-sdk-generate \
   --catalog contract/generated/catalog.json --check
 ```
 
-线类型只能从上述 catalog 及其 digest 绑定的 JSON Schema 生成。不要手改 `src/foundation_sdk/_generated`，也不要在业务代码中另建线对象默认值。
+线类型只能从上述 catalog 及其 digest 绑定的 26 份 JSON Schema 生成。生成器支持当前 Contract 使用的 `$ref`、`$defs`、`oneOf`、`anyOf`、`allOf`、nullable/type 数组、`Literal` 和有界 map；未知或无法准确表达的结构直接失败，不用 `Any` 掩盖。不要手改 `src/foundation_sdk/_generated`，也不要在业务代码中另建线对象默认值。
+
+## Manifest、Resource、Action 与 URN
+
+公共入口从 `foundation_sdk` 导出 Manifest 领域根类型和以下 API；`manifest_preimage` 可从公开的 `foundation_sdk.manifest` 模块使用：
+
+```text
+manifest_digest / validate_manifest / check_manifest_submission
+validate_manifest_set
+effective_action_digest / validate_effective_action / required_effective_category
+derive_approval_request
+validate_urn / validate_namespace_ownership / event_schema_digest
+manifest_preimage（foundation_sdk.manifest）
+```
+
+`Manifest` 的摘要为去除 `manifest_digest`、`signatures` 后，对无序字段去重排序、执行 RFC 8785 JCS，再计算：
+
+```text
+SHA-256("omni.foundation.manifest.v1" || 0x00 || canonical_json(body))
+```
+
+```python
+from foundation_sdk import manifest_digest, validate_manifest
+
+checked = validate_manifest(manifest)
+assert checked.digest == manifest["manifest_digest"] == manifest_digest(manifest)
+```
+
+关键边界：
+
+- accepted/active/disabled/revoked 是由 RegistrationFacts 表达的 Foundation 当前生命周期事实，不回写不可变 Manifest；Manifest 校验成功不等于 accepted、active 或已授权。
+- `module_namespace` 是必填 reverse-DNS namespace，所有 event type 必须位于该 namespace 下。`workload.key_thumbprints` 可缺省；缺省不等于任意 key 已受信任。
+- 所有 Contract 1.0 时间必须使用 UTC `Z` 且秒后恰好 3 位毫秒，例如 `2026-11-23T10:00:00.000Z`。同一 `(publisher_id, module_id, manifest_revision)` 同 digest 重提返回 `IDEMPOTENT`；提交先扫描全部 existing，任一冲突优先返回 `revision_conflict`，低于已有最大 revision 也返回 `revision_conflict`。
+- Manifest 的 `min_reader_minor` 和 `required_features` 必须由当前 reader 完整支持。
+- ManifestSet 按完整 entry canonical bytes 去重，并按 `publisher_id/module_id/manifest_revision/manifest_digest/action` 的 UTF-8 字节排序；同一 revision 绑定不同 digest 时拒绝。
+- `ActionDescriptor.declared_category` 只是声明输入。运行期和 fresh/approval 语义只使用签名 `EffectiveActionDescriptor.effective_category`。任何 Policy/Hook 审批要求都必须提升为 `CRITICAL_APPROVAL`，并同时绑定模板 revision、OA capability、独立申请 action 和字段投影；不得在请求期降级。
+- Foundation 通用 action 有最低风险：create/update 不低于 `LOCAL_WRITE` 且必须副作用与幂等，delete 不低于 `LOCAL_WRITE`，manage 不低于 `FRESH_SENSITIVE`，execute 不得为 `PUBLIC_NONSECURITY`。同一 action 的多个审批 Hook 若绑定不同模板必须拒绝。
+- 审批申请 operation 和 payload 使用不同 domain。`derive_approval_request` 只派生 S02 所需的两个 digest 与字段投影，不实现 S07 的 Case/Grant/Permit。
+- 目标字段投影为 `null` 时表示无限制；显式 `{fields:[]}` 是 deny-all，任何非空申请投影都必须拒绝。
+- URN 只接受规定的小写 ASCII 文法；原字节就是 canonical form。不得做 Unicode NFC、大小写或 punycode 修正。namespace 归属只按 `:`、`.` 和 `/` 的完整段边界判断，不允许字符串前缀冒充。
+- `NamespaceOwnership.tenant_id`/`delegation_id` 使用字段缺席表达无值，GLOBAL 禁止出现 tenant_id，TENANT 必须存在；tenant namespace 仍按运行时段长和文法验证。
+- `validate_namespace_ownership` 的 `kind` 支持 `namespace`、resource、action、capability 和 meter。Manifest 带 ownership 校验时，module_namespace 与全部 resource/action/meter namespace 都必须由同一 publisher 的 ownership 覆盖。
+- EventSchema 的每个 object 节点必须 `additionalProperties:false`，`required` 必须是已声明 properties 的子集。同时禁止远程 `$ref`、脚本、求值器和自定义转换关键字；`event_schema_digest` 使用独立 domain。
+- Manifest 与 Microfrontend artifact 的 Compact JWS 必须包含规范的 protected header，`digest_domain` 与对象用途一致，同一签名数组不得重复 `kid`。`crit` 仅允许精确值 `["b64"]` 且必须同时携带 `b64:true`；`b64:false`、单独 `b64` 或未知 `crit` 均拒绝。
+
+所有 Manifest API 对输入做深复制后验证，不原地修改调用方对象；拒绝路径不返回部分 canonical/digest 或派生 digest。
 
 ## RegistrationFacts
 
@@ -65,7 +110,21 @@ Contract 保持 `1.0` 与 `min_reader_minor=0`；本切片没有新增 feature�
 
 ## 示例与 L0 探针
 
-默认示例遍历 manifest 四态，展示四态可读、仅 ACTIVE 可执行：
+Manifest 示例展示完整声明、幂等提交、ManifestSet、审批提升、申请双摘要、URN 和 namespace：
+
+```bash
+uv run --project sdks/python --frozen python sdks/python/examples/manifest.py
+```
+
+同一示例作为 Manifest 的 L0 probe，不读取向量的 `expected` 作为执行 oracle：
+
+```bash
+uv run --project sdks/python --frozen python sdks/python/examples/manifest.py \
+  --catalog contract/generated/catalog.json \
+  --vector contract/generated/vectors/manifest.json
+```
+
+RegistrationFacts 示例继续遍历 Manifest 四态，展示四态可读、仅 ACTIVE 可执行：
 
 ```bash
 uv run --project sdks/python --frozen python sdks/python/examples/registration-facts.py
@@ -87,4 +146,4 @@ uv run --project sdks/python --frozen python sdks/python/examples/registration-f
 uv run --project sdks/python --frozen pytest sdks/python/tests
 ```
 
-真实 RegistrationFacts 服务、Fence/Core、生产信任材料、注册 revision 分配、PEP、完整其他线对象、L2/L3 互操作和 SDK GA 均为 UNCOVERED。
+真实 Manifest 接受/激活服务、RegistrationFacts 服务、Fence/Core、生产信任材料、注册 revision 分配、PEP、Principal/Execution、Policy、Trust、Fence、Approval/Permit、完整 HTTP/Event/Audit/Usage、真实组件、L2/L3 互操作和 SDK GA 均为 UNCOVERED。S02 只证明当前 Manifest/Resource/Action/URN 契约、双语言制品与 L0 行为。

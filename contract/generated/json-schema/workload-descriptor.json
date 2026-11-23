@@ -1,0 +1,47 @@
+{
+  "$id": "https://omni.foundation/schemas/workload-descriptor.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "default_audiences": {
+      "items": {
+        "format": "uri",
+        "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\r\\n]+$",
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true,
+      "x-unordered": true
+    },
+    "issuer": {
+      "format": "uri",
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\r\\n]+$",
+      "type": "string"
+    },
+    "key_thumbprints": {
+      "items": {
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true,
+      "x-unordered": true
+    },
+    "workload_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "workload_id",
+    "issuer",
+    "default_audiences"
+  ],
+  "title": "WorkloadDescriptor",
+  "type": "object",
+  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.workload-descriptor.v1"
+}

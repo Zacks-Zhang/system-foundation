@@ -103,7 +103,7 @@ def run_injection(artifacts, artifact: str, mutated: Path, tmp_path: Path, rule:
     assert completed.returncode == 1, completed.stderr
     report = json.loads(report_path.read_text())
     assert report["status"] == "FAIL"
-    assert report["kit"] == {"name": "FC-04B", "level": "FC-S0 L0"}
+    assert report["kit"] == {"name": "S02-L0", "level": "S02/OP303 L0"}
     assert report["install_verification"] == []
     assert rule in {finding["rule"] for finding in report["findings"]}
     assert sha256(original) == before
@@ -113,6 +113,8 @@ def run_injection(artifacts, artifact: str, mutated: Path, tmp_path: Path, rule:
 def test_actual_production_sources_include_and_isolate_jws():
     result = inspect_sources()
     assert result["findings"] == []
+    assert "sdks/python/src/foundation_sdk/manifest.py" in result["inventory"]["files"]
+    assert "sdks/typescript/src/manifest.ts" in result["inventory"]["files"]
     assert "sdks/python/src/foundation_sdk/workload_jws.py" in result["inventory"]["files"]
     assert "sdks/typescript/src/jws.ts" in result["inventory"]["files"]
     assert result["inventory"]["nonproduction_exclusions"] == [
@@ -129,13 +131,26 @@ def test_actual_archives_dependencies_exports_and_jws_are_isolated(artifacts):
         inventory = result["inventory"][artifact]
         assert "cryptography==46.0.3" in inventory["dependencies"]
         assert set(inventory["exports"]) == PYTHON_EXPORTS
+        assert any(name.endswith("foundation_sdk/manifest.py") for name in inventory["entries"])
         assert any(name.endswith("foundation_sdk/workload_jws.py") for name in inventory["entries"])
     node = result["inventory"]["typescript_tarball"]
     assert node["dependencies"]["@noble/curves"] == "2.0.1"
     assert set(node["exports"]) == NODE_EXPORTS
+    assert "package/dist/manifest.js" in node["entries"]
+    assert "package/dist/manifest.d.ts" in node["entries"]
     assert "package/dist/jws.js" in node["entries"]
     assert "package/dist/jws.d.ts" in node["entries"]
     assert not any("conformance" in name or "test-only" in name for name in node["entries"])
+
+
+def test_manifest_consumer_inventory_is_exact(artifacts):
+    report = inspect_artifacts(artifacts)
+    assert report["findings"] == []
+    for artifact in ("python_wheel", "python_sdist", "typescript_tarball"):
+        assert artifact in report["inventory"]
+    document = json.loads((REPOSITORY / "contract/generated/vectors/manifest.json").read_text())
+    accepted = sum(vector["expected"]["accepted"] for vector in document["vectors"])
+    assert (len(document["vectors"]), accepted, len(document["vectors"]) - accepted) == (92, 26, 66)
 
 
 def test_forbidden_production_samples_fail_without_mutating_original(artifacts, tmp_path, artifact, entry, content, rule):

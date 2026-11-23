@@ -1,0 +1,112 @@
+{
+  "$id": "https://omni.foundation/schemas/microfrontend-descriptor.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "artifact_digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "artifact_signatures": {
+      "items": {
+        "maxLength": 16384,
+        "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+        "type": "string"
+      },
+      "maxItems": 8,
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true,
+      "x-unordered": true
+    },
+    "csp": {
+      "additionalProperties": false,
+      "properties": {
+        "connect_src": {
+          "items": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "x-unordered": true
+        },
+        "img_src": {
+          "items": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "x-unordered": true
+        },
+        "script_src": {
+          "items": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "x-unordered": true
+        },
+        "style_src": {
+          "items": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "x-unordered": true
+        }
+      },
+      "required": [
+        "script_src",
+        "style_src",
+        "connect_src",
+        "img_src"
+      ],
+      "type": "object"
+    },
+    "entry_uri": {
+      "format": "uri",
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\r\\n]+$",
+      "type": "string"
+    },
+    "required_actions": {
+      "items": {
+        "maxLength": 512,
+        "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true,
+      "x-unordered": true
+    },
+    "shell_api_range": {
+      "pattern": "^(?!.*[\\r\\n])(?:[<>]=?|=)(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?: +(?:[<>]=?|=)(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?)*$",
+      "type": "string"
+    },
+    "view_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "view_id",
+    "entry_uri",
+    "artifact_digest",
+    "artifact_signatures",
+    "required_actions",
+    "shell_api_range",
+    "csp"
+  ],
+  "title": "MicrofrontendDescriptor",
+  "type": "object",
+  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.microfrontend-descriptor.v1"
+}

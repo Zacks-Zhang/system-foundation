@@ -1,0 +1,74 @@
+{
+  "$id": "https://omni.foundation/schemas/resource-descriptor.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "attributes": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "sensitive": {
+            "type": "boolean"
+          },
+          "type": {
+            "enum": [
+              "STRING",
+              "NUMBER",
+              "BOOLEAN",
+              "TIME",
+              "STRING_SET"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "required",
+          "sensitive"
+        ],
+        "type": "object"
+      },
+      "type": "array",
+      "uniqueItems": true,
+      "x-unordered": true
+    },
+    "data_scope_features": {
+      "items": {
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true,
+      "x-unordered": true
+    },
+    "display_name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+    },
+    "resource_type": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "resource_type",
+    "display_name",
+    "attributes",
+    "data_scope_features"
+  ],
+  "title": "ResourceDescriptor",
+  "type": "object",
+  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.resource-descriptor.v1"
+}

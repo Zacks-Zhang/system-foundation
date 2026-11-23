@@ -24,6 +24,8 @@
     "dist/json.d.ts",
     "dist/jws.js",
     "dist/jws.d.ts",
+    "dist/manifest.js",
+    "dist/manifest.d.ts",
     "dist/raw.js",
     "dist/raw.d.ts",
     "dist/semantics.js",

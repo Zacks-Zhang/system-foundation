@@ -6,6 +6,17 @@ from pathlib import Path
 import pytest
 
 
+EXPECTED_VECTOR_COUNTS = {
+    "compatibility.json": 11,
+    "jcs.json": 16,
+    "manifest.json": 92,
+    "problem.json": 15,
+    "registration-facts.json": 25,
+    "workload-registration-jws.json": 75,
+    "workload-registration.json": 28,
+}
+
+
 @pytest.fixture(scope="session")
 def repository_root() -> Path:
     return Path(__file__).resolve().parents[3]
@@ -15,9 +26,19 @@ def repository_root() -> Path:
 def vector_documents(repository_root: Path) -> dict[str, dict]:
     root = repository_root / "contract/generated/vectors"
     documents = {path.name: json.loads(path.read_bytes()) for path in sorted(root.glob("*.json"))}
+    assert set(documents) == set(EXPECTED_VECTOR_COUNTS)
+    for name, count in EXPECTED_VECTOR_COUNTS.items():
+        assert len(documents[name]["vectors"]) == count
     vectors = [vector for document in documents.values() for vector in document["vectors"]]
-    assert len(vectors) == 170
-    assert len({vector["vector_id"] for vector in vectors}) == 170
+    assert len(vectors) == 262
+    assert len({vector["vector_id"] for vector in vectors}) == 262
+    catalog = json.loads((repository_root / "contract/generated/catalog.json").read_bytes())
+    catalog_vectors = [
+        artifact["path"].removeprefix("vectors/")
+        for artifact in catalog["artifacts"]
+        if artifact["kind"] == "vectors"
+    ]
+    assert set(catalog_vectors) == set(documents)
     return documents
 
 

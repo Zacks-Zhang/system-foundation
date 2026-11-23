@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { validateRegistrationFacts } from "../dist/index.js";
+import { VECTOR_OPERATIONS } from "../dist/conformance.js";
 import {
   assertContractError,
   catalog,
@@ -66,16 +67,16 @@ test("RegistrationFacts binding grammar precedes integrity comparisons", () => {
   }
 });
 
-test("catalog supplies 170 unique vectors, including 75 Descriptor JWS and 25 RegistrationFacts cases", (context) => {
-  assert.equal(vectors.length, 170);
-  assert.equal(vectorById.size, 170);
-  assert.equal(catalog.catalog_digest, "sha256:4cede95d80e2df7bb9921ee820efc0d063a00e9bd700e78eb12aaa0648f190a4");
+test("catalog supplies all 262 vectors and preserves the T01 regression subset", (context) => {
+  assert.equal(vectors.length, 262);
+  assert.equal(vectorById.size, 262);
+  assert.equal(catalog.catalog_digest, "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70");
   const jws = vectors.filter((vector) => vector.operation.startsWith("workload_jws_"));
   assert.equal(jws.length, 75);
   assert.equal(jws.filter((vector) => vector.expected.accepted).length, 6);
   assert.equal(jws.filter((vector) => !vector.expected.accepted).length, 69);
-  assert.equal(vectors.filter((vector) => vector.expected.accepted).length, 41);
-  assert.equal(vectors.filter((vector) => !vector.expected.accepted).length, 129);
+  assert.equal(vectors.filter((vector) => vector.expected.accepted).length, 67);
+  assert.equal(vectors.filter((vector) => !vector.expected.accepted).length, 195);
   assert.deepEqual(
     Object.fromEntries(["invalid_request", "unauthenticated", "integrity_error"].map((code) => [
       code,
@@ -83,7 +84,7 @@ test("catalog supplies 170 unique vectors, including 75 Descriptor JWS and 25 Re
     ])),
     { invalid_request: 49, unauthenticated: 11, integrity_error: 9 },
   );
-  assert.equal(vectors.length - jws.length, 95);
+  assert.equal(vectors.length - jws.length, 187);
   assert.deepEqual(Object.fromEntries(vectorSets.map(({ document }) => [
     document.source_id,
     {
@@ -94,12 +95,41 @@ test("catalog supplies 170 unique vectors, including 75 Descriptor JWS and 25 Re
   ])), {
     "vectors.compatibility.v1": { count: 11, accepted: 3, rejected: 8 },
     "vectors.jcs.v1": { count: 16, accepted: 9, rejected: 7 },
+    "vectors.manifest.v1": { count: 92, accepted: 26, rejected: 66 },
     "vectors.problem.v1": { count: 15, accepted: 5, rejected: 10 },
     "vectors.registration-facts.v1": { count: 25, accepted: 7, rejected: 18 },
     "vectors.workload-registration-jws.v1": { count: 75, accepted: 6, rejected: 69 },
     "vectors.workload-registration.v1": { count: 28, accepted: 11, rejected: 17 },
   });
-  context.diagnostic("catalog loaded: 170 vectors (41 accepted, 129 rejected); RegistrationFacts 25 (7 accepted, 18 rejected); JWS 75 (6 accepted, 69 rejected)");
+  const legacySourceIds = new Set(Object.keys({
+    "vectors.compatibility.v1": true,
+    "vectors.jcs.v1": true,
+    "vectors.problem.v1": true,
+    "vectors.registration-facts.v1": true,
+    "vectors.workload-registration-jws.v1": true,
+    "vectors.workload-registration.v1": true,
+  }));
+  const legacy = vectorSets
+    .filter(({ document }) => legacySourceIds.has(document.source_id))
+    .flatMap(({ document }) => document.vectors);
+  assert.equal(legacy.length, 170);
+  assert.equal(legacy.filter((vector) => vector.expected.accepted).length, 41);
+  assert.equal(legacy.filter((vector) => !vector.expected.accepted).length, 129);
+  const registrationFacts = vectorSets.find(
+    ({ document }) => document.source_id === "vectors.registration-facts.v1",
+  ).document.vectors;
+  assert.equal(registrationFacts.length, 25);
+  assert.equal(registrationFacts.filter((vector) => vector.expected.accepted).length, 7);
+  assert.equal(registrationFacts.filter((vector) => !vector.expected.accepted).length, 18);
+  const manifest = vectorSets.find(({ document }) => document.source_id === "vectors.manifest.v1").document.vectors;
+  assert.equal(manifest.length, 92);
+  assert.equal(manifest.filter((vector) => vector.expected.accepted).length, 26);
+  assert.equal(manifest.filter((vector) => !vector.expected.accepted).length, 66);
+  assert.deepEqual(
+    [...new Set(vectors.map((vector) => vector.operation))].sort(),
+    Object.keys(VECTOR_OPERATIONS).sort(),
+  );
+  context.diagnostic("catalog loaded: 262 vectors (67 accepted, 195 rejected); legacy 170 (41 accepted, 129 rejected); Manifest 92 (26 accepted, 66 rejected); JWS 75 (6 accepted, 69 rejected); RegistrationFacts 25 (7 accepted, 18 rejected)");
   for (const vector of vectors) {
     assert.deepEqual(vector.forbidden_side_effects, forbiddenSideEffects, vector.vector_id);
     assert.equal(Object.hasOwn(vector.expected, "accepted"), true, vector.vector_id);
@@ -110,6 +140,32 @@ test("catalog supplies 170 unique vectors, including 75 Descriptor JWS and 25 Re
   );
   assert.equal(problemNegatives.length, 10);
   assert.ok(problemNegatives.every((vector) => vector.expected.error_code === "invalid_request"));
+});
+
+test("operation result projections are closed and rejected derived fields are empty", () => {
+  for (const vector of vectors) {
+    const result = runVector(vector);
+    const fields = [
+      "accepted",
+      "canonical_hex",
+      "digest",
+      "error_code",
+      "vector_id",
+    ];
+    if (vector.operation.startsWith("workload_jws_")) fields.push("jws", "verified_kids");
+    if (vector.operation === "manifest_submission") fields.push("status");
+    if (vector.operation === "approval_request_derive") fields.push("operation_digest", "payload_digest");
+    assert.deepEqual(Object.keys(result).sort(), fields.sort(), vector.vector_id);
+    if (!result.accepted) {
+      assert.equal(result.canonical_hex, null, vector.vector_id);
+      assert.equal(result.digest, null, vector.vector_id);
+      if (Object.hasOwn(result, "status")) assert.equal(result.status, null, vector.vector_id);
+      if (Object.hasOwn(result, "operation_digest")) assert.equal(result.operation_digest, null, vector.vector_id);
+      if (Object.hasOwn(result, "payload_digest")) assert.equal(result.payload_digest, null, vector.vector_id);
+      if (Object.hasOwn(result, "jws")) assert.equal(result.jws, null, vector.vector_id);
+      if (Object.hasOwn(result, "verified_kids")) assert.equal(result.verified_kids, null, vector.vector_id);
+    }
+  }
 });
 
 for (const vector of vectors) {

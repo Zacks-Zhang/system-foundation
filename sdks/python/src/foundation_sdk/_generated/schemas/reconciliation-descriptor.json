@@ -1,0 +1,28 @@
+{
+  "$id": "https://omni.foundation/schemas/reconciliation-descriptor.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "idempotency_scope": {
+      "enum": [
+        "MODULE",
+        "ENVIRONMENT"
+      ],
+      "type": "string"
+    },
+    "max_clock_skew_ms": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "idempotency_scope",
+    "max_clock_skew_ms"
+  ],
+  "title": "ReconciliationDescriptor",
+  "type": "object",
+  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.reconciliation-descriptor.v1"
+}

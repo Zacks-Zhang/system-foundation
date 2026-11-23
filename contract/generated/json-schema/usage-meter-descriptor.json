@@ -1,0 +1,57 @@
+{
+  "$id": "https://omni.foundation/schemas/usage-meter-descriptor.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "aggregation": {
+      "enum": [
+        "SUM",
+        "MAX",
+        "LAST"
+      ],
+      "type": "string"
+    },
+    "correction_policy": {
+      "const": "REVERSAL_ADJUSTMENT_V1",
+      "type": "string"
+    },
+    "dimensions": {
+      "items": {
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true,
+      "x-unordered": true
+    },
+    "meter": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "unit": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_.-]{0,31}$",
+      "type": "string"
+    },
+    "value_type": {
+      "enum": [
+        "INTEGER",
+        "DECIMAL_STRING"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "meter",
+    "unit",
+    "value_type",
+    "aggregation",
+    "correction_policy",
+    "dimensions"
+  ],
+  "title": "UsageMeterDescriptor",
+  "type": "object",
+  "x-catalog-digest": "sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.usage-meter-descriptor.v1"
+}

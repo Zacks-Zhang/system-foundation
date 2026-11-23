@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   cp,
   mkdir,
@@ -14,15 +15,31 @@ import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 
+import { Ajv2020 } from "ajv/dist/2020.js";
+import addFormatsModule from "ajv-formats";
+
 import { catalogPath, packageRoot, repositoryRoot } from "./helpers.mjs";
 import {
+  commonTypesSchema,
   generatedCatalog,
   registrationFactsSchema,
+  schemasByPath,
+  schemasByTitle,
 } from "../dist/_generated/index.js";
 
 const execute = promisify(execFile);
 
-test("RegistrationFacts types come from the closed four-state catalog schema", () => {
+test("generated schemas cover the complete catalog and preserve RegistrationFacts", () => {
+  const schemaPaths = generatedCatalog.artifacts
+    .filter((artifact) => artifact.kind === "json-schema")
+    .map((artifact) => artifact.path)
+    .sort();
+  assert.equal(schemaPaths.length, 26);
+  assert.deepEqual(Object.keys(schemasByPath).sort(), schemaPaths);
+  assert.equal(Object.keys(schemasByTitle).length, 26);
+  assert.equal(schemasByTitle.Manifest.title, "Manifest");
+  assert.equal(schemasByTitle.ManifestSet.title, "ManifestSet");
+  assert.equal(schemasByTitle.EffectiveActionDescriptor.title, "EffectiveActionDescriptor");
   assert.equal(generatedCatalog.contract_version, "1.0");
   assert.equal(generatedCatalog.reader_minor, 0);
   assert.deepEqual(generatedCatalog.features, ["approval-grant-v1", "resource-instance-digest-v1"]);
@@ -43,6 +60,100 @@ test("RegistrationFacts types come from the closed four-state catalog schema", (
   ]);
   assert.equal(registrationFactsSchema.properties.manifest.additionalProperties, false);
   assert.equal(registrationFactsSchema.properties.workload.additionalProperties, false);
+});
+
+test("generated CommonTypes time schema rejects year zero and requires millisecond UTC bytes", () => {
+  const ajv = new Ajv2020({ strict: true, validateFormats: true });
+  const addFormats = addFormatsModule.default;
+  addFormats(ajv);
+  const validateTime = ajv.compile(commonTypesSchema.$defs.time);
+  assert.equal(validateTime("2024-02-29T10:00:00.000Z"), true);
+  assert.equal(validateTime("0000-01-01T00:00:00.000Z"), false);
+  assert.equal(validateTime("2026-11-23T10:00:00Z"), false);
+  assert.equal(validateTime("2026-11-23T10:00:00.0000Z"), false);
+});
+
+test("generator derives new schemas, $defs refs, unions, intersections and bounded maps", async (context) => {
+  const { root, isolatedPackage } = await isolatedProject();
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const catalogPathname = path.join(root, "contract/generated/catalog.json");
+  const catalog = JSON.parse(await readFile(catalogPathname, "utf8"));
+  const fixture = {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    $defs: {
+      Node: {
+        additionalProperties: false,
+        properties: {
+          child: { anyOf: [{ $ref: "#/$defs/Node" }, { type: "null" }] },
+          label: { type: "string" },
+        },
+        required: ["label", "child"],
+        type: "object",
+      },
+    },
+    additionalProperties: false,
+    properties: {
+      bounded: {
+        additionalProperties: { type: "number" },
+        propertyNames: { pattern: "^[a-z][a-z0-9_]{0,63}$", type: "string" },
+        type: "object",
+        "x-bounded-map": true,
+      },
+      exact: { allOf: [{ enum: ["fixed"] }, { type: "string" }] },
+      nullable: { type: ["string", "null"] },
+      root: { $ref: "#" },
+      tree: { $ref: "#/$defs/Node" },
+      union: { oneOf: [{ const: "one" }, { const: "two" }] },
+    },
+    required: ["bounded", "exact", "nullable", "root", "tree", "union"],
+    title: "DynamicFixture",
+    type: "object",
+    "x-catalog-digest": catalog.catalog_digest,
+    "x-contract-version": "1.0",
+    "x-source-id": "schema.dynamic-fixture.v1",
+  };
+  const schemaRelative = "json-schema/dynamic-fixture.json";
+  const schemaPathname = path.join(root, "contract/generated", schemaRelative);
+  const schemaBytes = Buffer.from(`${JSON.stringify(fixture, null, 2)}\n`);
+  await writeFile(schemaPathname, schemaBytes);
+  const artifact = {
+    contract_version: "1.0",
+    kind: "json-schema",
+    path: schemaRelative,
+    sha256: `sha256:${createHash("sha256").update(schemaBytes).digest("hex")}`,
+    source_id: "schema.dynamic-fixture.v1",
+  };
+  catalog.artifacts.push(artifact);
+  await writeFile(catalogPathname, `${JSON.stringify(catalog, null, 2)}\n`);
+
+  const output = path.join(root, "generated");
+  await execute(process.execPath, [
+    path.join(isolatedPackage, "scripts/generate.mjs"),
+    "--catalog",
+    catalogPathname,
+    "--out",
+    output,
+  ], { cwd: root });
+  const generated = await readFile(path.join(output, "index.ts"), "utf8");
+  assert.match(generated, /export type DynamicFixture = \{/);
+  assert.match(generated, /export type DynamicFixtureNode = \{/);
+  assert.match(generated, /readonly "bounded": Readonly<Record<string, number>>/);
+  assert.match(generated, /readonly "union": "one" \| "two"/);
+  assert.match(generated, /readonly "nullable": string \| null/);
+  assert.match(generated, /"json-schema\/dynamic-fixture\.json": dynamicFixtureSchema/);
+
+  const tsc = path.join(packageRoot, "node_modules/.bin/tsc");
+  await writeFile(path.join(root, "tsconfig.json"), JSON.stringify({
+    compilerOptions: {
+      module: "NodeNext",
+      moduleResolution: "NodeNext",
+      noEmit: true,
+      strict: true,
+      target: "ES2022",
+    },
+    include: [path.join(output, "index.ts")],
+  }));
+  await execute(tsc, ["--project", path.join(root, "tsconfig.json")], { cwd: root });
 });
 
 async function treeBytes(root) {
