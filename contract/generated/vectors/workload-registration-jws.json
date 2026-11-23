@@ -1,11 +1,11 @@
 {
   "artifact_type": "foundation-contract-vectors",
-  "catalog_digest": "sha256:4cede95d80e2df7bb9921ee820efc0d063a00e9bd700e78eb12aaa0648f190a4",
+  "catalog_digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
   "contract_version": "1.0",
   "production_trust_bundle": "UNCOVERED",
   "source_id": "vectors.workload-registration-jws.v1",
   "test_only": true,
-  "vector_version": "0.1.0",
+  "vector_version": "0.2.0",
   "vectors": [
     {
       "expected": {

@@ -8,6 +8,20 @@ import test from "node:test";
 import { catalogPath, packageRoot, repositoryRoot, vectorSets } from "./helpers.mjs";
 
 const execute = promisify(execFile);
+const baseFields = ["accepted", "canonical_hex", "digest", "error_code", "vector_id"];
+
+function projectionFields(operation) {
+  if (operation.startsWith("workload_jws_")) {
+    return [...baseFields, "jws", "verified_kids"].sort();
+  }
+  if (operation === "manifest_submission") {
+    return [...baseFields, "status"].sort();
+  }
+  if (operation === "approval_request_derive") {
+    return [...baseFields, "operation_digest", "payload_digest"].sort();
+  }
+  return [...baseFields].sort();
+}
 
 for (const { path: vectorPath, document } of vectorSets) {
   test(`probe matches its closed result projection for ${path.basename(vectorPath)}`, async () => {
@@ -30,21 +44,7 @@ for (const { path: vectorPath, document } of vectorSets) {
       const vector = document.vectors[index];
       const expected = vector.expected;
       const isJws = vector.operation.startsWith("workload_jws_");
-      assert.deepEqual(Object.keys(result).sort(), isJws ? [
-        "accepted",
-        "canonical_hex",
-        "digest",
-        "error_code",
-        "jws",
-        "vector_id",
-        "verified_kids",
-      ] : [
-        "accepted",
-        "canonical_hex",
-        "digest",
-        "error_code",
-        "vector_id",
-      ]);
+      assert.deepEqual(Object.keys(result).sort(), projectionFields(vector.operation));
       assert.equal(result.accepted, expected.accepted, vector.vector_id);
       assert.equal(result.error_code, expected.error_code, vector.vector_id);
       if (Object.hasOwn(expected, "canonical_hex")) {
@@ -59,12 +59,28 @@ for (const { path: vectorPath, document } of vectorSets) {
       if (Object.hasOwn(expected, "verified_kids")) {
         assert.deepEqual(result.verified_kids, expected.verified_kids, vector.vector_id);
       }
+      if (vector.operation === "manifest_submission" && Object.hasOwn(expected, "status")) {
+        assert.equal(result.status, expected.status, vector.vector_id);
+      }
+      if (vector.operation === "approval_request_derive" && Object.hasOwn(expected, "operation_digest")) {
+        assert.equal(result.operation_digest, expected.operation_digest, vector.vector_id);
+      }
+      if (vector.operation === "approval_request_derive" && Object.hasOwn(expected, "payload_digest")) {
+        assert.equal(result.payload_digest, expected.payload_digest, vector.vector_id);
+      }
       if (!expected.accepted) {
         assert.equal(result.canonical_hex, null, vector.vector_id);
         assert.equal(result.digest, null, vector.vector_id);
         if (isJws) {
           assert.equal(result.jws, null, vector.vector_id);
           assert.equal(result.verified_kids, null, vector.vector_id);
+        }
+        if (vector.operation === "manifest_submission") {
+          assert.equal(result.status, null, vector.vector_id);
+        }
+        if (vector.operation === "approval_request_derive") {
+          assert.equal(result.operation_digest, null, vector.vector_id);
+          assert.equal(result.payload_digest, null, vector.vector_id);
         }
       }
     }

@@ -1,0 +1,43 @@
+{
+  "$id": "https://omni.foundation/schemas/sdk-requirement.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "language": {
+      "enum": [
+        "PYTHON",
+        "TYPESCRIPT"
+      ],
+      "type": "string"
+    },
+    "min_contract_major": {
+      "const": 1,
+      "type": "integer"
+    },
+    "min_contract_minor": {
+      "maximum": 65535,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "package_name": {
+      "pattern": "^(?!.*[\\r\\n])(?:@[a-z0-9_.-]+/)?[a-z0-9][a-z0-9_.-]{0,127}$",
+      "type": "string"
+    },
+    "package_version": {
+      "pattern": "^(?!.*[\\r\\n])(?:[<>]=?|=)(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?: +(?:[<>]=?|=)(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?)*$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "language",
+    "package_name",
+    "package_version",
+    "min_contract_major",
+    "min_contract_minor"
+  ],
+  "title": "SdkRequirement",
+  "type": "object",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.sdk-requirement.v1"
+}

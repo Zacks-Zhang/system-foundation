@@ -29,6 +29,8 @@ const productionFiles = [
   "dist/json.js",
   "dist/jws.d.ts",
   "dist/jws.js",
+  "dist/manifest.d.ts",
+  "dist/manifest.js",
   "dist/raw.d.ts",
   "dist/raw.js",
   "dist/semantics.d.ts",
@@ -56,6 +58,11 @@ const goldenJws = "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc
 export async function checkPackage() {
   const temporary = await mkdtemp(path.join(tmpdir(), "foundation-ts-package-"));
   try {
+    const manifestDocument = JSON.parse(await readFile(
+      path.resolve(packageRoot, "../../contract/generated/vectors/manifest.json"),
+      "utf8",
+    ));
+    assert.equal(manifestDocument.vectors.length, 103);
     const packDirectory = path.join(temporary, "pack");
     const extractDirectory = path.join(temporary, "extract");
     const installDirectory = path.join(temporary, "install");
@@ -115,9 +122,18 @@ export async function checkPackage() {
       import path from "node:path";
       import {
         canonicalize,
+        checkManifestSubmission,
+        ContractError,
+        deriveApprovalRequest,
         descriptorDigest,
+        parseUrn,
         signWorkloadRegistrationDescriptor,
+        validateEffectiveAction,
         validateDescriptor,
+        validateManifest,
+        validateManifestSet,
+        validateNamespaceOwnership,
+        validateUrn,
         verifyWorkloadRegistrationDescriptor,
       } from "@foundation/sdk-core";
       const golden = ${JSON.stringify(golden)};
@@ -154,6 +170,94 @@ export async function checkPackage() {
       assert.equal(Buffer.from(verified.payload).toString("hex"), Buffer.from(canonical).toString("hex"));
       assert.equal(verified.descriptorDigest, signed.descriptor_digest);
       assert.deepEqual(verified.descriptor.signatures, signed.signatures);
+      const manifestDocument = ${JSON.stringify(manifestDocument)};
+      const manifestResults = [];
+      for (const vector of manifestDocument.vectors) {
+        const input = structuredClone(vector.input);
+        const result = {
+          vector_id: vector.vector_id,
+          canonical_hex: null,
+          digest: null,
+          accepted: false,
+          error_code: null,
+          status: null,
+          operation_digest: null,
+          payload_digest: null,
+        };
+        try {
+          if (vector.operation === "manifest_validate") {
+            const validation = validateManifest(input.value, {
+              registeredExtensionNamespaces: input.registered_extension_namespaces ?? [],
+              namespaceOwnerships: input.namespace_ownerships ?? [],
+              ...(Object.hasOwn(input, "effective_now") ? { effectiveNow: input.effective_now } : {}),
+            });
+            result.canonical_hex = Buffer.from(validation.canonical).toString("hex");
+            result.digest = validation.digest;
+          } else if (vector.operation === "manifest_submission") {
+            result.status = checkManifestSubmission(input.value, input.existing).status;
+          } else if (vector.operation === "manifest_set_validate") {
+            const validation = validateManifestSet(input.value);
+            result.canonical_hex = Buffer.from(validation.canonical).toString("hex");
+            result.digest = validation.digest;
+          } else if (vector.operation === "effective_action_validate") {
+            const validation = validateEffectiveAction(input.value, {
+              manifest: input.manifest,
+              policyApprovalRequired: input.policy_approval_required,
+              hookApprovalRequired: input.hook_approval_required,
+              ...(input.approval_request_effective === undefined
+                ? {}
+                : { approvalRequestEffective: input.approval_request_effective }),
+            });
+            result.canonical_hex = Buffer.from(validation.canonical).toString("hex");
+            result.digest = validation.digest;
+          } else if (vector.operation === "approval_request_derive") {
+            const derivation = deriveApprovalRequest({
+              targetScopeDigest: input.target_scope_digest,
+              approvalRequestAction: input.approval_request_action,
+              approvalOperation: input.approval_operation,
+              targetFieldProjection: input.target_field_projection,
+              approvalRequestFieldProjection: input.approval_request_field_projection,
+            });
+            result.canonical_hex = Buffer.from(derivation.operationCanonical).toString("hex");
+            result.digest = derivation.operationDigest;
+            result.operation_digest = derivation.operationDigest;
+            result.payload_digest = derivation.payloadDigest;
+          } else if (vector.operation === "urn_validate") {
+            validateUrn(input.kind, input.value);
+          } else if (vector.operation === "namespace_validate") {
+            validateNamespaceOwnership(input.ownership, {
+              kind: input.kind,
+              value: input.value,
+              effectiveNow: input.effective_now,
+            });
+          } else {
+            throw new ContractError("invalid_request", "unknown manifest operation");
+          }
+          result.accepted = true;
+        } catch (error) {
+          if (!(error instanceof ContractError)) throw error;
+          result.error_code = error.error_code;
+        }
+        const expected = vector.expected;
+        assert.equal(result.accepted, expected.accepted, vector.vector_id);
+        assert.equal(result.error_code, expected.error_code, vector.vector_id);
+        for (const field of ["canonical_hex", "digest", "status", "operation_digest", "payload_digest"]) {
+          if (Object.hasOwn(expected, field)) assert.equal(result[field], expected[field], vector.vector_id + ":" + field);
+        }
+        if (!result.accepted) {
+          for (const field of ["canonical_hex", "digest", "status", "operation_digest", "payload_digest"]) {
+            assert.equal(result[field], null, vector.vector_id + ":" + field);
+          }
+        }
+        manifestResults.push(result);
+      }
+      assert.equal(manifestResults.length, 103);
+      assert.equal(new Set(manifestResults.map((item) => item.vector_id)).size, 103);
+      const manifestAccepted = manifestResults.filter((item) => item.accepted).length;
+      const manifestRejected = manifestResults.length - manifestAccepted;
+      assert.equal(manifestAccepted, 27);
+      assert.equal(manifestRejected, 76);
+      assert.equal(parseUrn("urn:omni:action:acme.docs:read", "action").namespace, "acme.docs");
       const manifestPath = path.resolve("node_modules/@foundation/sdk-core/package.json");
       const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
       assert.equal(manifest.bin, undefined);
@@ -168,15 +272,24 @@ export async function checkPackage() {
         status: "PASS",
         payloadBytes: canonical.length,
         descriptorDigest: verified.descriptorDigest,
+        manifest: {
+          vectors: manifestResults.length,
+          accepted: manifestAccepted,
+          rejected: manifestRejected,
+          operation_counts: Object.fromEntries(
+            [...new Set(manifestResults.map((_, index) => manifestDocument.vectors[index].operation))]
+              .sort()
+              .map((operation) => [operation, manifestDocument.vectors.filter((vector) => vector.operation === operation).length]),
+          ),
+        },
         signatureGolden: true,
         verifiedKids: verified.verifiedKids,
       }));
     `;
-    const { stdout: consumerOutput } = await execute(process.execPath, [
-      "--input-type=module",
-      "--eval",
-      consumerCheck,
-    ], {
+    const consumerPath = path.join(installDirectory, "isolated-consumer.mjs");
+    await writeFile(consumerPath, consumerCheck, { encoding: "utf8", mode: 0o600 });
+    const consumerCommand = [consumerPath];
+    const { stdout: consumerOutput } = await execute(process.execPath, consumerCommand, {
       cwd: installDirectory,
       env: { ...process.env, NODE_PATH: "" },
       maxBuffer: 4 * 1024 * 1024,
@@ -191,6 +304,11 @@ export async function checkPackage() {
       integrity: packResult[0].integrity,
       sha256: createHash("sha256").update(await readFile(tarball)).digest("hex"),
       size: packResult[0].size,
+      consumerExecution: {
+        mode: "file",
+        filename: path.basename(consumerPath),
+        argvBytes: Buffer.byteLength(consumerCommand.join("\0")),
+      },
       isolatedConsumer: consumer,
     };
   } finally {

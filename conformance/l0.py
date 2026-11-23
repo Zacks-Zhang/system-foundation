@@ -1,49 +1,98 @@
 from __future__ import annotations
 
 import argparse
+import base64
+from collections import Counter
 from datetime import datetime, timezone
 import hashlib
 import json
 import os
 from pathlib import Path
 import platform
+import re
 import subprocess
 import sys
 from typing import Any
+from urllib.parse import urlsplit
 
 from jsonschema import Draft202012Validator
 import rfc8785
 
-from common import prepare_artifacts, artifact_metadata, run, sha256
+from common import artifact_metadata, prepare_artifacts, run, sha256
 
 
 HERE = Path(__file__).resolve().parent
 REPOSITORY = HERE.parent
 FIELDS = ("vector_id", "canonical_hex", "digest", "accepted", "error_code")
 JWS_FIELDS = ("jws", "verified_kids")
-EXPECTED_COUNTS = {
-    "jcs.json": 16,
-    "compatibility.json": 11,
-    "problem.json": 15,
-    "workload-registration.json": 28,
-    "registration-facts.json": 25,
-    "workload-registration-jws.json": 75,
-}
-JWS_FILENAME = "workload-registration-jws.json"
-REGISTRATION_FILENAME = "registration-facts.json"
-EXPECTED_CATALOG_DIGEST = "sha256:4cede95d80e2df7bb9921ee820efc0d063a00e9bd700e78eb12aaa0648f190a4"
+APPROVAL_FIELDS = ("operation_digest", "payload_digest")
+SUBMISSION_FIELDS = ("status",)
+JWS_OPERATIONS = {"workload_jws_sign", "workload_jws_verify"}
+APPROVAL_OPERATIONS = {"approval_request_derive"}
+SUBMISSION_OPERATIONS = {"manifest_submission"}
+EXPECTED_CATALOG_DIGEST = "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8"
 CATALOG_DIGEST_ALGORITHM = "artifact-identities-rfc8785-sha256-v1"
 CATALOG_DIGEST_SCOPE = "catalog identity only; artifact content hashes are excluded to avoid a hash cycle"
 ARTIFACT_IDENTITY_FIELDS = ("path", "kind", "source_id", "contract_version")
 CRITICAL = {"workload.golden.preimage", "workload.digest.known-answer"}
 PROBLEM_HEADERS = {"Content-Type", "X-Request-Id", "X-Contract-Version"}
+MILLISECOND_UTC = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", re.ASCII)
+PROBLEM_SOURCE_ID = "vectors.problem.v1"
+REGISTRATION_SOURCE_ID = "vectors.registration-facts.v1"
+MANIFEST_SOURCE_ID = "vectors.manifest.v1"
+HISTORICAL_SOURCE_IDS = {
+    "vectors.compatibility.v1",
+    "vectors.jcs.v1",
+    "vectors.problem.v1",
+    "vectors.registration-facts.v1",
+    "vectors.workload-registration-jws.v1",
+    "vectors.workload-registration.v1",
+}
+SOURCE_ROUTES: dict[str, dict[str, Any]] = {
+    "vectors.compatibility.v1": {
+        "adapter": "standard",
+        "operations": {"compatibility"},
+    },
+    "vectors.jcs.v1": {
+        "adapter": "standard",
+        "operations": {"jcs"},
+    },
+    PROBLEM_SOURCE_ID: {
+        "adapter": "problem",
+        "operations": {"problem"},
+    },
+    REGISTRATION_SOURCE_ID: {
+        "adapter": "registration",
+        "operations": {"registration_facts_read", "registration_facts_execute"},
+    },
+    MANIFEST_SOURCE_ID: {
+        "adapter": "manifest",
+        "operations": {
+            "approval_request_derive",
+            "effective_action_validate",
+            "manifest_set_validate",
+            "manifest_submission",
+            "manifest_validate",
+            "namespace_validate",
+            "urn_validate",
+        },
+    },
+    "vectors.workload-registration-jws.v1": {
+        "adapter": "standard",
+        "operations": {"workload_jws_sign", "workload_jws_verify"},
+    },
+    "vectors.workload-registration.v1": {
+        "adapter": "standard",
+        "operations": {"descriptor", "digest", "digest_without_separator"},
+    },
+}
 UNCOVERED = [
-    "生产 TrustBundle/bootstrap 与真实密钥管理",
+    "Context/Policy/Trust/Fence 与 Approval 实装",
+    "HTTP、Event、Audit、Usage 全量路径与真实组件",
     "registration_revision 首次分配值、并发与恢复分配规则",
-    "真实 RegistrationFacts/Fence/Core 组件及完整 L2/L3 互操作",
-    "生产部署清单、启动、真实副作用与生产准入",
-    "生产安全、性能、灾备与容量验证",
-    "签名发布、包仓库发布与供应链准入",
+    "真实 Foundation/Fence/Core、生产 TrustBundle/bootstrap 与密钥管理",
+    "完整 L2/L3 互操作、生产部署、安全、性能、灾备和容量验证",
+    "生产准入、签名发布、包仓库发布、供应链准入与 GA",
 ]
 
 
@@ -55,66 +104,136 @@ def _json(command: list[str], *, cwd: Path = REPOSITORY, env: dict[str, str] | N
     return json.loads(run(command, cwd=cwd, env=env))
 
 
-def _five(value: Any) -> dict[str, Any]:
-    if not isinstance(value, dict) or any(field not in value for field in FIELDS):
-        raise ComparisonError(f"probe item lacks required five fields: {value!r}")
-    result = {field: value[field] for field in FIELDS}
-    if not isinstance(result["vector_id"], str) or not result["vector_id"]:
+def _projection_fields(operation: str) -> tuple[str, ...]:
+    if operation in JWS_OPERATIONS:
+        return FIELDS + JWS_FIELDS
+    if operation in APPROVAL_OPERATIONS:
+        return FIELDS + APPROVAL_FIELDS
+    if operation in SUBMISSION_OPERATIONS:
+        return FIELDS + SUBMISSION_FIELDS
+    if operation == "problem":
+        raise ComparisonError("Problem vectors require the dedicated Problem adapter")
+    supported = set(SOURCE_ROUTES["vectors.manifest.v1"]["operations"])
+    supported.update(SOURCE_ROUTES["vectors.compatibility.v1"]["operations"])
+    supported.update(SOURCE_ROUTES["vectors.jcs.v1"]["operations"])
+    supported.update(SOURCE_ROUTES["vectors.workload-registration.v1"]["operations"])
+    supported.update(SOURCE_ROUTES["vectors.registration-facts.v1"]["operations"])
+    if operation not in supported:
+        raise ComparisonError(f"unsupported probe operation: {operation}")
+    return FIELDS
+
+
+def _nullable_string(value: Any, label: str) -> str | None:
+    if value is not None and not isinstance(value, str):
+        raise ComparisonError(f"{label} must be a string or null")
+    return value
+
+
+def _closed_probe(value: Any, operation: str) -> dict[str, Any]:
+    fields = _projection_fields(operation)
+    if not isinstance(value, dict) or not set(fields).issubset(value):
+        label = "JWS probe item" if operation in JWS_OPERATIONS else f"{operation} probe item"
+        raise ComparisonError(
+            f"{label} must have exactly {len(fields)} closed fields; got {value!r}"
+        )
+    allowed_diagnostics = {"reason"} if operation == "compatibility" else set()
+    if set(value) - set(fields) - allowed_diagnostics:
+        raise ComparisonError(
+            f"{operation} probe item has extra fields outside the {len(fields)} closed fields: {value!r}"
+        )
+    result = {field: value[field] for field in fields}
+    vector_id = result["vector_id"]
+    if not isinstance(vector_id, str) or not vector_id:
         raise ComparisonError("vector_id must be a non-empty string")
     if not isinstance(result["accepted"], bool):
-        raise ComparisonError(f"accepted must be boolean: {result['vector_id']}")
+        raise ComparisonError(f"accepted must be boolean: {vector_id}")
     for field in ("canonical_hex", "digest", "error_code"):
-        if result[field] is not None and not isinstance(result[field], str):
-            raise ComparisonError(f"{field} must be a string or null: {result['vector_id']}")
-    if not result["accepted"] and (result["canonical_hex"] is not None or result["digest"] is not None):
-        raise ComparisonError(f"rejected result must have empty canonical_hex/digest: {result['vector_id']}")
+        _nullable_string(result[field], f"{field}: {vector_id}")
+    for field in _projection_fields(operation)[len(FIELDS):]:
+        if field in {"jws", "verified_kids"}:
+            projection = result[field]
+            if projection is not None and (
+                not isinstance(projection, list) or not all(isinstance(item, str) for item in projection)
+            ):
+                raise ComparisonError(f"{field} must be a string array or null: {vector_id}")
+        else:
+            _nullable_string(result[field], f"{field}: {vector_id}")
+    if not result["accepted"] and (
+        result["canonical_hex"] is not None or result["digest"] is not None
+    ):
+        raise ComparisonError(f"rejected result must have empty canonical_hex/digest: {vector_id}")
+    if not result["accepted"] and any(result[field] is not None for field in fields[len(FIELDS):]):
+        raise ComparisonError(f"rejected result operation-specific fields must be empty: {vector_id}")
     return result
 
 
-def _jws(value: Any) -> dict[str, Any]:
-    fields = set(FIELDS + JWS_FIELDS)
-    if not isinstance(value, dict) or set(value) != fields:
-        raise ComparisonError(f"JWS probe item must have exactly seven closed fields: {value!r}")
-    result = {**_five(value), **{field: value[field] for field in JWS_FIELDS}}
-    for field in JWS_FIELDS:
-        projection = result[field]
-        if projection is not None and (
-            not isinstance(projection, list)
-            or not all(isinstance(item, str) for item in projection)
-        ):
-            raise ComparisonError(f"{field} must be a string array or null: {result['vector_id']}")
-    if not result["accepted"] and any(result[field] is not None for field in JWS_FIELDS):
-        raise ComparisonError(f"rejected JWS result must have empty JWS projections: {result['vector_id']}")
-    return result
+def _validate_semantics(item: dict[str, Any], vector: dict[str, Any]) -> None:
+    vector_id = vector["vector_id"]
+    operation = vector["operation"]
+    if not item["accepted"]:
+        return
+    if operation == "workload_jws_sign":
+        if item["jws"] is None or item["verified_kids"] is not None:
+            raise ComparisonError(f"accepted sign result lacks jws or violates verified_kids=null: {vector_id}")
+    elif operation == "workload_jws_verify":
+        if item["jws"] is None or item["verified_kids"] is None:
+            raise ComparisonError(f"accepted verify result lacks JWS projections: {vector_id}")
+    elif operation in SUBMISSION_OPERATIONS:
+        if not isinstance(item["status"], str) or not item["status"]:
+            raise ComparisonError(f"accepted manifest submission lacks status: {vector_id}")
+    elif operation in APPROVAL_OPERATIONS:
+        if not all(isinstance(item[field], str) and item[field] for field in APPROVAL_FIELDS):
+            raise ComparisonError(f"accepted approval derivation lacks both domain-separated digests: {vector_id}")
 
 
-def _indexed(values: Any, side: str, *, jws: bool) -> dict[str, dict[str, Any]]:
+def _indexed(
+    values: Any,
+    side: str,
+    vectors_by_id: dict[str, dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
     if not isinstance(values, list):
         raise ComparisonError(f"{side} probe output must be an array")
-    result = {}
+    result: dict[str, dict[str, Any]] = {}
     for value in values:
-        item = _jws(value) if jws else _five(value)
-        vector_id = item["vector_id"]
+        if not isinstance(value, dict) or not isinstance(value.get("vector_id"), str):
+            raise ComparisonError(f"invalid {side} probe item")
+        vector_id = value["vector_id"]
+        vector = vectors_by_id.get(vector_id)
+        if vector is None:
+            raise ComparisonError(f"{side} returned extra/unknown vector ID: {vector_id}")
+        item = _closed_probe(value, vector["operation"])
+        _validate_semantics(item, vector)
         if vector_id in result:
             raise ComparisonError(f"{side} duplicate vector ID: {vector_id}")
         result[vector_id] = item
     return result
 
 
-def _compare_expected(item: dict[str, Any], vector: dict[str, Any], side: str, *, jws: bool) -> None:
+def _compare_expected(item: dict[str, Any], vector: dict[str, Any], side: str) -> None:
     vector_id = vector["vector_id"]
+    operation = vector["operation"]
     expected = vector.get("expected")
     if not isinstance(expected, dict) or not isinstance(expected.get("accepted"), bool):
         raise ComparisonError(f"source expected is invalid: {vector_id}")
     if expected.get("error_code") is not None and not isinstance(expected["error_code"], str):
         raise ComparisonError(f"source expected error_code is invalid: {vector_id}")
+    fields = set(_projection_fields(operation))
+    allowed_expectations = fields | {"digest_not_equal"}
+    if operation == "compatibility":
+        allowed_expectations.add("reason")
+    unknown = set(expected) - allowed_expectations
+    if unknown:
+        raise ComparisonError(
+            f"source expected fields are outside the closed {operation} projection: "
+            f"{vector_id}: {sorted(unknown)}"
+        )
     for field in ("accepted", "error_code"):
         if item[field] != expected[field]:
             raise ComparisonError(
                 f"{side} source expected mismatch: {vector_id} field={field} "
                 f"expected={expected[field]!r} actual={item[field]!r}"
             )
-    for field in ("canonical_hex", "digest"):
+    for field in fields - {"vector_id", "accepted", "error_code"}:
         if field in expected and item[field] != expected[field]:
             raise ComparisonError(
                 f"{side} source expected mismatch: {vector_id} field={field} "
@@ -122,26 +241,14 @@ def _compare_expected(item: dict[str, Any], vector: dict[str, Any], side: str, *
             )
     if "digest_not_equal" in expected and item["digest"] == expected["digest_not_equal"]:
         raise ComparisonError(f"{side} forbidden digest matched: {vector_id}")
-    if not jws:
-        return
-    operation = vector["operation"]
-    if item["accepted"]:
-        if item["jws"] is None:
-            raise ComparisonError(f"{side} accepted JWS result lacks jws: {vector_id}")
-        if operation == "workload_jws_sign" and item["verified_kids"] is not None:
-            raise ComparisonError(f"{side} accepted sign result must have verified_kids=null: {vector_id}")
-        if operation == "workload_jws_verify" and item["verified_kids"] is None:
-            raise ComparisonError(f"{side} accepted verify result lacks verified_kids: {vector_id}")
-    for field in JWS_FIELDS:
-        if field in expected and item[field] != expected[field]:
-            raise ComparisonError(
-                f"{side} JWS golden mismatch: {vector_id} field={field} "
-                f"expected={expected[field]!r} actual={item[field]!r}"
-            )
 
 
 def compare_probe_results(
-    vectors: list[dict[str, Any]], python_values: Any, typescript_values: Any
+    vectors: list[dict[str, Any]],
+    python_values: Any,
+    typescript_values: Any,
+    *,
+    source_id: str | None = None,
 ) -> list[dict[str, Any]]:
     if not isinstance(vectors, list) or not all(isinstance(vector, dict) for vector in vectors):
         raise ComparisonError("source vectors must be an array of objects")
@@ -150,14 +257,20 @@ def compare_probe_results(
         raise ComparisonError("source vector IDs must be non-empty strings")
     if len(expected_ids) != len(set(expected_ids)):
         raise ComparisonError("source vectors contain duplicate IDs")
-    operations = [vector.get("operation") for vector in vectors]
-    if any(not isinstance(operation, str) for operation in operations):
-        raise ComparisonError("source vector operations must be strings")
-    jws = any(operation.startswith("workload_jws_") for operation in operations)
-    if jws and not all(operation.startswith("workload_jws_") for operation in operations):
-        raise ComparisonError("JWS and non-JWS vectors cannot share one probe projection")
-    python = _indexed(python_values, "python", jws=jws)
-    typescript = _indexed(typescript_values, "typescript", jws=jws)
+    for vector in vectors:
+        operation = vector.get("operation")
+        if not isinstance(operation, str):
+            raise ComparisonError("source vector operations must be strings")
+        _projection_fields(operation)
+        if source_id is not None:
+            route = SOURCE_ROUTES.get(source_id)
+            if route is None:
+                raise ComparisonError(f"unknown vector source route: {source_id}")
+            if operation not in route["operations"]:
+                raise ComparisonError(f"operation {operation} is not routed for {source_id}")
+    by_id = {vector["vector_id"]: vector for vector in vectors}
+    python = _indexed(python_values, "python", by_id)
+    typescript = _indexed(typescript_values, "typescript", by_id)
     expected = set(expected_ids)
     for side, values in (("python", python), ("typescript", typescript)):
         missing = sorted(expected - values.keys())
@@ -169,7 +282,7 @@ def compare_probe_results(
     for vector in vectors:
         vector_id = vector["vector_id"]
         for side, item in (("python", python[vector_id]), ("typescript", typescript[vector_id])):
-            _compare_expected(item, vector, side, jws=jws)
+            _compare_expected(item, vector, side)
         matched = python[vector_id] == typescript[vector_id]
         comparison = {
             "vector_id": vector_id,
@@ -262,6 +375,186 @@ def check_registration_facts_semantics(vectors: list[dict[str, Any]]) -> None:
             raise ComparisonError(f"RegistrationFacts accepted vector lacks canonical/digest: {vector['vector_id']}")
 
 
+def check_manifest_semantics(vectors: list[dict[str, Any]]) -> None:
+    if len(vectors) != 103:
+        raise ComparisonError(f"Manifest expected 103 vectors, got {len(vectors)}")
+    ids = [vector.get("vector_id") for vector in vectors]
+    if any(not isinstance(vector_id, str) or not vector_id for vector_id in ids) or len(ids) != len(set(ids)):
+        raise ComparisonError("Manifest vector IDs must be 103 unique non-empty strings")
+    counts = Counter(vector["operation"] for vector in vectors)
+    accepted_counts = Counter(
+        vector["operation"] for vector in vectors if vector["expected"]["accepted"]
+    )
+    expected_counts = {
+        "approval_request_derive": 5,
+        "effective_action_validate": 11,
+        "manifest_set_validate": 4,
+        "manifest_submission": 8,
+        "manifest_validate": 51,
+        "namespace_validate": 12,
+        "urn_validate": 12,
+    }
+    expected_accepted = {
+        "approval_request_derive": 2,
+        "effective_action_validate": 3,
+        "manifest_set_validate": 3,
+        "manifest_submission": 3,
+        "manifest_validate": 8,
+        "namespace_validate": 4,
+        "urn_validate": 4,
+    }
+    if dict(counts) != expected_counts or dict(accepted_counts) != expected_accepted:
+        raise ComparisonError(
+            f"Manifest operation inventory differs: counts={dict(counts)} accepted={dict(accepted_counts)}"
+        )
+    accepted = sum(accepted_counts.values())
+    if (accepted, len(vectors) - accepted) != (27, 76):
+        raise ComparisonError(f"Manifest expected 27 accepted and 76 rejected, got {accepted}/{len(vectors) - accepted}")
+    for vector in vectors:
+        operation = vector["operation"]
+        expected = vector["expected"]
+        if operation == "manifest_submission":
+            if expected["accepted"]:
+                if expected.get("status") not in {"ACCEPTED", "IDEMPOTENT"}:
+                    raise ComparisonError(f"Manifest submission lacks accepted status: {vector['vector_id']}")
+            elif "status" in expected:
+                raise ComparisonError(f"Rejected Manifest submission has a status: {vector['vector_id']}")
+        if operation == "approval_request_derive":
+            derived = {"operation_digest", "payload_digest"} & set(expected)
+            if expected["accepted"] and derived != {"operation_digest", "payload_digest"}:
+                raise ComparisonError(f"Accepted approval derivation lacks both digests: {vector['vector_id']}")
+            if not expected["accepted"] and derived:
+                raise ComparisonError(f"Rejected approval derivation has partial digests: {vector['vector_id']}")
+    by_id = {vector["vector_id"]: vector for vector in vectors}
+    required_outcomes = {
+        "approval-request.accept.unrestricted-target": (True, None),
+        "approval-request.reject.empty-target-projection": (False, "forbidden"),
+        "manifest.submission.lower-revision": (False, "revision_conflict"),
+        "manifest.submission.min-reader-too-high": (False, "invalid_request"),
+        "manifest.submission.unknown-feature": (False, "invalid_request"),
+        "manifest.accept.optional-key-thumbprints": (True, None),
+        "manifest.reject.duplicate-key-thumbprints": (False, "invalid_request"),
+        "manifest.reject.created-at-non-utc": (False, "invalid_request"),
+        "manifest.reject.foreign-event-namespace": (False, "invalid_request"),
+        "manifest.reject.event-schema-open-object": (False, "invalid_request"),
+        "manifest.reject.event-schema-required-missing": (False, "invalid_request"),
+        "manifest.reject.data-scope-unknown-feature": (False, "invalid_request"),
+        "manifest.reject.conflicting-approval-hooks": (False, "invalid_request"),
+        "manifest.reject.foundation-delete-risk": (False, "invalid_request"),
+        "manifest.reject.foundation-manage-risk": (False, "invalid_request"),
+        "manifest.reject.foundation-execute-risk": (False, "invalid_request"),
+        "manifest.reject.duplicate-signature-kid": (False, "invalid_request"),
+        "manifest.reject.microfrontend-duplicate-signature-kid": (False, "invalid_request"),
+        "namespace.reject.valid-until-non-utc": (False, "invalid_request"),
+        "namespace.reject.effective-now-naive": (False, "invalid_request"),
+        "manifest.accept.created-at-milliseconds": (True, None),
+        "manifest.reject.created-at-no-milliseconds": (False, "invalid_request"),
+        "manifest.reject.created-at-four-milliseconds": (False, "invalid_request"),
+        "manifest.reject.created-at-year-zero": (False, "invalid_request"),
+        "manifest.accept.registered-crit-b64": (True, None),
+        "manifest.reject.b64-false": (False, "invalid_request"),
+        "manifest.reject.unknown-crit": (False, "invalid_request"),
+        "microfrontend.accept.registered-crit-b64": (True, None),
+        "microfrontend.reject.b64-false": (False, "invalid_request"),
+        "microfrontend.reject.unknown-crit": (False, "invalid_request"),
+        "namespace.accept.effective-now-milliseconds": (True, None),
+        "namespace.reject.effective-now-no-milliseconds": (False, "invalid_request"),
+        "manifest.reject.module-namespace-not-owned": (False, "forbidden"),
+        "namespace.accept.delegated-module-namespace": (True, None),
+        "manifest.reject.event-property-string": (False, "invalid_request"),
+        "manifest.reject.event-property-number": (False, "invalid_request"),
+        "manifest.reject.event-property-array": (False, "invalid_request"),
+        "manifest.reject.event-property-boolean": (False, "invalid_request"),
+        "manifest.reject.event-property-null": (False, "invalid_request"),
+        "manifest.accept.event-type-63-byte-suffix": (True, None),
+        "manifest.reject.event-type-numeric-middle-segment": (False, "invalid_request"),
+        "manifest.reject.event-type-numeric-final-segment": (False, "invalid_request"),
+        "manifest.reject.event-type-64-byte-segment": (False, "invalid_request"),
+        "manifest.reject.event-type-empty-segment": (False, "invalid_request"),
+        "manifest.reject.event-type-trailing-dot": (False, "invalid_request"),
+    }
+    for vector_id, outcome in required_outcomes.items():
+        vector = by_id.get(vector_id)
+        if vector is None:
+            raise ComparisonError(f"Manifest semantic vector is missing: {vector_id}")
+        actual = (vector["expected"]["accepted"], vector["expected"]["error_code"])
+        if actual != outcome:
+            raise ComparisonError(f"Manifest semantic outcome differs: {vector_id}: {actual}")
+    for vector in vectors:
+        if vector["operation"] != "manifest_validate" or not vector["expected"]["accepted"]:
+            continue
+        manifest = vector["input"]["value"]
+        created_at = manifest["created_at"]
+        if not isinstance(created_at, str) or not MILLISECOND_UTC.fullmatch(created_at):
+            raise ComparisonError(f"Accepted Manifest time lacks three millisecond digits: {vector['vector_id']}")
+        datetime.fromisoformat(created_at[:-1] + "+00:00")
+        namespace = manifest.get("module_namespace")
+        if not isinstance(namespace, str) or not namespace:
+            raise ComparisonError(f"Accepted Manifest lacks module_namespace: {vector['vector_id']}")
+        for event in manifest.get("events", []):
+            if not event["event_type"].startswith(namespace + "."):
+                raise ComparisonError(f"Accepted event is outside module_namespace: {vector['vector_id']}")
+        signature_groups = [manifest["signatures"]]
+        signature_groups.extend(item["artifact_signatures"] for item in manifest["microfrontends"])
+        for signatures in signature_groups:
+            for signature in signatures:
+                header = json.loads(
+                    base64.urlsafe_b64decode(signature.split(".")[0] + "=" * (-len(signature.split(".")[0]) % 4))
+                )
+                if header.get("b64") is False:
+                    raise ComparisonError(f"Accepted JWS uses b64=false: {vector['vector_id']}")
+                if "crit" in header and (header["crit"] != ["b64"] or header.get("b64") is not True):
+                    raise ComparisonError(f"Accepted JWS crit extension differs: {vector['vector_id']}")
+    optional = by_id["manifest.accept.optional-key-thumbprints"]["input"]["value"]
+    if "key_thumbprints" in optional["workload"]:
+        raise ComparisonError("Optional workload key_thumbprints must remain omitted")
+    unrestricted = by_id["approval-request.accept.unrestricted-target"]["input"]
+    empty_target = by_id["approval-request.reject.empty-target-projection"]["input"]
+    if unrestricted["target_field_projection"] is not None or empty_target["target_field_projection"] != []:
+        raise ComparisonError("Approval target projection null/empty boundary differs")
+    owned = by_id["manifest.accept.owned-namespaces"]["input"]
+    module_namespace = owned["value"]["module_namespace"]
+    publisher_id = owned["value"]["publisher_id"]
+    module_ownerships = [
+        ownership for ownership in owned.get("namespace_ownerships", [])
+        if ownership["namespace"] == module_namespace
+    ]
+    if len(module_ownerships) != 1 or module_ownerships[0]["owner_publisher_id"] != publisher_id:
+        raise ComparisonError("Accepted module_namespace lacks its exact publisher ownership")
+    delegated = by_id["namespace.accept.delegated-module-namespace"]["input"]
+    if (
+        delegated["kind"] != "namespace"
+        or delegated["value"] not in delegated["ownership"]["allowed_prefixes"]
+        or delegated["ownership"]["delegation_revision"] != "2"
+    ):
+        raise ComparisonError("Delegated module namespace vector does not exercise its exact prefix")
+    for vector_id in (
+        "manifest.reject.event-property-string",
+        "manifest.reject.event-property-number",
+        "manifest.reject.event-property-array",
+        "manifest.reject.event-property-boolean",
+        "manifest.reject.event-property-null",
+    ):
+        properties = by_id[vector_id]["input"]["value"]["events"][0]["data_schema"]["schema"]["properties"]
+        if not isinstance(properties, dict) or any(isinstance(value, dict) for value in properties.values()):
+            raise ComparisonError(f"F-01 vector does not use a primitive property position: {vector_id}")
+    accepted_manifest = by_id["manifest.accept.event-type-63-byte-suffix"]["input"]["value"]
+    accepted_event = accepted_manifest["events"][0]
+    accepted_suffix = accepted_event["event_type"].removeprefix(accepted_manifest["module_namespace"] + ".")
+    if len(accepted_suffix.encode("ascii")) != 63 or not re.fullmatch(r"[a-z][a-z0-9-]{0,62}", accepted_suffix, re.ASCII):
+        raise ComparisonError("F-02 accepted event suffix must be one valid 63-byte segment")
+    for vector in vectors:
+        if vector["operation"] != "namespace_validate" or not vector["expected"]["accepted"]:
+            continue
+        inputs = vector["input"]
+        for field, value in (
+            ("effective_now", inputs["effective_now"]),
+            ("valid_until", inputs["ownership"]["valid_until"]),
+        ):
+            if not isinstance(value, str) or not MILLISECOND_UTC.fullmatch(value):
+                raise ComparisonError(f"Accepted namespace {field} lacks three millisecond digits: {vector['vector_id']}")
+
+
 def _problem_index(values: Any, side: str) -> dict[str, dict[str, Any]]:
     if not isinstance(values, list):
         raise ComparisonError(f"{side} Problem output must be an array")
@@ -312,8 +605,7 @@ def compare_problem_results(vectors: list[dict[str, Any]], python_values: Any, t
                     raise ComparisonError(f"source Problem expected.status is invalid: {vector_id}")
                 if response["body"].get("status") != expected_status:
                     raise ComparisonError(
-                        f"{side} Problem status mismatch: {vector_id}; "
-                        f"expected={expected_status}; actual={response['body'].get('status')}"
+                        f"{side} Problem status mismatch: {vector_id}; expected={expected_status}; actual={response['body'].get('status')}"
                     )
                 responses[side][vector_id] = response
             matched = py["error_code"] == ts["error_code"] and py["response"] == ts["response"]
@@ -331,13 +623,17 @@ def compare_problem_results(vectors: list[dict[str, Any]], python_values: Any, t
             raise ComparisonError(f"Problem full response mismatch: {vector_id}; python={py!r}; typescript={ts!r}")
         comparisons.append({
             "vector_id": vector_id,
-            "accepted": py["accepted"],
-            "error_code": error_code,
+            "operation": "problem",
+            "critical": False,
+            "source_expected": dict(vector["expected"]),
             "python": py,
             "typescript": ts,
+            "expected_matched": {"python": True, "typescript": True},
+            "cross_language_matched": matched,
+            "matched": matched,
             "body_matched": body_matched,
             "headers_matched": headers_matched,
-            "matched": matched,
+            "error_code": error_code,
         })
     if negatives != 10:
         raise ComparisonError(f"expected 10 Problem negatives, got {negatives}")
@@ -353,7 +649,12 @@ def compare_problem_results(vectors: list[dict[str, Any]], python_values: Any, t
             if responses[side][vector_id] != responses[side][target]:
                 raise ComparisonError(f"{side} object-level 404 is distinguishable: {vector_id} != {target}")
         equivalences.append({"vector_id": vector_id, "equivalent_to": target, "matched": True})
-    return {"comparisons": comparisons, "positive_count": positives, "negative_invalid_request_count": negatives, "object_level_equivalences": equivalences}
+    return {
+        "comparisons": comparisons,
+        "positive_count": positives,
+        "negative_invalid_request_count": negatives,
+        "object_level_equivalences": equivalences,
+    }
 
 
 def _source_digest(paths: list[Path], *, root: Path = REPOSITORY, prefix: str = "") -> dict[str, Any]:
@@ -371,24 +672,6 @@ def _source_digest(paths: list[Path], *, root: Path = REPOSITORY, prefix: str = 
         entries.append({"path": relative, "sha256": digest})
         aggregate.update(relative.encode() + b"\0" + digest.encode() + b"\n")
     return {"algorithm": "path-sha256-v1", "digest": aggregate.hexdigest(), "files": entries}
-
-
-def _catalog_artifacts(catalog: dict[str, Any], catalog_path: Path, kind: str) -> list[dict[str, Any]]:
-    artifacts = [artifact for artifact in catalog["artifacts"] if artifact.get("kind") == kind]
-    generated = catalog_path.parent.resolve()
-    for artifact in artifacts:
-        path = (catalog_path.parent / artifact["path"]).resolve()
-        try:
-            path.relative_to(generated)
-        except ValueError as error:
-            raise ComparisonError(f"catalog artifact escapes generated directory: {artifact['path']}") from error
-        actual = "sha256:" + sha256(path)
-        if artifact.get("sha256") != actual:
-            raise ComparisonError(
-                f"catalog artifact digest mismatch: {artifact['path']}; "
-                f"expected={artifact.get('sha256')}; actual={actual}"
-            )
-    return artifacts
 
 
 def _recompute_catalog_digest(catalog: dict[str, Any]) -> str:
@@ -414,6 +697,15 @@ def _recompute_catalog_digest(catalog: dict[str, Any]) -> str:
     return "sha256:" + hashlib.sha256(rfc8785.dumps(identity)).hexdigest()
 
 
+def _safe_generated_path(generated: Path, relative: str) -> Path:
+    path = (generated / relative).resolve()
+    try:
+        path.relative_to(generated.resolve())
+    except ValueError as error:
+        raise ComparisonError(f"catalog artifact escapes generated directory: {relative}") from error
+    return path
+
+
 def _x_catalog_digests(value: Any) -> list[Any]:
     values = []
     if isinstance(value, dict):
@@ -427,12 +719,222 @@ def _x_catalog_digests(value: Any) -> list[Any]:
     return values
 
 
+def _recursive_schema_ids(value: Any) -> list[str]:
+    identifiers = []
+    if isinstance(value, dict):
+        if isinstance(value.get("$id"), str):
+            identifiers.append(value["$id"])
+        for item in value.values():
+            identifiers.extend(_recursive_schema_ids(item))
+    elif isinstance(value, list):
+        for item in value:
+            identifiers.extend(_recursive_schema_ids(item))
+    return identifiers
+
+
 def _require_x_catalog_digests(document: Any, *, count: int, expected: str, label: str) -> None:
     values = _x_catalog_digests(document)
     if len(values) != count or any(value != expected for value in values):
         raise ComparisonError(
             f"{label} x-catalog-digest bindings mismatch: expected_count={count}; values={values!r}"
         )
+
+
+def inspect_catalog(repository: Path = REPOSITORY) -> dict[str, Any]:
+    catalog_path = repository / "contract/generated/catalog.json"
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    generated = catalog_path.parent.resolve()
+    source = catalog.get("source")
+    if not isinstance(source, dict) or not isinstance(source.get("path"), str) or not isinstance(source.get("sha256"), str):
+        raise ComparisonError("catalog source identity is invalid")
+    source_path = (repository / source["path"]).resolve()
+    try:
+        source_path.relative_to(repository.resolve())
+    except ValueError as error:
+        raise ComparisonError("catalog source escapes repository") from error
+    actual_source = sha256(source_path)
+    if source["sha256"] != actual_source:
+        raise ComparisonError(
+            f"catalog source digest mismatch: expected={source['sha256']}; actual={actual_source}"
+        )
+    digest = _recompute_catalog_digest(catalog)
+    if catalog.get("catalog_digest") != digest:
+        raise ComparisonError(
+            "catalog_digest differs from independently recomputed identity: "
+            f"declared={catalog.get('catalog_digest')}; recomputed={digest}"
+        )
+    if digest != EXPECTED_CATALOG_DIGEST:
+        raise ComparisonError(f"catalog digest differs from S02 baseline: {digest}")
+    artifacts = catalog.get("artifacts")
+    if not isinstance(artifacts, list) or not artifacts:
+        raise ComparisonError("catalog artifacts must be a non-empty array")
+    by_path = {}
+    by_source_id = {}
+    artifact_digests = {}
+    for artifact in artifacts:
+        if not isinstance(artifact, dict):
+            raise ComparisonError("catalog artifact must be an object")
+        if set(ARTIFACT_IDENTITY_FIELDS + ("sha256",)) - set(artifact):
+            raise ComparisonError(f"catalog artifact lacks required fields: {artifact!r}")
+        relative = artifact["path"]
+        if not isinstance(relative, str) or not relative:
+            raise ComparisonError("catalog artifact path must be non-empty")
+        if relative in by_path:
+            raise ComparisonError(f"duplicate catalog artifact path: {relative}")
+        source_id = artifact["source_id"]
+        if source_id in by_source_id:
+            raise ComparisonError(f"duplicate catalog artifact source_id: {source_id}")
+        path = _safe_generated_path(generated, relative)
+        actual = "sha256:" + sha256(path)
+        if artifact["sha256"] != actual:
+            raise ComparisonError(
+                f"catalog artifact digest mismatch: {relative}; expected={artifact['sha256']}; actual={actual}"
+            )
+        by_path[relative] = artifact
+        by_source_id[source_id] = artifact
+        artifact_digests[relative] = artifact["sha256"]
+    schema_artifacts = [artifact for artifact in artifacts if artifact["kind"] == "json-schema"]
+    vector_artifacts = [artifact for artifact in artifacts if artifact["kind"] == "vectors"]
+    openapi_artifacts = [artifact for artifact in artifacts if artifact["kind"] == "openapi"]
+    known_kinds = {"json-schema", "vectors", "openapi"}
+    if {artifact["kind"] for artifact in artifacts} - known_kinds:
+        raise ComparisonError("catalog contains an unknown artifact kind")
+    if len(openapi_artifacts) != 1:
+        raise ComparisonError(f"expected exactly one OpenAPI artifact, got {len(openapi_artifacts)}")
+    schema_inventory = []
+    common_types_document = None
+    for artifact in schema_artifacts:
+        path = _safe_generated_path(generated, artifact["path"])
+        document = json.loads(path.read_text(encoding="utf-8"))
+        if artifact["source_id"] == "schema.common-types.v1":
+            common_types_document = document
+        _require_x_catalog_digests(document, count=1, expected=digest, label=f"JSON Schema {artifact['path']}")
+        title = document.get("title")
+        if not isinstance(title, str) or not title:
+            raise ComparisonError(f"JSON Schema lacks title: {artifact['path']}")
+        schema_inventory.append({**artifact, "title": title, "object": document.get("type") == "object"})
+    if common_types_document is None:
+        raise ComparisonError("catalog is missing CommonTypes")
+    time_pattern = common_types_document.get("$defs", {}).get("time", {}).get("pattern")
+    if not isinstance(time_pattern, str) or "(?!0000)" not in time_pattern or "\\.[0-9]{3}Z" not in time_pattern:
+        raise ComparisonError("CommonTypes time pattern must require three milliseconds and exclude year 0000")
+    titles = [schema["title"] for schema in schema_inventory]
+    if len(titles) != len(set(titles)):
+        raise ComparisonError("JSON Schema titles are not unique")
+    openapi_artifact = openapi_artifacts[0]
+    openapi_document = json.loads(_safe_generated_path(generated, openapi_artifact["path"]).read_text(encoding="utf-8"))
+    _require_x_catalog_digests(
+        openapi_document,
+        count=1 + len(schema_artifacts),
+        expected=digest,
+        label="OpenAPI",
+    )
+    paths = openapi_document.get("paths")
+    if not isinstance(paths, dict) or "/v1/foundation/manifests" not in paths:
+        raise ComparisonError("OpenAPI is missing the delivered Manifest path")
+    components = openapi_document.get("components", {}).get("schemas", {})
+    if not isinstance(components, dict) or not components or "Manifest" not in components:
+        raise ComparisonError("OpenAPI is missing the Manifest component")
+    component_id_count = 0
+    component_defs_count = 0
+    for name, component in components.items():
+        if not isinstance(component, dict):
+            raise ComparisonError(f"OpenAPI component must be an object: {name}")
+        for identifier in _recursive_schema_ids(component):
+            component_id_count += 1
+            if urlsplit(identifier).fragment:
+                raise ComparisonError(
+                    f"OpenAPI component $id must not contain a non-empty fragment: {name}"
+                )
+        try:
+            Draft202012Validator.check_schema(component)
+        except Exception as error:
+            raise ComparisonError(f"OpenAPI component is not a valid Draft 2020-12 schema: {name}: {error}") from error
+        if isinstance(component.get("$defs"), dict) and component["$defs"]:
+            component_defs_count += 1
+    if component_id_count:
+        raise ComparisonError("OpenAPI components must not retain $id")
+    return {
+        "catalog_path": catalog_path,
+        "catalog": catalog,
+        "artifact_count": len(artifacts),
+        "artifacts": artifacts,
+        "artifact_digests": artifact_digests,
+        "schemas": schema_inventory,
+        "vector_artifacts": sorted(vector_artifacts, key=lambda item: item["path"]),
+        "openapi": openapi_artifact,
+        "openapi_summary": {
+            "component_count": len(components),
+            "component_defs_count": component_defs_count,
+            "component_id_count": component_id_count,
+            "draft_2020_12_validated": True,
+        },
+        "schema_count": len(schema_artifacts),
+        "object_schema_count": sum(schema["object"] for schema in schema_inventory),
+        "title_count": len(titles),
+        "vector_file_count": len(vector_artifacts),
+        "source": {**source, "actual_sha256": actual_source},
+        "catalog_digest": digest,
+    }
+
+
+def _load_vectors(catalog_path: Path, artifact: dict[str, Any], catalog: dict[str, Any]) -> list[dict[str, Any]]:
+    document = json.loads((catalog_path.parent / artifact["path"]).read_text(encoding="utf-8"))
+    for field, expected in (
+        ("catalog_digest", catalog["catalog_digest"]),
+        ("contract_version", catalog["contract_version"]),
+        ("vector_version", catalog["vector_version"]),
+        ("source_id", artifact["source_id"]),
+    ):
+        if document.get(field) != expected:
+            raise ComparisonError(f"{artifact['path']}: {field} differs from catalog")
+    vectors = document.get("vectors")
+    if not isinstance(vectors, list) or not vectors or not all(isinstance(item, dict) for item in vectors):
+        raise ComparisonError(f"{artifact['path']}: vectors must be a non-empty object array")
+    route = SOURCE_ROUTES.get(artifact["source_id"])
+    if route is None:
+        raise ComparisonError(f"unknown vector source route: {artifact['source_id']}")
+    for vector in vectors:
+        if vector.get("operation") not in route["operations"]:
+            raise ComparisonError(
+                f"operation {vector.get('operation')!r} is not routed for {artifact['source_id']}"
+            )
+    if artifact["source_id"] == "vectors.workload-registration-jws.v1":
+        if document.get("test_only") is not True or document.get("production_trust_bundle") != "UNCOVERED":
+            raise ComparisonError("JWS golden must be test-only with production TrustBundle UNCOVERED")
+    return vectors
+
+
+def _commands(
+    route: str,
+    *,
+    catalog_path: Path,
+    vector_path: Path,
+    artifacts: dict[str, object],
+) -> tuple[list[str], list[str]]:
+    common = ["--catalog", str(catalog_path), "--vector", str(vector_path)]
+    if route == "standard":
+        python = [sys.executable, "-m", "foundation_sdk.conformance_probe", *common]
+        typescript = ["node", str(artifacts["typescript_probe"]), *common]
+    elif route == "registration":
+        python = [sys.executable, str(REPOSITORY / "sdks/python/examples/registration-facts.py"), *common]
+        typescript = ["node", str(artifacts["typescript_probe"]), *common]
+    elif route == "manifest":
+        python = [sys.executable, str(REPOSITORY / "sdks/python/examples/manifest.py"), *common]
+        typescript = ["node", str(REPOSITORY / "sdks/typescript/examples/manifest.mjs"), *common]
+    elif route == "problem":
+        python = [sys.executable, str(HERE / "problem_probe.py"), "--vector", str(vector_path)]
+        typescript = [
+            "node",
+            str(HERE / "problem_probe.mjs"),
+            "--vector",
+            str(vector_path),
+            "--sdk-entry",
+            str(artifacts["typescript_entry"]),
+        ]
+    else:
+        raise ComparisonError(f"unknown adapter route: {route}")
+    return python, typescript
 
 
 def _versions() -> dict[str, str]:
@@ -446,183 +948,261 @@ def _versions() -> dict[str, str]:
     }
 
 
+def _operation_summary(vectors: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
+    operations = sorted({vector["operation"] for vector in vectors})
+    return {
+        operation: {
+            "total": sum(vector["operation"] == operation for vector in vectors),
+            "accepted": sum(vector["operation"] == operation and vector["expected"]["accepted"] for vector in vectors),
+            "rejected": sum(vector["operation"] == operation and not vector["expected"]["accepted"] for vector in vectors),
+        }
+        for operation in operations
+    }
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="FC-04B: compare Foundation Contract Python and TypeScript consumers at FC-S0+FP-00 L0")
+    parser = argparse.ArgumentParser(description="S02 Manifest/Resource/Action/URN cross-language L0")
     parser.add_argument("--output", type=Path, default=HERE / "reports/l0-report.json")
     args = parser.parse_args()
     started = datetime.now(timezone.utc)
-    catalog_path = REPOSITORY / "contract/generated/catalog.json"
-    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-    recomputed_catalog_digest = _recompute_catalog_digest(catalog)
-    if catalog.get("catalog_digest") != recomputed_catalog_digest:
-        raise ComparisonError(
-            "catalog_digest differs from independently recomputed identity: "
-            f"declared={catalog.get('catalog_digest')}; recomputed={recomputed_catalog_digest}"
-        )
-    if recomputed_catalog_digest != EXPECTED_CATALOG_DIGEST:
-        raise ComparisonError(
-            f"catalog digest differs from FC-04B baseline: {recomputed_catalog_digest}"
-        )
-    vector_artifacts = _catalog_artifacts(catalog, catalog_path, "vectors")
-    vector_artifact_by_path = {artifact["path"]: artifact for artifact in vector_artifacts}
-    expected_artifact_paths = {f"vectors/{filename}" for filename in EXPECTED_COUNTS}
-    if len(vector_artifact_by_path) != len(vector_artifacts) or set(vector_artifact_by_path) != expected_artifact_paths:
-        raise ComparisonError(
-            f"catalog vector artifacts differ: actual={sorted(vector_artifact_by_path)}; "
-            f"expected={sorted(expected_artifact_paths)}"
-        )
-    schema_artifacts = _catalog_artifacts(catalog, catalog_path, "json-schema")
-    openapi_artifacts = _catalog_artifacts(catalog, catalog_path, "openapi")
-    if len(openapi_artifacts) != 1:
-        raise ComparisonError(f"expected exactly one OpenAPI artifact, got {len(openapi_artifacts)}")
-    openapi_artifact = openapi_artifacts[0]
-    for schema_artifact in schema_artifacts:
-        schema_document = json.loads((catalog_path.parent / schema_artifact["path"]).read_text(encoding="utf-8"))
-        _require_x_catalog_digests(
-            schema_document, count=1, expected=recomputed_catalog_digest,
-            label=f"JSON Schema {schema_artifact['path']}",
-        )
-    openapi_document = json.loads((catalog_path.parent / openapi_artifact["path"]).read_text(encoding="utf-8"))
-    _require_x_catalog_digests(
-        openapi_document, count=1 + len(schema_artifacts), expected=recomputed_catalog_digest, label="OpenAPI",
-    )
+    inspected = inspect_catalog(REPOSITORY)
+    catalog_path = inspected["catalog_path"]
+    catalog = inspected["catalog"]
+    vector_documents = {}
+    for artifact in inspected["vector_artifacts"]:
+        vectors = _load_vectors(catalog_path, artifact, catalog)
+        vector_documents[artifact["source_id"]] = (artifact, vectors)
+        if artifact["source_id"] == REGISTRATION_SOURCE_ID:
+            check_registration_facts_semantics(vectors)
+        if artifact["source_id"] == MANIFEST_SOURCE_ID:
+            check_manifest_semantics(vectors)
     artifacts = prepare_artifacts(REPOSITORY)
     python_env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=str(REPOSITORY / "sdks/python/src"))
-    comparisons = []
+    comparisons: list[dict[str, Any]] = []
+    problem = None
     vector_summaries = []
-    jws_document = None
-    jws_path = None
-    for filename, expected_count in EXPECTED_COUNTS.items():
-        vector_path = catalog_path.parent / "vectors" / filename
-        document = json.loads(vector_path.read_text(encoding="utf-8"))
-        vectors = document["vectors"]
-        if len(vectors) != expected_count:
-            raise ComparisonError(f"{filename}: expected {expected_count}, got {len(vectors)}")
-        artifact = vector_artifact_by_path[f"vectors/{filename}"]
-        for field, expected in (
-            ("catalog_digest", catalog["catalog_digest"]),
-            ("contract_version", catalog["contract_version"]),
-            ("vector_version", catalog["vector_version"]),
-            ("source_id", artifact["source_id"]),
-        ):
-            if document.get(field) != expected:
-                raise ComparisonError(f"{filename}: {field} differs from catalog")
-        if filename == JWS_FILENAME:
-            if document.get("test_only") is not True or document.get("production_trust_bundle") != "UNCOVERED":
-                raise ComparisonError("JWS golden must be test-only with production TrustBundle UNCOVERED")
-            jws_document = document
-            jws_path = vector_path
-        if filename == REGISTRATION_FILENAME:
-            check_registration_facts_semantics(vectors)
-        common = ["--catalog", str(catalog_path), "--vector", str(vector_path)]
-        if filename == REGISTRATION_FILENAME:
-            python_command = [sys.executable, str(REPOSITORY / "sdks/python/examples/registration-facts.py"), *common]
-        else:
-            python_command = [sys.executable, "-m", "foundation_sdk.conformance_probe", *common]
-        python_values = _json(python_command, env=python_env)
-        typescript_values = _json(["node", str(artifacts["typescript_probe"]), *common])
-        file_comparisons = compare_probe_results(vectors, python_values, typescript_values)
-        comparisons.extend(file_comparisons)
-        accepted = sum(comparison["python"]["accepted"] for comparison in file_comparisons)
-        vector_summaries.append({
-            "path": artifact["path"],
-            "sha256": artifact["sha256"],
-            "source_id": artifact["source_id"],
-            "vector_count": len(file_comparisons),
-            "accepted_count": accepted,
-            "rejected_count": len(file_comparisons) - accepted,
-        })
-    if len(comparisons) != 170 or len({comparison["vector_id"] for comparison in comparisons}) != 170:
-        raise ComparisonError(f"expected 170 unique vectors, got {len(comparisons)}")
-    accepted_count = sum(comparison["python"]["accepted"] for comparison in comparisons)
-    rejected_count = len(comparisons) - accepted_count
-    if (accepted_count, rejected_count) != (41, 129):
-        raise ComparisonError(f"expected 41 accepted and 129 rejected, got {accepted_count}/{rejected_count}")
-    jws_comparisons = [
-        comparison for comparison in comparisons
-        if comparison["operation"].startswith("workload_jws_")
-    ]
-    jws_sign_accepted = sum(
-        comparison["operation"] == "workload_jws_sign" and comparison["python"]["accepted"]
-        for comparison in jws_comparisons
-    )
-    jws_verify_accepted = sum(
-        comparison["operation"] == "workload_jws_verify" and comparison["python"]["accepted"]
-        for comparison in jws_comparisons
-    )
-    jws_rejected = sum(not comparison["python"]["accepted"] for comparison in jws_comparisons)
-    if (len(jws_comparisons), jws_sign_accepted, jws_verify_accepted, jws_rejected) != (75, 1, 5, 69):
-        raise ComparisonError(
-            "expected JWS 75=1 sign accepted+5 verify accepted+69 rejected, got "
-            f"{len(jws_comparisons)}={jws_sign_accepted}+{jws_verify_accepted}+{jws_rejected}"
+    all_vectors = []
+    domain_summaries = []
+    for source_id, (artifact, vectors) in vector_documents.items():
+        all_vectors.extend(vectors)
+        route = SOURCE_ROUTES[source_id]
+        vector_path = catalog_path.parent / artifact["path"]
+        python_command, typescript_command = _commands(
+            route["adapter"],
+            catalog_path=catalog_path,
+            vector_path=vector_path,
+            artifacts=artifacts,
         )
-    if jws_document is None or jws_path is None:
-        raise ComparisonError("JWS golden was not executed")
-    problem_path = catalog_path.parent / "vectors/problem.json"
-    problem_vectors = json.loads(problem_path.read_text(encoding="utf-8"))["vectors"]
-    python_problem = _json([sys.executable, str(HERE / "problem_probe.py"), "--vector", str(problem_path)], env=python_env)
-    typescript_problem = _json(["node", str(HERE / "problem_probe.mjs"), "--vector", str(problem_path), "--sdk-entry", str(artifacts["typescript_entry"])])
-    problem = compare_problem_results(problem_vectors, python_problem, typescript_problem)
+        python_values = _json(python_command, env=python_env)
+        typescript_values = _json(typescript_command, env=python_env)
+        if route["adapter"] == "problem":
+            problem = compare_problem_results(vectors, python_values, typescript_values)
+            file_comparisons = problem["comparisons"]
+        else:
+            try:
+                file_comparisons = compare_probe_results(
+                    vectors,
+                    python_values,
+                    typescript_values,
+                    source_id=source_id,
+                )
+            except ComparisonError as error:
+                raise ComparisonError(f"{source_id}: {error}") from error
+        for comparison in file_comparisons:
+            comparison["source_id"] = source_id
+        comparisons.extend(file_comparisons)
+        accepted = sum(vector["expected"]["accepted"] for vector in vectors)
+        vector_summaries.append({
+            **artifact,
+            "adapter": route["adapter"],
+            "vector_count": len(vectors),
+            "accepted_count": accepted,
+            "rejected_count": len(vectors) - accepted,
+            "operation_counts": _operation_summary(vectors),
+        })
+        domain_summaries.append({
+            "source_id": source_id,
+            "adapter": route["adapter"],
+            "vector_count": len(vectors),
+            "accepted_count": accepted,
+            "rejected_count": len(vectors) - accepted,
+            "operations": sorted(route["operations"]),
+        })
+    ids = [vector["vector_id"] for vector in all_vectors]
+    if len(ids) != len(set(ids)):
+        raise ComparisonError("vector IDs are not globally unique")
+    accepted_count = sum(vector["expected"]["accepted"] for vector in all_vectors)
+    rejected_count = len(all_vectors) - accepted_count
+    legacy_vectors = [
+        vector
+        for source_id, (_, vectors) in vector_documents.items()
+        if source_id in HISTORICAL_SOURCE_IDS
+        for vector in vectors
+    ]
+    legacy_accepted = sum(vector["expected"]["accepted"] for vector in legacy_vectors)
+    if (len(legacy_vectors), legacy_accepted, len(legacy_vectors) - legacy_accepted) != (170, 41, 129):
+        raise ComparisonError(
+            f"historical regression differs: {len(legacy_vectors)}={legacy_accepted}/{len(legacy_vectors) - legacy_accepted}"
+        )
+    manifest_vectors = vector_documents[MANIFEST_SOURCE_ID][1]
+    manifest_accepted = sum(vector["expected"]["accepted"] for vector in manifest_vectors)
+    registration_vectors = vector_documents[REGISTRATION_SOURCE_ID][1]
+    registration_accepted = sum(vector["expected"]["accepted"] for vector in registration_vectors)
+    if (len(manifest_vectors), manifest_accepted, len(manifest_vectors) - manifest_accepted) != (103, 27, 76):
+        raise ComparisonError("Manifest inventory differs from 103=27/76")
+    if (len(registration_vectors), registration_accepted, len(registration_vectors) - registration_accepted) != (25, 7, 18):
+        raise ComparisonError("RegistrationFacts inventory differs from 25=7/18")
+    if len(comparisons) != len(all_vectors):
+        raise ComparisonError(f"expected {len(all_vectors)} executed comparisons, got {len(comparisons)}")
+    jws_summary = _operation_summary(
+        [vector for vector in all_vectors if vector["operation"] in JWS_OPERATIONS]
+    )
+    jws_artifact = vector_documents["vectors.workload-registration-jws.v1"][0]
+    jws_path = catalog_path.parent / jws_artifact["path"]
     typescript_root = Path(artifacts["typescript_entry"]).parent.parent
     implementations = {
-        "python": _source_digest([REPOSITORY / "sdks/python/src", REPOSITORY / "sdks/python/pyproject.toml", REPOSITORY / "sdks/python/uv.lock"]),
+        "python": _source_digest([
+            REPOSITORY / "sdks/python/src",
+            REPOSITORY / "sdks/python/pyproject.toml",
+            REPOSITORY / "sdks/python/uv.lock",
+        ]),
         "typescript": _source_digest(
-            [typescript_root / "src", typescript_root / "dist", typescript_root / "package.json", typescript_root / "package-lock.json", typescript_root / "tsconfig.json"],
+            [
+                typescript_root / "src",
+                typescript_root / "dist",
+                typescript_root / "package.json",
+                typescript_root / "package-lock.json",
+                typescript_root / "tsconfig.json",
+            ],
             root=typescript_root,
             prefix="sdks/typescript/",
         ),
     }
+    samples = []
+    sampled_operations = set()
+    for comparison in comparisons:
+        if comparison["operation"] in sampled_operations:
+            continue
+        sampled_operations.add(comparison["operation"])
+        samples.append({
+            "vector_id": comparison["vector_id"],
+            "operation": comparison["operation"],
+            "source_id": comparison["source_id"],
+            "source_expected": comparison["source_expected"],
+            "python": comparison["python"],
+            "typescript": comparison["typescript"],
+        })
     report_schema_path = HERE / "report.schema.json"
     report = {
-        "report_schema_version": "2.0.0",
+        "report_schema_version": "3.0.0",
         "status": "PASS",
-        "scope": "FC-04B / FC-S0 L0: Foundation Contract + RegistrationFacts Python and TypeScript cross-language, source expected, independent JWS golden and complete Problem comparison on recorded artifacts",
-        "kit": {"name": "FC-04B", "version": "0.1.0", "implementation": _source_digest([HERE / "l0.py", HERE / "common.py", HERE / "problem_probe.py", HERE / "problem_probe.mjs", HERE / "run-l0.sh", REPOSITORY / "sdks/python/examples/registration-facts.py", report_schema_path])},
+        "scope": "S02 Manifest/Resource/Action/URN catalog-driven Python and TypeScript L0 on recorded artifacts",
+        "kit": {
+            "name": "S02-L0",
+            "version": "0.2.0",
+            "implementation": _source_digest([
+                HERE / "l0.py",
+                HERE / "common.py",
+                HERE / "problem_probe.py",
+                HERE / "problem_probe.mjs",
+                HERE / "run-l0.sh",
+                REPOSITORY / "sdks/python/examples/manifest.py",
+                REPOSITORY / "sdks/typescript/examples/manifest.mjs",
+                report_schema_path,
+            ]),
+        },
         "contract_version": catalog["contract_version"],
         "schema_version": catalog["schema_version"],
         "vector_version": catalog["vector_version"],
         "catalog": {
             "path": str(catalog_path),
             "sha256": sha256(catalog_path),
+            "source": inspected["source"],
             "catalog_version": catalog["catalog_version"],
             "catalog_digest": catalog["catalog_digest"],
-            "recomputed_catalog_digest": recomputed_catalog_digest,
+            "recomputed_catalog_digest": inspected["catalog_digest"],
             "digest_algorithm": CATALOG_DIGEST_ALGORITHM,
+            "artifact_count": inspected["artifact_count"],
+            "artifact_digests": inspected["artifact_digests"],
         },
         "report_schema": {"path": str(report_schema_path), "sha256": sha256(report_schema_path)},
-        "schemas": schema_artifacts,
-        "openapi": openapi_artifact,
+        "schema_inventory": {
+            "schema_count": inspected["schema_count"],
+            "object_schema_count": inspected["object_schema_count"],
+            "title_count": inspected["title_count"],
+            "artifacts": inspected["schemas"],
+        },
+        "openapi": inspected["openapi"],
+        "openapi_summary": inspected["openapi_summary"],
         "vector_artifacts": vector_summaries,
+        "vector_counts": {
+            "total": len(all_vectors),
+            "accepted": accepted_count,
+            "rejected": rejected_count,
+            "vector_file_count": inspected["vector_file_count"],
+        },
+        "operation_counts": _operation_summary(all_vectors),
+        "domain_summaries": domain_summaries,
+        "historical_regression": {
+            "source_ids": sorted(HISTORICAL_SOURCE_IDS),
+            "vector_count": len(legacy_vectors),
+            "accepted_count": legacy_accepted,
+            "rejected_count": len(legacy_vectors) - legacy_accepted,
+        },
+        "registration_facts": {
+            "vector_count": len(registration_vectors),
+            "accepted_count": registration_accepted,
+            "rejected_count": len(registration_vectors) - registration_accepted,
+        },
+        "manifest": {
+            "vector_count": len(manifest_vectors),
+            "accepted_count": manifest_accepted,
+            "rejected_count": len(manifest_vectors) - manifest_accepted,
+            "operation_counts": _operation_summary(manifest_vectors),
+        },
         "jws_golden": {
             "path": str(jws_path),
             "sha256": sha256(jws_path),
-            "source_id": jws_document["source_id"],
-            "catalog_digest": jws_document["catalog_digest"],
+            "source_id": jws_artifact["source_id"],
+            "catalog_digest": catalog["catalog_digest"],
             "test_only": True,
             "production_trust_bundle": "UNCOVERED",
+            "operation_counts": jws_summary,
         },
-        "generator": {"version": catalog["generator_version"], "implementation": _source_digest([REPOSITORY / "contract/src/foundation_contract/generator.py", REPOSITORY / "sdks/python/generator/src", REPOSITORY / "sdks/typescript/scripts/generate.mjs"])},
-        "packages": {"python_version": "0.1.0", "typescript_version": "0.1.0", "artifacts": artifact_metadata(artifacts), "build": artifacts["build"]},
+        "generator": {
+            "version": catalog["generator_version"],
+            "implementation": _source_digest([
+                REPOSITORY / "contract/src/foundation_contract/generator.py",
+                REPOSITORY / "sdks/python/generator/src",
+                REPOSITORY / "sdks/typescript/scripts/generate.mjs",
+            ]),
+        },
+        "packages": {
+            "python_version": "0.1.0",
+            "typescript_version": "0.1.0",
+            "artifacts": artifact_metadata(artifacts),
+            "build": artifacts["build"],
+        },
         "implementations": implementations,
         "git_head": run(["git", "rev-parse", "HEAD"], cwd=REPOSITORY).strip(),
         "test_profile": {
-            "name": "foundation-contract-cross-language-l0-v2",
-            "requirement": "FC-S0+FP-00",
+            "name": "foundation-s02-catalog-cross-language-l0-v3",
+            "requirement": "S02/OP303",
             "level": "L0",
-            "vector_count": 170,
+            "source_sha256": inspected["source"]["actual_sha256"],
+            "vector_count": len(all_vectors),
             "accepted_count": accepted_count,
             "rejected_count": rejected_count,
-            "five_fields": list(FIELDS),
-            "jws_fields": list(JWS_FIELDS),
-            "rejected_empty_projection": True,
-            "jws": {
-                "vector_count": 75,
-                "sign_accepted_count": jws_sign_accepted,
-                "verify_accepted_count": jws_verify_accepted,
-                "rejected_count": jws_rejected,
+            "closed_projections": {
+                "standard": list(FIELDS),
+                "jws": list(FIELDS + JWS_FIELDS),
+                "approval_request_derive": list(FIELDS + APPROVAL_FIELDS),
+                "manifest_submission": list(FIELDS + SUBMISSION_FIELDS),
+                "problem": ["vector_id", "accepted", "error_code", "response"],
             },
         },
         "vectors": comparisons,
+        "samples": samples,
         "problem": problem,
         "environment": _versions(),
         "time": {"started_at": started.isoformat(), "finished_at": datetime.now(timezone.utc).isoformat()},
@@ -637,15 +1217,22 @@ def main() -> int:
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({
         "status": "PASS",
-        "scope": "FC-04B/FC-S0-L0",
-        "vectors": 170,
+        "scope": "S02/OP303-L0",
+        "catalog_digest": catalog["catalog_digest"],
+        "catalog": {
+            "schemas": inspected["schema_count"],
+            "objects": inspected["object_schema_count"],
+            "titles": inspected["title_count"],
+            "vector_files": inspected["vector_file_count"],
+            "artifacts": inspected["artifact_count"],
+        },
+        "vectors": len(all_vectors),
         "accepted": accepted_count,
         "rejected": rejected_count,
-        "jws": {"vectors": 75, "sign_accepted": jws_sign_accepted, "verify_accepted": jws_verify_accepted, "rejected": jws_rejected},
-        "registration_facts": {"vectors": 25, "accepted": 7, "rejected": 18},
-        "problem": problem["positive_count"],
-        "problem_negatives": problem["negative_invalid_request_count"],
-        "object_level_equivalences": len(problem["object_level_equivalences"]),
+        "historical": {"vectors": len(legacy_vectors), "accepted": legacy_accepted, "rejected": len(legacy_vectors) - legacy_accepted},
+        "registration_facts": {"vectors": len(registration_vectors), "accepted": registration_accepted, "rejected": len(registration_vectors) - registration_accepted},
+        "manifest": {"vectors": len(manifest_vectors), "accepted": manifest_accepted, "rejected": len(manifest_vectors) - manifest_accepted},
+        "problem": {"positives": problem["positive_count"], "negatives": problem["negative_invalid_request_count"]},
         "report": str(args.output),
         "sha256": sha256(args.output),
     }, ensure_ascii=False))
@@ -656,5 +1243,5 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except (ComparisonError, RuntimeError, OSError, subprocess.SubprocessError, json.JSONDecodeError) as error:
-        print(f"FC-04B FAIL: {error}", file=sys.stderr)
+        print(f"S02-L0 FAIL: {error}", file=sys.stderr)
         raise SystemExit(1)

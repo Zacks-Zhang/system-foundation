@@ -17,14 +17,36 @@ test("real npm tarball is isolated and passes an empty-directory consumer golden
   });
   assert.equal(stderr, "");
   const summary = JSON.parse(stdout);
-  assert.equal(summary.fileCount, 16);
+  assert.equal(summary.fileCount, 18);
   assert.ok(summary.files.includes("dist/jws.js"));
   assert.ok(summary.files.includes("dist/jws.d.ts"));
+  assert.ok(summary.files.includes("dist/manifest.js"));
+  assert.ok(summary.files.includes("dist/manifest.d.ts"));
   assert.ok(!summary.files.some((file) => /conformance|test-only|fixture|scripts|contract/.test(file)));
   assert.match(summary.integrity, /^sha512-/);
   assert.match(summary.sha256, /^[0-9a-f]{64}$/);
+  assert.deepEqual(summary.consumerExecution, {
+    mode: "file",
+    filename: "isolated-consumer.mjs",
+    argvBytes: summary.consumerExecution.argvBytes,
+  });
+  assert.ok(summary.consumerExecution.argvBytes < 4096);
   assert.equal(summary.isolatedConsumer.status, "PASS");
   assert.equal(summary.isolatedConsumer.payloadBytes, 308);
   assert.equal(summary.isolatedConsumer.signatureGolden, true);
   assert.deepEqual(summary.isolatedConsumer.verifiedKids, ["foundation-registration-test-1"]);
+  assert.deepEqual(summary.isolatedConsumer.manifest, {
+    vectors: 103,
+    accepted: 27,
+    rejected: 76,
+    operation_counts: {
+      approval_request_derive: 5,
+      effective_action_validate: 11,
+      manifest_set_validate: 4,
+      manifest_submission: 8,
+      manifest_validate: 51,
+      namespace_validate: 12,
+      urn_validate: 12,
+    },
+  });
 });

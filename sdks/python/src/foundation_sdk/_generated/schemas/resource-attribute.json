@@ -1,0 +1,38 @@
+{
+  "$id": "https://omni.foundation/schemas/resource-attribute.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
+      "type": "string"
+    },
+    "required": {
+      "type": "boolean"
+    },
+    "sensitive": {
+      "type": "boolean"
+    },
+    "type": {
+      "enum": [
+        "STRING",
+        "NUMBER",
+        "BOOLEAN",
+        "TIME",
+        "STRING_SET"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "type",
+    "required",
+    "sensitive"
+  ],
+  "title": "ResourceAttribute",
+  "type": "object",
+  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.resource-attribute.v1"
+}

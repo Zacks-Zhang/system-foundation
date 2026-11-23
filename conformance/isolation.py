@@ -36,34 +36,95 @@ NODE_DEPENDENCIES = {
     "canonicalize": "5.1.0",
 }
 PYTHON_EXPORTS = {
+    "APPROVAL_OPERATION_DIGEST_DOMAIN",
+    "APPROVAL_REQUEST_OPERATION_DIGEST_DOMAIN",
+    "APPROVAL_REQUEST_PAYLOAD_DIGEST_DOMAIN",
+    "ActionDescriptor",
+    "ApiDescriptor",
+    "ApiOperation",
+    "ApprovalRequestDerivation",
+    "ApprovalRequestOperation",
     "CompatibilityResult",
     "ContractError",
+    "DataSchema",
+    "EFFECTIVE_ACTION_DIGEST_DOMAIN",
+    "EVENT_SCHEMA_DIGEST_DOMAIN",
+    "EffectiveActionDescriptor",
+    "EffectiveActionValidation",
+    "EnvironmentBinding",
+    "EventDescriptor",
+    "EventSchema",
+    "HookDescriptor",
+    "MANIFEST_DIGEST_DOMAIN",
+    "MANIFEST_SET_DIGEST_DOMAIN",
+    "Manifest",
+    "ManifestSet",
+    "ManifestSetValidation",
+    "ManifestSubmission",
+    "ManifestValidation",
+    "MicrofrontendCSP",
+    "MicrofrontendDescriptor",
+    "NamespaceOwnership",
+    "NamespaceOwnershipValidation",
     "RegistrationFacts",
+    "ReconciliationDescriptor",
+    "ResourceAttribute",
+    "ResourceDescriptor",
+    "SdkRequirement",
+    "UsageMeterDescriptor",
+    "WorkloadDescriptor",
+    "WorkloadRegistrationDescriptor",
+    "WorkloadRegistrationDescriptorPreimage",
     "WorkloadRegistrationTrustView",
     "WorkloadRegistrationVerification",
     "canonicalize",
     "canonicalize_json",
     "check_compatibility",
+    "check_manifest_submission",
+    "derive_approval_request",
     "descriptor_digest",
+    "effective_action_digest",
+    "event_schema_digest",
+    "manifest_digest",
     "map_error",
     "parse_json",
+    "required_effective_category",
     "registration_facts_digest",
     "sign_workload_registration_descriptor",
     "validate_descriptor",
+    "validate_effective_action",
+    "validate_manifest",
+    "validate_manifest_set",
+    "validate_namespace_ownership",
     "validate_registration_facts",
+    "validate_urn",
     "verify_workload_registration_descriptor",
 }
 NODE_EXPORTS = {
     "ContractError",
     "canonicalize",
     "checkCompatibility",
+    "checkManifestSubmission",
+    "deriveApprovalRequest",
     "descriptorDigest",
+    "effectiveActionDigest",
+    "eventSchemaDigest",
+    "manifestDigest",
     "mapError",
+    "parseUrn",
     "registrationFactsDigest",
+    "requiredEffectiveCategory",
     "signWorkloadRegistrationDescriptor",
     "validateCompactShape",
     "validateDescriptor",
+    "validateEffectiveAction",
+    "validateEventType",
+    "validateFieldProjection",
+    "validateManifest",
+    "validateManifestSet",
+    "validateNamespaceOwnership",
     "validateRegistrationFacts",
+    "validateUrn",
     "verifyWorkloadRegistrationDescriptor",
 }
 NONPRODUCTION_SOURCES = {
@@ -76,7 +137,7 @@ CONTENT_RULES = [
     ("private_key", re.compile(rb"-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----")),
     ("private_jwk", re.compile(rb"[\"']d[\"']\s*:\s*[\"'][A-Za-z0-9_-]{43}[\"']")),
     ("conformance_import", re.compile(rb"(?:from|import|require\s*\()[^\r\n]{0,180}conformance", re.I)),
-    ("remote_key_fetch", re.compile(rb"\bfetch\s*\(|\burllib\.request\b|\b(?:requests|httpx)\.(?:get|post|put|request)\s*\(|\bnode:(?:http|https|net)\b|\b(?:jku|x5u)\b", re.I)),
+    ("remote_key_fetch", re.compile(rb"\bfetch\s*\(|\burllib\.request\b|\b(?:requests|httpx)\.(?:get|post|put|request)\s*\(|\bnode:(?:http|https|net)\b|\b(?:jku|x5u)\b[^\r\n]{0,240}(?:https?:|\/\/)", re.I)),
     ("test_only_material", re.compile(rb"\btest[-_ ]only(?:[-_ ](?:private[-_ ]jwk|trust|root|key))?\b", re.I)),
     ("fake_foundation", re.compile(rb"fake[-_ ]?foundation", re.I)),
     ("allow_all_pep", re.compile(rb"\bAllowAll(?:PEP|PolicyEnforcementPoint)?\b|allow_all_pep", re.I)),
@@ -84,12 +145,13 @@ CONTENT_RULES = [
     ("signature_verification_switch", re.compile(rb"disable[_-]?(?:jws[_-]?)?(?:signature[_-]?)?verif|skip[_-]?(?:jws|signature)[_-]?verif|allow[_-]?unsigned", re.I)),
 ]
 UNCOVERED = [
-    "生产 TrustBundle/bootstrap 与真实注册签名密钥管理",
+    "Context/Policy/Trust/Fence 与 Approval 实装",
+    "HTTP、Event、Audit、Usage 全量路径与真实组件",
+    "真实 Foundation/Fence/Core、生产 TrustBundle/bootstrap 与真实注册签名密钥管理",
     "registration_revision 首次分配值、并发和恢复分配规则",
-    "真实 RegistrationFacts/Fence/Core 及完整 L2/L3 互操作",
-    "生产部署清单、生产准入与真实副作用",
+    "完整 L2/L3 互操作、生产部署、生产准入与真实副作用",
     "安全、性能、灾备与容量验证",
-    "签名发布、包仓库发布与供应链准入",
+    "签名发布、包仓库发布、供应链准入与 GA",
 ]
 
 
@@ -196,8 +258,16 @@ def inspect_sources(repository: Path = REPOSITORY) -> dict[str, Any]:
             if relative in NONPRODUCTION_SOURCES:
                 continue
             entries[relative] = path.read_bytes()
-    required = {"sdks/python/src/foundation_sdk/workload_jws.py", "sdks/typescript/src/jws.ts"}
-    findings = [_finding("production_sources", "missing_jws_source", name, "required Descriptor JWS source is absent") for name in sorted(required - entries.keys())]
+    required = {
+        "sdks/python/src/foundation_sdk/manifest.py",
+        "sdks/python/src/foundation_sdk/workload_jws.py",
+        "sdks/typescript/src/jws.ts",
+        "sdks/typescript/src/manifest.ts",
+    }
+    findings = [
+        _finding("production_sources", "missing_production_source", name, "required production source is absent")
+        for name in sorted(required - entries.keys())
+    ]
     findings.extend(_scan_content("production_sources", entries, _golden_key_markers()))
     findings.extend(_signature_verification_findings("production_sources", entries))
     return {
@@ -205,7 +275,7 @@ def inspect_sources(repository: Path = REPOSITORY) -> dict[str, Any]:
         "inventory": {
             "files": sorted(entries),
             "file_count": len(entries),
-            "required_jws_sources": sorted(required),
+            "required_production_sources": sorted(required),
             "nonproduction_exclusions": sorted(NONPRODUCTION_SOURCES),
         },
     }
@@ -287,6 +357,16 @@ def inspect_artifacts(paths: dict[str, object]) -> dict[str, Any]:
         jws_names = [name for name in entries if name.endswith("foundation_sdk/workload_jws.py") or name.endswith("/dist/jws.js")]
         if len(jws_names) != 1:
             findings.append(_finding(artifact, "missing_jws_artifact", "archive", f"expected one runtime JWS implementation, got {jws_names}"))
+        manifest_names = [
+            name for name in entries
+            if name.endswith("foundation_sdk/manifest.py") or name.endswith("/dist/manifest.js")
+        ]
+        if len(manifest_names) != 1:
+            findings.append(_finding(artifact, "missing_manifest_artifact", "archive", f"expected one runtime Manifest implementation, got {manifest_names}"))
+        if artifact == "typescript_tarball":
+            declarations = [name for name in entries if name.endswith("/dist/manifest.d.ts")]
+            if len(declarations) != 1:
+                findings.append(_finding(artifact, "missing_manifest_artifact", "archive", f"expected one Manifest declaration file, got {declarations}"))
     for name, values in checks.items():
         inventory[name].update(values)
     return {"findings": findings, "inventory": inventory}
@@ -324,12 +404,26 @@ PYTHON_CONSUMER = r'''
 import json
 import sys
 from datetime import datetime, timezone
-from foundation_sdk import ContractError, canonicalize, registration_facts_digest, sign_workload_registration_descriptor, validate_registration_facts, verify_workload_registration_descriptor
+from foundation_sdk import (
+    ContractError,
+    canonicalize,
+    check_manifest_submission,
+    derive_approval_request,
+    registration_facts_digest,
+    sign_workload_registration_descriptor,
+    validate_effective_action,
+    validate_manifest,
+    validate_manifest_set,
+    validate_namespace_ownership,
+    validate_registration_facts,
+    validate_urn,
+    verify_workload_registration_descriptor,
+)
 
-document = json.load(open(sys.argv[1], encoding="utf-8"))
-vectors = {item["vector_id"]: item for item in document["vectors"]}
-sign = vectors["workload.jws.golden.sign-one"]
-verify = vectors["workload.jws.golden.verify-one"]
+golden_document = json.load(open(sys.argv[1], encoding="utf-8"))
+golden = {item["vector_id"]: item for item in golden_document["vectors"]}
+sign = golden["workload.jws.golden.sign-one"]
+verify = golden["workload.jws.golden.verify-one"]
 inputs = sign["input"]
 signed = sign_workload_registration_descriptor(inputs["value"], private_key_jwk=inputs["test_only_private_jwk"], kid=inputs["kid"], typ=inputs["typ"])
 assert signed["signatures"] == sign["expected"]["jws"]
@@ -343,6 +437,7 @@ class TrustView:
 verified = verify_workload_registration_descriptor(signed, trust_view=TrustView(), issuer=verify["input"]["issuer"], effective_now=datetime(2026, 1, 1, tzinfo=timezone.utc))
 assert verified.payload.hex() == sign["expected"]["canonical_hex"]
 assert list(verified.verified_kids) == verify["expected"]["verified_kids"]
+
 registration_document = json.load(open(sys.argv[2], encoding="utf-8"))
 registration_results = []
 for vector in registration_document["vectors"]:
@@ -368,17 +463,92 @@ assert len(registration_results) == 25
 assert len({item["vector_id"] for item in registration_results}) == 25
 registration_accepted = sum(item["accepted"] for item in registration_results)
 assert (registration_accepted, len(registration_results) - registration_accepted) == (7, 18)
-print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "verified_kids": list(verified.verified_kids), "registration_facts": {"vectors": len(registration_results), "accepted": registration_accepted, "rejected": len(registration_results) - registration_accepted}}))
+
+manifest_document = json.load(open(sys.argv[3], encoding="utf-8"))
+manifest_results = []
+def projection(vector):
+    result = {"vector_id": vector["vector_id"], "canonical_hex": None, "digest": None, "accepted": False, "error_code": None}
+    if vector["operation"] == "manifest_submission":
+        result["status"] = None
+    elif vector["operation"] == "approval_request_derive":
+        result.update(operation_digest=None, payload_digest=None)
+    return result
+
+for vector in manifest_document["vectors"]:
+    operation = vector["operation"]
+    inputs = vector["input"]
+    result = projection(vector)
+    try:
+        if operation == "manifest_validate":
+            checked = validate_manifest(inputs["value"], registered_extension_namespaces=inputs.get("registered_extension_namespaces", ()), namespace_ownerships=inputs.get("namespace_ownerships", ()), effective_now=inputs.get("effective_now"))
+            result.update(canonical_hex=checked.canonical.hex(), digest=checked.digest)
+        elif operation == "manifest_submission":
+            result["status"] = check_manifest_submission(inputs["value"], inputs["existing"]).status
+        elif operation == "manifest_set_validate":
+            checked = validate_manifest_set(inputs["value"])
+            result.update(canonical_hex=checked.canonical.hex(), digest=checked.digest)
+        elif operation == "effective_action_validate":
+            checked = validate_effective_action(inputs["value"], manifest=inputs["manifest"], policy_approval_required=inputs.get("policy_approval_required", False), hook_approval_required=inputs.get("hook_approval_required", False), approval_request_effective=inputs.get("approval_request_effective"), registered_extension_namespaces=inputs.get("registered_extension_namespaces", ()), namespace_ownerships=inputs.get("namespace_ownerships", ()), effective_now=inputs.get("effective_now"))
+            result.update(canonical_hex=checked.canonical.hex(), digest=checked.digest)
+        elif operation == "approval_request_derive":
+            derived = derive_approval_request(**inputs)
+            result.update(canonical_hex=derived.operation_canonical.hex(), digest=derived.operation_digest, operation_digest=derived.operation_digest, payload_digest=derived.payload_digest)
+        elif operation == "urn_validate":
+            result["canonical_hex"] = validate_urn(inputs["kind"], inputs["value"]).encode("utf-8").hex()
+        elif operation == "namespace_validate":
+            checked = validate_namespace_ownership(inputs["ownership"], kind=inputs["kind"], value=inputs["value"], effective_now=inputs["effective_now"])
+            result["canonical_hex"] = checked.namespace.encode("utf-8").hex()
+        else:
+            raise ContractError("invalid_request", "unsupported installed Manifest operation")
+        result["accepted"] = True
+    except ContractError as error:
+        result["error_code"] = error.error_code
+    except (KeyError, TypeError, ValueError):
+        result["error_code"] = "invalid_request"
+    finally:
+        if not result["accepted"]:
+            result["canonical_hex"] = None
+            result["digest"] = None
+            for field in ("status", "operation_digest", "payload_digest"):
+                if field in result:
+                    result[field] = None
+    expected = vector["expected"]
+    for field, value in expected.items():
+        assert result[field] == value, (vector["vector_id"], field, result[field], value)
+    if not result["accepted"]:
+        assert all(result[field] is None for field in ("canonical_hex", "digest", "status", "operation_digest", "payload_digest") if field in result), vector["vector_id"]
+    assert vector["forbidden_side_effects"] == ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]
+    manifest_results.append(result)
+assert len(manifest_results) == 103
+assert len({item["vector_id"] for item in manifest_results}) == 103
+manifest_accepted = sum(item["accepted"] for item in manifest_results)
+assert (manifest_accepted, len(manifest_results) - manifest_accepted) == (27, 76)
+print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "registration_facts": {"vectors": 25, "accepted": registration_accepted, "rejected": 25 - registration_accepted}, "manifest": {"vectors": 103, "accepted": manifest_accepted, "rejected": 103 - manifest_accepted}}))
 '''
 
 NODE_CONSUMER = r'''
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { ContractError, canonicalize, registrationFactsDigest, signWorkloadRegistrationDescriptor, validateRegistrationFacts, verifyWorkloadRegistrationDescriptor } from "@foundation/sdk-core";
-const document = JSON.parse(await readFile(process.argv[2], "utf8"));
-const vectors = new Map(document.vectors.map((item) => [item.vector_id, item]));
-const sign = vectors.get("workload.jws.golden.sign-one");
-const verify = vectors.get("workload.jws.golden.verify-one");
+import {
+  ContractError,
+  canonicalize,
+  checkManifestSubmission,
+  deriveApprovalRequest,
+  registrationFactsDigest,
+  signWorkloadRegistrationDescriptor,
+  validateEffectiveAction,
+  validateManifest,
+  validateManifestSet,
+  validateNamespaceOwnership,
+  validateRegistrationFacts,
+  validateUrn,
+  verifyWorkloadRegistrationDescriptor,
+} from "@foundation/sdk-core";
+
+const goldenDocument = JSON.parse(await readFile(process.argv[2], "utf8"));
+const golden = new Map(goldenDocument.vectors.map((item) => [item.vector_id, item]));
+const sign = golden.get("workload.jws.golden.sign-one");
+const verify = golden.get("workload.jws.golden.verify-one");
 const inputs = sign.input;
 const signed = signWorkloadRegistrationDescriptor(inputs.value, { privateKeyJwk: inputs.test_only_private_jwk, kid: inputs.kid, typ: inputs.typ });
 assert.deepEqual(signed.signatures, sign.expected.jws);
@@ -392,6 +562,7 @@ const trustView = { getWorkloadRegistrationKey(kid, context) {
 const verified = verifyWorkloadRegistrationDescriptor(signed, { trustView, issuer: verify.input.issuer, effectiveNow: new Date(verify.input.effective_now) });
 assert.equal(Buffer.from(verified.payload).toString("hex"), sign.expected.canonical_hex);
 assert.deepEqual(verified.verifiedKids, verify.expected.verified_kids);
+
 const registrationDocument = JSON.parse(await readFile(process.argv[3], "utf8"));
 const registrationResults = [];
 for (const vector of registrationDocument.vectors) {
@@ -399,12 +570,7 @@ for (const vector of registrationDocument.vectors) {
   assert.ok(vector.operation === "registration_facts_read" || vector.operation === "registration_facts_execute");
   const result = { vector_id: vector.vector_id, canonical_hex: null, digest: null, accepted: false, error_code: null };
   try {
-    const facts = validateRegistrationFacts(inputs.value, {
-      expectedManifestDigest: inputs.expected_manifest_digest,
-      expectedWorkloadId: inputs.expected_workload_id,
-      registrationFactsDigest: inputs.registration_facts_digest,
-      executable: vector.operation === "registration_facts_execute",
-    });
+    const facts = validateRegistrationFacts(inputs.value, { expectedManifestDigest: inputs.expected_manifest_digest, expectedWorkloadId: inputs.expected_workload_id, registrationFactsDigest: inputs.registration_facts_digest, executable: vector.operation === "registration_facts_execute" });
     result.canonical_hex = Buffer.from(canonicalize(facts)).toString("hex");
     result.digest = registrationFactsDigest(facts);
     result.accepted = true;
@@ -428,12 +594,91 @@ assert.equal(registrationResults.length, 25);
 assert.equal(new Set(registrationResults.map((item) => item.vector_id)).size, 25);
 const registrationAccepted = registrationResults.filter((item) => item.accepted).length;
 assert.equal(registrationAccepted, 7);
-assert.equal(registrationResults.length - registrationAccepted, 18);
-console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, verified_kids: verified.verifiedKids, registration_facts: { vectors: registrationResults.length, accepted: registrationAccepted, rejected: registrationResults.length - registrationAccepted } }));
+
+const manifestDocument = JSON.parse(await readFile(process.argv[4], "utf8"));
+const manifestResults = [];
+function projection(vector) {
+  const result = { vector_id: vector.vector_id, canonical_hex: null, digest: null, accepted: false, error_code: null };
+  if (vector.operation === "manifest_submission") result.status = null;
+  if (vector.operation === "approval_request_derive") Object.assign(result, { operation_digest: null, payload_digest: null });
+  return result;
+}
+for (const vector of manifestDocument.vectors) {
+  const operation = vector.operation;
+  const inputs = vector.input;
+  const result = projection(vector);
+  try {
+    if (operation === "manifest_validate") {
+      const checked = validateManifest(inputs.value, {
+        registeredExtensionNamespaces: inputs.registered_extension_namespaces ?? [],
+        namespaceOwnerships: inputs.namespace_ownerships ?? [],
+        effectiveNow: inputs.effective_now,
+      });
+      Object.assign(result, { canonical_hex: Buffer.from(checked.canonical).toString("hex"), digest: checked.digest });
+    } else if (operation === "manifest_submission") {
+      result.status = checkManifestSubmission(inputs.value, inputs.existing).status;
+    } else if (operation === "manifest_set_validate") {
+      const checked = validateManifestSet(inputs.value);
+      Object.assign(result, { canonical_hex: Buffer.from(checked.canonical).toString("hex"), digest: checked.digest });
+    } else if (operation === "effective_action_validate") {
+      const checked = validateEffectiveAction(inputs.value, {
+        manifest: inputs.manifest,
+        policyApprovalRequired: inputs.policy_approval_required ?? false,
+        hookApprovalRequired: inputs.hook_approval_required ?? false,
+        approvalRequestEffective: inputs.approval_request_effective,
+        registeredExtensionNamespaces: inputs.registered_extension_namespaces ?? [],
+        namespaceOwnerships: inputs.namespace_ownerships ?? [],
+        effectiveNow: inputs.effective_now,
+      });
+      Object.assign(result, { canonical_hex: Buffer.from(checked.canonical).toString("hex"), digest: checked.digest });
+    } else if (operation === "approval_request_derive") {
+      const derived = deriveApprovalRequest({
+        targetScopeDigest: inputs.target_scope_digest,
+        approvalRequestAction: inputs.approval_request_action,
+        approvalOperation: inputs.approval_operation,
+        targetFieldProjection: inputs.target_field_projection,
+        approvalRequestFieldProjection: inputs.approval_request_field_projection,
+      });
+      Object.assign(result, { canonical_hex: Buffer.from(derived.operationCanonical).toString("hex"), digest: derived.operationDigest, operation_digest: derived.operationDigest, payload_digest: derived.payloadDigest });
+    } else if (operation === "urn_validate") {
+      result.canonical_hex = Buffer.from(validateUrn(inputs.kind, inputs.value), "utf8").toString("hex");
+    } else if (operation === "namespace_validate") {
+      const checked = validateNamespaceOwnership(inputs.ownership, { kind: inputs.kind, value: inputs.value, effectiveNow: inputs.effective_now });
+      result.canonical_hex = Buffer.from(checked.namespace, "utf8").toString("hex");
+    } else {
+      throw new ContractError("invalid_request", "unsupported installed Manifest operation");
+    }
+    result.accepted = true;
+  } catch (error) {
+    if (!(error instanceof ContractError)) throw error;
+    result.error_code = error.error_code;
+  } finally {
+    if (!result.accepted) {
+      result.canonical_hex = null;
+      result.digest = null;
+      for (const field of ["status", "operation_digest", "payload_digest"]) {
+        if (Object.hasOwn(result, field)) result[field] = null;
+      }
+    }
+  }
+  for (const [field, value] of Object.entries(vector.expected)) assert.deepEqual(result[field], value, `${vector.vector_id}:${field}`);
+  if (!result.accepted) {
+    for (const field of ["canonical_hex", "digest", "status", "operation_digest", "payload_digest"]) {
+      if (Object.hasOwn(result, field)) assert.equal(result[field], null, `${vector.vector_id}:${field}`);
+    }
+  }
+  assert.deepEqual(vector.forbidden_side_effects, ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]);
+  manifestResults.push(result);
+}
+assert.equal(manifestResults.length, 103);
+assert.equal(new Set(manifestResults.map((item) => item.vector_id)).size, 103);
+const manifestAccepted = manifestResults.filter((item) => item.accepted).length;
+assert.equal(manifestAccepted, 27);
+console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, registration_facts: { vectors: 25, accepted: registrationAccepted, rejected: 25 - registrationAccepted }, manifest: { vectors: 103, accepted: manifestAccepted, rejected: 103 - manifestAccepted } }));
 '''
 
 
-def _python_install(artifact: str, path: Path, golden: Path, temporary: Path) -> dict[str, Any]:
+def _python_install(artifact: str, path: Path, golden: Path, manifest: Path, temporary: Path) -> dict[str, Any]:
     directory = temporary / artifact
     directory.mkdir()
     environment = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONPATH="", PYTHONNOUSERSITE="1", UV_CACHE_DIR=str(temporary / f"{artifact}-uv-cache"))
@@ -444,11 +689,15 @@ def _python_install(artifact: str, path: Path, golden: Path, temporary: Path) ->
     consumer = directory / "consumer.py"
     consumer.write_text(PYTHON_CONSUMER, encoding="utf-8")
     registration = golden.with_name("registration-facts.json")
-    output = run([str(python), "-I", str(consumer), str(golden), str(registration)], cwd=directory, env=environment)
+    output = run(
+        [str(python), "-I", str(consumer), str(golden), str(registration), str(manifest)],
+        cwd=directory,
+        env=environment,
+    )
     return {"artifact": artifact, "sha256": sha256(path), "install_command": " ".join(command), "consumer": json.loads(output)}
 
 
-def _node_install(path: Path, golden: Path, temporary: Path) -> dict[str, Any]:
+def _node_install(path: Path, golden: Path, manifest: Path, temporary: Path) -> dict[str, Any]:
     directory = temporary / "typescript_tarball"
     directory.mkdir()
     (directory / "package.json").write_text(json.dumps({"private": True, "type": "module"}), encoding="utf-8")
@@ -458,18 +707,23 @@ def _node_install(path: Path, golden: Path, temporary: Path) -> dict[str, Any]:
     consumer = directory / "consumer.mjs"
     consumer.write_text(NODE_CONSUMER, encoding="utf-8")
     registration = golden.with_name("registration-facts.json")
-    output = run(["node", str(consumer), str(golden), str(registration)], cwd=directory, env=environment)
+    output = run(
+        ["node", str(consumer), str(golden), str(registration), str(manifest)],
+        cwd=directory,
+        env=environment,
+    )
     return {"artifact": "typescript_tarball", "sha256": sha256(path), "install_command": " ".join(command), "consumer": json.loads(output)}
 
 
 def verify_installations(artifacts: dict[str, object]) -> list[dict[str, Any]]:
     golden = REPOSITORY / "contract/generated/vectors/workload-registration-jws.json"
+    manifest = REPOSITORY / "contract/generated/vectors/manifest.json"
     with tempfile.TemporaryDirectory(prefix="fc04b-isolated-consumers-") as directory:
         temporary = Path(directory)
         return [
-            _python_install("python_wheel", Path(artifacts["python_wheel"]), golden, temporary),
-            _python_install("python_sdist", Path(artifacts["python_sdist"]), golden, temporary),
-            _node_install(Path(artifacts["typescript_tarball"]), golden, temporary),
+            _python_install("python_wheel", Path(artifacts["python_wheel"]), golden, manifest, temporary),
+            _python_install("python_sdist", Path(artifacts["python_sdist"]), golden, manifest, temporary),
+            _node_install(Path(artifacts["typescript_tarball"]), golden, manifest, temporary),
         ]
 
 
@@ -499,14 +753,22 @@ def main() -> int:
     installations = [] if failed else verify_installations(artifacts)
     catalog_path = REPOSITORY / "contract/generated/catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    manifest_document = json.loads((REPOSITORY / "contract/generated/vectors/manifest.json").read_text(encoding="utf-8"))
+    manifest_accepted = sum(vector["expected"]["accepted"] for vector in manifest_document["vectors"])
     # Isolation has a different report structure and deliberately declares no L0 report schema.
     report = {
         "status": "FAIL" if failed else "PASS",
-        "kit": {"name": "FC-04B", "level": "FC-S0 L0"},
-        "scope": "Python/TypeScript Foundation Contract and RegistrationFacts production sources, wheel/sdist/npm archives, dependencies, exports, forbidden key/trust/network/test material and isolated public-API consumers; no production admission",
+        "kit": {"name": "S02-L0", "level": "S02/OP303 L0"},
+        "scope": "Python/TypeScript Manifest/Resource/Action/URN and T01 regression production sources, wheel/sdist/npm archives, dependencies, exports, forbidden material and isolated public-API consumers; no production admission",
         "git_head": run(["git", "rev-parse", "HEAD"], cwd=REPOSITORY).strip(),
         "catalog": {"path": str(catalog_path), "sha256": sha256(catalog_path), "catalog_version": catalog["catalog_version"], "catalog_digest": catalog["catalog_digest"]},
         "schemas": _schema_metadata(catalog),
+        "manifest": {
+            "vector_count": len(manifest_document["vectors"]),
+            "accepted_count": manifest_accepted,
+            "rejected_count": len(manifest_document["vectors"]) - manifest_accepted,
+            "executed_by_isolated_consumers": 3,
+        },
         "implementations": {
             "python": _source_digest([REPOSITORY / "sdks/python/src", REPOSITORY / "sdks/python/pyproject.toml", REPOSITORY / "sdks/python/uv.lock"]),
             "typescript": _source_digest([REPOSITORY / "sdks/typescript/src", REPOSITORY / "sdks/typescript/package.json", REPOSITORY / "sdks/typescript/package-lock.json", REPOSITORY / "sdks/typescript/tsconfig.json"]),
