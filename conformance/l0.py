@@ -762,14 +762,22 @@ def inspect_catalog(repository: Path = REPOSITORY) -> dict[str, Any]:
     if len(openapi_artifacts) != 1:
         raise ComparisonError(f"expected exactly one OpenAPI artifact, got {len(openapi_artifacts)}")
     schema_inventory = []
+    common_types_document = None
     for artifact in schema_artifacts:
         path = _safe_generated_path(generated, artifact["path"])
         document = json.loads(path.read_text(encoding="utf-8"))
+        if artifact["source_id"] == "schema.common-types.v1":
+            common_types_document = document
         _require_x_catalog_digests(document, count=1, expected=digest, label=f"JSON Schema {artifact['path']}")
         title = document.get("title")
         if not isinstance(title, str) or not title:
             raise ComparisonError(f"JSON Schema lacks title: {artifact['path']}")
         schema_inventory.append({**artifact, "title": title, "object": document.get("type") == "object"})
+    if common_types_document is None:
+        raise ComparisonError("catalog is missing CommonTypes")
+    time_pattern = common_types_document.get("$defs", {}).get("time", {}).get("pattern")
+    if not isinstance(time_pattern, str) or "(?!0000)" not in time_pattern or "\\.[0-9]{3}Z" not in time_pattern:
+        raise ComparisonError("CommonTypes time pattern must require three milliseconds and exclude year 0000")
     titles = [schema["title"] for schema in schema_inventory]
     if len(titles) != len(set(titles)):
         raise ComparisonError("JSON Schema titles are not unique")

@@ -286,11 +286,10 @@ export async function checkPackage() {
         verifiedKids: verified.verifiedKids,
       }));
     `;
-    const { stdout: consumerOutput } = await execute(process.execPath, [
-      "--input-type=module",
-      "--eval",
-      consumerCheck,
-    ], {
+    const consumerPath = path.join(installDirectory, "isolated-consumer.mjs");
+    await writeFile(consumerPath, consumerCheck, { encoding: "utf8", mode: 0o600 });
+    const consumerCommand = [consumerPath];
+    const { stdout: consumerOutput } = await execute(process.execPath, consumerCommand, {
       cwd: installDirectory,
       env: { ...process.env, NODE_PATH: "" },
       maxBuffer: 4 * 1024 * 1024,
@@ -305,6 +304,11 @@ export async function checkPackage() {
       integrity: packResult[0].integrity,
       sha256: createHash("sha256").update(await readFile(tarball)).digest("hex"),
       size: packResult[0].size,
+      consumerExecution: {
+        mode: "file",
+        filename: path.basename(consumerPath),
+        argvBytes: Buffer.byteLength(consumerCommand.join("\0")),
+      },
       isolatedConsumer: consumer,
     };
   } finally {

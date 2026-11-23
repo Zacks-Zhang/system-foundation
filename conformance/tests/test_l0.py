@@ -462,6 +462,34 @@ def test_catalog_source_sha_tamper_fails(tmp_path):
         inspect_catalog(repository)
 
 
+def test_common_types_time_pattern_must_explicitly_exclude_year_zero(tmp_path):
+    repository = _temporary_contract_repository(tmp_path)
+    generated = repository / "contract/generated"
+    schema_path = generated / "json-schema/common-types.json"
+    document = json.loads(schema_path.read_text())
+    document["$defs"]["time"]["pattern"] = document["$defs"]["time"]["pattern"].replace("(?!0000)", "")
+    schema_path.write_text(json.dumps(document), encoding="utf-8")
+    catalog_path = generated / "catalog.json"
+    catalog = json.loads(catalog_path.read_text())
+    _sync_artifact_sha(catalog, generated, "json-schema/common-types.json")
+    catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+    with pytest.raises(ComparisonError, match="exclude year 0000"):
+        inspect_catalog(repository)
+
+
+def test_run_l0_prepares_typescript_build_before_invoking_python():
+    runner = Path(__file__).parents[1] / "run-l0.sh"
+    syntax = subprocess.run(["bash", "-n", str(runner)], text=True, capture_output=True)
+    assert syntax.returncode == 0, syntax.stderr
+    script = runner.read_text(encoding="utf-8")
+    npm_ci = script.index("npm ci --ignore-scripts --no-audit --no-fund")
+    npm_build = script.index("npm run build")
+    l0 = script.index('python "$HERE/l0.py"')
+    assert 'cd "$HERE/../sdks/typescript"' in script
+    assert npm_ci < npm_build < l0
+    assert Path(__file__).parents[2].joinpath("sdks/typescript/src").is_dir()
+
+
 def _registration_vector(
     vector_id,
     operation,

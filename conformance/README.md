@@ -17,6 +17,8 @@ export FC04A_PYTHON_SDIST=/path/foundation_sdk-0.1.0.tar.gz
 export FC04A_TS_TARBALL=/path/foundation-sdk-core-0.1.0.tgz
 ```
 
+`run-l0.sh` 在启动任何 TypeScript probe 前进入 `sdks/typescript`，执行锁定安装和构建：`npm ci --ignore-scripts --no-audit --no-fund`、`npm run build`。`set -euo pipefail` 使安装或编译失败立即中止，不会继续到 Python probe；`examples/manifest.mjs` 因而可安全导入最新 `dist/index.js`。对应单测校验两条 npm 命令存在、位于 L0 Python 命令之前，并确认 TypeScript source 目录存在。
+
 ## Catalog 与路由
 
 `run-l0.sh` 从 `contract/generated/catalog.json` 推导全部制品与实际计数。当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:1cf5f8c38ac71f181fe34a17ac3ec247e8428a933ccc9284977fa425bae3dc70`，包含 26 个 JSON Schema、7 个向量文件和 1 个 OpenAPI，共 34 个制品。Runner 会独立校验：

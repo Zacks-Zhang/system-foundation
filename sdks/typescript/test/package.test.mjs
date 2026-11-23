@@ -25,6 +25,12 @@ test("real npm tarball is isolated and passes an empty-directory consumer golden
   assert.ok(!summary.files.some((file) => /conformance|test-only|fixture|scripts|contract/.test(file)));
   assert.match(summary.integrity, /^sha512-/);
   assert.match(summary.sha256, /^[0-9a-f]{64}$/);
+  assert.deepEqual(summary.consumerExecution, {
+    mode: "file",
+    filename: "isolated-consumer.mjs",
+    argvBytes: summary.consumerExecution.argvBytes,
+  });
+  assert.ok(summary.consumerExecution.argvBytes < 4096);
   assert.equal(summary.isolatedConsumer.status, "PASS");
   assert.equal(summary.isolatedConsumer.payloadBytes, 308);
   assert.equal(summary.isolatedConsumer.signatureGolden, true);
