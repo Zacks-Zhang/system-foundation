@@ -67,16 +67,16 @@ test("RegistrationFacts binding grammar precedes integrity comparisons", () => {
   }
 });
 
-test("catalog supplies all 273 vectors and preserves the T01 regression subset", (context) => {
-  assert.equal(vectors.length, 273);
-  assert.equal(vectorById.size, 273);
-  assert.equal(catalog.catalog_digest, "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8");
+test("catalog supplies all 335 vectors and preserves the T01 regression subset", (context) => {
+  assert.equal(vectors.length, 335);
+  assert.equal(vectorById.size, 335);
+  assert.equal(catalog.catalog_digest, "sha256:24f68fd533bfd784b8b04b50ed2a179cd8a4e1fc7418c4ee26d2132f61c0ffa2");
   const jws = vectors.filter((vector) => vector.operation.startsWith("workload_jws_"));
   assert.equal(jws.length, 75);
   assert.equal(jws.filter((vector) => vector.expected.accepted).length, 6);
   assert.equal(jws.filter((vector) => !vector.expected.accepted).length, 69);
-  assert.equal(vectors.filter((vector) => vector.expected.accepted).length, 68);
-  assert.equal(vectors.filter((vector) => !vector.expected.accepted).length, 205);
+  assert.equal(vectors.filter((vector) => vector.expected.accepted).length, 81);
+  assert.equal(vectors.filter((vector) => !vector.expected.accepted).length, 254);
   assert.deepEqual(
     Object.fromEntries(["invalid_request", "unauthenticated", "integrity_error"].map((code) => [
       code,
@@ -84,7 +84,7 @@ test("catalog supplies all 273 vectors and preserves the T01 regression subset",
     ])),
     { invalid_request: 49, unauthenticated: 11, integrity_error: 9 },
   );
-  assert.equal(vectors.length - jws.length, 198);
+  assert.equal(vectors.length - jws.length, 260);
   assert.deepEqual(Object.fromEntries(vectorSets.map(({ document }) => [
     document.source_id,
     {
@@ -94,6 +94,7 @@ test("catalog supplies all 273 vectors and preserves the T01 regression subset",
     },
   ])), {
     "vectors.compatibility.v1": { count: 11, accepted: 3, rejected: 8 },
+    "vectors.identity-context.v1": { count: 62, accepted: 13, rejected: 49 },
     "vectors.jcs.v1": { count: 16, accepted: 9, rejected: 7 },
     "vectors.manifest.v1": { count: 103, accepted: 27, rejected: 76 },
     "vectors.problem.v1": { count: 15, accepted: 5, rejected: 10 },
@@ -125,11 +126,17 @@ test("catalog supplies all 273 vectors and preserves the T01 regression subset",
   assert.equal(manifest.length, 103);
   assert.equal(manifest.filter((vector) => vector.expected.accepted).length, 27);
   assert.equal(manifest.filter((vector) => !vector.expected.accepted).length, 76);
+  const identity = vectorSets.find(
+    ({ document }) => document.source_id === "vectors.identity-context.v1",
+  ).document.vectors;
+  assert.equal(identity.length, 62);
+  assert.equal(identity.filter((vector) => vector.expected.accepted).length, 13);
+  assert.equal(identity.filter((vector) => !vector.expected.accepted).length, 49);
   assert.deepEqual(
     [...new Set(vectors.map((vector) => vector.operation))].sort(),
     Object.keys(VECTOR_OPERATIONS).sort(),
   );
-  context.diagnostic("catalog loaded: 273 vectors (68 accepted, 205 rejected); legacy 170 (41 accepted, 129 rejected); Manifest 103 (27 accepted, 76 rejected); JWS 75 (6 accepted, 69 rejected); RegistrationFacts 25 (7 accepted, 18 rejected)");
+  context.diagnostic("catalog loaded: 335 vectors (81 accepted, 254 rejected); legacy 170 (41 accepted, 129 rejected); Manifest 103 (27 accepted, 76 rejected); identity 62 (13 accepted, 49 rejected); JWS 75 (6 accepted, 69 rejected); RegistrationFacts 25 (7 accepted, 18 rejected)");
   for (const vector of vectors) {
     assert.deepEqual(vector.forbidden_side_effects, forbiddenSideEffects, vector.vector_id);
     assert.equal(Object.hasOwn(vector.expected, "accepted"), true, vector.vector_id);
@@ -155,6 +162,18 @@ test("operation result projections are closed and rejected derived fields are em
     if (vector.operation.startsWith("workload_jws_")) fields.push("jws", "verified_kids");
     if (vector.operation === "manifest_submission") fields.push("status");
     if (vector.operation === "approval_request_derive") fields.push("operation_digest", "payload_digest");
+    if (vector.operation === "actor_context_validate") fields.push("actor_context_digest", "execution_digest");
+    if (vector.operation === "actor_assertion_verify") {
+      fields.push(
+        "actor_assertion_reference",
+        "actor_context_digest",
+        "execution_digest",
+        "verified_kid",
+      );
+    }
+    if (vector.operation === "delegation_validate") {
+      fields.push("chain_digest", "chain_refs", "remaining_depth");
+    }
     assert.deepEqual(Object.keys(result).sort(), fields.sort(), vector.vector_id);
     if (!result.accepted) {
       assert.equal(result.canonical_hex, null, vector.vector_id);
@@ -164,6 +183,17 @@ test("operation result projections are closed and rejected derived fields are em
       if (Object.hasOwn(result, "payload_digest")) assert.equal(result.payload_digest, null, vector.vector_id);
       if (Object.hasOwn(result, "jws")) assert.equal(result.jws, null, vector.vector_id);
       if (Object.hasOwn(result, "verified_kids")) assert.equal(result.verified_kids, null, vector.vector_id);
+      for (const field of [
+        "actor_assertion_reference",
+        "actor_context_digest",
+        "chain_digest",
+        "chain_refs",
+        "execution_digest",
+        "remaining_depth",
+        "verified_kid",
+      ]) {
+        if (Object.hasOwn(result, field)) assert.equal(result[field], null, vector.vector_id + ":" + field);
+      }
     }
   }
 });

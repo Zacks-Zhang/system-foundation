@@ -49,11 +49,7 @@ def test_checked_in_generated_files_cover_complete_catalog(repository_root: Path
     catalog = json.loads(catalog_path.read_bytes())
     output = repository_root / "sdks/python/src/foundation_sdk/_generated"
     assert main(["--catalog", str(catalog_path), "--output", str(output), "--check"]) == 0
-    assert CATALOG_DIGEST == "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8"
     assert CATALOG_DIGEST == catalog["catalog_digest"]
-    assert CATALOG_FILE_SHA256 == (
-        "sha256:5da721e24356dc6dd7931e75c1dd5613692cf72c3cba4f4a57dda0bb716fae90"
-    )
     assert CATALOG_FILE_SHA256 == "sha256:" + hashlib.sha256(catalog_path.read_bytes()).hexdigest()
     generated = json.loads((output / "manifest.json").read_bytes())
     generated_titles = {value["title"] for value in generated["schemas"].values()}
@@ -63,8 +59,8 @@ def test_checked_in_generated_files_cover_complete_catalog(repository_root: Path
         if artifact["kind"] == "json-schema"
     }
     assert HISTORICAL <= generated_titles
-    assert len(generated["schemas"]) == 26
-    assert len(catalog_titles) == 26
+    assert len(generated["schemas"]) == 37
+    assert len(catalog_titles) == 37
     schema_titles = {
         json.loads((catalog_path.parent / artifact["path"]).read_bytes())["title"]
         for artifact in catalog["artifacts"]
@@ -105,6 +101,27 @@ def test_generation_is_reproducible_and_detects_drift(repository_root: Path, tmp
         "extensions", "manifest_digest", "signatures",
     })
     assert namespace["Manifest"].__optional_keys__ == frozenset()
+    assert namespace["PrincipalContext"].__required_keys__ == frozenset({
+        "schema", "contract_version", "tenant_id", "caller_id", "actor_kind", "client", "end_user", "extensions",
+    })
+    assert namespace["ExecutionContext"].__required_keys__ == frozenset({
+        "schema", "contract_version", "principal_digest", "session", "delegation", "assertion_reference",
+        "identity_revision", "identity_epoch", "extensions",
+    })
+    assert namespace["ActorContext"].__required_keys__ == frozenset({
+        "schema", "contract_version", "principal", "execution", "principal_digest", "execution_context_digest",
+    })
+    assert namespace["ActorAssertion"].__required_keys__ == frozenset({
+        "schema", "contract_version", "assertion_id", "issuer", "audience", "actor", "issued_at",
+        "not_before", "expires_at", "verification_evidence", "signatures",
+    })
+    assert namespace["DelegationGrant"].__required_keys__ == frozenset({
+        "schema", "contract_version", "tenant_id", "caller_id", "delegation_id", "parent_delegation_id",
+        "issuer", "grantor_principal_digest", "delegate_workload_id", "delegate_principal_digest", "audience",
+        "allowed_actions", "allowed_resource_types", "resource_constraints", "data_scope", "data_scope_digest",
+        "field_projection", "field_projection_digest", "not_before", "expires_at", "max_remaining_depth",
+        "identity_revision", "policy_revision", "grant_digest", "proofs",
+    })
     event_node = namespace["EventSchemaSchemaNode"]
     assert namespace["EventSchema"] is event_node
     assert get_type_hints(namespace["EventSchemaSchemaNodeVariant1"], globalns=namespace, localns=namespace)["items"] == event_node

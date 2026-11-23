@@ -8,6 +8,18 @@ import pytest
 
 from foundation_contract.errors import ContractError
 from foundation_contract.generator import FORBIDDEN_SIDE_EFFECTS
+from foundation_contract.identity_context import (
+    actor_assertion_material,
+    delegation_chain_digest,
+    execution_context_material,
+    external_subject_material,
+    field_projection_material,
+    parse_time,
+    principal_context_material,
+    validate_actor_context,
+    validate_delegation_chain,
+    verify_actor_assertion,
+)
 from foundation_contract.jsonio import canonicalize, canonicalize_json
 from foundation_contract.manifest import (
     check_manifest_submission,
@@ -50,7 +62,94 @@ def _run_vector(vector: dict, vectors: dict) -> None:
     assert vector["forbidden_side_effects"] == FORBIDDEN_SIDE_EFFECTS
     operation = vector["operation"]
     expected = vector["expected"]
-    if operation == "jcs":
+    identity_materials = {
+        "principal_context_digest": (principal_context_material, "PrincipalContext"),
+        "execution_context_digest": (execution_context_material, "ExecutionContext"),
+        "external_subject_digest": (external_subject_material, "ExternalSubject"),
+        "field_projection_digest": (field_projection_material, "FieldProjection"),
+        "actor_assertion_digest": (actor_assertion_material, "ActorAssertion"),
+    }
+    if operation in identity_materials:
+        function, _ = identity_materials[operation]
+        run = lambda: function(_value(vector))
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        material = run()
+        assert material.canonical.hex() == expected["canonical_hex"]
+        assert material.digest == expected["digest"]
+    elif operation == "actor_context_validate":
+        run = lambda: validate_actor_context(_value(vector))
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        material = run()
+        assert material.canonical.hex() == expected["canonical_hex"]
+        assert material.digest == expected["digest"]
+    elif operation == "actor_assertion_verify":
+        inputs = vector["input"]
+
+        class ActorTrust:
+            def get_actor_assertion_key(self, kid, *, issuer, effective_now):
+                trust = inputs["test_only_trust"]
+                assert trust["test_only"] is True
+                assert trust["kid"] == kid
+                assert trust["issuer"] == issuer
+                return trust["public_key_jwk"]
+
+        def run():
+            return verify_actor_assertion(
+                inputs["value"],
+                trust_view=ActorTrust(),
+                expected_issuer=inputs["expected_issuer"],
+                expected_audiences=inputs["expected_audiences"],
+                effective_now=parse_time(inputs["effective_now"]),
+            )
+
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        result = run()
+        assert result.assertion_digest == expected["digest"]
+        assert result.execution_digest == expected["execution_digest"]
+        assert result.actor_context_digest == expected["actor_context_digest"]
+        assert result.reference == expected["actor_assertion_reference"]
+        assert result.verified_kid == expected["verified_kid"]
+    elif operation == "delegation_validate":
+        inputs = vector["input"]
+
+        class DelegationTrust:
+            def get_delegation_proof_key(self, kid, *, issuer, effective_now):
+                trust = inputs["test_only_proof_trust"]
+                assert trust["test_only"] is True
+                entry = trust["keys"][kid]
+                if entry["issuer"] != issuer:
+                    raise ContractError("unauthenticated", "delegation issuer is not registered")
+                return entry["public_key_jwk"], entry["signer_principal_digest"]
+
+        def run():
+            return validate_delegation_chain(
+                inputs["grants"],
+                trust_view=DelegationTrust(),
+                expected_audiences=inputs["expected_audiences"],
+                current_states=inputs["current_states"],
+                principal_bindings=inputs["principal_bindings"],
+                effective_now=parse_time(inputs["effective_now"]),
+                revoked_delegation_ids=inputs.get("revoked_delegation_ids", []),
+            )
+
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        result = run()
+        assert result.digest == expected["digest"]
+        assert result.digest == expected["chain_digest"]
+        assert result.digest == delegation_chain_digest([grant["grant_digest"] for grant in result.grants])
+        assert result.canonical.hex() == expected["canonical_hex"]
+        assert result.projection["chain_digest"] == expected["chain_digest"]
+        assert result.projection["chain_refs"] == expected["chain_refs"]
+        assert result.projection["remaining_depth"] == expected["remaining_depth"]
+    elif operation == "jcs":
         run = lambda: canonicalize(_value(vector)) if "value" in vector["input"] else canonicalize_json(_value(vector))
         if not expected["accepted"]:
             _expect_rejection(vector, run)
@@ -293,6 +392,7 @@ def test_legacy_70_vectors_retain_exact_canonical_bytes(vectors: dict) -> None:
                 "microfrontend.",
                 "urn.",
                 "namespace.",
+                "identity.",
             )
         )
     }
@@ -332,6 +432,7 @@ def test_t01_170_vectors_are_preserved(vectors: dict) -> None:
                 "microfrontend.",
                 "urn.",
                 "namespace.",
+                "identity.",
             )
         )
     }

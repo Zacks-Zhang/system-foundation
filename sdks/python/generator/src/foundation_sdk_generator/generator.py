@@ -308,6 +308,13 @@ def _types(schemas: list[dict[str, Any]], catalog: dict[str, Any]) -> bytes:
         expression = compiler.type_of(schema, name, "#")
         for class_name, value in compiler.classes.items():
             if class_name in classes:
+                previous_schema, previous_fields = classes[class_name]
+                if (
+                    class_name == name
+                    and set(previous_schema.get("required", [])) == set(value[0].get("required", []))
+                    and set(previous_schema.get("properties", {})) == set(value[0].get("properties", {}))
+                ):
+                    continue
                 raise GenerationError(f"duplicate generated Python type name: {class_name}")
             classes[class_name] = value
         for alias_name, alias in compiler.aliases.items():
@@ -352,13 +359,21 @@ def _types(schemas: list[dict[str, Any]], catalog: dict[str, Any]) -> bytes:
 
 
 _DOMAIN_FIELDS = {
+    "actor_assertion_digest_domain": "ACTOR_ASSERTION_DIGEST_DOMAIN",
+    "actor_context_digest_domain": "ACTOR_CONTEXT_DIGEST_DOMAIN",
     "approval_operation_digest_domain": "APPROVAL_OPERATION_DIGEST_DOMAIN",
     "approval_request_operation_digest_domain": "APPROVAL_REQUEST_OPERATION_DIGEST_DOMAIN",
     "approval_request_payload_digest_domain": "APPROVAL_REQUEST_PAYLOAD_DIGEST_DOMAIN",
+    "delegation_chain_digest_domain": "DELEGATION_CHAIN_DIGEST_DOMAIN",
+    "delegation_grant_digest_domain": "DELEGATION_GRANT_DIGEST_DOMAIN",
     "effective_action_digest_domain": "EFFECTIVE_ACTION_DIGEST_DOMAIN",
     "event_schema_digest_domain": "EVENT_SCHEMA_DIGEST_DOMAIN",
+    "execution_context_digest_domain": "EXECUTION_CONTEXT_DIGEST_DOMAIN",
+    "external_subject_digest_domain": "EXTERNAL_SUBJECT_DIGEST_DOMAIN",
+    "field_projection_digest_domain": "FIELD_PROJECTION_DIGEST_DOMAIN",
     "manifest_digest_domain": "MANIFEST_DIGEST_DOMAIN",
     "manifest_set_digest_domain": "MANIFEST_SET_DIGEST_DOMAIN",
+    "principal_context_digest_domain": "PRINCIPAL_CONTEXT_DIGEST_DOMAIN",
     "registration_facts_digest_domain": "REGISTRATION_FACTS_DIGEST_DOMAIN",
     "workload_digest_domain": "WORKLOAD_DIGEST_DOMAIN",
 }

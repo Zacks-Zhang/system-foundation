@@ -23,6 +23,8 @@ const productionFiles = [
   "dist/_generated/index.js",
   "dist/errors.d.ts",
   "dist/errors.js",
+  "dist/identity-context.d.ts",
+  "dist/identity-context.js",
   "dist/index.d.ts",
   "dist/index.js",
   "dist/json.d.ts",
@@ -63,6 +65,11 @@ export async function checkPackage() {
       "utf8",
     ));
     assert.equal(manifestDocument.vectors.length, 103);
+    const identityDocument = JSON.parse(await readFile(
+      path.resolve(packageRoot, "../../contract/generated/vectors/identity-context.json"),
+      "utf8",
+    ));
+    assert.equal(identityDocument.vectors.length, 62);
     const packDirectory = path.join(temporary, "pack");
     const extractDirectory = path.join(temporary, "extract");
     const installDirectory = path.join(temporary, "install");
@@ -121,19 +128,29 @@ export async function checkPackage() {
       import { access, readFile } from "node:fs/promises";
       import path from "node:path";
       import {
+        actorAssertionMaterial,
         canonicalize,
         checkManifestSubmission,
         ContractError,
         deriveApprovalRequest,
         descriptorDigest,
+        delegationBodyDigest,
+        executionContextMaterial,
+        externalSubjectMaterial,
+        fieldProjectionMaterial,
         parseUrn,
+        principalContextMaterial,
         signWorkloadRegistrationDescriptor,
+        signDelegation,
+        validateActorContext,
+        validateDelegationChain,
         validateEffectiveAction,
         validateDescriptor,
         validateManifest,
         validateManifestSet,
         validateNamespaceOwnership,
         validateUrn,
+        verifyActorAssertion,
         verifyWorkloadRegistrationDescriptor,
       } from "@foundation/sdk-core";
       const golden = ${JSON.stringify(golden)};
@@ -257,6 +274,167 @@ export async function checkPackage() {
       const manifestRejected = manifestResults.length - manifestAccepted;
       assert.equal(manifestAccepted, 27);
       assert.equal(manifestRejected, 76);
+      const identityDocument = ${JSON.stringify(identityDocument)};
+      class ConsumerActorTrust {
+        constructor(value) {
+          assert.equal(value.test_only, true);
+          assert.match(value.warning, /not a production TrustBundle/);
+          this.value = value;
+        }
+        getActorAssertionKey(kid, context) {
+          assert.equal(kid, this.value.kid);
+          assert.equal(context.issuer, this.value.issuer);
+          assert.equal(this.value.state ?? "ACTIVE", "ACTIVE");
+          return this.value.public_key_jwk;
+        }
+      }
+      class ConsumerDelegationTrust {
+        constructor(value) {
+          assert.equal(value.test_only, true);
+          assert.match(value.warning, /not a production TrustBundle/);
+          this.keys = value.keys;
+        }
+        getDelegationProofKey(kid, context) {
+          const key = this.keys[kid];
+          assert.ok(key);
+          if (context.issuer !== key.issuer) {
+            throw new ContractError("unauthenticated", "unregistered delegation proof issuer");
+          }
+          return [key.public_key_jwk, key.signer_principal_digest];
+        }
+      }
+      const identityResults = [];
+      for (const vector of identityDocument.vectors) {
+        const input = vector.input;
+        const result = {
+          vector_id: vector.vector_id,
+          canonical_hex: null,
+          digest: null,
+          accepted: false,
+          error_code: null,
+          actor_assertion_reference: null,
+          actor_context_digest: null,
+          chain_digest: null,
+          chain_refs: null,
+          execution_digest: null,
+          remaining_depth: null,
+          verified_kid: null,
+        };
+        try {
+          let material;
+          if (vector.operation === "principal_context_digest") {
+            material = principalContextMaterial(input.value);
+          } else if (vector.operation === "execution_context_digest") {
+            material = executionContextMaterial(input.value);
+          } else if (vector.operation === "external_subject_digest") {
+            material = externalSubjectMaterial(input.value);
+          } else if (vector.operation === "field_projection_digest") {
+            material = fieldProjectionMaterial(input.value);
+          } else if (vector.operation === "actor_assertion_digest") {
+            material = actorAssertionMaterial(input.value);
+          } else if (vector.operation === "actor_context_validate") {
+            material = validateActorContext(input.value);
+            result.actor_context_digest = material.digest;
+            result.execution_digest = executionContextMaterial(material.value.execution).digest;
+          } else if (vector.operation === "actor_assertion_verify") {
+            const verified = verifyActorAssertion(input.value, {
+              trustView: new ConsumerActorTrust(input.test_only_trust),
+              expectedIssuer: input.expected_issuer,
+              expectedAudiences: input.expected_audiences,
+              effectiveNow: new Date(input.effective_now),
+            });
+            result.canonical_hex = null;
+            result.digest = verified.assertionDigest;
+            result.actor_assertion_reference = verified.reference;
+            result.actor_context_digest = verified.actorContextDigest;
+            result.execution_digest = verified.executionDigest;
+            result.verified_kid = verified.verifiedKid;
+            result.accepted = true;
+          } else if (vector.operation === "delegation_validate") {
+            const validation = validateDelegationChain(input.grants, {
+              trustView: new ConsumerDelegationTrust(input.test_only_proof_trust),
+              expectedAudiences: input.expected_audiences,
+              currentStates: input.current_states,
+              principalBindings: input.principal_bindings,
+              effectiveNow: new Date(input.effective_now),
+              revokedDelegationIds: input.revoked_delegation_ids ?? [],
+            });
+            result.canonical_hex = Buffer.from(validation.canonical).toString("hex");
+            result.digest = validation.digest;
+            result.chain_digest = validation.projection.chain_digest;
+            result.chain_refs = validation.projection.chain_refs;
+            result.remaining_depth = validation.projection.remaining_depth;
+            result.accepted = true;
+          } else {
+            throw new ContractError("invalid_request", "unknown identity operation");
+          }
+          if (material !== undefined) {
+            result.canonical_hex = Buffer.from(material.canonical).toString("hex");
+            result.digest = material.digest;
+            result.accepted = true;
+          }
+        } catch (error) {
+          if (!(error instanceof ContractError)) throw error;
+          result.error_code = error.error_code;
+        }
+        const expected = vector.expected;
+        assert.equal(result.accepted, expected.accepted, vector.vector_id);
+        assert.equal(result.error_code, expected.error_code, vector.vector_id);
+        for (const field of [
+          "canonical_hex",
+          "digest",
+          "actor_assertion_reference",
+          "actor_context_digest",
+          "chain_digest",
+          "chain_refs",
+          "execution_digest",
+          "remaining_depth",
+          "verified_kid",
+        ]) {
+          if (Object.hasOwn(expected, field)) {
+            assert.deepEqual(result[field], expected[field], vector.vector_id + ":" + field);
+          }
+        }
+        if (!result.accepted) {
+          for (const field of [
+            "canonical_hex",
+            "digest",
+            "actor_assertion_reference",
+            "actor_context_digest",
+            "chain_digest",
+            "chain_refs",
+            "execution_digest",
+            "remaining_depth",
+            "verified_kid",
+          ]) {
+            assert.equal(result[field], null, vector.vector_id + ":" + field);
+          }
+        }
+        identityResults.push(result);
+      }
+      assert.equal(identityResults.length, 62);
+      assert.equal(new Set(identityResults.map((item) => item.vector_id)).size, 62);
+      const identityAccepted = identityResults.filter((item) => item.accepted).length;
+      const identityRejected = identityResults.length - identityAccepted;
+      assert.equal(identityAccepted, 13);
+      assert.equal(identityRejected, 49);
+      const delegationVector = identityDocument.vectors.find(
+        (vector) => vector.vector_id === "identity.delegation.accept.two-hop",
+      );
+      assert.ok(delegationVector);
+      const original = delegationVector.input.grants[1];
+      const body = Object.fromEntries(
+        Object.entries(original).filter(([key]) => key !== "grant_digest" && key !== "proofs"),
+      );
+      const resigned = signDelegation(body, {
+        privateKeyJwk,
+        kid: "delegation-child-test1",
+        typ: "omni-foundation-delegation-grant+jws",
+      });
+      assert.equal(delegationBodyDigest(resigned), original.grant_digest);
+      assert.deepEqual(resigned.proofs, original.proofs);
+      assert.equal(Object.hasOwn(await import("@foundation/sdk-core"), "delegationGrantDigest"), false);
+      assert.equal(Object.hasOwn(await import("@foundation/sdk-core"), "signDelegationGrant"), false);
       assert.equal(parseUrn("urn:omni:action:acme.docs:read", "action").namespace, "acme.docs");
       const manifestPath = path.resolve("node_modules/@foundation/sdk-core/package.json");
       const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
@@ -272,6 +450,11 @@ export async function checkPackage() {
         status: "PASS",
         payloadBytes: canonical.length,
         descriptorDigest: verified.descriptorDigest,
+        identity: {
+          vectors: identityResults.length,
+          accepted: identityAccepted,
+          rejected: identityRejected,
+        },
         manifest: {
           vectors: manifestResults.length,
           accepted: manifestAccepted,

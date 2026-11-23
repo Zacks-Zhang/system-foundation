@@ -1,0 +1,25 @@
+{
+  "$id": "https://omni.foundation/schemas/field-projection.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "fields": {
+      "items": {
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
+        "type": "string"
+      },
+      "maxItems": 256,
+      "type": "array",
+      "uniqueItems": true,
+      "x-unordered": true
+    }
+  },
+  "required": [
+    "fields"
+  ],
+  "title": "FieldProjection",
+  "type": "object",
+  "x-catalog-digest": "sha256:24f68fd533bfd784b8b04b50ed2a179cd8a4e1fc7418c4ee26d2132f61c0ffa2",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.field-projection.v1"
+}

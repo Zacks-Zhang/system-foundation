@@ -1,6 +1,6 @@
 # @foundation/sdk-core
 
-FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其 catalog 指定的全部 JSON Schema 动态生成；不维护第二套手写字段模型。当前 S02 使用 catalog identity `sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8`、catalog file SHA-256 `sha256:5da721e24356dc6dd7931e75c1dd5613692cf72c3cba4f4a57dda0bb716fae90` 和 OpenAPI SHA-256 `sha256:98ad5fdc163869b7e3b8e82cf9573116254c35a36abea218a17a948a3b667fde`，生成 26 个 schema/34 个 artifacts，并提供 RFC 8785、Manifest/ManifestSet、EffectiveAction、审批请求摘要、URN/namespace、RegistrationFacts、Descriptor digest 与 Ed25519 Compact JWS 语义。
+FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其 catalog 指定的全部 JSON Schema 动态生成；不维护第二套手写字段模型。当前 S02/S03 使用 catalog identity `sha256:24f68fd533bfd784b8b04b50ed2a179cd8a4e1fc7418c4ee26d2132f61c0ffa2`、catalog file SHA-256 `sha256:723f85777a1000458a71384c9a0998f367a5824c3823b3b8a137ee0b86a036f8` 和 OpenAPI SHA-256 `sha256:a1adaccb6946eae0f2c480c58c145a57349e602bb006ac9ca17467b13fc02a90`，生成 37 个 schema/46 个 artifacts，并提供 RFC 8785、Manifest/ManifestSet、EffectiveAction、审批请求摘要、URN/namespace、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation、Descriptor digest 与 Ed25519 Compact JWS 语义。
 
 ## 安装与配置
 
@@ -47,7 +47,7 @@ npm run build
 node scripts/check-package.mjs
 ```
 
-测试逐一执行 catalog 指定的七份向量，共 273 条（68 条接受、205 条拒绝）。其中 Manifest 为 103 条（27 条接受、76 条拒绝），Descriptor JWS 为 75 条，RegistrationFacts 为 25 条（7 条接受、18 条拒绝）。历史 T01 子集仍固定为 170 条（41 条接受、129 条拒绝）。`dist/conformance.js` 是本地 probe：
+测试逐一执行 catalog 指定的八份向量，共 335 条（81 条接受、254 条拒绝）。其中 Manifest 为 103 条（27 条接受、76 条拒绝），身份领域为 62 条（13 条接受、49 条拒绝），Descriptor JWS 为 75 条，RegistrationFacts 为 25 条（7 条接受、18 条拒绝）。历史 T01 子集仍固定为 170 条（41 条接受、129 条拒绝）。`dist/conformance.js` 是本地 probe：
 
 ```sh
 node dist/conformance.js \
@@ -55,7 +55,24 @@ node dist/conformance.js \
   --vector ../../contract/generated/vectors/registration-facts.json
 ```
 
-TypeScript 使用 NodeNext ESM 和 `tsc`，构建输出 `dist`，包含声明文件且不包含 source map。npm 生产 tarball 固定为 18 个文件，包含 `dist/manifest.js` 与 `dist/manifest.d.ts`，不包含 probe、test-only trust 适配器、生成器、测试、向量、fixture 或上游 contract 文件，也不暴露 conformance bin 或 export。`scripts/check-package.mjs` 使用真实 tarball 在空目录安装，保留 Descriptor/JWS 消费验证，并从安装包公共 API 实际执行全部 103 条 Manifest 向量。
+TypeScript 使用 NodeNext ESM 和 `tsc`，构建输出 `dist`，包含声明文件且不包含 source map。npm 生产 tarball 固定为 20 个文件，包含 `dist/manifest.js`、`dist/manifest.d.ts`、`dist/identity-context.js` 与 `dist/identity-context.d.ts`，不包含 probe、test-only trust 适配器、生成器、测试、向量、fixture 或上游 contract 文件，也不暴露 conformance bin 或 export。`scripts/check-package.mjs` 使用真实 tarball 在空目录安装，保留 Descriptor/JWS 消费验证，并从安装包公共 API 实际执行全部 103 条 Manifest 与 62 条身份向量。
+
+## Principal / Execution / ActorAssertion / Delegation API
+
+`identity-context.ts` 只消费 catalog 生成的闭合 schema，并复用 RFC 8785 canonical bytes、Ed25519 Compact JWS、`ContractError` 和纯函数边界：
+
+- `principalContextMaterial` / `executionContextMaterial` / `externalSubjectMaterial` / `fieldProjectionMaterial` 返回规范字节和域分隔摘要；`principalContextDigest` 等短入口只返回摘要。
+- `validateActorContext` 重算完整 principal 与 execution 两类摘要，并要求外层的两条摘要、嵌套事实和 principal 投影一致。
+- `signActorAssertion` 只签名去除 `signatures` 的 assertion body；`verifyActorAssertion` 先按调用方实际 issuer 与 Compact JWS `kid` 取 key、验签和核对原始 canonical payload，再从实际结果生成唯一 assertion reference 和完整 ExecutionContext/ActorContext。
+- `delegationBodyDigest` / `delegationChainDigest` 分别计算完整 grant body 与 root-to-leaf digest 链；`signDelegation` 生成单跳测试可验签结构；`validateDelegationChain` 校验无环连续链、audience、时间窗口、严格递减深度、当前状态引用、action/resource/field 子集和 signer principal。
+- `CALLER_ONLY` 在 S03 仍合法用于 ActorContext 的 null assertion reference，但不作为 ActorAssertion 的主体；`SERVER_SESSION`、完整 PolicyExpr/DataScope、生产 TrustBundle/IdP 和 Envelope/Fence 仍为 UNCOVERED。
+
+构建后可运行独立示例：
+
+```sh
+npm run build
+node examples/identity-context.mjs
+```
 
 ## Manifest / Resource / Action / URN API
 

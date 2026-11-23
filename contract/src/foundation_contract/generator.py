@@ -17,7 +17,7 @@ from openapi_spec_validator import validate as validate_openapi
 from .errors import ContractError
 from .jsonio import canonicalize, parse_json
 
-GENERATOR_VERSION = "0.2.0"
+GENERATOR_VERSION = "0.3.0"
 CONTRACT_VERSION = "1.0"
 BEGIN_MARKER = "<!-- BEGIN GENERATED: foundation-contract -->"
 END_MARKER = "<!-- END GENERATED: foundation-contract -->"
@@ -53,6 +53,23 @@ PROBLEM_STATUSES = {
     "internal": 500,
 }
 MAX_REVISION = "18446744073709551615"
+IDENTITY_DIGEST_DOMAINS = {
+    "principal_context_digest_domain",
+    "execution_context_digest_domain",
+    "actor_context_digest_domain",
+    "actor_assertion_digest_domain",
+    "external_subject_digest_domain",
+    "field_projection_digest_domain",
+    "delegation_grant_digest_domain",
+    "delegation_chain_digest_domain",
+}
+IDENTITY_DIGEST_OPERATIONS = {
+    "principal_context_digest",
+    "execution_context_digest",
+    "external_subject_digest",
+    "field_projection_digest",
+    "actor_assertion_digest",
+}
 
 
 def _fail(message: str) -> None:
@@ -383,6 +400,13 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
             "reason",
             "status",
             "equivalent_to",
+            "actor_assertion_reference",
+            "actor_context_digest",
+            "chain_digest",
+            "chain_refs",
+            "execution_digest",
+            "remaining_depth",
+            "verified_kid",
         },
     )
     if not isinstance(expected["accepted"], bool):
@@ -434,6 +458,10 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
             or not all(isinstance(expected[key], str) and expected[key] for key in answers)
         ):
             _fail(f"{operation} accepted vector requires independent canonical bytes and digest answers")
+    if operation in IDENTITY_DIGEST_OPERATIONS and expected["accepted"]:
+        answers = {"canonical_hex", "digest"}
+        if answers - expected.keys() or not all(isinstance(expected[key], str) and expected[key] for key in answers):
+            _fail(f"{operation} accepted vector requires independent canonical bytes and digest answers")
     if operation == "approval_request_derive" and expected["accepted"]:
         for key in ("operation_digest", "payload_digest"):
             if not isinstance(expected.get(key), str) or not expected[key]:
@@ -441,7 +469,7 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
     if operation == "manifest_submission" and expected["accepted"]:
         if expected.get("status") not in {"ACCEPTED", "IDEMPOTENT"}:
             _fail("accepted manifest_submission vector requires status ACCEPTED or IDEMPOTENT")
-    if operation in {"jcs", "descriptor", "digest", "digest_without_separator"}:
+    if operation in {"jcs", "descriptor", "digest", "digest_without_separator"} | IDENTITY_DIGEST_OPERATIONS:
         _require_keys(source_input, set(), {"value", "value_ref", "raw_text", "raw_base64", "mutations"})
         choices = [key for key in ("value", "value_ref", "raw_text", "raw_base64") if key in source_input]
         if len(choices) != 1:
@@ -460,14 +488,23 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
                 _fail("raw_text must be a string")
             resolved["input"] = {"raw_base64": base64.b64encode(source_input[choice].encode("utf-8")).decode("ascii")}
         else:
-            if "mutations" in source_input:
+            if "mutations" in source_input and operation not in IDENTITY_DIGEST_OPERATIONS:
                 _fail("mutations are only valid with value_ref")
-            if choice == "raw_base64":
+            if operation in IDENTITY_DIGEST_OPERATIONS:
+                if not isinstance(source_input[choice], dict):
+                    _fail(f"{operation} inline value must be an object")
+                value = copy.deepcopy(source_input[choice])
+                for mutation in source_input.get("mutations", []):
+                    _apply_mutation(value, mutation)
+                resolved["input"] = {"value": value}
+            elif choice == "raw_base64":
                 try:
                     base64.b64decode(source_input[choice], validate=True)
                 except (ValueError, TypeError) as error:
                     raise ContractError("invalid_request", "vector raw_base64 is invalid") from error
-            resolved["input"] = {choice: copy.deepcopy(source_input[choice])}
+                resolved["input"] = {"raw_base64": copy.deepcopy(source_input[choice])}
+            elif operation not in IDENTITY_DIGEST_OPERATIONS:
+                resolved["input"] = {"value": copy.deepcopy(source_input[choice])}
     elif operation in {"registration_facts_read", "registration_facts_execute"}:
         common = {"value", "value_ref", "mutations"}
         bindings = {"expected_manifest_digest", "expected_workload_id", "registration_facts_digest"}
@@ -664,6 +701,96 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
         _require_keys(source_input, {"contract_version", "reader_major", "reader_minor", "min_reader_minor", "required_features", "reader_features"})
     elif operation == "problem":
         _require_keys(source_input, {"cause", "request_id", "instance", "object_level", "idempotent"})
+    elif operation == "actor_context_validate":
+        common = {"value", "value_ref", "mutations"}
+        _require_keys(source_input, set(), common)
+        choices = [key for key in ("value", "value_ref") if key in source_input]
+        if len(choices) != 1:
+            _fail("actor_context_validate requires exactly one ActorContext representation")
+        if choices[0] == "value":
+            if not isinstance(source_input["value"], dict):
+                _fail("actor_context_validate inline value must be an object")
+            actor_context = copy.deepcopy(source_input["value"])
+        else:
+            reference = source_input["value_ref"]
+            if reference not in values or not isinstance(values[reference], dict):
+                _fail(f"unknown ActorContext reference: {reference}")
+            actor_context = copy.deepcopy(values[reference])
+        for mutation_item in source_input.get("mutations", []):
+            _apply_mutation(actor_context, mutation_item)
+        resolved["input"] = {"value": actor_context}
+    elif operation == "actor_assertion_verify":
+        common = {"value", "value_ref", "mutations"}
+        _require_keys(
+            source_input,
+            {"expected_issuer", "expected_audiences", "effective_now", "test_only_trust"},
+            common,
+        )
+        choices = [key for key in ("value", "value_ref") if key in source_input]
+        if len(choices) != 1:
+            _fail("actor_assertion_verify requires exactly one assertion representation")
+        if choices[0] == "value":
+            if not isinstance(source_input["value"], dict):
+                _fail("actor_assertion_verify inline value must be an object")
+            assertion = copy.deepcopy(source_input["value"])
+            for mutation in source_input.get("mutations", []):
+                _apply_mutation(assertion, mutation)
+        else:
+            reference = source_input["value_ref"]
+            if reference not in values or not isinstance(values[reference], dict):
+                _fail(f"unknown ActorAssertion reference: {reference}")
+            assertion = copy.deepcopy(values[reference])
+            for mutation in source_input.get("mutations", []):
+                _apply_mutation(assertion, mutation)
+        resolved["input"] = {
+            "value": assertion,
+            **{
+                key: copy.deepcopy(source_input[key])
+                for key in ("expected_issuer", "expected_audiences", "effective_now", "test_only_trust")
+            },
+        }
+    elif operation == "delegation_validate":
+        common = {"grants", "grants_ref", "mutations"}
+        _require_keys(
+            source_input,
+            {
+                "expected_audiences",
+                "current_states",
+                "principal_bindings",
+                "effective_now",
+                "test_only_proof_trust",
+            },
+            common | {"revoked_delegation_ids"},
+        )
+        choices = [key for key in ("grants", "grants_ref") if key in source_input]
+        if len(choices) != 1:
+            _fail("delegation_validate requires exactly one grants representation")
+        if choices[0] == "grants":
+            if "mutations" in source_input or not isinstance(source_input["grants"], list):
+                _fail("delegation_validate inline grants must be an array without mutations")
+            grants = copy.deepcopy(source_input["grants"])
+        else:
+            reference = source_input["grants_ref"]
+            if reference not in values or not isinstance(values[reference], list):
+                _fail(f"unknown DelegationChain reference: {reference}")
+            grants = copy.deepcopy(values[reference])
+            for mutation in source_input.get("mutations", []):
+                _apply_mutation(grants, mutation)
+        resolved["input"] = {
+            "grants": grants,
+            **{
+                key: copy.deepcopy(source_input[key])
+                for key in (
+                    "expected_audiences",
+                    "current_states",
+                    "principal_bindings",
+                    "effective_now",
+                    "test_only_proof_trust",
+                    "revoked_delegation_ids",
+                )
+                if key in source_input
+            },
+        }
     else:
         _fail(f"unknown vector operation: {operation}")
     resolved["forbidden_side_effects"] = list(side_effects)
@@ -675,8 +802,26 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
         "approval_request_derive",
         "urn_validate",
         "namespace_validate",
+        *IDENTITY_DIGEST_OPERATIONS,
+        "actor_context_validate",
+        "actor_assertion_verify",
+        "delegation_validate",
     } and not expected["accepted"]:
-        forbidden = {"canonical_hex", "canonical_raw_text", "digest", "operation_digest", "payload_digest", "status"} & expected.keys()
+        forbidden = {
+            "canonical_hex",
+            "canonical_raw_text",
+            "digest",
+            "operation_digest",
+            "payload_digest",
+            "status",
+            "actor_assertion_reference",
+            "actor_context_digest",
+            "chain_digest",
+            "chain_refs",
+            "execution_digest",
+            "remaining_depth",
+            "verified_kid",
+        } & expected.keys()
         if forbidden:
             _fail(f"{operation} rejected vector must not provide derived outputs: {sorted(forbidden)}")
     return resolved
@@ -723,7 +868,7 @@ def parse_specification(source: str) -> Specification:
                     "approval_request_payload_digest_domain",
                     "event_schema_digest_domain",
                     "uncovered",
-                },
+                } | IDENTITY_DIGEST_DOMAINS,
             )
             catalogs.append((source_id, payload))
         elif kind == "json-schema":
@@ -757,8 +902,12 @@ def parse_specification(source: str) -> Specification:
             if not isinstance(payload.get("test_only", False), bool):
                 _fail("vector test_only marker must be boolean")
             resolved = [_resolve_vector(vector, payload["values"], payload["forbidden_side_effects"]) for vector in payload["vectors"]]
-            if any(vector["operation"].startswith("workload_jws_") for vector in resolved) and payload.get("test_only") is not True:
-                _fail("Workload JWS key, trust and golden vectors must be explicitly test_only")
+            if any(
+                vector["operation"].startswith("workload_jws_")
+                or vector["operation"] in {"actor_assertion_verify", "delegation_validate"}
+                for vector in resolved
+            ) and payload.get("test_only") is not True:
+                _fail("JWS key, trust and golden vectors must be explicitly test_only")
             for vector in resolved:
                 if vector["vector_id"] in seen_vectors:
                     _fail(f"duplicate vector ID: {vector['vector_id']}")
@@ -1037,6 +1186,7 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
         "approval_request_operation_digest_domain": catalog["approval_request_operation_digest_domain"],
         "approval_request_payload_digest_domain": catalog["approval_request_payload_digest_domain"],
         "event_schema_digest_domain": catalog["event_schema_digest_domain"],
+        **{field: catalog[field] for field in sorted(IDENTITY_DIGEST_DOMAINS)},
         "uncovered": catalog["uncovered"],
         "problem_errors": spec.problem_errors,
         "artifacts": artifacts,

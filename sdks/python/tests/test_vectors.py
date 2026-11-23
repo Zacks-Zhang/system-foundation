@@ -52,11 +52,35 @@ _MANIFEST_OPERATIONS = {
 }
 
 
+def _identity_probe(repository_root: Path):
+    path = repository_root / "sdks/python/examples/identity-context.py"
+    spec = importlib.util.spec_from_file_location("identity_context_example", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_IDENTITY_PROBE = _identity_probe(Path(__file__).resolve().parents[3])
+_IDENTITY_OPERATIONS = {
+    "actor_assertion_digest",
+    "actor_assertion_verify",
+    "actor_context_validate",
+    "delegation_validate",
+    "execution_context_digest",
+    "external_subject_digest",
+    "field_projection_digest",
+    "principal_context_digest",
+}
+
+
 def _run_vector(vector: dict) -> dict:
     if vector["operation"].startswith("registration_facts_"):
         return _REGISTRATION_PROBE.run_vector(vector)
     if vector["operation"] in _MANIFEST_OPERATIONS:
         return _MANIFEST_PROBE.run_vector(vector)
+    if vector["operation"] in _IDENTITY_OPERATIONS:
+        return _IDENTITY_PROBE.run_vector(vector)
     return run_vector(vector)
 
 
@@ -71,6 +95,21 @@ def _assert_result(vector: dict, result: dict, vectors: dict[str, dict]) -> None
             "vector_id", "canonical_hex", "digest", "accepted", "error_code",
             "operation_digest", "payload_digest",
         }
+    if vector["operation"] == "actor_context_validate":
+        assert set(result) == {
+            "vector_id", "canonical_hex", "digest", "accepted", "error_code",
+            "actor_context_digest", "execution_digest",
+        }
+    if vector["operation"] == "actor_assertion_verify":
+        assert set(result) == {
+            "vector_id", "canonical_hex", "digest", "accepted", "error_code",
+            "actor_assertion_reference", "actor_context_digest", "execution_digest", "verified_kid",
+        }
+    if vector["operation"] == "delegation_validate":
+        assert set(result) == {
+            "vector_id", "canonical_hex", "digest", "accepted", "error_code",
+            "chain_digest", "chain_refs", "remaining_depth",
+        }
     assert result["vector_id"] == vector["vector_id"]
     assert result["accepted"] is expected["accepted"]
     assert result["error_code"] == expected["error_code"]
@@ -82,6 +121,12 @@ def _assert_result(vector: dict, result: dict, vectors: dict[str, dict]) -> None
         if "operation_digest" in result:
             assert result["operation_digest"] is None
             assert result["payload_digest"] is None
+        for field in (
+            "actor_assertion_reference", "actor_context_digest", "chain_digest", "chain_refs",
+            "execution_digest", "remaining_depth", "verified_kid",
+        ):
+            if field in result:
+                assert result[field] is None
         if vector["operation"].startswith("workload_jws_"):
             assert result["jws"] is None
             assert result["verified_kids"] is None
@@ -103,6 +148,12 @@ def _assert_result(vector: dict, result: dict, vectors: dict[str, dict]) -> None
         assert result["operation_digest"] == expected["operation_digest"]
     if "payload_digest" in expected:
         assert result["payload_digest"] == expected["payload_digest"]
+    for field in (
+        "actor_assertion_reference", "actor_context_digest", "chain_digest", "chain_refs",
+        "execution_digest", "remaining_depth", "verified_kid",
+    ):
+        if field in expected:
+            assert result[field] == expected[field]
     if vector["operation"] == "problem" and expected.get("status") is not None:
         assert result["problem"]["body"]["status"] == expected["status"]
     if "equivalent_to" in expected:
@@ -136,9 +187,9 @@ def test_all_vectors_and_rejection_zero_side_effects(
     monkeypatch.setattr("http.client.HTTPConnection.request", forbidden_effect)
     monkeypatch.setattr("http.client.HTTPSConnection.request", forbidden_effect)
     results = {vector_id: _run_vector(vector) for vector_id, vector in vectors.items()}
-    assert len(results) == 273
-    assert sum(result["accepted"] for result in results.values()) == 68
-    assert sum(not result["accepted"] for result in results.values()) == 205
+    assert len(results) == 335
+    assert sum(result["accepted"] for result in results.values()) == 81
+    assert sum(not result["accepted"] for result in results.values()) == 254
     registration = [
         result for vector_id, result in results.items()
         if vector_id.startswith("registration.")
@@ -150,9 +201,9 @@ def test_all_vectors_and_rejection_zero_side_effects(
         result for vector_id, result in results.items()
         if vectors[vector_id]["operation"] not in _MANIFEST_OPERATIONS
     ]
-    assert len(historical) == 170
-    assert sum(result["accepted"] for result in historical) == 41
-    assert sum(not result["accepted"] for result in historical) == 129
+    assert len(historical) == 232
+    assert sum(result["accepted"] for result in historical) == 54
+    assert sum(not result["accepted"] for result in historical) == 178
     manifest = [
         result for vector_id, result in results.items()
         if vectors[vector_id]["operation"] in _MANIFEST_OPERATIONS
@@ -160,6 +211,13 @@ def test_all_vectors_and_rejection_zero_side_effects(
     assert len(manifest) == 103
     assert sum(result["accepted"] for result in manifest) == 27
     assert sum(not result["accepted"] for result in manifest) == 76
+    identity = [
+        result for vector_id, result in results.items()
+        if vectors[vector_id]["operation"] in _IDENTITY_OPERATIONS
+    ]
+    assert len(identity) == 62
+    assert sum(result["accepted"] for result in identity) == 13
+    assert sum(not result["accepted"] for result in identity) == 49
     for vector_id, result in results.items():
         _assert_result(vectors[vector_id], result, vectors)
 
@@ -189,6 +247,8 @@ def test_probe_cli_emits_stable_json_for_every_file(
             if name == "registration-facts.json"
             else [sys.executable, str(repository_root / "sdks/python/examples/manifest.py")]
             if name == "manifest.json"
+            else [sys.executable, str(repository_root / "sdks/python/examples/identity-context.py")]
+            if name == "identity-context.json"
             else [sys.executable, "-m", "foundation_sdk.conformance_probe"]
         )
         completed = subprocess.run(
@@ -209,7 +269,7 @@ def test_probe_cli_emits_stable_json_for_every_file(
             assert set(result) >= {"vector_id", "canonical_hex", "digest", "accepted", "error_code"}
             _assert_result(vector, result, vectors)
             seen.append(result["vector_id"])
-    assert len(seen) == 273
+    assert len(seen) == 335
     assert "manifest.reject.event-schema-empty-node" in seen
     assert set(seen) == set(vectors)
 

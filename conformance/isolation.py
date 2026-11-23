@@ -36,27 +36,50 @@ NODE_DEPENDENCIES = {
     "canonicalize": "5.1.0",
 }
 PYTHON_EXPORTS = {
+    "ACTOR_ASSERTION_DIGEST_DOMAIN",
+    "ACTOR_CONTEXT_DIGEST_DOMAIN",
     "APPROVAL_OPERATION_DIGEST_DOMAIN",
     "APPROVAL_REQUEST_OPERATION_DIGEST_DOMAIN",
     "APPROVAL_REQUEST_PAYLOAD_DIGEST_DOMAIN",
     "ActionDescriptor",
+    "ActorAssertion",
+    "ActorAssertionReference",
+    "ActorAssertionTrustView",
+    "ActorAssertionVerification",
+    "ActorAssertionVerificationEvidence",
+    "ActorContext",
     "ApiDescriptor",
     "ApiOperation",
     "ApprovalRequestDerivation",
     "ApprovalRequestOperation",
+    "AssertionActorContext",
+    "AssertionExecutionFacts",
     "CompatibilityResult",
     "ContractError",
     "DataSchema",
+    "DELEGATION_CHAIN_DIGEST_DOMAIN",
+    "DELEGATION_GRANT_DIGEST_DOMAIN",
+    "DelegationChainValidation",
+    "DelegationGrant",
+    "DelegationProofTrustView",
     "EFFECTIVE_ACTION_DIGEST_DOMAIN",
     "EVENT_SCHEMA_DIGEST_DOMAIN",
+    "EXECUTION_CONTEXT_DIGEST_DOMAIN",
+    "EXTERNAL_SUBJECT_DIGEST_DOMAIN",
     "EffectiveActionDescriptor",
     "EffectiveActionValidation",
     "EnvironmentBinding",
     "EventDescriptor",
     "EventSchema",
+    "ExecutionContext",
+    "ExternalSubject",
+    "FIELD_PROJECTION_DIGEST_DOMAIN",
+    "FieldProjection",
     "HookDescriptor",
+    "IdentityMaterial",
     "MANIFEST_DIGEST_DOMAIN",
     "MANIFEST_SET_DIGEST_DOMAIN",
+    "PRINCIPAL_CONTEXT_DIGEST_DOMAIN",
     "Manifest",
     "ManifestSet",
     "ManifestSetValidation",
@@ -66,6 +89,7 @@ PYTHON_EXPORTS = {
     "MicrofrontendDescriptor",
     "NamespaceOwnership",
     "NamespaceOwnershipValidation",
+    "PrincipalContext",
     "RegistrationFacts",
     "ReconciliationDescriptor",
     "ResourceAttribute",
@@ -77,45 +101,74 @@ PYTHON_EXPORTS = {
     "WorkloadRegistrationDescriptorPreimage",
     "WorkloadRegistrationTrustView",
     "WorkloadRegistrationVerification",
+    "actor_assertion_digest",
     "canonicalize",
     "canonicalize_json",
     "check_compatibility",
     "check_manifest_submission",
+    "delegation_chain_digest",
+    "delegation_grant_digest",
     "derive_approval_request",
     "descriptor_digest",
     "effective_action_digest",
     "event_schema_digest",
+    "execution_context_digest",
+    "external_subject_digest",
+    "field_projection_digest",
     "manifest_digest",
     "map_error",
     "parse_json",
+    "parse_time",
+    "principal_context_digest",
     "required_effective_category",
     "registration_facts_digest",
+    "sign_actor_assertion",
+    "sign_delegation_grant",
     "sign_workload_registration_descriptor",
+    "validate_actor_context",
     "validate_descriptor",
+    "validate_delegation_chain",
     "validate_effective_action",
     "validate_manifest",
     "validate_manifest_set",
     "validate_namespace_ownership",
     "validate_registration_facts",
     "validate_urn",
+    "verify_actor_assertion",
     "verify_workload_registration_descriptor",
 }
 NODE_EXPORTS = {
     "ContractError",
+    "actorAssertionDigest",
+    "actorAssertionMaterial",
     "canonicalize",
     "checkCompatibility",
     "checkManifestSubmission",
+    "delegationBodyDigest",
+    "delegationChainDigest",
     "deriveApprovalRequest",
     "descriptorDigest",
     "effectiveActionDigest",
     "eventSchemaDigest",
+    "executionContextDigest",
+    "executionContextMaterial",
+    "externalSubjectDigest",
+    "externalSubjectMaterial",
+    "fieldProjectionDigest",
+    "fieldProjectionMaterial",
     "manifestDigest",
     "mapError",
     "parseUrn",
+    "principalContextDigest",
+    "principalContextMaterial",
     "registrationFactsDigest",
     "requiredEffectiveCategory",
+    "signActorAssertion",
+    "signDelegation",
     "signWorkloadRegistrationDescriptor",
+    "validateActorContext",
     "validateCompactShape",
+    "validateDelegationChain",
     "validateDescriptor",
     "validateEffectiveAction",
     "validateEventType",
@@ -125,6 +178,7 @@ NODE_EXPORTS = {
     "validateNamespaceOwnership",
     "validateRegistrationFacts",
     "validateUrn",
+    "verifyActorAssertion",
     "verifyWorkloadRegistrationDescriptor",
 }
 NONPRODUCTION_SOURCES = {
@@ -145,7 +199,9 @@ CONTENT_RULES = [
     ("signature_verification_switch", re.compile(rb"disable[_-]?(?:jws[_-]?)?(?:signature[_-]?)?verif|skip[_-]?(?:jws|signature)[_-]?verif|allow[_-]?unsigned", re.I)),
 ]
 UNCOVERED = [
-    "Context/Policy/Trust/Fence 与 Approval 实装",
+    "Envelope/AuthorizationScope、Policy/Trust/Fence/Approval 与 HTTP 实装",
+    "真实 IdP 与当前身份/撤销持久化",
+    "extensions/evidence_extensions 的外部 namespace 注册权威校验",
     "HTTP、Event、Audit、Usage 全量路径与真实组件",
     "真实 Foundation/Fence/Core、生产 TrustBundle/bootstrap 与真实注册签名密钥管理",
     "registration_revision 首次分配值、并发和恢复分配规则",
@@ -205,20 +261,29 @@ def _path_findings(artifact: str, name: str) -> list[dict[str, str]]:
 
 
 def _golden_key_markers() -> list[bytes]:
-    path = REPOSITORY / "contract/generated/vectors/workload-registration-jws.json"
-    document = json.loads(path.read_text(encoding="utf-8"))
     markers = set()
-    for vector in document["vectors"]:
-        inputs = vector.get("input", {})
-        private = inputs.get("test_only_private_jwk")
-        if private:
-            markers.add(private["d"])
-        trust = inputs.get("test_only_trust")
-        if trust:
-            markers.add(trust["profile"])
-            for key in trust["keys"]:
-                markers.update({key["root_id"], key["kid"], key["public_key_jwk"]["x"]})
-    return sorted(marker.encode("utf-8") for marker in markers)
+    paths = [
+        REPOSITORY / "contract/generated/vectors/workload-registration-jws.json",
+        REPOSITORY / "contract/generated/vectors/identity-context.json",
+    ]
+    for path in paths:
+        document = json.loads(path.read_text(encoding="utf-8"))
+        for vector in document["vectors"]:
+            inputs = vector.get("input", {})
+            private = inputs.get("test_only_private_jwk")
+            if private:
+                markers.add(private["d"])
+            trust = inputs.get("test_only_trust")
+            if trust:
+                markers.add(trust.get("profile", ""))
+                markers.update({trust.get("kid", ""), trust.get("public_key_jwk", {}).get("x", "")})
+                for key in trust.get("keys", ()):
+                    markers.update({key.get("root_id", ""), key.get("kid", ""), key.get("public_key_jwk", {}).get("x", "")})
+            delegation_trust = inputs.get("test_only_proof_trust")
+            if delegation_trust:
+                for key in delegation_trust.get("keys", {}).values():
+                    markers.update({key.get("public_key_jwk", {}).get("x", "")})
+    return sorted(marker.encode("utf-8") for marker in markers if marker)
 
 
 def _scan_content(artifact: str, entries: dict[str, bytes], key_markers: list[bytes]) -> list[dict[str, str]]:
@@ -242,7 +307,11 @@ def _signature_verification_findings(artifact: str, entries: dict[str, bytes]) -
         marker = None
         if name.endswith("foundation_sdk/workload_jws.py"):
             marker = b"public_key.verify("
+        elif name.endswith("foundation_sdk/identity_context.py"):
+            marker = b"_public_key(public_jwk).verify("
         elif name.endswith("/dist/jws.js") or name == "sdks/typescript/src/jws.ts":
+            marker = b"ed25519.verify("
+        elif name.endswith("/dist/identity-context.js") or name == "sdks/typescript/src/identity-context.ts":
             marker = b"ed25519.verify("
         if marker is not None and marker not in content:
             findings.append(_finding(artifact, "signature_verification_required", name, f"required cryptographic verification call is absent: {marker.decode()}"))
@@ -260,7 +329,9 @@ def inspect_sources(repository: Path = REPOSITORY) -> dict[str, Any]:
             entries[relative] = path.read_bytes()
     required = {
         "sdks/python/src/foundation_sdk/manifest.py",
+        "sdks/python/src/foundation_sdk/identity_context.py",
         "sdks/python/src/foundation_sdk/workload_jws.py",
+        "sdks/typescript/src/identity-context.ts",
         "sdks/typescript/src/jws.ts",
         "sdks/typescript/src/manifest.ts",
     }
@@ -406,17 +477,26 @@ import sys
 from datetime import datetime, timezone
 from foundation_sdk import (
     ContractError,
+    actor_assertion_digest,
     canonicalize,
     check_manifest_submission,
     derive_approval_request,
+    execution_context_digest,
+    external_subject_digest,
+    field_projection_digest,
+    parse_time,
+    principal_context_digest,
     registration_facts_digest,
     sign_workload_registration_descriptor,
     validate_effective_action,
+    validate_actor_context,
+    validate_delegation_chain,
     validate_manifest,
     validate_manifest_set,
     validate_namespace_ownership,
     validate_registration_facts,
     validate_urn,
+    verify_actor_assertion,
     verify_workload_registration_descriptor,
 )
 
@@ -523,7 +603,103 @@ assert len(manifest_results) == 103
 assert len({item["vector_id"] for item in manifest_results}) == 103
 manifest_accepted = sum(item["accepted"] for item in manifest_results)
 assert (manifest_accepted, len(manifest_results) - manifest_accepted) == (27, 76)
-print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "registration_facts": {"vectors": 25, "accepted": registration_accepted, "rejected": 25 - registration_accepted}, "manifest": {"vectors": 103, "accepted": manifest_accepted, "rejected": 103 - manifest_accepted}}))
+
+identity_document = json.load(open(sys.argv[4], encoding="utf-8"))
+identity_results = []
+unordered_fields = {"org_unit_ids", "audience", "allowed_actions", "allowed_resource_types", "fields"}
+def normalize(value, field=None, opaque=False):
+    if isinstance(value, dict):
+        return {key: normalize(child, key, opaque or key in {"extensions", "evidence_extensions"}) for key, child in value.items()}
+    if isinstance(value, list):
+        items = [normalize(child, field, opaque) for child in value]
+        if not opaque and field in unordered_fields:
+            unique = {canonicalize(child): child for child in items}
+            return [unique[key] for key in sorted(unique)]
+        return items
+    return value
+
+class ActorTrust:
+    def __init__(self, value):
+        assert value["test_only"] is True
+        self.value = value
+    def get_actor_assertion_key(self, kid, *, issuer, effective_now):
+        if kid != self.value["kid"] or issuer != self.value["issuer"]:
+            raise ContractError("integrity_error", "actor trust fixture mismatch")
+        return self.value["public_key_jwk"]
+
+class DelegationTrust:
+    def __init__(self, value):
+        assert value["test_only"] is True
+        self.keys = value["keys"]
+    def get_delegation_proof_key(self, kid, *, issuer, effective_now):
+        item = self.keys.get(kid)
+        if item is None:
+            raise ContractError("integrity_error", "delegation trust fixture mismatch")
+        if item["issuer"] != issuer:
+            raise ContractError("unauthenticated", "delegation issuer is not registered")
+        return item["public_key_jwk"], item["signer_principal_digest"]
+
+def identity_projection(vector):
+    result = {"vector_id": vector["vector_id"], "canonical_hex": None, "digest": None, "accepted": False, "error_code": None}
+    if vector["operation"] == "actor_context_validate":
+        result.update(actor_context_digest=None, execution_digest=None)
+    elif vector["operation"] == "actor_assertion_verify":
+        result.update(actor_assertion_reference=None, actor_context_digest=None, execution_digest=None, verified_kid=None)
+    elif vector["operation"] == "delegation_validate":
+        result.update(chain_digest=None, chain_refs=None, remaining_depth=None)
+    return result
+
+for vector in identity_document["vectors"]:
+    operation = vector["operation"]
+    inputs = vector["input"]
+    result = identity_projection(vector)
+    try:
+        if operation == "principal_context_digest":
+            value = inputs["value"]
+            result.update(canonical_hex=canonicalize(normalize(value)).hex(), digest=principal_context_digest(value))
+        elif operation == "execution_context_digest":
+            value = inputs["value"]
+            result.update(canonical_hex=canonicalize(normalize(value)).hex(), digest=execution_context_digest(value))
+        elif operation == "external_subject_digest":
+            value = inputs["value"]
+            result.update(canonical_hex=canonicalize(normalize(value)).hex(), digest=external_subject_digest(value))
+        elif operation == "field_projection_digest":
+            value = inputs["value"]
+            result.update(canonical_hex=canonicalize(normalize(value)).hex(), digest=field_projection_digest(value))
+        elif operation == "actor_assertion_digest":
+            value = inputs["value"]
+            body = {key: child for key, child in value.items() if key != "signatures"}
+            result.update(canonical_hex=canonicalize(normalize(body)).hex(), digest=actor_assertion_digest(value))
+        elif operation == "actor_context_validate":
+            checked = validate_actor_context(inputs["value"])
+            result.update(canonical_hex=checked.canonical.hex(), digest=checked.digest, actor_context_digest=checked.digest, execution_digest=execution_context_digest(checked.value["execution"]))
+        elif operation == "actor_assertion_verify":
+            checked = verify_actor_assertion(inputs["value"], trust_view=ActorTrust(inputs["test_only_trust"]), expected_issuer=inputs["expected_issuer"], expected_audiences=inputs["expected_audiences"], effective_now=parse_time(inputs["effective_now"]))
+            result.update(digest=checked.assertion_digest, actor_assertion_reference=checked.reference, actor_context_digest=checked.actor_context_digest, execution_digest=checked.execution_digest, verified_kid=checked.verified_kid)
+        elif operation == "delegation_validate":
+            checked = validate_delegation_chain(inputs["grants"], trust_view=DelegationTrust(inputs["test_only_proof_trust"]), expected_audiences=inputs["expected_audiences"], current_states=inputs["current_states"], principal_bindings=inputs["principal_bindings"], effective_now=parse_time(inputs["effective_now"]), revoked_delegation_ids=inputs.get("revoked_delegation_ids", ()))
+            result.update(canonical_hex=checked.canonical.hex(), digest=checked.digest, chain_digest=checked.digest, chain_refs=checked.projection["chain_refs"], remaining_depth=checked.projection["remaining_depth"])
+        else:
+            raise ContractError("invalid_request", "unsupported installed identity operation")
+        result["accepted"] = True
+    except ContractError as error:
+        result["error_code"] = error.error_code
+    except (KeyError, TypeError, ValueError):
+        result["error_code"] = "invalid_request"
+    finally:
+        if not result["accepted"]:
+            for field in ("canonical_hex", "digest", "actor_assertion_reference", "actor_context_digest", "chain_digest", "chain_refs", "execution_digest", "remaining_depth", "verified_kid"):
+                if field in result:
+                    result[field] = None
+    for field, value in vector["expected"].items():
+        assert result[field] == value, (vector["vector_id"], field, result[field], value)
+    assert vector["forbidden_side_effects"] == ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]
+    identity_results.append(result)
+assert len(identity_results) == 62
+assert len({item["vector_id"] for item in identity_results}) == 62
+identity_accepted = sum(item["accepted"] for item in identity_results)
+assert (identity_accepted, len(identity_results) - identity_accepted) == (13, 49)
+print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "registration_facts": {"vectors": 25, "accepted": registration_accepted, "rejected": 25 - registration_accepted}, "manifest": {"vectors": 103, "accepted": manifest_accepted, "rejected": 103 - manifest_accepted}, "identity_context": {"vectors": 62, "accepted": identity_accepted, "rejected": 62 - identity_accepted}}))
 '''
 
 NODE_CONSUMER = r'''
@@ -531,17 +707,26 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
   ContractError,
+  actorAssertionMaterial,
   canonicalize,
   checkManifestSubmission,
   deriveApprovalRequest,
+  executionContextDigest,
+  executionContextMaterial,
+  externalSubjectMaterial,
+  fieldProjectionMaterial,
+  principalContextMaterial,
   registrationFactsDigest,
   signWorkloadRegistrationDescriptor,
   validateEffectiveAction,
+  validateActorContext,
+  validateDelegationChain,
   validateManifest,
   validateManifestSet,
   validateNamespaceOwnership,
   validateRegistrationFacts,
   validateUrn,
+  verifyActorAssertion,
   verifyWorkloadRegistrationDescriptor,
 } from "@foundation/sdk-core";
 
@@ -674,11 +859,110 @@ assert.equal(manifestResults.length, 103);
 assert.equal(new Set(manifestResults.map((item) => item.vector_id)).size, 103);
 const manifestAccepted = manifestResults.filter((item) => item.accepted).length;
 assert.equal(manifestAccepted, 27);
-console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, registration_facts: { vectors: 25, accepted: registrationAccepted, rejected: 25 - registrationAccepted }, manifest: { vectors: 103, accepted: manifestAccepted, rejected: 103 - manifestAccepted } }));
+
+const identityDocument = JSON.parse(await readFile(process.argv[5], "utf8"));
+class ActorTrust {
+  constructor(value) {
+    assert.equal(value.test_only, true);
+    this.value = value;
+  }
+  getActorAssertionKey(kid, context) {
+    if (kid !== this.value.kid || context.issuer !== this.value.issuer) {
+      throw new ContractError("integrity_error", "actor trust fixture mismatch");
+    }
+    return structuredClone(this.value.public_key_jwk);
+  }
+}
+class DelegationTrust {
+  constructor(value) {
+    assert.equal(value.test_only, true);
+    this.keys = value.keys;
+  }
+  getDelegationProofKey(kid, context) {
+    const value = this.keys[kid];
+    if (value === undefined) throw new ContractError("integrity_error", "delegation trust fixture mismatch");
+    if (context.issuer !== value.issuer) throw new ContractError("unauthenticated", "delegation issuer is not registered");
+    return [structuredClone(value.public_key_jwk), value.signer_principal_digest];
+  }
+}
+function identityProjection(vector) {
+  const result = { vector_id: vector.vector_id, canonical_hex: null, digest: null, accepted: false, error_code: null };
+  if (vector.operation === "actor_context_validate") Object.assign(result, { actor_context_digest: null, execution_digest: null });
+  if (vector.operation === "actor_assertion_verify") Object.assign(result, { actor_assertion_reference: null, actor_context_digest: null, execution_digest: null, verified_kid: null });
+  if (vector.operation === "delegation_validate") Object.assign(result, { chain_digest: null, chain_refs: null, remaining_depth: null });
+  return result;
+}
+const identityResults = [];
+for (const vector of identityDocument.vectors) {
+  const operation = vector.operation;
+  const inputs = vector.input;
+  const result = identityProjection(vector);
+  try {
+    if (operation === "principal_context_digest") {
+      const value = principalContextMaterial(inputs.value);
+      Object.assign(result, { canonical_hex: Buffer.from(value.canonical).toString("hex"), digest: value.digest });
+    } else if (operation === "execution_context_digest") {
+      const value = executionContextMaterial(inputs.value);
+      Object.assign(result, { canonical_hex: Buffer.from(value.canonical).toString("hex"), digest: value.digest });
+    } else if (operation === "external_subject_digest") {
+      const value = externalSubjectMaterial(inputs.value);
+      Object.assign(result, { canonical_hex: Buffer.from(value.canonical).toString("hex"), digest: value.digest });
+    } else if (operation === "field_projection_digest") {
+      const value = fieldProjectionMaterial(inputs.value);
+      Object.assign(result, { canonical_hex: Buffer.from(value.canonical).toString("hex"), digest: value.digest });
+    } else if (operation === "actor_assertion_digest") {
+      const value = actorAssertionMaterial(inputs.value);
+      Object.assign(result, { canonical_hex: Buffer.from(value.canonical).toString("hex"), digest: value.digest });
+    } else if (operation === "actor_context_validate") {
+      const value = validateActorContext(inputs.value);
+      Object.assign(result, { canonical_hex: Buffer.from(value.canonical).toString("hex"), digest: value.digest, actor_context_digest: value.digest, execution_digest: executionContextDigest(value.value.execution) });
+    } else if (operation === "actor_assertion_verify") {
+      const value = verifyActorAssertion(inputs.value, {
+        trustView: new ActorTrust(inputs.test_only_trust),
+        expectedIssuer: inputs.expected_issuer,
+        expectedAudiences: inputs.expected_audiences,
+        effectiveNow: new Date(inputs.effective_now),
+      });
+      Object.assign(result, { digest: value.assertionDigest, actor_assertion_reference: value.reference, actor_context_digest: value.actorContextDigest, execution_digest: value.executionDigest, verified_kid: value.verifiedKid });
+    } else if (operation === "delegation_validate") {
+      const value = validateDelegationChain(inputs.grants, {
+        trustView: new DelegationTrust(inputs.test_only_proof_trust),
+        expectedAudiences: inputs.expected_audiences,
+        currentStates: inputs.current_states,
+        principalBindings: inputs.principal_bindings,
+        effectiveNow: new Date(inputs.effective_now),
+        ...(inputs.revoked_delegation_ids === undefined ? {} : { revokedDelegationIds: inputs.revoked_delegation_ids }),
+      });
+      Object.assign(result, { canonical_hex: Buffer.from(value.canonical).toString("hex"), digest: value.digest, chain_digest: value.digest, chain_refs: value.projection.chain_refs, remaining_depth: value.projection.remaining_depth });
+    } else {
+      throw new ContractError("invalid_request", "unsupported installed identity operation");
+    }
+    result.accepted = true;
+  } catch (error) {
+    if (!(error instanceof ContractError)) throw error;
+    result.error_code = error.error_code;
+  } finally {
+    if (!result.accepted) {
+      for (const field of ["canonical_hex", "digest", "actor_assertion_reference", "actor_context_digest", "chain_digest", "chain_refs", "execution_digest", "remaining_depth", "verified_kid"]) {
+        if (Object.hasOwn(result, field)) result[field] = null;
+      }
+    }
+  }
+  for (const [field, value] of Object.entries(vector.expected)) assert.deepEqual(result[field], value, `${vector.vector_id}:${field}`);
+  assert.deepEqual(vector.forbidden_side_effects, ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]);
+  identityResults.push(result);
+}
+assert.equal(identityResults.length, 62);
+assert.equal(new Set(identityResults.map((item) => item.vector_id)).size, 62);
+const identityAccepted = identityResults.filter((item) => item.accepted).length;
+assert.equal(identityAccepted, 13);
+console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, registration_facts: { vectors: 25, accepted: registrationAccepted, rejected: 25 - registrationAccepted }, manifest: { vectors: 103, accepted: manifestAccepted, rejected: 103 - manifestAccepted }, identity_context: { vectors: 62, accepted: identityAccepted, rejected: 62 - identityAccepted } }));
 '''
 
 
-def _python_install(artifact: str, path: Path, golden: Path, manifest: Path, temporary: Path) -> dict[str, Any]:
+def _python_install(
+    artifact: str, path: Path, golden: Path, manifest: Path, identity: Path, temporary: Path
+) -> dict[str, Any]:
     directory = temporary / artifact
     directory.mkdir()
     environment = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONPATH="", PYTHONNOUSERSITE="1", UV_CACHE_DIR=str(temporary / f"{artifact}-uv-cache"))
@@ -690,14 +974,14 @@ def _python_install(artifact: str, path: Path, golden: Path, manifest: Path, tem
     consumer.write_text(PYTHON_CONSUMER, encoding="utf-8")
     registration = golden.with_name("registration-facts.json")
     output = run(
-        [str(python), "-I", str(consumer), str(golden), str(registration), str(manifest)],
+        [str(python), "-I", str(consumer), str(golden), str(registration), str(manifest), str(identity)],
         cwd=directory,
         env=environment,
     )
     return {"artifact": artifact, "sha256": sha256(path), "install_command": " ".join(command), "consumer": json.loads(output)}
 
 
-def _node_install(path: Path, golden: Path, manifest: Path, temporary: Path) -> dict[str, Any]:
+def _node_install(path: Path, golden: Path, manifest: Path, identity: Path, temporary: Path) -> dict[str, Any]:
     directory = temporary / "typescript_tarball"
     directory.mkdir()
     (directory / "package.json").write_text(json.dumps({"private": True, "type": "module"}), encoding="utf-8")
@@ -708,7 +992,7 @@ def _node_install(path: Path, golden: Path, manifest: Path, temporary: Path) -> 
     consumer.write_text(NODE_CONSUMER, encoding="utf-8")
     registration = golden.with_name("registration-facts.json")
     output = run(
-        ["node", str(consumer), str(golden), str(registration), str(manifest)],
+        ["node", str(consumer), str(golden), str(registration), str(manifest), str(identity)],
         cwd=directory,
         env=environment,
     )
@@ -718,12 +1002,13 @@ def _node_install(path: Path, golden: Path, manifest: Path, temporary: Path) -> 
 def verify_installations(artifacts: dict[str, object]) -> list[dict[str, Any]]:
     golden = REPOSITORY / "contract/generated/vectors/workload-registration-jws.json"
     manifest = REPOSITORY / "contract/generated/vectors/manifest.json"
+    identity = REPOSITORY / "contract/generated/vectors/identity-context.json"
     with tempfile.TemporaryDirectory(prefix="fc04b-isolated-consumers-") as directory:
         temporary = Path(directory)
         return [
-            _python_install("python_wheel", Path(artifacts["python_wheel"]), golden, manifest, temporary),
-            _python_install("python_sdist", Path(artifacts["python_sdist"]), golden, manifest, temporary),
-            _node_install(Path(artifacts["typescript_tarball"]), golden, manifest, temporary),
+            _python_install("python_wheel", Path(artifacts["python_wheel"]), golden, manifest, identity, temporary),
+            _python_install("python_sdist", Path(artifacts["python_sdist"]), golden, manifest, identity, temporary),
+            _node_install(Path(artifacts["typescript_tarball"]), golden, manifest, identity, temporary),
         ]
 
 
@@ -755,11 +1040,13 @@ def main() -> int:
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     manifest_document = json.loads((REPOSITORY / "contract/generated/vectors/manifest.json").read_text(encoding="utf-8"))
     manifest_accepted = sum(vector["expected"]["accepted"] for vector in manifest_document["vectors"])
+    identity_document = json.loads((REPOSITORY / "contract/generated/vectors/identity-context.json").read_text(encoding="utf-8"))
+    identity_accepted = sum(vector["expected"]["accepted"] for vector in identity_document["vectors"])
     # Isolation has a different report structure and deliberately declares no L0 report schema.
     report = {
         "status": "FAIL" if failed else "PASS",
-        "kit": {"name": "S02-L0", "level": "S02/OP303 L0"},
-        "scope": "Python/TypeScript Manifest/Resource/Action/URN and T01 regression production sources, wheel/sdist/npm archives, dependencies, exports, forbidden material and isolated public-API consumers; no production admission",
+        "kit": {"name": "S03-L0", "level": "S03/OP304 L0"},
+        "scope": "Python/TypeScript Principal/Execution/Assertion/Delegation plus retained Manifest and T01 regression production sources, wheel/sdist/npm archives, dependencies, exports, forbidden material and isolated public-API consumers; no production admission",
         "git_head": run(["git", "rev-parse", "HEAD"], cwd=REPOSITORY).strip(),
         "catalog": {"path": str(catalog_path), "sha256": sha256(catalog_path), "catalog_version": catalog["catalog_version"], "catalog_digest": catalog["catalog_digest"]},
         "schemas": _schema_metadata(catalog),
@@ -767,6 +1054,12 @@ def main() -> int:
             "vector_count": len(manifest_document["vectors"]),
             "accepted_count": manifest_accepted,
             "rejected_count": len(manifest_document["vectors"]) - manifest_accepted,
+            "executed_by_isolated_consumers": 3,
+        },
+        "identity_context": {
+            "vector_count": len(identity_document["vectors"]),
+            "accepted_count": identity_accepted,
+            "rejected_count": len(identity_document["vectors"]) - identity_accepted,
             "executed_by_isolated_consumers": 3,
         },
         "implementations": {

@@ -1,6 +1,8 @@
-# Foundation Python SDK（Contract 1.0 S02 纵切）
+# Foundation Python SDK（Contract 1.0 S03 身份领域纵切）
 
-本包提供 Python 3.12 的生成类型、JCS/摘要、Manifest/Resource/Action/URN 语义、WorkloadRegistrationDescriptor 与 RegistrationFacts 校验。当前不是完整 SDK GA，不包含真实 Fence/Core、生产 TrustBundle、注册状态分配或本地 PEP。
+本包提供 Python 3.12 的生成类型、JCS/摘要、Manifest/Resource/Action/URN、RegistrationFacts，以及 Principal/Execution/ActorAssertion/Delegation 身份领域语义。当前不是完整 SDK GA，不包含真实 IdP/Fence/Core、生产 TrustBundle、注册状态分配或本地 PEP。
+
+当前冻结 S03 catalog 包含 37 份 JSON Schema、46 个 artifacts 和 335 条向量（81 accepted / 254 rejected），其中身份领域 62 条（13 accepted / 49 rejected）。
 
 ## 安装与生成
 
@@ -14,7 +16,7 @@ uv run --project sdks/python --frozen foundation-sdk-generate \
   --catalog contract/generated/catalog.json --check
 ```
 
-线类型只能从上述 catalog 及其 digest 绑定的 26 份 JSON Schema 生成。生成器支持当前 Contract 使用的 `$ref`、`$defs`、`oneOf`、`anyOf`、`allOf`、nullable/type 数组、`Literal` 和有界 map；未知或无法准确表达的结构直接失败，不用 `Any` 掩盖。不要手改 `src/foundation_sdk/_generated`，也不要在业务代码中另建线对象默认值。
+线类型只能从上述 catalog 及其 digest 绑定的 37 份 JSON Schema 生成。生成器支持当前 Contract 使用的 `$ref`、`$defs`、`oneOf`、`anyOf`、`allOf`、nullable/type 数组、`Literal` 和有界 map；未知或无法准确表达的结构直接失败，不用 `Any` 掩盖。若独立 schema 与同一闭合内联结构生成相同 Python 类型名，生成器只复用完全一致的字段与必填集合，其它碰撞仍失败。不要手改 `src/foundation_sdk/_generated`，也不要在业务代码中另建线对象默认值。
 
 ## Manifest、Resource、Action 与 URN
 
@@ -105,6 +107,28 @@ validate_registration_facts(
 
 Contract 保持 `1.0` 与 `min_reader_minor=0`；本切片没有新增 feature、minor、状态映射或兼容层。显式 `manifest_revision`/workload `revision` 仅参与既有语法与摘要验证，`registration_revision` 首值、并发和恢复分配仍未定义。
 
+## Principal、Execution、ActorAssertion 与 Delegation
+
+公共入口导出身份领域根类型和以下 API：
+
+```text
+principal_context_digest / execution_context_digest / field_projection_digest
+external_subject_digest / actor_assertion_digest
+validate_actor_context / verify_actor_assertion
+delegation_grant_digest / delegation_chain_digest / validate_delegation_chain
+```
+
+- `principal_digest` 覆盖完整 `PrincipalContext`（含 schema/contract_version），只表示稳定主体。session、delegation、角色绑定、请求 evidence 或当前撤销状态变化不得改变它。
+- `ExecutionContext` 必须包含 schema/contract_version、principal digest、session、delegation、assertion reference、identity revision/epoch 和 extensions；摘要覆盖完整 preimage，不能用子集。
+- `verify_actor_assertion` 先用 protected header 的 kid/issuer 从调用方提供的本地 key view 取 key，再验签、校验 canonical body，并以实际 issuer、实际 key 的 RFC 7638 thumbprint 和重算 assertion digest 单向生成 reference、完整 ExecutionContext 与 ActorContext。payload 原文不能反过来选择信任根。
+- `ActorAssertion` 只携带 `issuer` 与一份 `AssertionActorContext{principal,execution_facts}`；不携带 assertion reference/digest、execution digest、顶层 session/delegation 副本或原始 token/cookie/bearer。
+- `CALLER_ONLY` 使用 null assertion reference，因此 `sign_actor_assertion`、`actor_assertion_digest` 和 `verify_actor_assertion` 均拒绝把 CALLER_ONLY 包装成 ActorAssertion。
+- extensions/evidence_extensions 内数组保持原序；只有规范声明的外部无序集合才排序去重。`ExternalSubject` 拒绝 bearer、JWT 或私钥等原始凭证；空 `FieldProjection{fields:[]}` 是合法 deny-all 值。
+- `validate_delegation_chain` 验证 proof 签名与 issuer、root→leaf 顺序、chain digest、当前外部 states、grantor/delegate 成对 binding、tenant/caller、end-user、audience、时间窗口、深度、action/resource/字段投影和撤销。根节点的 grantor 与 delegate binding 必须同时存在，且 actor kind 与 end-user binding digest 一致。S03 结构化表达可验证的缩权；完整 PolicyExpr/DataScope 缩权留给 S05，当前为 null-only。
+- 所有拒绝路径不返回部分 canonical/digest 派生结果，也不产生业务写入、Grant/Permit、成功审计或外部发送。
+
+运行时验证只接受调用方提供的本地 actor/proof key view。测试和示例中的 `test_only` key fixture 只是 L0 材料，不是生产 TrustBundle；真实 JWKS/TrustBundle、bootstrap、key 轮换与当前撤销事实由后续 FS/FP 交付。
+
 ## Descriptor 公共 API
 
 既有 `validate_descriptor`、`descriptor_digest`、`canonicalize`、`parse_json`、`check_compatibility`、`map_error` 以及 workload JWS 签名/验签 API 保持可用。JWS 测试信任视图只用于 golden vectors，不是生产 TrustBundle 或 bootstrap。
@@ -141,10 +165,24 @@ uv run --project sdks/python --frozen python sdks/python/examples/registration-f
 
 探针只通过上述公共 API 执行 `registration_facts_read`/`registration_facts_execute`，输出 `vector_id/canonical_hex/digest/accepted/error_code` 五字段数组；它不读取 `expected` 作为执行 oracle，拒绝时 canonical/digest 为 null。示例和探针不是生产 RegistrationFacts 组件。
 
+身份示例生成临时 Ed25519 测试 key，展示验签后 assertion reference、完整 execution/ActorContext 和摘要；不会把私钥写入仓库或输出：
+
+```bash
+uv run --project sdks/python --frozen python sdks/python/examples/identity-context.py
+```
+
+同一示例执行全部身份向量的 L0 探针：
+
+```bash
+uv run --project sdks/python --frozen python sdks/python/examples/identity-context.py \
+  --catalog contract/generated/catalog.json \
+  --vector contract/generated/vectors/identity-context.json
+```
+
 ## 验证与未覆盖边界
 
 ```bash
 uv run --project sdks/python --frozen pytest sdks/python/tests
 ```
 
-真实 Manifest 接受/激活服务、RegistrationFacts 服务、Fence/Core、生产信任材料、注册 revision 分配、PEP、Principal/Execution、Policy、Trust、Fence、Approval/Permit、完整 HTTP/Event/Audit/Usage、真实组件、L2/L3 互操作和 SDK GA 均为 UNCOVERED。S02 只证明当前 Manifest/Resource/Action/URN 契约、双语言制品与 L0 行为。
+真实 IdP/Keycloak、Manifest 接受/激活服务、RegistrationFacts 服务、Fence/Core、生产信任材料、注册 revision 分配、PEP、Envelope、完整 Policy/DataScope、Trust、Fence、Approval/Permit、完整 HTTP/Event/Audit/Usage、真实组件、L2/L3 互操作和 SDK GA 均为 UNCOVERED。S03 只证明当前 Principal/Execution/ActorAssertion/Delegation 契约、Python 行为、制品与 L0 向量，不代表生产准入。
