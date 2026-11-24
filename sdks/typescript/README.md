@@ -1,6 +1,6 @@
 # @foundation/sdk-core
 
-FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其 catalog 指定的全部 JSON Schema 动态生成；不维护第二套手写字段模型。当前 S02/S03/S04 使用 catalog identity `sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596`、catalog file SHA-256 `sha256:3a83230d562e66b1904eacc0f4cd17ae224a8ef31cb37c6cf7286e8fede5d9c4` 和 OpenAPI SHA-256 `sha256:a5d277ca2044f6c185b4cdf805626380dee5bb68ad0b1644ae09e2a48119dd37`，生成 47 个 schema/57 个 artifacts，并提供 RFC 8785、Manifest/ManifestSet、EffectiveAction、审批请求摘要、URN/namespace、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation、Descriptor digest、Context Envelope/RequestBinding/Replay/Async Context 与 Ed25519 Compact JWS 语义。
+FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其 catalog 指定的全部 JSON Schema 动态生成；不维护第二套手写字段模型。当前 S02/S03/S04 使用 catalog identity `sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817`、catalog file SHA-256 `sha256:434fa7c6c841b3bd73b6356857b93f01611a544c1df4ccbea9ce08061c77c394` 和 OpenAPI SHA-256 `sha256:620335b3fa460c07eac29a35ab56695768d7965288051bee2eb59a730f3c16e9`，生成 47 个 schema/57 个 artifacts，并提供 RFC 8785、Manifest/ManifestSet、EffectiveAction、审批请求摘要、URN/namespace、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation、Descriptor digest、Context Envelope/RequestBinding/Replay/Async Context 与 Ed25519 Compact JWS 语义。
 
 ## 安装与配置
 
@@ -47,7 +47,7 @@ npm run build
 node scripts/check-package.mjs
 ```
 
-测试逐一执行 catalog 指定的九份向量，共 383 条（97 条接受、286 条拒绝）。其中 Manifest 为 103 条（27 条接受、76 条拒绝），身份领域为 64 条（14 条接受、50 条拒绝），S04 Context 为 46 条（15 条接受、31 条拒绝），Descriptor JWS 为 75 条，RegistrationFacts 为 25 条（7 条接受、18 条拒绝）。历史 T01 子集仍固定为 170 条（41 条接受、129 条拒绝）。`dist/conformance.js` 是本地 probe：
+测试逐一执行 catalog 指定的九份向量，共 395 条（98 条接受、297 条拒绝）。其中 Manifest 为 103 条（27 条接受、76 条拒绝），身份领域为 64 条（14 条接受、50 条拒绝），S04 Context 为 58 条（16 条接受、42 条拒绝），Descriptor JWS 为 75 条，RegistrationFacts 为 25 条（7 条接受、18 条拒绝）。历史 T01 子集仍固定为 170 条（41 条接受、129 条拒绝）。`dist/conformance.js` 是本地 probe：
 
 ```sh
 node dist/conformance.js \
@@ -55,7 +55,7 @@ node dist/conformance.js \
   --vector ../../contract/generated/vectors/registration-facts.json
 ```
 
-TypeScript 使用 NodeNext ESM 和 `tsc`，构建输出 `dist`，包含声明文件且不包含 source map。npm 生产 tarball 固定为 22 个文件，包含 `dist/manifest.js`、`dist/manifest.d.ts`、`dist/identity-context.js`、`dist/identity-context.d.ts`、`dist/context-envelope.js` 与 `dist/context-envelope.d.ts`，不包含 probe、test-only trust 适配器、生成器、测试、向量、fixture 或上游 contract 文件，也不暴露 conformance bin 或 export。`scripts/check-package.mjs` 使用真实 tarball 在空目录安装，保留 Descriptor/JWS 消费验证，并从安装包公共 API 实际执行全部 103 条 Manifest、64 条身份与 46 条 Context 向量。
+TypeScript 使用 NodeNext ESM 和 `tsc`，构建输出 `dist`，包含声明文件且不包含 source map。npm 生产 tarball 固定为 22 个文件，包含 `dist/manifest.js`、`dist/manifest.d.ts`、`dist/identity-context.js`、`dist/identity-context.d.ts`、`dist/context-envelope.js` 与 `dist/context-envelope.d.ts`，不包含 probe、test-only trust 适配器、生成器、测试、向量、fixture 或上游 contract 文件，也不暴露 conformance bin 或 export。`scripts/check-package.mjs` 使用真实 tarball 在空目录安装，保留 Descriptor/JWS 消费验证，并从安装包公共 API 实际执行全部 103 条 Manifest、64 条身份与 58 条 Context 向量。
 
 ## Principal / Execution / ActorAssertion / Delegation API
 
