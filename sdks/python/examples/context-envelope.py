@@ -39,6 +39,7 @@ from foundation_sdk import (
     raw_envelope_digest,
     request_binding_digest,
     resource_facts_digest,
+    restore_async_context_record,
     semantic_headers_digest,
     sign_async_context_record,
     sign_context_envelope,
@@ -111,6 +112,7 @@ _VECTOR_EXTRA_FIELDS = {
     ),
     "replay_consume": ("jti",),
     "async_context_validate": ("record_digest", "verified_kid"),
+    "async_context_restore": ("record_digest", "verified_kid"),
 }
 
 
@@ -165,22 +167,27 @@ def run_vector(vector: dict[str, Any]) -> dict[str, Any]:
             result["canonical_hex"] = scope.canonical.hex()
             result["digest"] = scope.digest
         elif operation == "action_invocation_validate":
+            verified = verify_context_envelope(
+                inputs["jws"],
+                trust_view=TestOnlyTrustView(inputs["test_only_trust"]),
+                effective_action=inputs["effective_action"],
+                resource_descriptor=inputs["resource_descriptor"],
+                declared_fields=inputs["declared_fields"],
+                expected_issuer=inputs["expected_issuer"],
+                expected_workload_id=inputs["expected_workload_id"],
+                expected_audience=inputs["expected_audience"],
+                effective_now=parse_time(inputs["effective_now"]),
+                expected_resource_instance_digest=inputs.get("expected_resource_instance_digest"),
+            )
             validated = validate_action_invocation(
                 inputs["value"],
-                expected_scope=inputs["expected_scope"],
+                expected_scope=verified.scope,
                 effective_action=inputs["effective_action"],
                 resource_descriptor=inputs["resource_descriptor"],
                 declared_fields=inputs["declared_fields"],
                 expected_resource_instance_digest=inputs.get("expected_resource_instance_digest"),
             )
-            scope = validate_authorization_scope(
-                inputs["expected_scope"],
-                effective_action=inputs["effective_action"],
-                resource_descriptor=inputs["resource_descriptor"],
-                declared_fields=inputs["declared_fields"],
-                expected_resource_instance_digest=inputs.get("expected_resource_instance_digest"),
-            )
-            result["canonical_hex"] = scope.canonical.hex()
+            result["canonical_hex"] = verified.scope.canonical.hex()
             result["digest"] = validated.scope_digest
         elif operation == "context_envelope_validate":
             verified = verify_context_envelope(
@@ -246,18 +253,22 @@ def run_vector(vector: dict[str, Any]) -> dict[str, Any]:
                 valid_until=parse_time(inputs["valid_until"]),
                 effective_now=parse_time(inputs["effective_now"]),
             )
-        elif operation == "async_context_validate":
-            verified = verify_async_context_record(
-                inputs["value"],
-                trust_view=TestOnlyTrustView(inputs["test_only_trust"]),
-                effective_action=inputs["effective_action"],
-                resource_descriptor=inputs["resource_descriptor"],
-                declared_fields=inputs["declared_fields"],
-                expected_original_workload_id=inputs["expected_original_workload_id"],
-                effective_now=parse_time(inputs["effective_now"]),
-                current_actor=inputs.get("current_actor"),
-                expected_resource_instance_digest=inputs.get("expected_resource_instance_digest"),
-            )
+        elif operation in {"async_context_validate", "async_context_restore"}:
+            arguments = {
+                "trust_view": TestOnlyTrustView(inputs["test_only_trust"]),
+                "effective_action": inputs["effective_action"],
+                "resource_descriptor": inputs["resource_descriptor"],
+                "declared_fields": inputs["declared_fields"],
+                "expected_original_workload_id": inputs["expected_original_workload_id"],
+                "effective_now": parse_time(inputs["effective_now"]),
+                "expected_resource_instance_digest": inputs.get("expected_resource_instance_digest"),
+            }
+            if operation == "async_context_restore":
+                verified = restore_async_context_record(
+                    inputs["value"], current_actor=inputs["current_actor"], **arguments
+                )
+            else:
+                verified = verify_async_context_record(inputs["value"], **arguments)
             result["canonical_hex"] = verified.canonical.hex()
             result["digest"] = verified.digest
             result["record_digest"] = verified.digest
@@ -447,15 +458,6 @@ def _example() -> None:
         "request_payload_digest": scope["request_payload_digest"],
         "field_projection": {"fields": ["owner_id"]},
     }
-    invocation_result = validate_action_invocation(
-        invocation,
-        expected_scope=scope,
-        effective_action=effective_action,
-        resource_descriptor=resource_descriptor,
-        declared_fields=declared_fields,
-        expected_resource_instance_digest=instance_digest,
-    )
-
     key = _private_jwk()
     public = {field: key[field] for field in ("kty", "crv", "x")}
     trust = TestOnlyTrustView({
@@ -502,6 +504,26 @@ def _example() -> None:
         effective_now=now,
         expected_resource_instance_digest=instance_digest,
     )
+    invocation_result = validate_action_invocation(
+        invocation,
+        expected_scope=verified.scope,
+        effective_action=effective_action,
+        resource_descriptor=resource_descriptor,
+        declared_fields=declared_fields,
+        expected_resource_instance_digest=instance_digest,
+    )
+    self_reported_scope_rejected = False
+    try:
+        validate_action_invocation(
+            invocation,
+            expected_scope=scope,
+            effective_action=effective_action,
+            resource_descriptor=resource_descriptor,
+            declared_fields=declared_fields,
+            expected_resource_instance_digest=instance_digest,
+        )
+    except ContractError as error:
+        self_reported_scope_rejected = error.error_code == "invalid_request"
     replay_store = InMemoryReplayStore()
     replay_record = ReplayGuard(replay_store).consume(verified, effective_now=now)
     replay_rejected = False
@@ -537,7 +559,7 @@ def _example() -> None:
     }
     async_body["record_digest"] = async_context_record_digest(async_body)
     async_record = sign_async_context_record(async_body, private_key_jwk=key, kid=record_kid)
-    restored = verify_async_context_record(
+    restored = restore_async_context_record(
         async_record,
         trust_view=trust,
         effective_action=effective_action,
@@ -582,6 +604,7 @@ def _example() -> None:
         "authorization_scope_digest": verified.scope.digest,
         "request_binding_digest": verified.request_binding_digest,
         "action_invocation_scope_digest": invocation_result.scope_digest,
+        "self_reported_scope_rejected": self_reported_scope_rejected,
         "raw_envelope_digest": verified.raw_envelope_digest,
         "verified_kid": verified.verified_kid,
         "replay": replay_record.as_dict() if replay_record else None,

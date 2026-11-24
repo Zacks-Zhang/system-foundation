@@ -1,6 +1,6 @@
 {
   "artifact_type": "foundation-contract-vectors",
-  "catalog_digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+  "catalog_digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
   "contract_version": "1.0",
   "production_trust_bundle": "UNCOVERED",
   "production_trust_status": "UNVERIFIED/UNCOVERED",
@@ -56,6 +56,26 @@
       "operation": "http_body_digest",
       "provenance": "Wire 5.2 hashes raw body bytes, never parsed JSON",
       "vector_id": "context.http-body.raw-bytes.accept"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "content_type": "application/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "raw_base64": "eA=="
+      },
+      "operation": "http_body_digest",
+      "provenance": "Wire 5.2 HTTPBody construction enforces generated content_type maxLength 256",
+      "vector_id": "context.http-body.reject-content-type-over-256"
     },
     {
       "expected": {
@@ -332,6 +352,55 @@
       "operation": "semantic_headers_digest",
       "provenance": "Wire 5.2 duplicate content-type is ambiguous",
       "vector_id": "context.semantic-headers.reject-duplicate-content-type"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "headers": {
+          "x-auth-token": [
+            "opaque-secret"
+          ]
+        }
+      },
+      "operation": "semantic_headers_digest",
+      "provenance": "Wire 5.2 authentication-token header aliases cannot enter semantic headers",
+      "vector_id": "context.semantic-headers.reject-auth-token-name"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "headers": {
+          "authorization_scope": [
+            "opaque-secret"
+          ],
+          "token_id_digest": [
+            "opaque-secret"
+          ]
+        }
+      },
+      "operation": "semantic_headers_digest",
+      "provenance": "Wire 5.2 structural credential aliases are never valid semantic header names",
+      "vector_id": "context.semantic-headers.reject-structural-credential-name"
     },
     {
       "expected": {
@@ -886,35 +955,12 @@
           "resource_type": "urn:omni:resource:documents:document",
           "schema": "omni.foundation.effective-action-descriptor.v1"
         },
+        "effective_now": "2024-01-01T00:00:10.000Z",
+        "expected_audience": "https://foundation.example.test",
+        "expected_issuer": "https://workload-issuer.example.test",
         "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-        "expected_scope": {
-          "action": "urn:omni:action:documents:read",
-          "approval_required": false,
-          "contract_version": "1.0",
-          "data_scope": null,
-          "data_scope_digest": null,
-          "effective_freshness_class": "LOCAL_READ",
-          "field_projection": {
-            "fields": [
-              "title",
-              "owner_id"
-            ]
-          },
-          "field_projection_digest": "sha256:c5b5fabe8b1441299df0def934ffe5548d7b7aec05b1387632cfe91d04f819e8",
-          "not_after": "2024-01-01T00:01:20.000Z",
-          "operation_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-          "parent_scope_digest": null,
-          "request_payload_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
-          "resource": {
-            "resource_type": "urn:omni:resource:documents:document",
-            "selector": {
-              "kind": "INSTANCE",
-              "resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
-            }
-          },
-          "resource_attribute_digest": "sha256:6c866e358c1a1478a4495452bd4c90a7fd46a0648fc798696445d7a3cdd1d7d2",
-          "schema": "omni.foundation.authorization-scope.v1"
-        },
+        "expected_workload_id": "workload-document",
+        "jws": "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmNvbnRleHQtZW52ZWxvcGUudjEiLCJraWQiOiJjb250ZXh0LWVudmVsb3BlLXRlc3QxIiwidHlwIjoib21uaS1jb250ZXh0LWVudmVsb3BlK2p3cyJ9.eyJhY3RvciI6eyJjb250cmFjdF92ZXJzaW9uIjoiMS4wIiwiZXhlY3V0aW9uIjp7ImFzc2VydGlvbl9yZWZlcmVuY2UiOm51bGwsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkZWxlZ2F0aW9uIjpudWxsLCJleHRlbnNpb25zIjp7fSwiaWRlbnRpdHlfZXBvY2giOiIyIiwiaWRlbnRpdHlfcmV2aXNpb24iOiIxMSIsInByaW5jaXBhbF9kaWdlc3QiOiJzaGEyNTY6MTUwM2M2NTk2YjQ4YjAyZGE0NmMxNDQ5ZTdhNDQ3MjZiNDNkYTE0NWJlNmVhMTMwODBiZDYwNDA3YzViOWY4ZiIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5leGVjdXRpb24tY29udGV4dC52MSIsInNlc3Npb24iOm51bGx9LCJleGVjdXRpb25fY29udGV4dF9kaWdlc3QiOiJzaGEyNTY6MDg5YWM2OGYxYjlhZDBmYjFiOGZkNWFkNWM3MWRhMDAwOGJjNGViMzNhMTFiNzZlMDExMjE5MzlmY2QzNDMyOCIsInByaW5jaXBhbCI6eyJhY3Rvcl9raW5kIjoiQ0FMTEVSX09OTFkiLCJjYWxsZXJfaWQiOiJjYWxsZXItZG9jIiwiY2xpZW50Ijp7ImNsaWVudF9pZCI6ImNsaWVudC1kb2MiLCJtYXBwaW5nX2lkIjoibWFwcGluZy1kb2MifSwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImVuZF91c2VyIjpudWxsLCJleHRlbnNpb25zIjp7fSwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLnByaW5jaXBhbC1jb250ZXh0LnYxIiwidGVuYW50X2lkIjoidGVuYW50LWEifSwicHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1NjoxNTAzYzY1OTZiNDhiMDJkYTQ2YzE0NDllN2E0NDcyNmI0M2RhMTQ1YmU2ZWExMzA4MGJkNjA0MDdjNWI5ZjhmIiwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLmFjdG9yLWNvbnRleHQudjEifSwiYXNzZXJ0aW9uX2RpZ2VzdCI6bnVsbCwiYXVkIjpbImh0dHBzOi8vZm91bmRhdGlvbi5leGFtcGxlLnRlc3QiXSwiYXV0aG9yaXphdGlvbl9zY29wZSI6eyJhY3Rpb24iOiJ1cm46b21uaTphY3Rpb246ZG9jdW1lbnRzOnJlYWQiLCJhcHByb3ZhbF9yZXF1aXJlZCI6ZmFsc2UsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkYXRhX3Njb3BlIjpudWxsLCJkYXRhX3Njb3BlX2RpZ2VzdCI6bnVsbCwiZWZmZWN0aXZlX2ZyZXNobmVzc19jbGFzcyI6IkxPQ0FMX1JFQUQiLCJmaWVsZF9wcm9qZWN0aW9uIjp7ImZpZWxkcyI6WyJ0aXRsZSIsIm93bmVyX2lkIl19LCJmaWVsZF9wcm9qZWN0aW9uX2RpZ2VzdCI6InNoYTI1NjpjNWI1ZmFiZThiMTQ0MTI5OWRmMGRlZjkzNGZmZTU1NDhkN2I3YWVjMDViMTM4NzYzMmNmZTkxZDA0ZjgxOWU4Iiwibm90X2FmdGVyIjoiMjAyNC0wMS0wMVQwMDowMToyMC4wMDBaIiwib3BlcmF0aW9uX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwicGFyZW50X3Njb3BlX2RpZ2VzdCI6bnVsbCwicmVxdWVzdF9wYXlsb2FkX2RpZ2VzdCI6InNoYTI1NjozMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzIiwicmVzb3VyY2UiOnsicmVzb3VyY2VfdHlwZSI6InVybjpvbW5pOnJlc291cmNlOmRvY3VtZW50czpkb2N1bWVudCIsInNlbGVjdG9yIjp7ImtpbmQiOiJJTlNUQU5DRSIsInJlc291cmNlX2luc3RhbmNlX2RpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIn19LCJyZXNvdXJjZV9hdHRyaWJ1dGVfZGlnZXN0Ijoic2hhMjU2OjZjODY2ZTM1OGMxYTE0NzhhNDQ5NTQ1MmJkNGM5MGE3ZmQ0NmEwNjQ4ZmM3OTg2OTY0NDVkN2EzY2RkMWQ3ZDIiLCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uYXV0aG9yaXphdGlvbi1zY29wZS52MSJ9LCJleHAiOjE3MDQwNjczMTAsImV4dGVuc2lvbnMiOnt9LCJmZW5jZV9lcG9jaCI6bnVsbCwiaG9wIjowLCJpYXQiOjE3MDQwNjcyMDAsImlkZW50aXR5X3JldmlzaW9uIjoiMTEiLCJpc3MiOiJodHRwczovL3dvcmtsb2FkLWlzc3Vlci5leGFtcGxlLnRlc3QiLCJqdGkiOiJjb250ZXh0LXJlcXVlc3Qtb25lIiwibmJmIjoxNzA0MDY3MjAwLCJub3RfYWZ0ZXIiOiIyMDI0LTAxLTAxVDAwOjAxOjMwLjAwMFoiLCJwYXJlbnRfZW52ZWxvcGVfZGlnZXN0IjpudWxsLCJwb2xpY3lfcmV2aXNpb24iOiIxMiIsInJlcXVlc3RfYmluZGluZyI6eyJib2R5X2RpZ2VzdCI6InNoYTI1Njo5MjMyNDU3ZDg5YzM0ZGNiZmE1MjVmODY3MWFkNmFjNjEwZWJkMTU5ZDdiNjRjMDBiZmNlM2UwZDY4NGRiNjU1IiwibWV0aG9kIjoiR0VUIiwib3BlcmF0aW9uX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwic2VtYW50aWNfaGVhZGVyc19kaWdlc3QiOiJzaGEyNTY6NTEwZGU0OWEzOTllODA5Mzk4NzZhZGE2Y2FlN2YxNWUwZjljMzg3YzVmOWViNGQwMTE0OWEyYWQwZTFkYmNmMCIsInVyaSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdC92MS9kb2N1bWVudHM_ej0xJmE9MiJ9LCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uY29udGV4dC1lbnZlbG9wZS52MSIsInN1YiI6Indvcmtsb2FkLWRvY3VtZW50IiwidHJhY2VwYXJlbnQiOiIwMC0xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMS0yMjIyMjIyMjIyMjIyMjIyLTAxIiwidHJ1c3RfcmV2aXNpb24iOiIxMyJ9.-DT1o-d_MWCMyMA12v617xTpQskqj1lC7g3mZ0HmNs1olhlzVy8XPRLA0JLQ22IwMe6IHVXxwKbgjLIfHV8tBA",
         "resource_descriptor": {
           "attributes": [
             {
@@ -936,6 +982,24 @@
           ],
           "display_name": "Document",
           "resource_type": "urn:omni:resource:documents:document"
+        },
+        "test_only_trust": {
+          "issuer": "https://workload-issuer.example.test",
+          "keys": {
+            "async-record-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            },
+            "context-envelope-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            }
+          },
+          "test_only": true,
+          "warning": "test-only workload key; not a production TrustBundle",
+          "workload_id": "workload-document"
         },
         "value": {
           "action": "urn:omni:action:documents:read",
@@ -1004,35 +1068,12 @@
           "resource_type": "urn:omni:resource:documents:document",
           "schema": "omni.foundation.effective-action-descriptor.v1"
         },
+        "effective_now": "2024-01-01T00:00:10.000Z",
+        "expected_audience": "https://foundation.example.test",
+        "expected_issuer": "https://workload-issuer.example.test",
         "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-        "expected_scope": {
-          "action": "urn:omni:action:documents:read",
-          "approval_required": false,
-          "contract_version": "1.0",
-          "data_scope": null,
-          "data_scope_digest": null,
-          "effective_freshness_class": "LOCAL_READ",
-          "field_projection": {
-            "fields": [
-              "title",
-              "owner_id"
-            ]
-          },
-          "field_projection_digest": "sha256:c5b5fabe8b1441299df0def934ffe5548d7b7aec05b1387632cfe91d04f819e8",
-          "not_after": "2024-01-01T00:01:20.000Z",
-          "operation_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-          "parent_scope_digest": null,
-          "request_payload_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
-          "resource": {
-            "resource_type": "urn:omni:resource:documents:document",
-            "selector": {
-              "kind": "INSTANCE",
-              "resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
-            }
-          },
-          "resource_attribute_digest": "sha256:6c866e358c1a1478a4495452bd4c90a7fd46a0648fc798696445d7a3cdd1d7d2",
-          "schema": "omni.foundation.authorization-scope.v1"
-        },
+        "expected_workload_id": "workload-document",
+        "jws": "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmNvbnRleHQtZW52ZWxvcGUudjEiLCJraWQiOiJjb250ZXh0LWVudmVsb3BlLXRlc3QxIiwidHlwIjoib21uaS1jb250ZXh0LWVudmVsb3BlK2p3cyJ9.eyJhY3RvciI6eyJjb250cmFjdF92ZXJzaW9uIjoiMS4wIiwiZXhlY3V0aW9uIjp7ImFzc2VydGlvbl9yZWZlcmVuY2UiOm51bGwsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkZWxlZ2F0aW9uIjpudWxsLCJleHRlbnNpb25zIjp7fSwiaWRlbnRpdHlfZXBvY2giOiIyIiwiaWRlbnRpdHlfcmV2aXNpb24iOiIxMSIsInByaW5jaXBhbF9kaWdlc3QiOiJzaGEyNTY6MTUwM2M2NTk2YjQ4YjAyZGE0NmMxNDQ5ZTdhNDQ3MjZiNDNkYTE0NWJlNmVhMTMwODBiZDYwNDA3YzViOWY4ZiIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5leGVjdXRpb24tY29udGV4dC52MSIsInNlc3Npb24iOm51bGx9LCJleGVjdXRpb25fY29udGV4dF9kaWdlc3QiOiJzaGEyNTY6MDg5YWM2OGYxYjlhZDBmYjFiOGZkNWFkNWM3MWRhMDAwOGJjNGViMzNhMTFiNzZlMDExMjE5MzlmY2QzNDMyOCIsInByaW5jaXBhbCI6eyJhY3Rvcl9raW5kIjoiQ0FMTEVSX09OTFkiLCJjYWxsZXJfaWQiOiJjYWxsZXItZG9jIiwiY2xpZW50Ijp7ImNsaWVudF9pZCI6ImNsaWVudC1kb2MiLCJtYXBwaW5nX2lkIjoibWFwcGluZy1kb2MifSwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImVuZF91c2VyIjpudWxsLCJleHRlbnNpb25zIjp7fSwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLnByaW5jaXBhbC1jb250ZXh0LnYxIiwidGVuYW50X2lkIjoidGVuYW50LWEifSwicHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1NjoxNTAzYzY1OTZiNDhiMDJkYTQ2YzE0NDllN2E0NDcyNmI0M2RhMTQ1YmU2ZWExMzA4MGJkNjA0MDdjNWI5ZjhmIiwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLmFjdG9yLWNvbnRleHQudjEifSwiYXNzZXJ0aW9uX2RpZ2VzdCI6bnVsbCwiYXVkIjpbImh0dHBzOi8vZm91bmRhdGlvbi5leGFtcGxlLnRlc3QiXSwiYXV0aG9yaXphdGlvbl9zY29wZSI6eyJhY3Rpb24iOiJ1cm46b21uaTphY3Rpb246ZG9jdW1lbnRzOnJlYWQiLCJhcHByb3ZhbF9yZXF1aXJlZCI6ZmFsc2UsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkYXRhX3Njb3BlIjpudWxsLCJkYXRhX3Njb3BlX2RpZ2VzdCI6bnVsbCwiZWZmZWN0aXZlX2ZyZXNobmVzc19jbGFzcyI6IkxPQ0FMX1JFQUQiLCJmaWVsZF9wcm9qZWN0aW9uIjp7ImZpZWxkcyI6WyJ0aXRsZSIsIm93bmVyX2lkIl19LCJmaWVsZF9wcm9qZWN0aW9uX2RpZ2VzdCI6InNoYTI1NjpjNWI1ZmFiZThiMTQ0MTI5OWRmMGRlZjkzNGZmZTU1NDhkN2I3YWVjMDViMTM4NzYzMmNmZTkxZDA0ZjgxOWU4Iiwibm90X2FmdGVyIjoiMjAyNC0wMS0wMVQwMDowMToyMC4wMDBaIiwib3BlcmF0aW9uX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwicGFyZW50X3Njb3BlX2RpZ2VzdCI6bnVsbCwicmVxdWVzdF9wYXlsb2FkX2RpZ2VzdCI6InNoYTI1NjozMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzIiwicmVzb3VyY2UiOnsicmVzb3VyY2VfdHlwZSI6InVybjpvbW5pOnJlc291cmNlOmRvY3VtZW50czpkb2N1bWVudCIsInNlbGVjdG9yIjp7ImtpbmQiOiJJTlNUQU5DRSIsInJlc291cmNlX2luc3RhbmNlX2RpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIn19LCJyZXNvdXJjZV9hdHRyaWJ1dGVfZGlnZXN0Ijoic2hhMjU2OjZjODY2ZTM1OGMxYTE0NzhhNDQ5NTQ1MmJkNGM5MGE3ZmQ0NmEwNjQ4ZmM3OTg2OTY0NDVkN2EzY2RkMWQ3ZDIiLCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uYXV0aG9yaXphdGlvbi1zY29wZS52MSJ9LCJleHAiOjE3MDQwNjczMTAsImV4dGVuc2lvbnMiOnt9LCJmZW5jZV9lcG9jaCI6bnVsbCwiaG9wIjowLCJpYXQiOjE3MDQwNjcyMDAsImlkZW50aXR5X3JldmlzaW9uIjoiMTEiLCJpc3MiOiJodHRwczovL3dvcmtsb2FkLWlzc3Vlci5leGFtcGxlLnRlc3QiLCJqdGkiOiJjb250ZXh0LXJlcXVlc3Qtb25lIiwibmJmIjoxNzA0MDY3MjAwLCJub3RfYWZ0ZXIiOiIyMDI0LTAxLTAxVDAwOjAxOjMwLjAwMFoiLCJwYXJlbnRfZW52ZWxvcGVfZGlnZXN0IjpudWxsLCJwb2xpY3lfcmV2aXNpb24iOiIxMiIsInJlcXVlc3RfYmluZGluZyI6eyJib2R5X2RpZ2VzdCI6InNoYTI1Njo5MjMyNDU3ZDg5YzM0ZGNiZmE1MjVmODY3MWFkNmFjNjEwZWJkMTU5ZDdiNjRjMDBiZmNlM2UwZDY4NGRiNjU1IiwibWV0aG9kIjoiR0VUIiwib3BlcmF0aW9uX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwic2VtYW50aWNfaGVhZGVyc19kaWdlc3QiOiJzaGEyNTY6NTEwZGU0OWEzOTllODA5Mzk4NzZhZGE2Y2FlN2YxNWUwZjljMzg3YzVmOWViNGQwMTE0OWEyYWQwZTFkYmNmMCIsInVyaSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdC92MS9kb2N1bWVudHM_ej0xJmE9MiJ9LCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uY29udGV4dC1lbnZlbG9wZS52MSIsInN1YiI6Indvcmtsb2FkLWRvY3VtZW50IiwidHJhY2VwYXJlbnQiOiIwMC0xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMS0yMjIyMjIyMjIyMjIyMjIyLTAxIiwidHJ1c3RfcmV2aXNpb24iOiIxMyJ9.-DT1o-d_MWCMyMA12v617xTpQskqj1lC7g3mZ0HmNs1olhlzVy8XPRLA0JLQ22IwMe6IHVXxwKbgjLIfHV8tBA",
         "resource_descriptor": {
           "attributes": [
             {
@@ -1054,6 +1095,24 @@
           ],
           "display_name": "Document",
           "resource_type": "urn:omni:resource:documents:document"
+        },
+        "test_only_trust": {
+          "issuer": "https://workload-issuer.example.test",
+          "keys": {
+            "async-record-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            },
+            "context-envelope-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            }
+          },
+          "test_only": true,
+          "warning": "test-only workload key; not a production TrustBundle",
+          "workload_id": "workload-document"
         },
         "value": {
           "action": "urn:omni:action:documents:read",
@@ -1087,6 +1146,119 @@
       "operation": "action_invocation_validate",
       "provenance": "Wire 5.1.1 ResourceFacts tamper retains old digest and rejects",
       "vector_id": "context.action-invocation.reject-facts"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "context_mismatch"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "declared_fields": [
+          "title",
+          "owner_id"
+        ],
+        "effective_action": {
+          "action": "urn:omni:action:documents:read",
+          "action_descriptor_digest": "sha256:80fb27bb3fd65265d5e83d6efb6c60dbc78ffc3bbc98b69d7048ae81dea4ba3d",
+          "approval_request_action": null,
+          "approval_request_field_projection": null,
+          "approval_template_id": null,
+          "approval_template_revision": null,
+          "contract_version": "1.0",
+          "declared_category": "LOCAL_READ",
+          "effective_category": "LOCAL_READ",
+          "effective_max_stale_ms": 120000,
+          "effective_revision": "7",
+          "manifest_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "oa_capability": null,
+          "resource_type": "urn:omni:resource:documents:document",
+          "schema": "omni.foundation.effective-action-descriptor.v1"
+        },
+        "effective_now": "2024-01-01T00:00:10.000Z",
+        "expected_audience": "https://foundation.example.test",
+        "expected_issuer": "https://workload-issuer.example.test",
+        "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "expected_workload_id": "workload-document",
+        "jws": "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmNvbnRleHQtZW52ZWxvcGUudjEiLCJraWQiOiJjb250ZXh0LWVudmVsb3BlLXRlc3QxIiwidHlwIjoib21uaS1jb250ZXh0LWVudmVsb3BlK2p3cyJ9.eyJhY3RvciI6eyJjb250cmFjdF92ZXJzaW9uIjoiMS4wIiwiZXhlY3V0aW9uIjp7ImFzc2VydGlvbl9yZWZlcmVuY2UiOm51bGwsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkZWxlZ2F0aW9uIjpudWxsLCJleHRlbnNpb25zIjp7fSwiaWRlbnRpdHlfZXBvY2giOiIyIiwiaWRlbnRpdHlfcmV2aXNpb24iOiIxMSIsInByaW5jaXBhbF9kaWdlc3QiOiJzaGEyNTY6MTUwM2M2NTk2YjQ4YjAyZGE0NmMxNDQ5ZTdhNDQ3MjZiNDNkYTE0NWJlNmVhMTMwODBiZDYwNDA3YzViOWY4ZiIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5leGVjdXRpb24tY29udGV4dC52MSIsInNlc3Npb24iOm51bGx9LCJleGVjdXRpb25fY29udGV4dF9kaWdlc3QiOiJzaGEyNTY6MDg5YWM2OGYxYjlhZDBmYjFiOGZkNWFkNWM3MWRhMDAwOGJjNGViMzNhMTFiNzZlMDExMjE5MzlmY2QzNDMyOCIsInByaW5jaXBhbCI6eyJhY3Rvcl9raW5kIjoiQ0FMTEVSX09OTFkiLCJjYWxsZXJfaWQiOiJjYWxsZXItZG9jIiwiY2xpZW50Ijp7ImNsaWVudF9pZCI6ImNsaWVudC1kb2MiLCJtYXBwaW5nX2lkIjoibWFwcGluZy1kb2MifSwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImVuZF91c2VyIjpudWxsLCJleHRlbnNpb25zIjp7fSwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLnByaW5jaXBhbC1jb250ZXh0LnYxIiwidGVuYW50X2lkIjoidGVuYW50LWEifSwicHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1NjoxNTAzYzY1OTZiNDhiMDJkYTQ2YzE0NDllN2E0NDcyNmI0M2RhMTQ1YmU2ZWExMzA4MGJkNjA0MDdjNWI5ZjhmIiwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLmFjdG9yLWNvbnRleHQudjEifSwiYXNzZXJ0aW9uX2RpZ2VzdCI6bnVsbCwiYXVkIjpbImh0dHBzOi8vZm91bmRhdGlvbi5leGFtcGxlLnRlc3QiXSwiYXV0aG9yaXphdGlvbl9zY29wZSI6eyJhY3Rpb24iOiJ1cm46b21uaTphY3Rpb246ZG9jdW1lbnRzOnJlYWQiLCJhcHByb3ZhbF9yZXF1aXJlZCI6ZmFsc2UsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkYXRhX3Njb3BlIjpudWxsLCJkYXRhX3Njb3BlX2RpZ2VzdCI6bnVsbCwiZWZmZWN0aXZlX2ZyZXNobmVzc19jbGFzcyI6IkxPQ0FMX1JFQUQiLCJmaWVsZF9wcm9qZWN0aW9uIjp7ImZpZWxkcyI6WyJ0aXRsZSIsIm93bmVyX2lkIl19LCJmaWVsZF9wcm9qZWN0aW9uX2RpZ2VzdCI6InNoYTI1NjpjNWI1ZmFiZThiMTQ0MTI5OWRmMGRlZjkzNGZmZTU1NDhkN2I3YWVjMDViMTM4NzYzMmNmZTkxZDA0ZjgxOWU4Iiwibm90X2FmdGVyIjoiMjAyNC0wMS0wMVQwMDowMToyMC4wMDBaIiwib3BlcmF0aW9uX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwicGFyZW50X3Njb3BlX2RpZ2VzdCI6bnVsbCwicmVxdWVzdF9wYXlsb2FkX2RpZ2VzdCI6InNoYTI1NjozMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzIiwicmVzb3VyY2UiOnsicmVzb3VyY2VfdHlwZSI6InVybjpvbW5pOnJlc291cmNlOmRvY3VtZW50czpkb2N1bWVudCIsInNlbGVjdG9yIjp7ImtpbmQiOiJJTlNUQU5DRSIsInJlc291cmNlX2luc3RhbmNlX2RpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIn19LCJyZXNvdXJjZV9hdHRyaWJ1dGVfZGlnZXN0Ijoic2hhMjU2OjZjODY2ZTM1OGMxYTE0NzhhNDQ5NTQ1MmJkNGM5MGE3ZmQ0NmEwNjQ4ZmM3OTg2OTY0NDVkN2EzY2RkMWQ3ZDIiLCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uYXV0aG9yaXphdGlvbi1zY29wZS52MSJ9LCJleHAiOjE3MDQwNjczMTAsImV4dGVuc2lvbnMiOnt9LCJmZW5jZV9lcG9jaCI6bnVsbCwiaG9wIjowLCJpYXQiOjE3MDQwNjcyMDAsImlkZW50aXR5X3JldmlzaW9uIjoiMTEiLCJpc3MiOiJodHRwczovL3dvcmtsb2FkLWlzc3Vlci5leGFtcGxlLnRlc3QiLCJqdGkiOiJjb250ZXh0LXJlcXVlc3Qtb25lIiwibmJmIjoxNzA0MDY3MjAwLCJub3RfYWZ0ZXIiOiIyMDI0LTAxLTAxVDAwOjAxOjMwLjAwMFoiLCJwYXJlbnRfZW52ZWxvcGVfZGlnZXN0IjpudWxsLCJwb2xpY3lfcmV2aXNpb24iOiIxMiIsInJlcXVlc3RfYmluZGluZyI6eyJib2R5X2RpZ2VzdCI6InNoYTI1Njo5MjMyNDU3ZDg5YzM0ZGNiZmE1MjVmODY3MWFkNmFjNjEwZWJkMTU5ZDdiNjRjMDBiZmNlM2UwZDY4NGRiNjU1IiwibWV0aG9kIjoiR0VUIiwib3BlcmF0aW9uX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwic2VtYW50aWNfaGVhZGVyc19kaWdlc3QiOiJzaGEyNTY6NTEwZGU0OWEzOTllODA5Mzk4NzZhZGE2Y2FlN2YxNWUwZjljMzg3YzVmOWViNGQwMTE0OWEyYWQwZTFkYmNmMCIsInVyaSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdC92MS9kb2N1bWVudHM_ej0xJmE9MiJ9LCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uY29udGV4dC1lbnZlbG9wZS52MSIsInN1YiI6Indvcmtsb2FkLWRvY3VtZW50IiwidHJhY2VwYXJlbnQiOiIwMC0xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMS0yMjIyMjIyMjIyMjIyMjIyLTAxIiwidHJ1c3RfcmV2aXNpb24iOiIxMyJ9.-DT1o-d_MWCMyMA12v617xTpQskqj1lC7g3mZ0HmNs1olhlzVy8XPRLA0JLQ22IwMe6IHVXxwKbgjLIfHV8tBA",
+        "resource_descriptor": {
+          "attributes": [
+            {
+              "name": "owner_id",
+              "required": true,
+              "sensitive": false,
+              "type": "STRING"
+            },
+            {
+              "name": "tags",
+              "required": false,
+              "sensitive": false,
+              "type": "STRING_SET"
+            }
+          ],
+          "data_scope_features": [
+            "owner_id",
+            "resource-instance-digest-v1"
+          ],
+          "display_name": "Document",
+          "resource_type": "urn:omni:resource:documents:document"
+        },
+        "test_only_trust": {
+          "issuer": "https://workload-issuer.example.test",
+          "keys": {
+            "async-record-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            },
+            "context-envelope-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            }
+          },
+          "test_only": true,
+          "warning": "test-only workload key; not a production TrustBundle",
+          "workload_id": "workload-document"
+        },
+        "value": {
+          "action": "urn:omni:action:documents:write",
+          "field_projection": {
+            "fields": [
+              "owner_id"
+            ]
+          },
+          "operation_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+          "request_payload_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+          "resource": {
+            "resource_type": "urn:omni:resource:documents:document",
+            "selector": {
+              "kind": "INSTANCE",
+              "resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+            }
+          },
+          "resource_facts": {
+            "attributes": {
+              "owner_id": "u1",
+              "tags": [
+                "zeta",
+                "alpha"
+              ]
+            },
+            "resource_id": "document-1",
+            "version": "3"
+          }
+        }
+      },
+      "operation": "action_invocation_validate",
+      "provenance": "Wire 5.1.1 self-reported write invocation cannot replace the verified read scope",
+      "vector_id": "context.action-invocation.reject-self-reported-write"
     },
     {
       "expected": {
@@ -1521,6 +1693,176 @@
     {
       "expected": {
         "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "declared_fields": [
+          "title",
+          "owner_id"
+        ],
+        "effective_action": {
+          "action": "urn:omni:action:documents:read",
+          "action_descriptor_digest": "sha256:80fb27bb3fd65265d5e83d6efb6c60dbc78ffc3bbc98b69d7048ae81dea4ba3d",
+          "approval_request_action": null,
+          "approval_request_field_projection": null,
+          "approval_template_id": null,
+          "approval_template_revision": null,
+          "contract_version": "1.0",
+          "declared_category": "LOCAL_READ",
+          "effective_category": "LOCAL_READ",
+          "effective_max_stale_ms": 120000,
+          "effective_revision": "7",
+          "manifest_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "oa_capability": null,
+          "resource_type": "urn:omni:resource:documents:document",
+          "schema": "omni.foundation.effective-action-descriptor.v1"
+        },
+        "effective_now": "2024-01-01T00:00:10.000Z",
+        "expected_audience": "https://foundation.example.test",
+        "expected_issuer": "https://workload-issuer.example.test",
+        "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "expected_workload_id": "workload-document",
+        "jws": "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmNvbnRleHQtZW52ZWxvcGUudjEiLCJraWQiOiJjb250ZXh0LWVudmVsb3BlLXRlc3QxIiwidHlwIjoib21uaS1jb250ZXh0LWVudmVsb3BlK2p3cyJ9.eyJhY3RvciI6eyJjb250cmFjdF92ZXJzaW9uIjoiMS4wIiwiZXhlY3V0aW9uIjp7ImFzc2VydGlvbl9yZWZlcmVuY2UiOm51bGwsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkZWxlZ2F0aW9uIjpudWxsLCJleHRlbnNpb25zIjp7fSwiaWRlbnRpdHlfZXBvY2giOiIyIiwiaWRlbnRpdHlfcmV2aXNpb24iOiIxMSIsInByaW5jaXBhbF9kaWdlc3QiOiJzaGEyNTY6MTUwM2M2NTk2YjQ4YjAyZGE0NmMxNDQ5ZTdhNDQ3MjZiNDNkYTE0NWJlNmVhMTMwODBiZDYwNDA3YzViOWY4ZiIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5leGVjdXRpb24tY29udGV4dC52MSIsInNlc3Npb24iOm51bGx9LCJleGVjdXRpb25fY29udGV4dF9kaWdlc3QiOiJzaGEyNTY6MDg5YWM2OGYxYjlhZDBmYjFiOGZkNWFkNWM3MWRhMDAwOGJjNGViMzNhMTFiNzZlMDExMjE5MzlmY2QzNDMyOCIsInByaW5jaXBhbCI6eyJhY3Rvcl9raW5kIjoiQ0FMTEVSX09OTFkiLCJjYWxsZXJfaWQiOiJjYWxsZXItZG9jIiwiY2xpZW50Ijp7ImNsaWVudF9pZCI6ImNsaWVudC1kb2MiLCJtYXBwaW5nX2lkIjoibWFwcGluZy1kb2MifSwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImVuZF91c2VyIjpudWxsLCJleHRlbnNpb25zIjp7fSwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLnByaW5jaXBhbC1jb250ZXh0LnYxIiwidGVuYW50X2lkIjoidGVuYW50LWEifSwicHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1NjoxNTAzYzY1OTZiNDhiMDJkYTQ2YzE0NDllN2E0NDcyNmI0M2RhMTQ1YmU2ZWExMzA4MGJkNjA0MDdjNWI5ZjhmIiwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLmFjdG9yLWNvbnRleHQudjEifSwiYXNzZXJ0aW9uX2RpZ2VzdCI6bnVsbCwiYXVkIjpbImh0dHBzOi8vZm91bmRhdGlvbi5leGFtcGxlLnRlc3QiXSwiYXV0aG9yaXphdGlvbl9zY29wZSI6eyJhY3Rpb24iOiJ1cm46b21uaTphY3Rpb246ZG9jdW1lbnRzOnJlYWQiLCJhcHByb3ZhbF9yZXF1aXJlZCI6ZmFsc2UsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkYXRhX3Njb3BlIjpudWxsLCJkYXRhX3Njb3BlX2RpZ2VzdCI6bnVsbCwiZWZmZWN0aXZlX2ZyZXNobmVzc19jbGFzcyI6IkxPQ0FMX1JFQUQiLCJmaWVsZF9wcm9qZWN0aW9uIjp7ImZpZWxkcyI6WyJ0aXRsZSIsIm93bmVyX2lkIl19LCJmaWVsZF9wcm9qZWN0aW9uX2RpZ2VzdCI6InNoYTI1NjpjNWI1ZmFiZThiMTQ0MTI5OWRmMGRlZjkzNGZmZTU1NDhkN2I3YWVjMDViMTM4NzYzMmNmZTkxZDA0ZjgxOWU4Iiwibm90X2FmdGVyIjoiMjAyNC0wMS0wMVQwMDowMToyMC4wMDBaIiwib3BlcmF0aW9uX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwicGFyZW50X3Njb3BlX2RpZ2VzdCI6bnVsbCwicmVxdWVzdF9wYXlsb2FkX2RpZ2VzdCI6InNoYTI1NjozMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzIiwicmVzb3VyY2UiOnsicmVzb3VyY2VfdHlwZSI6InVybjpvbW5pOnJlc291cmNlOmRvY3VtZW50czpkb2N1bWVudCIsInNlbGVjdG9yIjp7ImtpbmQiOiJJTlNUQU5DRSIsInJlc291cmNlX2luc3RhbmNlX2RpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIn19LCJyZXNvdXJjZV9hdHRyaWJ1dGVfZGlnZXN0Ijoic2hhMjU2OjZjODY2ZTM1OGMxYTE0NzhhNDQ5NTQ1MmJkNGM5MGE3ZmQ0NmEwNjQ4ZmM3OTg2OTY0NDVkN2EzY2RkMWQ3ZDIiLCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uYXV0aG9yaXphdGlvbi1zY29wZS52MSJ9LCJleHAiOjE3MDQwNjczMTAsImV4dGVuc2lvbnMiOnsiYWNtZS5jb250ZXh0Ijp7InByaXZhdGVLZXkiOiJvcGFxdWUtc2VjcmV0In19LCJmZW5jZV9lcG9jaCI6bnVsbCwiaG9wIjowLCJpYXQiOjE3MDQwNjcyMDAsImlkZW50aXR5X3JldmlzaW9uIjoiMTEiLCJpc3MiOiJodHRwczovL3dvcmtsb2FkLWlzc3Vlci5leGFtcGxlLnRlc3QiLCJqdGkiOiJjb250ZXh0LXJlcXVlc3Qtb25lIiwibmJmIjoxNzA0MDY3MjAwLCJub3RfYWZ0ZXIiOiIyMDI0LTAxLTAxVDAwOjAxOjMwLjAwMFoiLCJwYXJlbnRfZW52ZWxvcGVfZGlnZXN0IjpudWxsLCJwb2xpY3lfcmV2aXNpb24iOiIxMiIsInJlcXVlc3RfYmluZGluZyI6eyJib2R5X2RpZ2VzdCI6InNoYTI1Njo5MjMyNDU3ZDg5YzM0ZGNiZmE1MjVmODY3MWFkNmFjNjEwZWJkMTU5ZDdiNjRjMDBiZmNlM2UwZDY4NGRiNjU1IiwibWV0aG9kIjoiR0VUIiwib3BlcmF0aW9uX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwic2VtYW50aWNfaGVhZGVyc19kaWdlc3QiOiJzaGEyNTY6NTEwZGU0OWEzOTllODA5Mzk4NzZhZGE2Y2FlN2YxNWUwZjljMzg3YzVmOWViNGQwMTE0OWEyYWQwZTFkYmNmMCIsInVyaSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdC92MS9kb2N1bWVudHM_ej0xJmE9MiJ9LCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uY29udGV4dC1lbnZlbG9wZS52MSIsInN1YiI6Indvcmtsb2FkLWRvY3VtZW50IiwidHJhY2VwYXJlbnQiOiIwMC0xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMS0yMjIyMjIyMjIyMjIyMjIyLTAxIiwidHJ1c3RfcmV2aXNpb24iOiIxMyJ9.Msy128N97qE7W3Jdw2e6-bXsJu5ZK1C_gLnZR7XM4Xfl7Ekp-zYp9VuBeH-Seso-GYhzP6CtJR_uzek2qfuqBg",
+        "resource_descriptor": {
+          "attributes": [
+            {
+              "name": "owner_id",
+              "required": true,
+              "sensitive": false,
+              "type": "STRING"
+            },
+            {
+              "name": "tags",
+              "required": false,
+              "sensitive": false,
+              "type": "STRING_SET"
+            }
+          ],
+          "data_scope_features": [
+            "owner_id",
+            "resource-instance-digest-v1"
+          ],
+          "display_name": "Document",
+          "resource_type": "urn:omni:resource:documents:document"
+        },
+        "test_only_trust": {
+          "issuer": "https://workload-issuer.example.test",
+          "keys": {
+            "async-record-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            },
+            "context-envelope-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            }
+          },
+          "test_only": true,
+          "warning": "test-only workload key; not a production TrustBundle",
+          "workload_id": "workload-document"
+        }
+      },
+      "operation": "context_envelope_validate",
+      "provenance": "Wire 5.2 camelCase private-key alias rejects before a signed payload is admitted",
+      "vector_id": "context.envelope.reject-camel-private-key"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "declared_fields": [
+          "title",
+          "owner_id"
+        ],
+        "effective_action": {
+          "action": "urn:omni:action:documents:read",
+          "action_descriptor_digest": "sha256:80fb27bb3fd65265d5e83d6efb6c60dbc78ffc3bbc98b69d7048ae81dea4ba3d",
+          "approval_request_action": null,
+          "approval_request_field_projection": null,
+          "approval_template_id": null,
+          "approval_template_revision": null,
+          "contract_version": "1.0",
+          "declared_category": "LOCAL_READ",
+          "effective_category": "LOCAL_READ",
+          "effective_max_stale_ms": 120000,
+          "effective_revision": "7",
+          "manifest_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "oa_capability": null,
+          "resource_type": "urn:omni:resource:documents:document",
+          "schema": "omni.foundation.effective-action-descriptor.v1"
+        },
+        "effective_now": "2024-01-01T00:00:10.000Z",
+        "expected_audience": "https://foundation.example.test",
+        "expected_issuer": "https://workload-issuer.example.test",
+        "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "expected_workload_id": "workload-document",
+        "jws": "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmNvbnRleHQtZW52ZWxvcGUudjEiLCJraWQiOiJjb250ZXh0LWVudmVsb3BlLXRlc3QxIiwidHlwIjoib21uaS1jb250ZXh0LWVudmVsb3BlK2p3cyJ9.eyJhY3RvciI6eyJjb250cmFjdF92ZXJzaW9uIjoiMS4wIiwiZXhlY3V0aW9uIjp7ImFzc2VydGlvbl9yZWZlcmVuY2UiOm51bGwsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkZWxlZ2F0aW9uIjpudWxsLCJleHRlbnNpb25zIjp7fSwiaWRlbnRpdHlfZXBvY2giOiIyIiwiaWRlbnRpdHlfcmV2aXNpb24iOiIxMSIsInByaW5jaXBhbF9kaWdlc3QiOiJzaGEyNTY6MTUwM2M2NTk2YjQ4YjAyZGE0NmMxNDQ5ZTdhNDQ3MjZiNDNkYTE0NWJlNmVhMTMwODBiZDYwNDA3YzViOWY4ZiIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5leGVjdXRpb24tY29udGV4dC52MSIsInNlc3Npb24iOm51bGx9LCJleGVjdXRpb25fY29udGV4dF9kaWdlc3QiOiJzaGEyNTY6MDg5YWM2OGYxYjlhZDBmYjFiOGZkNWFkNWM3MWRhMDAwOGJjNGViMzNhMTFiNzZlMDExMjE5MzlmY2QzNDMyOCIsInByaW5jaXBhbCI6eyJhY3Rvcl9raW5kIjoiQ0FMTEVSX09OTFkiLCJjYWxsZXJfaWQiOiJjYWxsZXItZG9jIiwiY2xpZW50Ijp7ImNsaWVudF9pZCI6ImNsaWVudC1kb2MiLCJtYXBwaW5nX2lkIjoibWFwcGluZy1kb2MifSwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImVuZF91c2VyIjpudWxsLCJleHRlbnNpb25zIjp7fSwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLnByaW5jaXBhbC1jb250ZXh0LnYxIiwidGVuYW50X2lkIjoidGVuYW50LWEifSwicHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1NjoxNTAzYzY1OTZiNDhiMDJkYTQ2YzE0NDllN2E0NDcyNmI0M2RhMTQ1YmU2ZWExMzA4MGJkNjA0MDdjNWI5ZjhmIiwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLmFjdG9yLWNvbnRleHQudjEifSwiYXNzZXJ0aW9uX2RpZ2VzdCI6bnVsbCwiYXVkIjpbImh0dHBzOi8vZm91bmRhdGlvbi5leGFtcGxlLnRlc3QiXSwiYXV0aG9yaXphdGlvbl9zY29wZSI6eyJhY3Rpb24iOiJ1cm46b21uaTphY3Rpb246ZG9jdW1lbnRzOnJlYWQiLCJhcHByb3ZhbF9yZXF1aXJlZCI6ZmFsc2UsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkYXRhX3Njb3BlIjpudWxsLCJkYXRhX3Njb3BlX2RpZ2VzdCI6bnVsbCwiZWZmZWN0aXZlX2ZyZXNobmVzc19jbGFzcyI6IkxPQ0FMX1JFQUQiLCJmaWVsZF9wcm9qZWN0aW9uIjp7ImZpZWxkcyI6WyJ0aXRsZSIsIm93bmVyX2lkIl19LCJmaWVsZF9wcm9qZWN0aW9uX2RpZ2VzdCI6InNoYTI1NjpjNWI1ZmFiZThiMTQ0MTI5OWRmMGRlZjkzNGZmZTU1NDhkN2I3YWVjMDViMTM4NzYzMmNmZTkxZDA0ZjgxOWU4Iiwibm90X2FmdGVyIjoiMjAyNC0wMS0wMVQwMDowMToyMC4wMDBaIiwib3BlcmF0aW9uX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwicGFyZW50X3Njb3BlX2RpZ2VzdCI6bnVsbCwicmVxdWVzdF9wYXlsb2FkX2RpZ2VzdCI6InNoYTI1NjozMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzIiwicmVzb3VyY2UiOnsicmVzb3VyY2VfdHlwZSI6InVybjpvbW5pOnJlc291cmNlOmRvY3VtZW50czpkb2N1bWVudCIsInNlbGVjdG9yIjp7ImtpbmQiOiJJTlNUQU5DRSIsInJlc291cmNlX2luc3RhbmNlX2RpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIn19LCJyZXNvdXJjZV9hdHRyaWJ1dGVfZGlnZXN0Ijoic2hhMjU2OjZjODY2ZTM1OGMxYTE0NzhhNDQ5NTQ1MmJkNGM5MGE3ZmQ0NmEwNjQ4ZmM3OTg2OTY0NDVkN2EzY2RkMWQ3ZDIiLCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uYXV0aG9yaXphdGlvbi1zY29wZS52MSJ9LCJleHAiOjE3MDQwNjczMTAsImV4dGVuc2lvbnMiOnsiYWNtZS5jb250ZXh0LnN0cnVjdHVyYWwiOnsiYXV0aG9yaXphdGlvbl9zY29wZSI6Im9wYXF1ZS1zZWNyZXQiLCJ0b2tlbl9pZF9kaWdlc3QiOiJvcGFxdWUtc2VjcmV0In19LCJmZW5jZV9lcG9jaCI6bnVsbCwiaG9wIjowLCJpYXQiOjE3MDQwNjcyMDAsImlkZW50aXR5X3JldmlzaW9uIjoiMTEiLCJpc3MiOiJodHRwczovL3dvcmtsb2FkLWlzc3Vlci5leGFtcGxlLnRlc3QiLCJqdGkiOiJjb250ZXh0LXJlcXVlc3Qtb25lIiwibmJmIjoxNzA0MDY3MjAwLCJub3RfYWZ0ZXIiOiIyMDI0LTAxLTAxVDAwOjAxOjMwLjAwMFoiLCJwYXJlbnRfZW52ZWxvcGVfZGlnZXN0IjpudWxsLCJwb2xpY3lfcmV2aXNpb24iOiIxMiIsInJlcXVlc3RfYmluZGluZyI6eyJib2R5X2RpZ2VzdCI6InNoYTI1Njo5MjMyNDU3ZDg5YzM0ZGNiZmE1MjVmODY3MWFkNmFjNjEwZWJkMTU5ZDdiNjRjMDBiZmNlM2UwZDY4NGRiNjU1IiwibWV0aG9kIjoiR0VUIiwib3BlcmF0aW9uX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwic2VtYW50aWNfaGVhZGVyc19kaWdlc3QiOiJzaGEyNTY6NTEwZGU0OWEzOTllODA5Mzk4NzZhZGE2Y2FlN2YxNWUwZjljMzg3YzVmOWViNGQwMTE0OWEyYWQwZTFkYmNmMCIsInVyaSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdC92MS9kb2N1bWVudHM_ej0xJmE9MiJ9LCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uY29udGV4dC1lbnZlbG9wZS52MSIsInN1YiI6Indvcmtsb2FkLWRvY3VtZW50IiwidHJhY2VwYXJlbnQiOiIwMC0xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMS0yMjIyMjIyMjIyMjIyMjIyLTAxIiwidHJ1c3RfcmV2aXNpb24iOiIxMyJ9._ewFuWQjasgbcSntPQjh1uZv9ZzK9C4O7yoW7S6PZPA0Ri6mR8piB9YJrcgVPm5Cl6aQXZCHrGwAnxiWWv2FCw",
+        "resource_descriptor": {
+          "attributes": [
+            {
+              "name": "owner_id",
+              "required": true,
+              "sensitive": false,
+              "type": "STRING"
+            },
+            {
+              "name": "tags",
+              "required": false,
+              "sensitive": false,
+              "type": "STRING_SET"
+            }
+          ],
+          "data_scope_features": [
+            "owner_id",
+            "resource-instance-digest-v1"
+          ],
+          "display_name": "Document",
+          "resource_type": "urn:omni:resource:documents:document"
+        },
+        "test_only_trust": {
+          "issuer": "https://workload-issuer.example.test",
+          "keys": {
+            "async-record-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            },
+            "context-envelope-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            }
+          },
+          "test_only": true,
+          "warning": "test-only workload key; not a production TrustBundle",
+          "workload_id": "workload-document"
+        }
+      },
+      "operation": "context_envelope_validate",
+      "provenance": "Wire 5.2 structural credential-name exemptions apply only at exact schema paths, never nested extensions",
+      "vector_id": "context.envelope.reject-extension-structural-credential-key"
+    },
+    {
+      "expected": {
+        "accepted": false,
         "error_code": "context_mismatch"
       },
       "forbidden_side_effects": [
@@ -1602,6 +1944,92 @@
       "operation": "context_envelope_validate",
       "provenance": "Wire 5.1 Identity revision binds ActorContext",
       "vector_id": "context.envelope.reject-identity-revision"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "declared_fields": [
+          "title",
+          "owner_id"
+        ],
+        "effective_action": {
+          "action": "urn:omni:action:documents:read",
+          "action_descriptor_digest": "sha256:80fb27bb3fd65265d5e83d6efb6c60dbc78ffc3bbc98b69d7048ae81dea4ba3d",
+          "approval_request_action": null,
+          "approval_request_field_projection": null,
+          "approval_template_id": null,
+          "approval_template_revision": null,
+          "contract_version": "1.0",
+          "declared_category": "LOCAL_READ",
+          "effective_category": "LOCAL_READ",
+          "effective_max_stale_ms": 120000,
+          "effective_revision": "7",
+          "manifest_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "oa_capability": null,
+          "resource_type": "urn:omni:resource:documents:document",
+          "schema": "omni.foundation.effective-action-descriptor.v1"
+        },
+        "effective_now": "2024-01-01T00:00:10.000Z",
+        "enforce_time": false,
+        "expected_audience": "https://foundation.example.test",
+        "expected_issuer": "https://workload-issuer.example.test",
+        "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "expected_workload_id": "workload-document",
+        "jws": "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmNvbnRleHQtZW52ZWxvcGUudjEiLCJraWQiOiJjb250ZXh0LWVudmVsb3BlLXRlc3QxIiwidHlwIjoib21uaS1jb250ZXh0LWVudmVsb3BlK2p3cyJ9.eyJhY3RvciI6eyJjb250cmFjdF92ZXJzaW9uIjoiMS4wIiwiZXhlY3V0aW9uIjp7ImFzc2VydGlvbl9yZWZlcmVuY2UiOm51bGwsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkZWxlZ2F0aW9uIjpudWxsLCJleHRlbnNpb25zIjp7fSwiaWRlbnRpdHlfZXBvY2giOiIyIiwiaWRlbnRpdHlfcmV2aXNpb24iOiIxMSIsInByaW5jaXBhbF9kaWdlc3QiOiJzaGEyNTY6MTUwM2M2NTk2YjQ4YjAyZGE0NmMxNDQ5ZTdhNDQ3MjZiNDNkYTE0NWJlNmVhMTMwODBiZDYwNDA3YzViOWY4ZiIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5leGVjdXRpb24tY29udGV4dC52MSIsInNlc3Npb24iOm51bGx9LCJleGVjdXRpb25fY29udGV4dF9kaWdlc3QiOiJzaGEyNTY6MDg5YWM2OGYxYjlhZDBmYjFiOGZkNWFkNWM3MWRhMDAwOGJjNGViMzNhMTFiNzZlMDExMjE5MzlmY2QzNDMyOCIsInByaW5jaXBhbCI6eyJhY3Rvcl9raW5kIjoiQ0FMTEVSX09OTFkiLCJjYWxsZXJfaWQiOiJjYWxsZXItZG9jIiwiY2xpZW50Ijp7ImNsaWVudF9pZCI6ImNsaWVudC1kb2MiLCJtYXBwaW5nX2lkIjoibWFwcGluZy1kb2MifSwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImVuZF91c2VyIjpudWxsLCJleHRlbnNpb25zIjp7fSwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLnByaW5jaXBhbC1jb250ZXh0LnYxIiwidGVuYW50X2lkIjoidGVuYW50LWEifSwicHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1NjoxNTAzYzY1OTZiNDhiMDJkYTQ2YzE0NDllN2E0NDcyNmI0M2RhMTQ1YmU2ZWExMzA4MGJkNjA0MDdjNWI5ZjhmIiwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLmFjdG9yLWNvbnRleHQudjEifSwiYXNzZXJ0aW9uX2RpZ2VzdCI6bnVsbCwiYXVkIjpbImh0dHBzOi8vZm91bmRhdGlvbi5leGFtcGxlLnRlc3QiXSwiYXV0aG9yaXphdGlvbl9zY29wZSI6eyJhY3Rpb24iOiJ1cm46b21uaTphY3Rpb246ZG9jdW1lbnRzOnJlYWQiLCJhcHByb3ZhbF9yZXF1aXJlZCI6ZmFsc2UsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkYXRhX3Njb3BlIjpudWxsLCJkYXRhX3Njb3BlX2RpZ2VzdCI6bnVsbCwiZWZmZWN0aXZlX2ZyZXNobmVzc19jbGFzcyI6IkxPQ0FMX1JFQUQiLCJmaWVsZF9wcm9qZWN0aW9uIjp7ImZpZWxkcyI6WyJ0aXRsZSIsIm93bmVyX2lkIl19LCJmaWVsZF9wcm9qZWN0aW9uX2RpZ2VzdCI6InNoYTI1NjpjNWI1ZmFiZThiMTQ0MTI5OWRmMGRlZjkzNGZmZTU1NDhkN2I3YWVjMDViMTM4NzYzMmNmZTkxZDA0ZjgxOWU4Iiwibm90X2FmdGVyIjoiMjAyNC0wMS0wMVQwMDowMToyMC4wMDBaIiwib3BlcmF0aW9uX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwicGFyZW50X3Njb3BlX2RpZ2VzdCI6bnVsbCwicmVxdWVzdF9wYXlsb2FkX2RpZ2VzdCI6InNoYTI1NjozMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzIiwicmVzb3VyY2UiOnsicmVzb3VyY2VfdHlwZSI6InVybjpvbW5pOnJlc291cmNlOmRvY3VtZW50czpkb2N1bWVudCIsInNlbGVjdG9yIjp7ImtpbmQiOiJJTlNUQU5DRSIsInJlc291cmNlX2luc3RhbmNlX2RpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIn19LCJyZXNvdXJjZV9hdHRyaWJ1dGVfZGlnZXN0Ijoic2hhMjU2OjZjODY2ZTM1OGMxYTE0NzhhNDQ5NTQ1MmJkNGM5MGE3ZmQ0NmEwNjQ4ZmM3OTg2OTY0NDVkN2EzY2RkMWQ3ZDIiLCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uYXV0aG9yaXphdGlvbi1zY29wZS52MSJ9LCJleHAiOjI1MzQwMjMwMDgwMCwiZXh0ZW5zaW9ucyI6e30sImZlbmNlX2Vwb2NoIjpudWxsLCJob3AiOjAsImlhdCI6MjUzNDAyMzAwNjgwLCJpZGVudGl0eV9yZXZpc2lvbiI6IjExIiwiaXNzIjoiaHR0cHM6Ly93b3JrbG9hZC1pc3N1ZXIuZXhhbXBsZS50ZXN0IiwianRpIjoiY29udGV4dC1yZXF1ZXN0LW9uZSIsIm5iZiI6MjUzNDAyMzAwNjgwLCJub3RfYWZ0ZXIiOiI5OTk5LTEyLTMxVDIzOjU5OjU5LjAwMFoiLCJwYXJlbnRfZW52ZWxvcGVfZGlnZXN0IjpudWxsLCJwb2xpY3lfcmV2aXNpb24iOiIxMiIsInJlcXVlc3RfYmluZGluZyI6eyJib2R5X2RpZ2VzdCI6InNoYTI1Njo5MjMyNDU3ZDg5YzM0ZGNiZmE1MjVmODY3MWFkNmFjNjEwZWJkMTU5ZDdiNjRjMDBiZmNlM2UwZDY4NGRiNjU1IiwibWV0aG9kIjoiR0VUIiwib3BlcmF0aW9uX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwic2VtYW50aWNfaGVhZGVyc19kaWdlc3QiOiJzaGEyNTY6NTEwZGU0OWEzOTllODA5Mzk4NzZhZGE2Y2FlN2YxNWUwZjljMzg3YzVmOWViNGQwMTE0OWEyYWQwZTFkYmNmMCIsInVyaSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdC92MS9kb2N1bWVudHM_ej0xJmE9MiJ9LCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uY29udGV4dC1lbnZlbG9wZS52MSIsInN1YiI6Indvcmtsb2FkLWRvY3VtZW50IiwidHJhY2VwYXJlbnQiOiIwMC0xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMS0yMjIyMjIyMjIyMjIyMjIyLTAxIiwidHJ1c3RfcmV2aXNpb24iOiIxMyJ9.UGWbknTCSC1Bz8iC0fTFNLGc8iASrOq4DVNx7qJti_2rl6Am5RPrmkRAC1JR_27Z-IJpOeF9fZrp5AS7Td8fBw",
+        "resource_descriptor": {
+          "attributes": [
+            {
+              "name": "owner_id",
+              "required": true,
+              "sensitive": false,
+              "type": "STRING"
+            },
+            {
+              "name": "tags",
+              "required": false,
+              "sensitive": false,
+              "type": "STRING_SET"
+            }
+          ],
+          "data_scope_features": [
+            "owner_id",
+            "resource-instance-digest-v1"
+          ],
+          "display_name": "Document",
+          "resource_type": "urn:omni:resource:documents:document"
+        },
+        "test_only_trust": {
+          "issuer": "https://workload-issuer.example.test",
+          "keys": {
+            "async-record-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            },
+            "context-envelope-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            }
+          },
+          "test_only": true,
+          "warning": "test-only workload key; not a production TrustBundle",
+          "workload_id": "workload-document"
+        }
+      },
+      "operation": "context_envelope_validate",
+      "provenance": "Wire 5.1 schema-valid exp=253402300800 fails closed as invalid_request",
+      "vector_id": "context.envelope.reject-numericdate-overflow"
     },
     {
       "expected": {
@@ -2672,9 +3100,1059 @@
           "trust_revision": "13"
         }
       },
-      "operation": "async_context_validate",
+      "operation": "async_context_restore",
       "provenance": "Wire 5.6 real JWS verifies canonical record body and digest",
       "vector_id": "context.async-context.accept"
+    },
+    {
+      "expected": {
+        "accepted": true,
+        "canonical_hex": "7b226163746f72223a7b22636f6e74726163745f76657273696f6e223a22312e30222c22657865637574696f6e223a7b22617373657274696f6e5f7265666572656e6365223a6e756c6c2c22636f6e74726163745f76657273696f6e223a22312e30222c2264656c65676174696f6e223a6e756c6c2c22657874656e73696f6e73223a7b7d2c226964656e746974795f65706f6368223a2232222c226964656e746974795f7265766973696f6e223a223131222c227072696e636970616c5f646967657374223a227368613235363a31353033633635393662343862303264613436633134343965376134343732366234336461313435626536656131333038306264363034303763356239663866222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e657865637574696f6e2d636f6e746578742e7631222c2273657373696f6e223a6e756c6c7d2c22657865637574696f6e5f636f6e746578745f646967657374223a227368613235363a30383961633638663162396164306662316238666435616435633731646130303038626334656233336131316237366530313132313933396663643334333238222c227072696e636970616c223a7b226163746f725f6b696e64223a2243414c4c45525f4f4e4c59222c2263616c6c65725f6964223a2263616c6c65722d646f63222c22636c69656e74223a7b22636c69656e745f6964223a22636c69656e742d646f63222c226d617070696e675f6964223a226d617070696e672d646f63227d2c22636f6e74726163745f76657273696f6e223a22312e30222c22656e645f75736572223a6e756c6c2c22657874656e73696f6e73223a7b7d2c22736368656d61223a226f6d6e692e666f756e646174696f6e2e7072696e636970616c2d636f6e746578742e7631222c2274656e616e745f6964223a2274656e616e742d61227d2c227072696e636970616c5f646967657374223a227368613235363a31353033633635393662343862303264613436633134343965376134343732366234336461313435626536656131333038306264363034303763356239663866222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e6163746f722d636f6e746578742e7631227d2c22617070726f76616c5f726566223a6e756c6c2c22617373657274696f6e5f646967657374223a6e756c6c2c22617574686f72697a6174696f6e5f73636f7065223a7b22616374696f6e223a2275726e3a6f6d6e693a616374696f6e3a646f63756d656e74733a72656164222c22617070726f76616c5f7265717569726564223a66616c73652c22636f6e74726163745f76657273696f6e223a22312e30222c22646174615f73636f7065223a6e756c6c2c22646174615f73636f70655f646967657374223a6e756c6c2c226566666563746976655f66726573686e6573735f636c617373223a224c4f43414c5f52454144222c226669656c645f70726f6a656374696f6e223a7b226669656c6473223a5b226f776e65725f6964222c227469746c65225d7d2c226669656c645f70726f6a656374696f6e5f646967657374223a227368613235363a63356235666162653862313434313239396466306465663933346666653535343864376237616563303562313338373633326366653931643034663831396538222c226e6f745f6166746572223a22323032342d30312d30315430303a30313a32302e3030305a222c226f7065726174696f6e5f646967657374223a227368613235363a32323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232222c22706172656e745f73636f70655f646967657374223a6e756c6c2c22726571756573745f7061796c6f61645f646967657374223a227368613235363a33333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333222c227265736f75726365223a7b227265736f757263655f74797065223a2275726e3a6f6d6e693a7265736f757263653a646f63756d656e74733a646f63756d656e74222c2273656c6563746f72223a7b226b696e64223a22494e5354414e4345222c227265736f757263655f696e7374616e63655f646967657374223a227368613235363a31313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131227d7d2c227265736f757263655f6174747269627574655f646967657374223a227368613235363a36633836366533353863316131343738613434393534353262643463393061376664343661303634386663373938363936343435643761336364643164376432222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e617574686f72697a6174696f6e2d73636f70652e7631227d2c22636f6e74726163745f76657273696f6e223a22312e30222c22657874656e73696f6e73223a7b7d2c226f726967696e616c5f6e6f745f6166746572223a22323032342d30312d30315430303a30313a33302e3030305a222c226f726967696e616c5f776f726b6c6f61645f6964223a22776f726b6c6f61642d646f63756d656e74222c227065726d69745f726566223a6e756c6c2c22706f6c6963795f7265766973696f6e223a223132222c227265636f72645f6964223a227265636f72642d6f6e65222c227265636f72645f6973737565645f6174223a22323032342d30312d30315430303a30303a31302e3030305a222c22726571756573745f62696e64696e675f646967657374223a227368613235363a35353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e6173796e632d636f6e746578742d7265636f72642e7631222c2274727573745f7265766973696f6e223a223133227d",
+        "digest": "sha256:14807510f083c6769643b4440ef496762bc3206a290f1481b775ba4011dcb9a5",
+        "error_code": null,
+        "record_digest": "sha256:14807510f083c6769643b4440ef496762bc3206a290f1481b775ba4011dcb9a5",
+        "verified_kid": "async-record-test1"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "declared_fields": [
+          "title",
+          "owner_id"
+        ],
+        "effective_action": {
+          "action": "urn:omni:action:documents:read",
+          "action_descriptor_digest": "sha256:80fb27bb3fd65265d5e83d6efb6c60dbc78ffc3bbc98b69d7048ae81dea4ba3d",
+          "approval_request_action": null,
+          "approval_request_field_projection": null,
+          "approval_template_id": null,
+          "approval_template_revision": null,
+          "contract_version": "1.0",
+          "declared_category": "LOCAL_READ",
+          "effective_category": "LOCAL_READ",
+          "effective_max_stale_ms": 120000,
+          "effective_revision": "7",
+          "manifest_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "oa_capability": null,
+          "resource_type": "urn:omni:resource:documents:document",
+          "schema": "omni.foundation.effective-action-descriptor.v1"
+        },
+        "effective_now": "2024-01-01T00:00:10.000Z",
+        "expected_original_workload_id": "workload-document",
+        "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "resource_descriptor": {
+          "attributes": [
+            {
+              "name": "owner_id",
+              "required": true,
+              "sensitive": false,
+              "type": "STRING"
+            },
+            {
+              "name": "tags",
+              "required": false,
+              "sensitive": false,
+              "type": "STRING_SET"
+            }
+          ],
+          "data_scope_features": [
+            "owner_id",
+            "resource-instance-digest-v1"
+          ],
+          "display_name": "Document",
+          "resource_type": "urn:omni:resource:documents:document"
+        },
+        "test_only_trust": {
+          "issuer": "https://workload-issuer.example.test",
+          "keys": {
+            "async-record-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            },
+            "context-envelope-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            }
+          },
+          "test_only": true,
+          "warning": "test-only workload key; not a production TrustBundle",
+          "workload_id": "workload-document"
+        },
+        "value": {
+          "actor": {
+            "contract_version": "1.0",
+            "execution": {
+              "assertion_reference": null,
+              "contract_version": "1.0",
+              "delegation": null,
+              "extensions": {},
+              "identity_epoch": "2",
+              "identity_revision": "11",
+              "principal_digest": "sha256:1503c6596b48b02da46c1449e7a44726b43da145be6ea13080bd60407c5b9f8f",
+              "schema": "omni.foundation.execution-context.v1",
+              "session": null
+            },
+            "execution_context_digest": "sha256:089ac68f1b9ad0fb1b8fd5ad5c71da0008bc4eb33a11b76e01121939fcd34328",
+            "principal": {
+              "actor_kind": "CALLER_ONLY",
+              "caller_id": "caller-doc",
+              "client": {
+                "client_id": "client-doc",
+                "mapping_id": "mapping-doc"
+              },
+              "contract_version": "1.0",
+              "end_user": null,
+              "extensions": {},
+              "schema": "omni.foundation.principal-context.v1",
+              "tenant_id": "tenant-a"
+            },
+            "principal_digest": "sha256:1503c6596b48b02da46c1449e7a44726b43da145be6ea13080bd60407c5b9f8f",
+            "schema": "omni.foundation.actor-context.v1"
+          },
+          "approval_ref": null,
+          "assertion_digest": null,
+          "authorization_scope": {
+            "action": "urn:omni:action:documents:read",
+            "approval_required": false,
+            "contract_version": "1.0",
+            "data_scope": null,
+            "data_scope_digest": null,
+            "effective_freshness_class": "LOCAL_READ",
+            "field_projection": {
+              "fields": [
+                "title",
+                "owner_id"
+              ]
+            },
+            "field_projection_digest": "sha256:c5b5fabe8b1441299df0def934ffe5548d7b7aec05b1387632cfe91d04f819e8",
+            "not_after": "2024-01-01T00:01:20.000Z",
+            "operation_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "parent_scope_digest": null,
+            "request_payload_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "resource": {
+              "resource_type": "urn:omni:resource:documents:document",
+              "selector": {
+                "kind": "INSTANCE",
+                "resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            },
+            "resource_attribute_digest": "sha256:6c866e358c1a1478a4495452bd4c90a7fd46a0648fc798696445d7a3cdd1d7d2",
+            "schema": "omni.foundation.authorization-scope.v1"
+          },
+          "contract_version": "1.0",
+          "extensions": {},
+          "original_not_after": "2024-01-01T00:01:30.000Z",
+          "original_workload_id": "workload-document",
+          "permit_ref": null,
+          "policy_revision": "12",
+          "record_digest": "sha256:14807510f083c6769643b4440ef496762bc3206a290f1481b775ba4011dcb9a5",
+          "record_id": "record-one",
+          "record_issued_at": "2024-01-01T00:00:10.000Z",
+          "record_signatures": [
+            "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmFzeW5jLWNvbnRleHQtcmVjb3JkLnYxIiwia2lkIjoiYXN5bmMtcmVjb3JkLXRlc3QxIiwidHlwIjoib21uaS1hc3luYy1jb250ZXh0LXJlY29yZCtqd3MifQ.eyJhY3RvciI6eyJjb250cmFjdF92ZXJzaW9uIjoiMS4wIiwiZXhlY3V0aW9uIjp7ImFzc2VydGlvbl9yZWZlcmVuY2UiOm51bGwsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkZWxlZ2F0aW9uIjpudWxsLCJleHRlbnNpb25zIjp7fSwiaWRlbnRpdHlfZXBvY2giOiIyIiwiaWRlbnRpdHlfcmV2aXNpb24iOiIxMSIsInByaW5jaXBhbF9kaWdlc3QiOiJzaGEyNTY6MTUwM2M2NTk2YjQ4YjAyZGE0NmMxNDQ5ZTdhNDQ3MjZiNDNkYTE0NWJlNmVhMTMwODBiZDYwNDA3YzViOWY4ZiIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5leGVjdXRpb24tY29udGV4dC52MSIsInNlc3Npb24iOm51bGx9LCJleGVjdXRpb25fY29udGV4dF9kaWdlc3QiOiJzaGEyNTY6MDg5YWM2OGYxYjlhZDBmYjFiOGZkNWFkNWM3MWRhMDAwOGJjNGViMzNhMTFiNzZlMDExMjE5MzlmY2QzNDMyOCIsInByaW5jaXBhbCI6eyJhY3Rvcl9raW5kIjoiQ0FMTEVSX09OTFkiLCJjYWxsZXJfaWQiOiJjYWxsZXItZG9jIiwiY2xpZW50Ijp7ImNsaWVudF9pZCI6ImNsaWVudC1kb2MiLCJtYXBwaW5nX2lkIjoibWFwcGluZy1kb2MifSwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImVuZF91c2VyIjpudWxsLCJleHRlbnNpb25zIjp7fSwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLnByaW5jaXBhbC1jb250ZXh0LnYxIiwidGVuYW50X2lkIjoidGVuYW50LWEifSwicHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1NjoxNTAzYzY1OTZiNDhiMDJkYTQ2YzE0NDllN2E0NDcyNmI0M2RhMTQ1YmU2ZWExMzA4MGJkNjA0MDdjNWI5ZjhmIiwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLmFjdG9yLWNvbnRleHQudjEifSwiYXBwcm92YWxfcmVmIjpudWxsLCJhc3NlcnRpb25fZGlnZXN0IjpudWxsLCJhdXRob3JpemF0aW9uX3Njb3BlIjp7ImFjdGlvbiI6InVybjpvbW5pOmFjdGlvbjpkb2N1bWVudHM6cmVhZCIsImFwcHJvdmFsX3JlcXVpcmVkIjpmYWxzZSwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImRhdGFfc2NvcGUiOm51bGwsImRhdGFfc2NvcGVfZGlnZXN0IjpudWxsLCJlZmZlY3RpdmVfZnJlc2huZXNzX2NsYXNzIjoiTE9DQUxfUkVBRCIsImZpZWxkX3Byb2plY3Rpb24iOnsiZmllbGRzIjpbIm93bmVyX2lkIiwidGl0bGUiXX0sImZpZWxkX3Byb2plY3Rpb25fZGlnZXN0Ijoic2hhMjU2OmM1YjVmYWJlOGIxNDQxMjk5ZGYwZGVmOTM0ZmZlNTU0OGQ3YjdhZWMwNWIxMzg3NjMyY2ZlOTFkMDRmODE5ZTgiLCJub3RfYWZ0ZXIiOiIyMDI0LTAxLTAxVDAwOjAxOjIwLjAwMFoiLCJvcGVyYXRpb25fZGlnZXN0Ijoic2hhMjU2OjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIiLCJwYXJlbnRfc2NvcGVfZGlnZXN0IjpudWxsLCJyZXF1ZXN0X3BheWxvYWRfZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMiLCJyZXNvdXJjZSI6eyJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6ZG9jdW1lbnRzOmRvY3VtZW50Iiwic2VsZWN0b3IiOnsia2luZCI6IklOU1RBTkNFIiwicmVzb3VyY2VfaW5zdGFuY2VfZGlnZXN0Ijoic2hhMjU2OjExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEifX0sInJlc291cmNlX2F0dHJpYnV0ZV9kaWdlc3QiOiJzaGEyNTY6NmM4NjZlMzU4YzFhMTQ3OGE0NDk1NDUyYmQ0YzkwYTdmZDQ2YTA2NDhmYzc5ODY5NjQ0NWQ3YTNjZGQxZDdkMiIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5hdXRob3JpemF0aW9uLXNjb3BlLnYxIn0sImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJleHRlbnNpb25zIjp7fSwib3JpZ2luYWxfbm90X2FmdGVyIjoiMjAyNC0wMS0wMVQwMDowMTozMC4wMDBaIiwib3JpZ2luYWxfd29ya2xvYWRfaWQiOiJ3b3JrbG9hZC1kb2N1bWVudCIsInBlcm1pdF9yZWYiOm51bGwsInBvbGljeV9yZXZpc2lvbiI6IjEyIiwicmVjb3JkX2lkIjoicmVjb3JkLW9uZSIsInJlY29yZF9pc3N1ZWRfYXQiOiIyMDI0LTAxLTAxVDAwOjAwOjEwLjAwMFoiLCJyZXF1ZXN0X2JpbmRpbmdfZGlnZXN0Ijoic2hhMjU2OjU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTUiLCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uYXN5bmMtY29udGV4dC1yZWNvcmQudjEiLCJ0cnVzdF9yZXZpc2lvbiI6IjEzIn0.TzW2g5TiMVk2aqOpeTBfj89KGopA7NPyjCnW3K6OFekBQiTylVR8mjVECNY6WJ12eJMuo5IBI-gsxkU68RPACA"
+          ],
+          "request_binding_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+          "schema": "omni.foundation.async-context-record.v1",
+          "trust_revision": "13"
+        }
+      },
+      "operation": "async_context_validate",
+      "provenance": "Wire 5.6 pure record verification performs no current-actor admission",
+      "vector_id": "context.async-context.verify.accept"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "forbidden"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "current_actor": {
+          "contract_version": "1.0",
+          "execution": {
+            "assertion_reference": null,
+            "contract_version": "1.0",
+            "delegation": {
+              "chain_digest": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+              "chain_refs": [
+                {
+                  "delegation_id": "delegation-leaf",
+                  "delegation_revision": "1",
+                  "state": "ACTIVE"
+                }
+              ],
+              "leaf_delegation_id": "delegation-leaf",
+              "leaf_grant_digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+              "remaining_depth": 0,
+              "root_delegation_id": "delegation-root"
+            },
+            "extensions": {},
+            "identity_epoch": "2",
+            "identity_revision": "11",
+            "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+            "schema": "omni.foundation.execution-context.v1",
+            "session": {
+              "session_epoch": "3",
+              "session_id": "session-alice",
+              "session_revision": "7",
+              "state": "ACTIVE"
+            }
+          },
+          "execution_context_digest": "sha256:024674d268227dd943b2f65c74eb1755efcb498e43fee606d065eb19315ceaae",
+          "principal": {
+            "actor_kind": "END_USER",
+            "caller_id": "caller-doc",
+            "client": {
+              "client_id": "client-doc",
+              "mapping_id": "mapping-alice"
+            },
+            "contract_version": "1.0",
+            "end_user": {
+              "membership_id": "membership-alice",
+              "org_unit_ids": [
+                "org-a"
+              ],
+              "user_id": "user-alice"
+            },
+            "extensions": {},
+            "schema": "omni.foundation.principal-context.v1",
+            "tenant_id": "tenant-a"
+          },
+          "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+          "schema": "omni.foundation.actor-context.v1"
+        },
+        "declared_fields": [
+          "title",
+          "owner_id"
+        ],
+        "effective_action": {
+          "action": "urn:omni:action:documents:read",
+          "action_descriptor_digest": "sha256:80fb27bb3fd65265d5e83d6efb6c60dbc78ffc3bbc98b69d7048ae81dea4ba3d",
+          "approval_request_action": null,
+          "approval_request_field_projection": null,
+          "approval_template_id": null,
+          "approval_template_revision": null,
+          "contract_version": "1.0",
+          "declared_category": "LOCAL_READ",
+          "effective_category": "LOCAL_READ",
+          "effective_max_stale_ms": 120000,
+          "effective_revision": "7",
+          "manifest_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "oa_capability": null,
+          "resource_type": "urn:omni:resource:documents:document",
+          "schema": "omni.foundation.effective-action-descriptor.v1"
+        },
+        "effective_now": "2024-01-01T00:00:10.000Z",
+        "expected_original_workload_id": "workload-document",
+        "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "resource_descriptor": {
+          "attributes": [
+            {
+              "name": "owner_id",
+              "required": true,
+              "sensitive": false,
+              "type": "STRING"
+            },
+            {
+              "name": "tags",
+              "required": false,
+              "sensitive": false,
+              "type": "STRING_SET"
+            }
+          ],
+          "data_scope_features": [
+            "owner_id",
+            "resource-instance-digest-v1"
+          ],
+          "display_name": "Document",
+          "resource_type": "urn:omni:resource:documents:document"
+        },
+        "test_only_trust": {
+          "issuer": "https://workload-issuer.example.test",
+          "keys": {
+            "async-record-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            },
+            "context-envelope-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            }
+          },
+          "test_only": true,
+          "warning": "test-only workload key; not a production TrustBundle",
+          "workload_id": "workload-document"
+        },
+        "value": {
+          "actor": {
+            "contract_version": "1.0",
+            "execution": {
+              "assertion_reference": null,
+              "contract_version": "1.0",
+              "delegation": null,
+              "extensions": {},
+              "identity_epoch": "2",
+              "identity_revision": "11",
+              "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+              "schema": "omni.foundation.execution-context.v1",
+              "session": {
+                "session_epoch": "3",
+                "session_id": "session-alice",
+                "session_revision": "7",
+                "state": "ACTIVE"
+              }
+            },
+            "execution_context_digest": "sha256:407503244d79424a7be4978f35077e27f212a10056ebf3fa68694395f91d187b",
+            "principal": {
+              "actor_kind": "END_USER",
+              "caller_id": "caller-doc",
+              "client": {
+                "client_id": "client-doc",
+                "mapping_id": "mapping-alice"
+              },
+              "contract_version": "1.0",
+              "end_user": {
+                "membership_id": "membership-alice",
+                "org_unit_ids": [
+                  "org-a"
+                ],
+                "user_id": "user-alice"
+              },
+              "extensions": {},
+              "schema": "omni.foundation.principal-context.v1",
+              "tenant_id": "tenant-a"
+            },
+            "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+            "schema": "omni.foundation.actor-context.v1"
+          },
+          "approval_ref": null,
+          "assertion_digest": null,
+          "authorization_scope": {
+            "action": "urn:omni:action:documents:read",
+            "approval_required": false,
+            "contract_version": "1.0",
+            "data_scope": null,
+            "data_scope_digest": null,
+            "effective_freshness_class": "LOCAL_READ",
+            "field_projection": {
+              "fields": [
+                "title",
+                "owner_id"
+              ]
+            },
+            "field_projection_digest": "sha256:c5b5fabe8b1441299df0def934ffe5548d7b7aec05b1387632cfe91d04f819e8",
+            "not_after": "2024-01-01T00:01:20.000Z",
+            "operation_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "parent_scope_digest": null,
+            "request_payload_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "resource": {
+              "resource_type": "urn:omni:resource:documents:document",
+              "selector": {
+                "kind": "INSTANCE",
+                "resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            },
+            "resource_attribute_digest": "sha256:6c866e358c1a1478a4495452bd4c90a7fd46a0648fc798696445d7a3cdd1d7d2",
+            "schema": "omni.foundation.authorization-scope.v1"
+          },
+          "contract_version": "1.0",
+          "extensions": {},
+          "original_not_after": "2024-01-01T00:01:30.000Z",
+          "original_workload_id": "workload-document",
+          "permit_ref": null,
+          "policy_revision": "12",
+          "record_digest": "sha256:5daa574a7dfe5cb367a2bfa5cf351297d34100d3feb9a6ccf218e79838e62e39",
+          "record_id": "record-one",
+          "record_issued_at": "2024-01-01T00:00:10.000Z",
+          "record_signatures": [
+            "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmFzeW5jLWNvbnRleHQtcmVjb3JkLnYxIiwia2lkIjoiYXN5bmMtcmVjb3JkLXRlc3QxIiwidHlwIjoib21uaS1hc3luYy1jb250ZXh0LXJlY29yZCtqd3MifQ.eyJhY3RvciI6eyJjb250cmFjdF92ZXJzaW9uIjoiMS4wIiwiZXhlY3V0aW9uIjp7ImFzc2VydGlvbl9yZWZlcmVuY2UiOm51bGwsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkZWxlZ2F0aW9uIjpudWxsLCJleHRlbnNpb25zIjp7fSwiaWRlbnRpdHlfZXBvY2giOiIyIiwiaWRlbnRpdHlfcmV2aXNpb24iOiIxMSIsInByaW5jaXBhbF9kaWdlc3QiOiJzaGEyNTY6NGRmYTNjMTFmYjhjYzk2MmM0NzQ4M2JkZGE3MTM0Y2MwZjc3ODgxMWJlMTUzMmIxMjI5M2Y3ODc3MDViYmIwZCIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5leGVjdXRpb24tY29udGV4dC52MSIsInNlc3Npb24iOnsic2Vzc2lvbl9lcG9jaCI6IjMiLCJzZXNzaW9uX2lkIjoic2Vzc2lvbi1hbGljZSIsInNlc3Npb25fcmV2aXNpb24iOiI3Iiwic3RhdGUiOiJBQ1RJVkUifX0sImV4ZWN1dGlvbl9jb250ZXh0X2RpZ2VzdCI6InNoYTI1Njo0MDc1MDMyNDRkNzk0MjRhN2JlNDk3OGYzNTA3N2UyN2YyMTJhMTAwNTZlYmYzZmE2ODY5NDM5NWY5MWQxODdiIiwicHJpbmNpcGFsIjp7ImFjdG9yX2tpbmQiOiJFTkRfVVNFUiIsImNhbGxlcl9pZCI6ImNhbGxlci1kb2MiLCJjbGllbnQiOnsiY2xpZW50X2lkIjoiY2xpZW50LWRvYyIsIm1hcHBpbmdfaWQiOiJtYXBwaW5nLWFsaWNlIn0sImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJlbmRfdXNlciI6eyJtZW1iZXJzaGlwX2lkIjoibWVtYmVyc2hpcC1hbGljZSIsIm9yZ191bml0X2lkcyI6WyJvcmctYSJdLCJ1c2VyX2lkIjoidXNlci1hbGljZSJ9LCJleHRlbnNpb25zIjp7fSwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLnByaW5jaXBhbC1jb250ZXh0LnYxIiwidGVuYW50X2lkIjoidGVuYW50LWEifSwicHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1Njo0ZGZhM2MxMWZiOGNjOTYyYzQ3NDgzYmRkYTcxMzRjYzBmNzc4ODExYmUxNTMyYjEyMjkzZjc4NzcwNWJiYjBkIiwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLmFjdG9yLWNvbnRleHQudjEifSwiYXBwcm92YWxfcmVmIjpudWxsLCJhc3NlcnRpb25fZGlnZXN0IjpudWxsLCJhdXRob3JpemF0aW9uX3Njb3BlIjp7ImFjdGlvbiI6InVybjpvbW5pOmFjdGlvbjpkb2N1bWVudHM6cmVhZCIsImFwcHJvdmFsX3JlcXVpcmVkIjpmYWxzZSwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImRhdGFfc2NvcGUiOm51bGwsImRhdGFfc2NvcGVfZGlnZXN0IjpudWxsLCJlZmZlY3RpdmVfZnJlc2huZXNzX2NsYXNzIjoiTE9DQUxfUkVBRCIsImZpZWxkX3Byb2plY3Rpb24iOnsiZmllbGRzIjpbIm93bmVyX2lkIiwidGl0bGUiXX0sImZpZWxkX3Byb2plY3Rpb25fZGlnZXN0Ijoic2hhMjU2OmM1YjVmYWJlOGIxNDQxMjk5ZGYwZGVmOTM0ZmZlNTU0OGQ3YjdhZWMwNWIxMzg3NjMyY2ZlOTFkMDRmODE5ZTgiLCJub3RfYWZ0ZXIiOiIyMDI0LTAxLTAxVDAwOjAxOjIwLjAwMFoiLCJvcGVyYXRpb25fZGlnZXN0Ijoic2hhMjU2OjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIiLCJwYXJlbnRfc2NvcGVfZGlnZXN0IjpudWxsLCJyZXF1ZXN0X3BheWxvYWRfZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMiLCJyZXNvdXJjZSI6eyJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6ZG9jdW1lbnRzOmRvY3VtZW50Iiwic2VsZWN0b3IiOnsia2luZCI6IklOU1RBTkNFIiwicmVzb3VyY2VfaW5zdGFuY2VfZGlnZXN0Ijoic2hhMjU2OjExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEifX0sInJlc291cmNlX2F0dHJpYnV0ZV9kaWdlc3QiOiJzaGEyNTY6NmM4NjZlMzU4YzFhMTQ3OGE0NDk1NDUyYmQ0YzkwYTdmZDQ2YTA2NDhmYzc5ODY5NjQ0NWQ3YTNjZGQxZDdkMiIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5hdXRob3JpemF0aW9uLXNjb3BlLnYxIn0sImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJleHRlbnNpb25zIjp7fSwib3JpZ2luYWxfbm90X2FmdGVyIjoiMjAyNC0wMS0wMVQwMDowMTozMC4wMDBaIiwib3JpZ2luYWxfd29ya2xvYWRfaWQiOiJ3b3JrbG9hZC1kb2N1bWVudCIsInBlcm1pdF9yZWYiOm51bGwsInBvbGljeV9yZXZpc2lvbiI6IjEyIiwicmVjb3JkX2lkIjoicmVjb3JkLW9uZSIsInJlY29yZF9pc3N1ZWRfYXQiOiIyMDI0LTAxLTAxVDAwOjAwOjEwLjAwMFoiLCJyZXF1ZXN0X2JpbmRpbmdfZGlnZXN0Ijoic2hhMjU2OjU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTUiLCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uYXN5bmMtY29udGV4dC1yZWNvcmQudjEiLCJ0cnVzdF9yZXZpc2lvbiI6IjEzIn0.1DDDUnvlKdbGsDpVcUr44s4r1pKa53Ck0sn2Pi9asomO5mrCVBEnZufdg62m5Axg8rC91c7K8ItsV_eI2BlrBw"
+          ],
+          "request_binding_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+          "schema": "omni.foundation.async-context-record.v1",
+          "trust_revision": "13"
+        }
+      },
+      "operation": "async_context_restore",
+      "provenance": "Wire 5.6 restore rejects null delegation becoming non-null",
+      "vector_id": "context.async-context.reject-add-delegation"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "forbidden"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "current_actor": {
+          "contract_version": "1.0",
+          "execution": {
+            "assertion_reference": {
+              "actor_issuer": "https://issuer.actor.example.test",
+              "actor_issuer_key_thumbprint": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "assertion_digest": "sha256:8888888888888888888888888888888888888888888888888888888888888888"
+            },
+            "contract_version": "1.0",
+            "delegation": null,
+            "extensions": {},
+            "identity_epoch": "2",
+            "identity_revision": "11",
+            "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+            "schema": "omni.foundation.execution-context.v1",
+            "session": {
+              "session_epoch": "3",
+              "session_id": "session-alice",
+              "session_revision": "7",
+              "state": "ACTIVE"
+            }
+          },
+          "execution_context_digest": "sha256:0cb819c28402b067cb786145f93477e85edca0a7f19cb1fe5cb009928e6ca3e1",
+          "principal": {
+            "actor_kind": "END_USER",
+            "caller_id": "caller-doc",
+            "client": {
+              "client_id": "client-doc",
+              "mapping_id": "mapping-alice"
+            },
+            "contract_version": "1.0",
+            "end_user": {
+              "membership_id": "membership-alice",
+              "org_unit_ids": [
+                "org-a"
+              ],
+              "user_id": "user-alice"
+            },
+            "extensions": {},
+            "schema": "omni.foundation.principal-context.v1",
+            "tenant_id": "tenant-a"
+          },
+          "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+          "schema": "omni.foundation.actor-context.v1"
+        },
+        "declared_fields": [
+          "title",
+          "owner_id"
+        ],
+        "effective_action": {
+          "action": "urn:omni:action:documents:read",
+          "action_descriptor_digest": "sha256:80fb27bb3fd65265d5e83d6efb6c60dbc78ffc3bbc98b69d7048ae81dea4ba3d",
+          "approval_request_action": null,
+          "approval_request_field_projection": null,
+          "approval_template_id": null,
+          "approval_template_revision": null,
+          "contract_version": "1.0",
+          "declared_category": "LOCAL_READ",
+          "effective_category": "LOCAL_READ",
+          "effective_max_stale_ms": 120000,
+          "effective_revision": "7",
+          "manifest_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "oa_capability": null,
+          "resource_type": "urn:omni:resource:documents:document",
+          "schema": "omni.foundation.effective-action-descriptor.v1"
+        },
+        "effective_now": "2024-01-01T00:00:10.000Z",
+        "expected_original_workload_id": "workload-document",
+        "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "resource_descriptor": {
+          "attributes": [
+            {
+              "name": "owner_id",
+              "required": true,
+              "sensitive": false,
+              "type": "STRING"
+            },
+            {
+              "name": "tags",
+              "required": false,
+              "sensitive": false,
+              "type": "STRING_SET"
+            }
+          ],
+          "data_scope_features": [
+            "owner_id",
+            "resource-instance-digest-v1"
+          ],
+          "display_name": "Document",
+          "resource_type": "urn:omni:resource:documents:document"
+        },
+        "test_only_trust": {
+          "issuer": "https://workload-issuer.example.test",
+          "keys": {
+            "async-record-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            },
+            "context-envelope-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            }
+          },
+          "test_only": true,
+          "warning": "test-only workload key; not a production TrustBundle",
+          "workload_id": "workload-document"
+        },
+        "value": {
+          "actor": {
+            "contract_version": "1.0",
+            "execution": {
+              "assertion_reference": null,
+              "contract_version": "1.0",
+              "delegation": null,
+              "extensions": {},
+              "identity_epoch": "2",
+              "identity_revision": "11",
+              "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+              "schema": "omni.foundation.execution-context.v1",
+              "session": {
+                "session_epoch": "3",
+                "session_id": "session-alice",
+                "session_revision": "7",
+                "state": "ACTIVE"
+              }
+            },
+            "execution_context_digest": "sha256:407503244d79424a7be4978f35077e27f212a10056ebf3fa68694395f91d187b",
+            "principal": {
+              "actor_kind": "END_USER",
+              "caller_id": "caller-doc",
+              "client": {
+                "client_id": "client-doc",
+                "mapping_id": "mapping-alice"
+              },
+              "contract_version": "1.0",
+              "end_user": {
+                "membership_id": "membership-alice",
+                "org_unit_ids": [
+                  "org-a"
+                ],
+                "user_id": "user-alice"
+              },
+              "extensions": {},
+              "schema": "omni.foundation.principal-context.v1",
+              "tenant_id": "tenant-a"
+            },
+            "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+            "schema": "omni.foundation.actor-context.v1"
+          },
+          "approval_ref": null,
+          "assertion_digest": null,
+          "authorization_scope": {
+            "action": "urn:omni:action:documents:read",
+            "approval_required": false,
+            "contract_version": "1.0",
+            "data_scope": null,
+            "data_scope_digest": null,
+            "effective_freshness_class": "LOCAL_READ",
+            "field_projection": {
+              "fields": [
+                "title",
+                "owner_id"
+              ]
+            },
+            "field_projection_digest": "sha256:c5b5fabe8b1441299df0def934ffe5548d7b7aec05b1387632cfe91d04f819e8",
+            "not_after": "2024-01-01T00:01:20.000Z",
+            "operation_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "parent_scope_digest": null,
+            "request_payload_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "resource": {
+              "resource_type": "urn:omni:resource:documents:document",
+              "selector": {
+                "kind": "INSTANCE",
+                "resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            },
+            "resource_attribute_digest": "sha256:6c866e358c1a1478a4495452bd4c90a7fd46a0648fc798696445d7a3cdd1d7d2",
+            "schema": "omni.foundation.authorization-scope.v1"
+          },
+          "contract_version": "1.0",
+          "extensions": {},
+          "original_not_after": "2024-01-01T00:01:30.000Z",
+          "original_workload_id": "workload-document",
+          "permit_ref": null,
+          "policy_revision": "12",
+          "record_digest": "sha256:5daa574a7dfe5cb367a2bfa5cf351297d34100d3feb9a6ccf218e79838e62e39",
+          "record_id": "record-one",
+          "record_issued_at": "2024-01-01T00:00:10.000Z",
+          "record_signatures": [
+            "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmFzeW5jLWNvbnRleHQtcmVjb3JkLnYxIiwia2lkIjoiYXN5bmMtcmVjb3JkLXRlc3QxIiwidHlwIjoib21uaS1hc3luYy1jb250ZXh0LXJlY29yZCtqd3MifQ.eyJhY3RvciI6eyJjb250cmFjdF92ZXJzaW9uIjoiMS4wIiwiZXhlY3V0aW9uIjp7ImFzc2VydGlvbl9yZWZlcmVuY2UiOm51bGwsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkZWxlZ2F0aW9uIjpudWxsLCJleHRlbnNpb25zIjp7fSwiaWRlbnRpdHlfZXBvY2giOiIyIiwiaWRlbnRpdHlfcmV2aXNpb24iOiIxMSIsInByaW5jaXBhbF9kaWdlc3QiOiJzaGEyNTY6NGRmYTNjMTFmYjhjYzk2MmM0NzQ4M2JkZGE3MTM0Y2MwZjc3ODgxMWJlMTUzMmIxMjI5M2Y3ODc3MDViYmIwZCIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5leGVjdXRpb24tY29udGV4dC52MSIsInNlc3Npb24iOnsic2Vzc2lvbl9lcG9jaCI6IjMiLCJzZXNzaW9uX2lkIjoic2Vzc2lvbi1hbGljZSIsInNlc3Npb25fcmV2aXNpb24iOiI3Iiwic3RhdGUiOiJBQ1RJVkUifX0sImV4ZWN1dGlvbl9jb250ZXh0X2RpZ2VzdCI6InNoYTI1Njo0MDc1MDMyNDRkNzk0MjRhN2JlNDk3OGYzNTA3N2UyN2YyMTJhMTAwNTZlYmYzZmE2ODY5NDM5NWY5MWQxODdiIiwicHJpbmNpcGFsIjp7ImFjdG9yX2tpbmQiOiJFTkRfVVNFUiIsImNhbGxlcl9pZCI6ImNhbGxlci1kb2MiLCJjbGllbnQiOnsiY2xpZW50X2lkIjoiY2xpZW50LWRvYyIsIm1hcHBpbmdfaWQiOiJtYXBwaW5nLWFsaWNlIn0sImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJlbmRfdXNlciI6eyJtZW1iZXJzaGlwX2lkIjoibWVtYmVyc2hpcC1hbGljZSIsIm9yZ191bml0X2lkcyI6WyJvcmctYSJdLCJ1c2VyX2lkIjoidXNlci1hbGljZSJ9LCJleHRlbnNpb25zIjp7fSwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLnByaW5jaXBhbC1jb250ZXh0LnYxIiwidGVuYW50X2lkIjoidGVuYW50LWEifSwicHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1Njo0ZGZhM2MxMWZiOGNjOTYyYzQ3NDgzYmRkYTcxMzRjYzBmNzc4ODExYmUxNTMyYjEyMjkzZjc4NzcwNWJiYjBkIiwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLmFjdG9yLWNvbnRleHQudjEifSwiYXBwcm92YWxfcmVmIjpudWxsLCJhc3NlcnRpb25fZGlnZXN0IjpudWxsLCJhdXRob3JpemF0aW9uX3Njb3BlIjp7ImFjdGlvbiI6InVybjpvbW5pOmFjdGlvbjpkb2N1bWVudHM6cmVhZCIsImFwcHJvdmFsX3JlcXVpcmVkIjpmYWxzZSwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImRhdGFfc2NvcGUiOm51bGwsImRhdGFfc2NvcGVfZGlnZXN0IjpudWxsLCJlZmZlY3RpdmVfZnJlc2huZXNzX2NsYXNzIjoiTE9DQUxfUkVBRCIsImZpZWxkX3Byb2plY3Rpb24iOnsiZmllbGRzIjpbIm93bmVyX2lkIiwidGl0bGUiXX0sImZpZWxkX3Byb2plY3Rpb25fZGlnZXN0Ijoic2hhMjU2OmM1YjVmYWJlOGIxNDQxMjk5ZGYwZGVmOTM0ZmZlNTU0OGQ3YjdhZWMwNWIxMzg3NjMyY2ZlOTFkMDRmODE5ZTgiLCJub3RfYWZ0ZXIiOiIyMDI0LTAxLTAxVDAwOjAxOjIwLjAwMFoiLCJvcGVyYXRpb25fZGlnZXN0Ijoic2hhMjU2OjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIiLCJwYXJlbnRfc2NvcGVfZGlnZXN0IjpudWxsLCJyZXF1ZXN0X3BheWxvYWRfZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMiLCJyZXNvdXJjZSI6eyJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6ZG9jdW1lbnRzOmRvY3VtZW50Iiwic2VsZWN0b3IiOnsia2luZCI6IklOU1RBTkNFIiwicmVzb3VyY2VfaW5zdGFuY2VfZGlnZXN0Ijoic2hhMjU2OjExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEifX0sInJlc291cmNlX2F0dHJpYnV0ZV9kaWdlc3QiOiJzaGEyNTY6NmM4NjZlMzU4YzFhMTQ3OGE0NDk1NDUyYmQ0YzkwYTdmZDQ2YTA2NDhmYzc5ODY5NjQ0NWQ3YTNjZGQxZDdkMiIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5hdXRob3JpemF0aW9uLXNjb3BlLnYxIn0sImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJleHRlbnNpb25zIjp7fSwib3JpZ2luYWxfbm90X2FmdGVyIjoiMjAyNC0wMS0wMVQwMDowMTozMC4wMDBaIiwib3JpZ2luYWxfd29ya2xvYWRfaWQiOiJ3b3JrbG9hZC1kb2N1bWVudCIsInBlcm1pdF9yZWYiOm51bGwsInBvbGljeV9yZXZpc2lvbiI6IjEyIiwicmVjb3JkX2lkIjoicmVjb3JkLW9uZSIsInJlY29yZF9pc3N1ZWRfYXQiOiIyMDI0LTAxLTAxVDAwOjAwOjEwLjAwMFoiLCJyZXF1ZXN0X2JpbmRpbmdfZGlnZXN0Ijoic2hhMjU2OjU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTUiLCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uYXN5bmMtY29udGV4dC1yZWNvcmQudjEiLCJ0cnVzdF9yZXZpc2lvbiI6IjEzIn0.1DDDUnvlKdbGsDpVcUr44s4r1pKa53Ck0sn2Pi9asomO5mrCVBEnZufdg62m5Axg8rC91c7K8ItsV_eI2BlrBw"
+          ],
+          "request_binding_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+          "schema": "omni.foundation.async-context-record.v1",
+          "trust_revision": "13"
+        }
+      },
+      "operation": "async_context_restore",
+      "provenance": "Wire 5.6 restore rejects null assertion reference becoming non-null",
+      "vector_id": "context.async-context.reject-add-assertion"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "forbidden"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "current_actor": {
+          "contract_version": "1.0",
+          "execution": {
+            "assertion_reference": null,
+            "contract_version": "1.0",
+            "delegation": null,
+            "extensions": {},
+            "identity_epoch": "2",
+            "identity_revision": "11",
+            "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+            "schema": "omni.foundation.execution-context.v1",
+            "session": {
+              "session_epoch": "3",
+              "session_id": "session-alice",
+              "session_revision": "8",
+              "state": "ACTIVE"
+            }
+          },
+          "execution_context_digest": "sha256:be77fab7d5e65a2b5cb6a75f8aaa5e045ec579b2bee4537943637c620a62ee59",
+          "principal": {
+            "actor_kind": "END_USER",
+            "caller_id": "caller-doc",
+            "client": {
+              "client_id": "client-doc",
+              "mapping_id": "mapping-alice"
+            },
+            "contract_version": "1.0",
+            "end_user": {
+              "membership_id": "membership-alice",
+              "org_unit_ids": [
+                "org-a"
+              ],
+              "user_id": "user-alice"
+            },
+            "extensions": {},
+            "schema": "omni.foundation.principal-context.v1",
+            "tenant_id": "tenant-a"
+          },
+          "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+          "schema": "omni.foundation.actor-context.v1"
+        },
+        "declared_fields": [
+          "title",
+          "owner_id"
+        ],
+        "effective_action": {
+          "action": "urn:omni:action:documents:read",
+          "action_descriptor_digest": "sha256:80fb27bb3fd65265d5e83d6efb6c60dbc78ffc3bbc98b69d7048ae81dea4ba3d",
+          "approval_request_action": null,
+          "approval_request_field_projection": null,
+          "approval_template_id": null,
+          "approval_template_revision": null,
+          "contract_version": "1.0",
+          "declared_category": "LOCAL_READ",
+          "effective_category": "LOCAL_READ",
+          "effective_max_stale_ms": 120000,
+          "effective_revision": "7",
+          "manifest_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "oa_capability": null,
+          "resource_type": "urn:omni:resource:documents:document",
+          "schema": "omni.foundation.effective-action-descriptor.v1"
+        },
+        "effective_now": "2024-01-01T00:00:10.000Z",
+        "expected_original_workload_id": "workload-document",
+        "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "resource_descriptor": {
+          "attributes": [
+            {
+              "name": "owner_id",
+              "required": true,
+              "sensitive": false,
+              "type": "STRING"
+            },
+            {
+              "name": "tags",
+              "required": false,
+              "sensitive": false,
+              "type": "STRING_SET"
+            }
+          ],
+          "data_scope_features": [
+            "owner_id",
+            "resource-instance-digest-v1"
+          ],
+          "display_name": "Document",
+          "resource_type": "urn:omni:resource:documents:document"
+        },
+        "test_only_trust": {
+          "issuer": "https://workload-issuer.example.test",
+          "keys": {
+            "async-record-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            },
+            "context-envelope-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            }
+          },
+          "test_only": true,
+          "warning": "test-only workload key; not a production TrustBundle",
+          "workload_id": "workload-document"
+        },
+        "value": {
+          "actor": {
+            "contract_version": "1.0",
+            "execution": {
+              "assertion_reference": null,
+              "contract_version": "1.0",
+              "delegation": null,
+              "extensions": {},
+              "identity_epoch": "2",
+              "identity_revision": "11",
+              "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+              "schema": "omni.foundation.execution-context.v1",
+              "session": {
+                "session_epoch": "3",
+                "session_id": "session-alice",
+                "session_revision": "7",
+                "state": "ACTIVE"
+              }
+            },
+            "execution_context_digest": "sha256:407503244d79424a7be4978f35077e27f212a10056ebf3fa68694395f91d187b",
+            "principal": {
+              "actor_kind": "END_USER",
+              "caller_id": "caller-doc",
+              "client": {
+                "client_id": "client-doc",
+                "mapping_id": "mapping-alice"
+              },
+              "contract_version": "1.0",
+              "end_user": {
+                "membership_id": "membership-alice",
+                "org_unit_ids": [
+                  "org-a"
+                ],
+                "user_id": "user-alice"
+              },
+              "extensions": {},
+              "schema": "omni.foundation.principal-context.v1",
+              "tenant_id": "tenant-a"
+            },
+            "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+            "schema": "omni.foundation.actor-context.v1"
+          },
+          "approval_ref": null,
+          "assertion_digest": null,
+          "authorization_scope": {
+            "action": "urn:omni:action:documents:read",
+            "approval_required": false,
+            "contract_version": "1.0",
+            "data_scope": null,
+            "data_scope_digest": null,
+            "effective_freshness_class": "LOCAL_READ",
+            "field_projection": {
+              "fields": [
+                "title",
+                "owner_id"
+              ]
+            },
+            "field_projection_digest": "sha256:c5b5fabe8b1441299df0def934ffe5548d7b7aec05b1387632cfe91d04f819e8",
+            "not_after": "2024-01-01T00:01:20.000Z",
+            "operation_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "parent_scope_digest": null,
+            "request_payload_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "resource": {
+              "resource_type": "urn:omni:resource:documents:document",
+              "selector": {
+                "kind": "INSTANCE",
+                "resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            },
+            "resource_attribute_digest": "sha256:6c866e358c1a1478a4495452bd4c90a7fd46a0648fc798696445d7a3cdd1d7d2",
+            "schema": "omni.foundation.authorization-scope.v1"
+          },
+          "contract_version": "1.0",
+          "extensions": {},
+          "original_not_after": "2024-01-01T00:01:30.000Z",
+          "original_workload_id": "workload-document",
+          "permit_ref": null,
+          "policy_revision": "12",
+          "record_digest": "sha256:5daa574a7dfe5cb367a2bfa5cf351297d34100d3feb9a6ccf218e79838e62e39",
+          "record_id": "record-one",
+          "record_issued_at": "2024-01-01T00:00:10.000Z",
+          "record_signatures": [
+            "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmFzeW5jLWNvbnRleHQtcmVjb3JkLnYxIiwia2lkIjoiYXN5bmMtcmVjb3JkLXRlc3QxIiwidHlwIjoib21uaS1hc3luYy1jb250ZXh0LXJlY29yZCtqd3MifQ.eyJhY3RvciI6eyJjb250cmFjdF92ZXJzaW9uIjoiMS4wIiwiZXhlY3V0aW9uIjp7ImFzc2VydGlvbl9yZWZlcmVuY2UiOm51bGwsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkZWxlZ2F0aW9uIjpudWxsLCJleHRlbnNpb25zIjp7fSwiaWRlbnRpdHlfZXBvY2giOiIyIiwiaWRlbnRpdHlfcmV2aXNpb24iOiIxMSIsInByaW5jaXBhbF9kaWdlc3QiOiJzaGEyNTY6NGRmYTNjMTFmYjhjYzk2MmM0NzQ4M2JkZGE3MTM0Y2MwZjc3ODgxMWJlMTUzMmIxMjI5M2Y3ODc3MDViYmIwZCIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5leGVjdXRpb24tY29udGV4dC52MSIsInNlc3Npb24iOnsic2Vzc2lvbl9lcG9jaCI6IjMiLCJzZXNzaW9uX2lkIjoic2Vzc2lvbi1hbGljZSIsInNlc3Npb25fcmV2aXNpb24iOiI3Iiwic3RhdGUiOiJBQ1RJVkUifX0sImV4ZWN1dGlvbl9jb250ZXh0X2RpZ2VzdCI6InNoYTI1Njo0MDc1MDMyNDRkNzk0MjRhN2JlNDk3OGYzNTA3N2UyN2YyMTJhMTAwNTZlYmYzZmE2ODY5NDM5NWY5MWQxODdiIiwicHJpbmNpcGFsIjp7ImFjdG9yX2tpbmQiOiJFTkRfVVNFUiIsImNhbGxlcl9pZCI6ImNhbGxlci1kb2MiLCJjbGllbnQiOnsiY2xpZW50X2lkIjoiY2xpZW50LWRvYyIsIm1hcHBpbmdfaWQiOiJtYXBwaW5nLWFsaWNlIn0sImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJlbmRfdXNlciI6eyJtZW1iZXJzaGlwX2lkIjoibWVtYmVyc2hpcC1hbGljZSIsIm9yZ191bml0X2lkcyI6WyJvcmctYSJdLCJ1c2VyX2lkIjoidXNlci1hbGljZSJ9LCJleHRlbnNpb25zIjp7fSwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLnByaW5jaXBhbC1jb250ZXh0LnYxIiwidGVuYW50X2lkIjoidGVuYW50LWEifSwicHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1Njo0ZGZhM2MxMWZiOGNjOTYyYzQ3NDgzYmRkYTcxMzRjYzBmNzc4ODExYmUxNTMyYjEyMjkzZjc4NzcwNWJiYjBkIiwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLmFjdG9yLWNvbnRleHQudjEifSwiYXBwcm92YWxfcmVmIjpudWxsLCJhc3NlcnRpb25fZGlnZXN0IjpudWxsLCJhdXRob3JpemF0aW9uX3Njb3BlIjp7ImFjdGlvbiI6InVybjpvbW5pOmFjdGlvbjpkb2N1bWVudHM6cmVhZCIsImFwcHJvdmFsX3JlcXVpcmVkIjpmYWxzZSwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImRhdGFfc2NvcGUiOm51bGwsImRhdGFfc2NvcGVfZGlnZXN0IjpudWxsLCJlZmZlY3RpdmVfZnJlc2huZXNzX2NsYXNzIjoiTE9DQUxfUkVBRCIsImZpZWxkX3Byb2plY3Rpb24iOnsiZmllbGRzIjpbIm93bmVyX2lkIiwidGl0bGUiXX0sImZpZWxkX3Byb2plY3Rpb25fZGlnZXN0Ijoic2hhMjU2OmM1YjVmYWJlOGIxNDQxMjk5ZGYwZGVmOTM0ZmZlNTU0OGQ3YjdhZWMwNWIxMzg3NjMyY2ZlOTFkMDRmODE5ZTgiLCJub3RfYWZ0ZXIiOiIyMDI0LTAxLTAxVDAwOjAxOjIwLjAwMFoiLCJvcGVyYXRpb25fZGlnZXN0Ijoic2hhMjU2OjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIiLCJwYXJlbnRfc2NvcGVfZGlnZXN0IjpudWxsLCJyZXF1ZXN0X3BheWxvYWRfZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMiLCJyZXNvdXJjZSI6eyJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6ZG9jdW1lbnRzOmRvY3VtZW50Iiwic2VsZWN0b3IiOnsia2luZCI6IklOU1RBTkNFIiwicmVzb3VyY2VfaW5zdGFuY2VfZGlnZXN0Ijoic2hhMjU2OjExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEifX0sInJlc291cmNlX2F0dHJpYnV0ZV9kaWdlc3QiOiJzaGEyNTY6NmM4NjZlMzU4YzFhMTQ3OGE0NDk1NDUyYmQ0YzkwYTdmZDQ2YTA2NDhmYzc5ODY5NjQ0NWQ3YTNjZGQxZDdkMiIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5hdXRob3JpemF0aW9uLXNjb3BlLnYxIn0sImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJleHRlbnNpb25zIjp7fSwib3JpZ2luYWxfbm90X2FmdGVyIjoiMjAyNC0wMS0wMVQwMDowMTozMC4wMDBaIiwib3JpZ2luYWxfd29ya2xvYWRfaWQiOiJ3b3JrbG9hZC1kb2N1bWVudCIsInBlcm1pdF9yZWYiOm51bGwsInBvbGljeV9yZXZpc2lvbiI6IjEyIiwicmVjb3JkX2lkIjoicmVjb3JkLW9uZSIsInJlY29yZF9pc3N1ZWRfYXQiOiIyMDI0LTAxLTAxVDAwOjAwOjEwLjAwMFoiLCJyZXF1ZXN0X2JpbmRpbmdfZGlnZXN0Ijoic2hhMjU2OjU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTUiLCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uYXN5bmMtY29udGV4dC1yZWNvcmQudjEiLCJ0cnVzdF9yZXZpc2lvbiI6IjEzIn0.1DDDUnvlKdbGsDpVcUr44s4r1pKa53Ck0sn2Pi9asomO5mrCVBEnZufdg62m5Axg8rC91c7K8ItsV_eI2BlrBw"
+          ],
+          "request_binding_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+          "schema": "omni.foundation.async-context-record.v1",
+          "trust_revision": "13"
+        }
+      },
+      "operation": "async_context_restore",
+      "provenance": "Wire 5.6 restore requires an existing session to remain exactly equal, including session_revision",
+      "vector_id": "context.async-context.reject-session-revision-change"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "forbidden"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "current_actor": {
+          "contract_version": "1.0",
+          "execution": {
+            "assertion_reference": null,
+            "contract_version": "1.0",
+            "delegation": {
+              "chain_digest": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+              "chain_refs": [
+                {
+                  "delegation_id": "delegation-leaf",
+                  "delegation_revision": "1",
+                  "state": "ACTIVE"
+                }
+              ],
+              "leaf_delegation_id": "delegation-leaf",
+              "leaf_grant_digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+              "remaining_depth": 0,
+              "root_delegation_id": "delegation-root"
+            },
+            "extensions": {},
+            "identity_epoch": "2",
+            "identity_revision": "11",
+            "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+            "schema": "omni.foundation.execution-context.v1",
+            "session": {
+              "session_epoch": "3",
+              "session_id": "session-alice",
+              "session_revision": "7",
+              "state": "ACTIVE"
+            }
+          },
+          "execution_context_digest": "sha256:024674d268227dd943b2f65c74eb1755efcb498e43fee606d065eb19315ceaae",
+          "principal": {
+            "actor_kind": "END_USER",
+            "caller_id": "caller-doc",
+            "client": {
+              "client_id": "client-doc",
+              "mapping_id": "mapping-alice"
+            },
+            "contract_version": "1.0",
+            "end_user": {
+              "membership_id": "membership-alice",
+              "org_unit_ids": [
+                "org-a"
+              ],
+              "user_id": "user-alice"
+            },
+            "extensions": {},
+            "schema": "omni.foundation.principal-context.v1",
+            "tenant_id": "tenant-a"
+          },
+          "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+          "schema": "omni.foundation.actor-context.v1"
+        },
+        "declared_fields": [
+          "title",
+          "owner_id"
+        ],
+        "effective_action": {
+          "action": "urn:omni:action:documents:read",
+          "action_descriptor_digest": "sha256:80fb27bb3fd65265d5e83d6efb6c60dbc78ffc3bbc98b69d7048ae81dea4ba3d",
+          "approval_request_action": null,
+          "approval_request_field_projection": null,
+          "approval_template_id": null,
+          "approval_template_revision": null,
+          "contract_version": "1.0",
+          "declared_category": "LOCAL_READ",
+          "effective_category": "LOCAL_READ",
+          "effective_max_stale_ms": 120000,
+          "effective_revision": "7",
+          "manifest_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "oa_capability": null,
+          "resource_type": "urn:omni:resource:documents:document",
+          "schema": "omni.foundation.effective-action-descriptor.v1"
+        },
+        "effective_now": "2024-01-01T00:00:10.000Z",
+        "expected_original_workload_id": "workload-document",
+        "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "resource_descriptor": {
+          "attributes": [
+            {
+              "name": "owner_id",
+              "required": true,
+              "sensitive": false,
+              "type": "STRING"
+            },
+            {
+              "name": "tags",
+              "required": false,
+              "sensitive": false,
+              "type": "STRING_SET"
+            }
+          ],
+          "data_scope_features": [
+            "owner_id",
+            "resource-instance-digest-v1"
+          ],
+          "display_name": "Document",
+          "resource_type": "urn:omni:resource:documents:document"
+        },
+        "test_only_trust": {
+          "issuer": "https://workload-issuer.example.test",
+          "keys": {
+            "async-record-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            },
+            "context-envelope-test1": {
+              "crv": "Ed25519",
+              "kty": "OKP",
+              "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+            }
+          },
+          "test_only": true,
+          "warning": "test-only workload key; not a production TrustBundle",
+          "workload_id": "workload-document"
+        },
+        "value": {
+          "actor": {
+            "contract_version": "1.0",
+            "execution": {
+              "assertion_reference": null,
+              "contract_version": "1.0",
+              "delegation": {
+                "chain_digest": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+                "chain_refs": [
+                  {
+                    "delegation_id": "delegation-leaf",
+                    "delegation_revision": "1",
+                    "state": "ACTIVE"
+                  }
+                ],
+                "leaf_delegation_id": "delegation-leaf",
+                "leaf_grant_digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+                "remaining_depth": 1,
+                "root_delegation_id": "delegation-root"
+              },
+              "extensions": {},
+              "identity_epoch": "2",
+              "identity_revision": "11",
+              "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+              "schema": "omni.foundation.execution-context.v1",
+              "session": {
+                "session_epoch": "3",
+                "session_id": "session-alice",
+                "session_revision": "7",
+                "state": "ACTIVE"
+              }
+            },
+            "execution_context_digest": "sha256:2833df89df7dc534669a676f1d30d8aa456687a1be37f33fa336251257bfea0c",
+            "principal": {
+              "actor_kind": "END_USER",
+              "caller_id": "caller-doc",
+              "client": {
+                "client_id": "client-doc",
+                "mapping_id": "mapping-alice"
+              },
+              "contract_version": "1.0",
+              "end_user": {
+                "membership_id": "membership-alice",
+                "org_unit_ids": [
+                  "org-a"
+                ],
+                "user_id": "user-alice"
+              },
+              "extensions": {},
+              "schema": "omni.foundation.principal-context.v1",
+              "tenant_id": "tenant-a"
+            },
+            "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+            "schema": "omni.foundation.actor-context.v1"
+          },
+          "approval_ref": null,
+          "assertion_digest": null,
+          "authorization_scope": {
+            "action": "urn:omni:action:documents:read",
+            "approval_required": false,
+            "contract_version": "1.0",
+            "data_scope": null,
+            "data_scope_digest": null,
+            "effective_freshness_class": "LOCAL_READ",
+            "field_projection": {
+              "fields": [
+                "title",
+                "owner_id"
+              ]
+            },
+            "field_projection_digest": "sha256:c5b5fabe8b1441299df0def934ffe5548d7b7aec05b1387632cfe91d04f819e8",
+            "not_after": "2024-01-01T00:01:20.000Z",
+            "operation_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "parent_scope_digest": null,
+            "request_payload_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "resource": {
+              "resource_type": "urn:omni:resource:documents:document",
+              "selector": {
+                "kind": "INSTANCE",
+                "resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+              }
+            },
+            "resource_attribute_digest": "sha256:6c866e358c1a1478a4495452bd4c90a7fd46a0648fc798696445d7a3cdd1d7d2",
+            "schema": "omni.foundation.authorization-scope.v1"
+          },
+          "contract_version": "1.0",
+          "extensions": {},
+          "original_not_after": "2024-01-01T00:01:30.000Z",
+          "original_workload_id": "workload-document",
+          "permit_ref": null,
+          "policy_revision": "12",
+          "record_digest": "sha256:7532c205d3babe39b44b692f332de5d7e9c00ca9ed80d8bdfcecc7f417c6425f",
+          "record_id": "record-one",
+          "record_issued_at": "2024-01-01T00:00:10.000Z",
+          "record_signatures": [
+            "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmFzeW5jLWNvbnRleHQtcmVjb3JkLnYxIiwia2lkIjoiYXN5bmMtcmVjb3JkLXRlc3QxIiwidHlwIjoib21uaS1hc3luYy1jb250ZXh0LXJlY29yZCtqd3MifQ.eyJhY3RvciI6eyJjb250cmFjdF92ZXJzaW9uIjoiMS4wIiwiZXhlY3V0aW9uIjp7ImFzc2VydGlvbl9yZWZlcmVuY2UiOm51bGwsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkZWxlZ2F0aW9uIjp7ImNoYWluX2RpZ2VzdCI6InNoYTI1Njo3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3IiwiY2hhaW5fcmVmcyI6W3siZGVsZWdhdGlvbl9pZCI6ImRlbGVnYXRpb24tbGVhZiIsImRlbGVnYXRpb25fcmV2aXNpb24iOiIxIiwic3RhdGUiOiJBQ1RJVkUifV0sImxlYWZfZGVsZWdhdGlvbl9pZCI6ImRlbGVnYXRpb24tbGVhZiIsImxlYWZfZ3JhbnRfZGlnZXN0Ijoic2hhMjU2OjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjYiLCJyZW1haW5pbmdfZGVwdGgiOjEsInJvb3RfZGVsZWdhdGlvbl9pZCI6ImRlbGVnYXRpb24tcm9vdCJ9LCJleHRlbnNpb25zIjp7fSwiaWRlbnRpdHlfZXBvY2giOiIyIiwiaWRlbnRpdHlfcmV2aXNpb24iOiIxMSIsInByaW5jaXBhbF9kaWdlc3QiOiJzaGEyNTY6NGRmYTNjMTFmYjhjYzk2MmM0NzQ4M2JkZGE3MTM0Y2MwZjc3ODgxMWJlMTUzMmIxMjI5M2Y3ODc3MDViYmIwZCIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5leGVjdXRpb24tY29udGV4dC52MSIsInNlc3Npb24iOnsic2Vzc2lvbl9lcG9jaCI6IjMiLCJzZXNzaW9uX2lkIjoic2Vzc2lvbi1hbGljZSIsInNlc3Npb25fcmV2aXNpb24iOiI3Iiwic3RhdGUiOiJBQ1RJVkUifX0sImV4ZWN1dGlvbl9jb250ZXh0X2RpZ2VzdCI6InNoYTI1NjoyODMzZGY4OWRmN2RjNTM0NjY5YTY3NmYxZDMwZDhhYTQ1NjY4N2ExYmUzN2YzM2ZhMzM2MjUxMjU3YmZlYTBjIiwicHJpbmNpcGFsIjp7ImFjdG9yX2tpbmQiOiJFTkRfVVNFUiIsImNhbGxlcl9pZCI6ImNhbGxlci1kb2MiLCJjbGllbnQiOnsiY2xpZW50X2lkIjoiY2xpZW50LWRvYyIsIm1hcHBpbmdfaWQiOiJtYXBwaW5nLWFsaWNlIn0sImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJlbmRfdXNlciI6eyJtZW1iZXJzaGlwX2lkIjoibWVtYmVyc2hpcC1hbGljZSIsIm9yZ191bml0X2lkcyI6WyJvcmctYSJdLCJ1c2VyX2lkIjoidXNlci1hbGljZSJ9LCJleHRlbnNpb25zIjp7fSwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLnByaW5jaXBhbC1jb250ZXh0LnYxIiwidGVuYW50X2lkIjoidGVuYW50LWEifSwicHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1Njo0ZGZhM2MxMWZiOGNjOTYyYzQ3NDgzYmRkYTcxMzRjYzBmNzc4ODExYmUxNTMyYjEyMjkzZjc4NzcwNWJiYjBkIiwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLmFjdG9yLWNvbnRleHQudjEifSwiYXBwcm92YWxfcmVmIjpudWxsLCJhc3NlcnRpb25fZGlnZXN0IjpudWxsLCJhdXRob3JpemF0aW9uX3Njb3BlIjp7ImFjdGlvbiI6InVybjpvbW5pOmFjdGlvbjpkb2N1bWVudHM6cmVhZCIsImFwcHJvdmFsX3JlcXVpcmVkIjpmYWxzZSwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImRhdGFfc2NvcGUiOm51bGwsImRhdGFfc2NvcGVfZGlnZXN0IjpudWxsLCJlZmZlY3RpdmVfZnJlc2huZXNzX2NsYXNzIjoiTE9DQUxfUkVBRCIsImZpZWxkX3Byb2plY3Rpb24iOnsiZmllbGRzIjpbIm93bmVyX2lkIiwidGl0bGUiXX0sImZpZWxkX3Byb2plY3Rpb25fZGlnZXN0Ijoic2hhMjU2OmM1YjVmYWJlOGIxNDQxMjk5ZGYwZGVmOTM0ZmZlNTU0OGQ3YjdhZWMwNWIxMzg3NjMyY2ZlOTFkMDRmODE5ZTgiLCJub3RfYWZ0ZXIiOiIyMDI0LTAxLTAxVDAwOjAxOjIwLjAwMFoiLCJvcGVyYXRpb25fZGlnZXN0Ijoic2hhMjU2OjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIiLCJwYXJlbnRfc2NvcGVfZGlnZXN0IjpudWxsLCJyZXF1ZXN0X3BheWxvYWRfZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMiLCJyZXNvdXJjZSI6eyJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6ZG9jdW1lbnRzOmRvY3VtZW50Iiwic2VsZWN0b3IiOnsia2luZCI6IklOU1RBTkNFIiwicmVzb3VyY2VfaW5zdGFuY2VfZGlnZXN0Ijoic2hhMjU2OjExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEifX0sInJlc291cmNlX2F0dHJpYnV0ZV9kaWdlc3QiOiJzaGEyNTY6NmM4NjZlMzU4YzFhMTQ3OGE0NDk1NDUyYmQ0YzkwYTdmZDQ2YTA2NDhmYzc5ODY5NjQ0NWQ3YTNjZGQxZDdkMiIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5hdXRob3JpemF0aW9uLXNjb3BlLnYxIn0sImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJleHRlbnNpb25zIjp7fSwib3JpZ2luYWxfbm90X2FmdGVyIjoiMjAyNC0wMS0wMVQwMDowMTozMC4wMDBaIiwib3JpZ2luYWxfd29ya2xvYWRfaWQiOiJ3b3JrbG9hZC1kb2N1bWVudCIsInBlcm1pdF9yZWYiOm51bGwsInBvbGljeV9yZXZpc2lvbiI6IjEyIiwicmVjb3JkX2lkIjoicmVjb3JkLW9uZSIsInJlY29yZF9pc3N1ZWRfYXQiOiIyMDI0LTAxLTAxVDAwOjAwOjEwLjAwMFoiLCJyZXF1ZXN0X2JpbmRpbmdfZGlnZXN0Ijoic2hhMjU2OjU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTUiLCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uYXN5bmMtY29udGV4dC1yZWNvcmQudjEiLCJ0cnVzdF9yZXZpc2lvbiI6IjEzIn0.bJuQBRBwyT4o8LYvA1lc1wMAqnJDzgSw7qm9rf7XvxRbXyYjnQe7WbsnTJ_5exu9lWlAhfCAQT2G7UgubCmUDA"
+          ],
+          "request_binding_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+          "schema": "omni.foundation.async-context-record.v1",
+          "trust_revision": "13"
+        }
+      },
+      "operation": "async_context_restore",
+      "provenance": "Wire 5.6 restore requires an existing delegation to remain exactly equal, including remaining_depth",
+      "vector_id": "context.async-context.reject-delegation-depth-change"
     },
     {
       "expected": {
@@ -2862,7 +4340,7 @@
           "trust_revision": "13"
         }
       },
-      "operation": "async_context_validate",
+      "operation": "async_context_restore",
       "provenance": "Wire 5.6 persisted derived scope_digest rejects",
       "vector_id": "context.async-context.reject-scope-digest"
     },
@@ -3051,7 +4529,7 @@
           "trust_revision": "13"
         }
       },
-      "operation": "async_context_validate",
+      "operation": "async_context_restore",
       "provenance": "Wire 5.6 expired record rejects after valid JWS",
       "vector_id": "context.async-context.reject-expired"
     },
@@ -3240,7 +4718,7 @@
           "trust_revision": "13"
         }
       },
-      "operation": "async_context_validate",
+      "operation": "async_context_restore",
       "provenance": "Wire 5.6 async resume cannot replace tenant/principal",
       "vector_id": "context.async-context.reject-tenant"
     },
@@ -3433,7 +4911,7 @@
           "trust_revision": "13"
         }
       },
-      "operation": "async_context_validate",
+      "operation": "async_context_restore",
       "provenance": "Wire 5.6 record with raw credential rejects",
       "vector_id": "context.async-context.reject-credential"
     },
@@ -3622,7 +5100,7 @@
           "trust_revision": "13"
         }
       },
-      "operation": "async_context_validate",
+      "operation": "async_context_restore",
       "provenance": "Wire 5.6 record body mutation without re-signing rejects",
       "vector_id": "context.async-context.reject-request-binding-tamper"
     },
@@ -3811,7 +5289,7 @@
           "trust_revision": "13"
         }
       },
-      "operation": "async_context_validate",
+      "operation": "async_context_restore",
       "provenance": "Wire 5.6 signed record from wrong original workload rejects",
       "vector_id": "context.async-context.reject-owner"
     },
@@ -4000,7 +5478,7 @@
           "trust_revision": "13"
         }
       },
-      "operation": "async_context_validate",
+      "operation": "async_context_restore",
       "provenance": "Wire 5.6 JWS key not registered for workload rejects",
       "vector_id": "context.async-context.reject-unregistered-key"
     },

@@ -636,7 +636,7 @@ Envelope 由已注册 workload 使用本地私钥短期签发。签名证明该 
 | `traceparent` | string | W3C `traceparent` 语法；不得含全零 trace/span ID |
 | `extensions` | object | 仅注册 namespace；全部受 JWS 与 digest 保护 |
 
-禁止在 payload、protected header 或 extensions 中出现原始 User-JWT、access token、ActorAssertion 原文、DelegationGrant bearer、cookie、API Key、client secret、provider secret 或私钥。Envelope 只在受信内部调用链传输，不是外部客户端登录凭证。
+禁止在 payload、protected header 或 extensions 中出现原始 User-JWT、access token、ActorAssertion 原文、DelegationGrant bearer、cookie、API Key、client secret、provider secret 或私钥。扩展字段名在签名与摘要前按 kebab、snake、camel 边界 tokenization；`privateKey`、`token`、`raw_token`、`opaque_token` 等秘密/认证语义键名必须拒绝。结构名豁免按完整 schema 路径 allowlist：仅允许 `ContextEnvelope.authorization_scope`、`AsyncContextRecord.authorization_scope`、`ActorAssertion.verification_evidence.token_id_digest` 和 `ActorAssertionVerificationEvidence.token_id_digest`；extensions 或其他嵌套位置出现同名 `authorization_scope`/`token_id_digest` 仍按秘密键拒绝。结构字段的值仍须满足各自闭合 schema 与摘要约束。Envelope 只在受信内部调用链传输，不是外部客户端登录凭证。
 
 每跳接收方重新验签并检查 issuer/audience、workload key 状态、`actor.principal_digest`、`actor.execution_context_digest`、请求绑定、有效期、撤销与 freshness。`tenant_id`/`caller_id` 只从签名 `actor.principal` 读取，不得与请求参数合并。生成下一跳时只能按 5.1.2 机械衰减；任何字段无法证明为等值或更窄即拒绝，不采用“业务认为等价”的推断。
 
@@ -687,7 +687,7 @@ SHA-256("omni.foundation.resource-facts.v1" || 0x00 ||
 
 `AuthorizationScope` 为兼容既有字段名，使用 `resource_attribute_digest` 承载完整 `ResourceFacts` 摘要，不新增同义字段；实现不得把它解释为仅 `attributes` 子对象的摘要。
 
-`ActionInvocation` 是业务进程调用 LocalPEP 的内存对象，只描述真实调用，至少包含实际 `action`、实际 `resource`、`resource_facts`、实际 `operation_digest` 和 `request_payload_digest`。比较基准 `expected_scope` 是 SDK 独立验证的输入：普通执行来自已验签 Envelope，审批申请来自 SDK 按 2.3 派生的申请 scope，绝不能由业务在 ActionInvocation 中自报。业务必须从完成自身资源查询/ACL 过滤后的内存投影构造 `resource_facts`；LocalPEP 在求值前重算 `resource_attribute_digest`，必须与 expected_scope 完全相等。属性值被篡改、替换资源 ID/version、补入未声明键或保留旧 digest 时一律拒绝，不能回退到请求体、缓存、数据库二次查询或未签名旁路字段。LocalPEP 不重新查询业务数据库，只在同一调用内使用该受摘要绑定的内存投影。
+`ActionInvocation` 是业务进程调用 LocalPEP 的内存对象，只描述真实调用，至少包含实际 `action`、实际 `resource`、`resource_facts`、实际 `operation_digest` 和 `request_payload_digest`。比较输入必须是 `VerifiedAuthorizationScope`：普通执行由成功验签的 Context Envelope 生成，审批申请由受信派生器按 2.3 生成；该对象以不透明 provenance snapshot 密封，业务不得把 `dict`、普通对象、自报 `expected_scope` 或仅复算的摘要提交为比较基准。业务必须从完成自身资源查询/ACL 过滤后的内存投影构造 `resource_facts`；LocalPEP 在求值前重算 `resource_attribute_digest`，必须与 sealed scope 完全相等。属性值被篡改、替换资源 ID/version、补入未声明键或保留旧 digest 时一律拒绝，不能回退到请求体、缓存、数据库二次查询或未签名旁路字段。LocalPEP 不重新查询业务数据库，只在同一调用内使用该受摘要绑定的内存投影。
 
 `INSTANCE` 的 `resource_facts.resource_id` 必须与业务实际实例一致，且 `resource.resource_instance_digest` 必须由同一实例按业务规则导出；`COLLECTION` 的 `attributes` 只允许集合级属性，逐行属性条件必须编译进 DataScope 并在分页/计数/导出前由业务求值，不能把单行属性塞入集合 scope 绕过检查。敏感属性值只可驻留内存，禁止写入日志、审计、事件、trace、错误 detail 或 outbox；需要关联时只使用 `resource_attribute_digest`。
 
@@ -741,7 +741,7 @@ URI 的 scheme/host 小写，移除默认端口，发送前解析 dot segment；
 
 HTTP method、URI 和 body 只证明“实际传输的是哪个请求”，不证明业务 action。LocalPEP 必须使用签名 `authorization_scope.action`；相同 method/URI/body 不能借不同 handler 或调用参数切换到另一 action。
 
-semantic headers 是对象：键为小写 header 名，值为保持原始顺序的 string[]，仅去除字段值两侧 OWS。必须纳入 `content-type`（有 body 时）、`accept`、`idempotency-key`、`if-match`、`if-none-match`、`mcp-protocol-version` 及 Manifest 标记 `semantic: true` 的其他 header。禁止纳入 `authorization`、`cookie`、`set-cookie`、proxy credential 或任何 secret；这些值不得通过变通编码进入 digest 输入。多值字段不擅自逗号合并。
+semantic headers 是对象：键为小写 header 名，值为保持原始顺序的 string[]，仅去除字段值两侧 OWS。必须纳入 `content-type`（有 body 时）、`accept`、`idempotency-key`、`if-match`、`if-none-match`、`mcp-protocol-version` 及 Manifest 标记 `semantic: true` 的其他 header。禁止纳入 `authorization`、`cookie`、`set-cookie`、proxy credential 或任何 secret；字段名先按 kebab、snake 与 camel 边界 tokenization，再按 `auth`/`token`/`secret`/`credential` 等认证语义拒绝，不能依赖精确名称 allowlist。至少拒绝 `x-auth-token`、`x-access-token`、`x-api-token`；结构字段名 `authorization_scope`、`token_id_digest` 也绝不放行为 semantic header。这些值不得通过变通编码进入 digest 输入。多值字段不擅自逗号合并。
 
 | SemanticHeaders 约束 | 线值 |
 | --- | --- |
@@ -829,15 +829,19 @@ worker 执行前必须完成并全部通过：
 
 第 5 章的可执行纵切固定使用以下闭合机器对象：`ContextEnvelope`、`AuthorizationScope`、`ResourceFacts`、`ActionInvocation`、`RequestBinding`、`SemanticHeaders`、`HTTPBody`、`ReplayRecord`、`NonceRecord` 与 `AsyncContextRecord`。`FieldProjection` 复用 S03 对象。`ContextEnvelope` 是完整 Compact JWS，protected header 固定 `typ:"omni-context-envelope+jws"`，payload 是 canonical JCS `ContextEnvelope` 对象。verifier 必须通过注入 trust view 解析当前 workload key，完成 Ed25519 验签、issuer/workload/audience/key 状态与 payload 语义校验后才生成 `VerifiedContext`；本片不实现生产 TrustBundle、bootstrap 或传输入口。`context_envelope_digest_domain` 固定为 `omni.foundation.context-envelope.v1`，用于 protected header 和 payload 本地摘要，不新增线字段。
 
-`ActionInvocation.expected_scope` 不存在于 line object；比较基准必须由 verifier 从已验签 `ContextEnvelope.authorization_scope` 或后续审批派生输入独立提供。实现只允许实际 field projection 为签名投影的子集，action、resource selector、operation、payload 和完整 `ResourceFacts` 摘要必须精确相等。`ResourceFacts.attributes` 按 `ResourceDescriptor.attributes` 校验名称、required 和类型；`STRING_SET` 在摘要前按 JCS 字节排序，`NUMBER` 必须是有限 JSON number。
+`ActionInvocation.expected_scope` 不存在于 line object；比较基准必须由 verifier 从已验签 `ContextEnvelope.authorization_scope` 或后续审批派生输入密封成不透明 `VerifiedAuthorizationScope`。裸 `dict`、普通对象、自报 scope 或仅上传 `scope_digest` 均不得作为比较基准。实现只允许实际 field projection 为签名投影的子集，action、resource selector、operation、payload 和完整 `ResourceFacts` 摘要必须精确相等。`ResourceFacts.attributes` 按 `ResourceDescriptor.attributes` 校验名称、required 和类型；`STRING_SET` 在摘要前按 JCS 字节排序，`NUMBER` 必须是有限 JSON number。
 
-`HTTPBody` 在内存对象中保留 raw bytes 供同一次请求绑定使用；serialized line object、身份/授权载荷、日志、`repr`、异常、审计、事件、trace 和诊断均不得出现 raw bytes，公共 API 也不得把 raw bytes 返回为可回传凭证或可重放授权。content type、byte length、raw-byte domain digest 和受控 build/verify binding 可以安全暴露；任何空 body、digest-only 或解析后 JSON 替代都会 fail-closed。`SemanticHeaders` 保留每个 header 的值数组顺序和重复值，只裁掉字段值两侧 OWS；重复 `content-type`、空值、大小写非法名称、敏感 header、CRLF 或未与 `HTTPBody.content_type` 对齐的值均拒绝。query 必须保持原始字段顺序；同一 query field name 重复、空 query item、空 query、userinfo、fragment、backslash 和编码点段均因无法确定服务端解释而拒绝。
+Context Envelope 的 `iat`/`nbf`/`exp` 保持 schema 的 NumericDate 上界；实现转换到语言原生时间失败时，例如合法 schema 输入 `exp=253402300800` 超出 Python UTC datetime 可表示范围，必须统一返回 `invalid_request`，不得泄漏未分类 `ValueError`/`RangeError`，也不得在失败前产生副作用。
 
-`authorization_scope_digest`、`request_binding_digest`、`resource_attribute_digest` 和 `record_digest` 都是本地派生值。Envelope 与 `AsyncContextRecord` 的闭合 schema 明确拒绝 `scope_digest`；实现必须从完整对象重算，而不能用上传摘要选对象、选字段或重建授权。机械衰减还固定 `parent_scope_digest` 为父完整 scope 摘要，并拒绝 action/resource/operation/payload/facts 改变、collection/instance 替换、实例摘要改变、字段或 freshness 扩大、approval 撤销和 deadline 延长。
+`HTTPBody` 在内存对象中将 raw bytes 存入不可公开读取的私有 storage，仅供同一次受控 build/verify binding 使用；serialized line object、身份/授权载荷、日志、`repr`、异常、审计、事件、trace 和诊断均不得出现 raw bytes，公共 API 也不得提供 `raw` 字段或 getter，不得把 raw bytes 返回为可回传凭证或可重放授权。`content_type` 在全部公共构造入口执行生成 schema 的 1..256 字符上限，`byte_length` 上限 16777216；content type、byte length、raw-byte domain digest 和受控 build/verify binding 可以安全暴露；任何空 body、digest-only 或解析后 JSON 替代都会 fail-closed。`SemanticHeaders` 保留每个 header 的值数组顺序和重复值，只裁掉字段值两侧 OWS；重复 `content-type`、空值、大小写非法名称、敏感 header、CRLF 或未与 `HTTPBody.content_type` 对齐的值均拒绝。query 必须保持原始字段顺序；同一 query field name 重复、空 query item、空 query、userinfo、fragment、backslash 和编码点段均因无法确定服务端解释而拒绝。
+
+`authorization_scope_digest`、`request_binding_digest`、`resource_attribute_digest` 和 `record_digest` 都是本地派生值。Envelope 与 `AsyncContextRecord` 的闭合 schema 明确拒绝 `scope_digest`；实现必须从完整对象重算，而不能用上传摘要选对象、选字段或重建授权。摘要本身不建立 provenance：ActionInvocation 只能接受由已验证 Envelope 或受信派生器生成的不透明 `VerifiedAuthorizationScope`，不能接受线上字段、普通对象或自报摘要。机械衰减还固定 `parent_scope_digest` 为父完整 scope 摘要，并拒绝 action/resource/operation/payload/facts 改变、collection/instance 替换、实例摘要改变、字段或 freshness 扩大、approval 撤销和 deadline 延长。
 
 `ReplayGuard.consume(VerifiedContext)` 的输入类型必须是本片独立结构/绑定校验的结果；普通 `ContextEnvelope` payload 不能被直接消费。Replay owner key 是单个 `(iss,aud,jti)`，Nonce owner key 是 `(purpose,nonce)`。两者在测试 adapter 中也使用不同实例与状态表；`LOCAL_READ` 必须消费 `jti`。PUBLIC Replay 豁免只能由已验证 Context/Scope 的 `effective_freshness_class=PUBLIC_NONSECURITY`、已验证 `EffectiveActionDescriptor.effective_category=PUBLIC_NONSECURITY`，以及无 session/delegation/assertion 的 `CALLER_ONLY` ActorContext 共同派生；`ReplayGuard.consume` 不接收 allow flag 或调用方覆盖。
 
-`AsyncContextRecord.record_signatures` 使用专用 typ `omni-async-context-record+jws` 和 `omni.foundation.async-context-record.v1` protected digest domain。签名 payload 必须逐字节等于去除 `record_digest`、`record_signatures` 的 canonical record body；`record_digest` 必须等于同一 canonical body 的 domain-separated 摘要。verifier 必须通过注入 trust view 验完每个 Ed25519 签名后才接受 ActorContext/scope 事实。S04 test fixture 的 trust material 必须标记 `test_only:true`，生产 trust 为 `UNVERIFIED/UNCOVERED`；进程内 `InMemoryReplayStore`、`InMemoryNonceStore` 仅为 test adapter，明确不是跨实例、重启或灾备证据。
+`VerifiedContext` 与 `VerifiedAuthorizationScope` 的实例只承载可改写的公开投影；可信 snapshot 由语言运行时的模块私有、按对象身份索引的 registry 保存，并在 factory 登记时做 deep copy。Replay、continuation、scope restore 和 ActionInvocation 只能从 registry 读取对象身份对应的快照，不能读取公开字段或实例上可反射替换的 `snapshot`/`seal`。普通构造、`object.__new__`、替换公开字段、替换公开 scope 或反序列化生成的未登记对象均不具备 provenance；只有成功验签的 ContextFactory 可以登记 `VerifiedContext` 和 `VerifiedAuthorizationScope`。registry 条目随对象身份失效，不进入线格式、序列化、日志或持久状态。
+
+`AsyncContextRecord.record_signatures` 使用专用 typ `omni-async-context-record+jws` 和 `omni.foundation.async-context-record.v1` protected digest domain。签名 payload 必须逐字节等于去除 `record_digest`、`record_signatures` 的 canonical record body；`record_digest` 必须等于同一 canonical body 的 domain-separated 摘要。verifier 必须通过注入 trust view 验完每个 Ed25519 签名后才接受 ActorContext/scope 事实。纯记录验证与 worker restore/admission 是两个入口：restore 必须强制提供 current actor，并对 session、delegation、assertion reference 做双向 presence 比较；原值为 null 时 current 必须为 null，原值非 null 时逐字段相等，禁止恢复时新增、替换或扩展现有安全事实。S04 test fixture 的 trust material 必须标记 `test_only:true`，生产 trust 为 `UNVERIFIED/UNCOVERED`；进程内 `InMemoryReplayStore`、`InMemoryNonceStore` 仅为 test adapter，明确不是跨实例、重启或灾备证据。
 
 每个后续 hop 的 `parent_envelope_digest` 固定为 `sha256(raw ASCII bytes of parent compact JWS)`，不增加 domain separator；同时 child `authorization_scope.parent_scope_digest` 必须等于父 scope 的完整 domain-separated 摘要。实现必须保留 verified parent `VerifiedContext` 并同时校验 hop、audience、principal/session/delegation、scope 与 deadline 衰减。PUBLIC Replay 豁免不得由调用方布尔开关声明；只有已验证 scope category、已验证 `EffectiveActionDescriptor.effective_category` 与无 session/delegation/assertion 的 CALLER_ONLY ActorContext 共同成立时成立。`LOCAL_READ` 始终消费 `jti`。
 
@@ -2141,12 +2145,12 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
 | JCS 向量 | 对象键排序、Unicode、数字边界、非有限数、重复键、非法标量；semantic headers 的多值、重复值、空对象、非法 header 名和请求绑定逐字节一致 |
 | Digest preimage 向量 | ActorAssertion body 只排除 signatures，且不得包含 assertion reference/digest、顶层 identity/session/delegation 副本；AssertionExecutionFacts 验签后映射为 ExecutionContext 才加入 reference 并计算 execution digest。RootRotationProof、PolicyHead、SnapshotHead、AuditRecord、UsageRecord 必须排除自身 digest 与签名字段；EffectiveActionDescriptor、ManifestSet、RequestBinding、VerificationEvidence 的 domain、元素、nullable、排序和去重逐字节一致。ExecutionPermitRequest 逻辑摘要精确使用 `{schema,contract_version,tenant_id,caller_id,workload_id,grant_id,principal_digest,authorization_scope,idempotency_key}`，WORKLOAD subject digest 只含不可变注册描述符。自摘要进入 preimage、原始/有效 ActionDescriptor 混用、ManifestSet 任一元素变化而摘要不变、request binding 的 method/URI/body/semantic headers/operation 任一变化而摘要不变均拒绝 |
 | JWS 向量 | 合法 Ed25519、`alg:none`、错误 `kid`、内容/PolicyAttestation/FenceAttestation 用途混淆、`b64:false`、detached、未知 `crit` |
-| Envelope 向量 | audience/hop/request binding、过期、跨 actor、原始 token 注入、重复 context；合法 payload 不含 `scope_digest`，携带该额外字段拒绝，接收方只能从签名 scope 重算 |
+| Envelope 向量 | audience/hop/request binding、过期、跨 actor、原始 token 注入、重复 context；合法 payload 不含 `scope_digest`，携带该额外字段拒绝，接收方只能从签名 scope 重算；结构名豁免按完整 schema 路径生效，extensions 中伪装 `authorization_scope`/`token_id_digest` 仍拒绝 |
 | Policy/DataScope 向量 | deny 优先、审批非 allow、缺失字段、未知算子、预算边界、分页前编译；合法排序去重 `{op:"AND",args:[...]}` 与 `AND[parent,extra]` 可求值，额外 normalization 标记、`ALL`、OR/NOT 包裹父级、未排序或重复参数均拒绝 |
 | Policy 合成向量 | GLOBAL/tenant `DENY` + caller `ALLOW` 必须拒绝；目标 caller 不得出现其他 tenant 的 role/binding/permission/action/template/source；tenant A 的 RBAC 变化不得改变 tenant B 的 `rbac_input_digest`/`composition_digest`；缺少依赖、额外依赖、`composition_digest` 不匹配、同一 compiler `rbac-to-policy.v1` 但 owner/revision 不同均必须产生可区分的签名材料 |
 | Identity/RBAC 向量 | PrincipalContext 与 AssertionExecutionFacts 必须包含各自 schema/contract_version，Python/TypeScript 对完整 PrincipalContext 生成同一 canonical bytes/digest，同一 principal 两个 session 的 `principal_digest` 相同、`execution_context_digest` 不同；完整 ExecutionContext preimage 包含 schema/contract_version/assertion_reference/extensions，任一注册扩展或 issuer/key/assertion digest 改变都会改变 execution digest。ActorAssertion 只含 issuer 与 AssertionExecutionFacts，验签后由实际 JWS key 和重算 assertion digest 唯一生成 reference；顶层 issuer、实际签名 key、reference issuer/key/digest 任一不一致，或 execution_facts 与构造后 execution 的 identity/session/delegation 不一致均在 PEP/Fence 前拒绝。actor issuer 不同于两个 workload issuer 时，下游仍能仅凭签名 reference 唯一构造 FenceSource，替换 issuer/thumbprint/digest 或从 hint/issuer 列表猜测均拒绝；CALLER_ONLY/SERVER_SESSION 以 null assertion reference/digest/actor_issuer 完成 fresh/async，null reference 与非空值组合、固定占位 digest 均拒绝；未签 role hint 不改变结果；role binding 编译规则逐字节稳定；禁用 OrgUnit、membership 不变时 `ORG_UNIT_ID` 必须拒绝并推进 identity revision/epoch且 `principal_digest` 不变；`org_units` 缺失、跨 tenant 或过期均拒绝 |
 | ResourceFacts 向量 | `owner_id` 实际为 u1 时 allow、u2 时 deny；篡改 `attributes` 但保留旧 `resource_attribute_digest`、替换 `resource_id`/`version`、补入未声明键均拒绝；敏感值不得出现在日志/审计/事件/trace |
-| AuthorizationScope 向量 | ActionInvocation 只描述真实 action/resource/ResourceFacts/operation/payload，expected_scope 只能来自签名 Envelope 或 SDK 派生，业务自报比较基准拒绝；action A 包络不得被 B 调用；collection→instance、instance→collection、实例替换、DataScope/字段扩大、deadline 延长、depth 增加均拒绝；实例粒度变化只能重新完成首跳授权 |
+| AuthorizationScope 向量 | ActionInvocation 只描述真实 action/resource/ResourceFacts/operation/payload，比较基准只能是已验证 Envelope 或受信派生器生成的 `VerifiedAuthorizationScope`；裸 dict/普通对象、业务自报 scope/摘要、read Envelope 搭配自报 write invocation 均拒绝；action A 包络不得被 B 调用；collection→instance、instance→collection、实例替换、DataScope/字段扩大、deadline 延长、depth 增加均拒绝；实例粒度变化只能重新完成首跳授权 |
 | Fence 向量 | 响应缺完整 PolicyBundle/FenceAttestation/trust/exact identity facts/RegistrationFacts 时拒绝；带 `effect`/`deny_code`/`matched_rule_ids`/`policy_attestation` 等字段按完整性错误拒绝；同一响应用于第二操作拒绝 |
 | FenceAttestation 向量 | 合法 fence 不得因无法重算完整 `identity_snapshot_digest` 被误拒；policy/trust/revocation/identity facts/registration facts 任一组件摘要不匹配必须拒绝；篡改 `identity_facts` 或 `registration_facts` 但保留旧组件摘要必须拒绝；request/nonce/head/epoch/time 任一不匹配拒绝 |
 | Registration 向量 | 局部 RegistrationFacts 切片必须覆盖 Manifest 四态 read、仅双方 ACTIVE execute、workload 无 ACCEPTED、未知/缺失状态、额外字段、exact digest、EffectiveActionDescriptor/request workload 绑定、绑定参数语法、错误分类与拒绝无副作用；完整路径另覆盖撤销 Manifest 但不重编译策略时 fresh action 必须拒绝；Manifest/workload 非 ACTIVE 拒绝；先撤销 M 再追加 1000 条以上其他撤销后，无缓存实例仍凭完整 RegistrationSnapshot 拒绝最早和最新撤销；缺 RegistrationSnapshot/coverage 不得 ready。无业务 actor/operation 时可凭完整快照和 attestation 完成 readiness，不得伪造 fence；具体 fresh 才另取 RegistrationFacts。view 撤销只阻断 Portal，普通与 fresh API 结果不变 |
@@ -2155,7 +2159,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
 | Attestation/Nonce 向量 | 两实现 AttestationRequest/FenceRequest digest 逐字节一致；客户端自选 digest、额外 issuer/audience/observed head/request_digest、nonce 重用、跨 workload/agent、旧响应、跨实例/重启 nonce 重放均拒绝；仅 Wire 字段的 golden AttestationRequest 可刷新，SDK 本地 digest 只用于核对响应 |
 | Effective risk 向量 | LOCAL_WRITE 被规则/Hook 要求审批时，未提升 CRITICAL、未绑定模板/OA 的发布会拒绝；Fence/Approval 使用 declared category 时拒绝。descriptor 已提升后，无论条件是否命中都不得由 SDK 按请求降级为 LOCAL；缺模板/OA 或求值顺序绕过提升均拒绝 |
 | Permit 向量 | GetCurrent 不扣次；首次 fence→无副作用准备→第二次 fence→签发/恢复 Permit→同事务登记→CAS→发送的顺序完整；第二次前签发拒绝。EXHAUSTED+匹配有效 Permit 可恢复/发送，EXHAUSTED+无 Permit/第二 Permit/撤销/过期拒绝；Permit 绑定消费后 grant_digest，不携带额外 scope_digest 字段。首个响应全部丢失且客户端不知 permit_id 时，必须先以原 Grant/原幂等键/逻辑 operation 调用只读发现接口取得原 Permit 与消费后 Grant，再以新 nonce/request_id/grant_digest/fence_proof 和原逻辑身份恢复原响应且计数保持 1，通用 body digest 不得提前拒绝；发现接口不得扣次、创建写幂等记录或放行执行，旧 nonce、换键、同键不同 operation/scope 拒绝。一个 Permit 只有一个 send_owner_id 和一个逻辑发送流程：可验证同 permit_id 幂等的 provider 允许同 owner 有界同键传输重试，非幂等 provider 超时零第二次发送，跨 owner/permit/payload 或重启后直接重试均拒绝。provider 成功/明确失败统一进入 SENT 并分别记录 SUCCEEDED/FAILED，超时进入 OUTCOME_UNKNOWN/UNKNOWN，终态后换 Permit 或二次发送拒绝 |
-| Async 向量 | 带 `scope_digest` 字段的记录必须 schema 拒绝；worker 从 `authorization_scope` 重算的 scope digest 必须与父 scope/新 Envelope 一致；队列篡改 action/resource/DataScope/字段投影、缺 principal/execution/deadline、原 deadline 过期均拒绝。REGISTERED 同 operation 经 fresh 沿用原 Permit；跨 operation、过期、SEND_STARTED/SENT/OUTCOME_UNKNOWN 后复用或换发拒绝；新 operation 使用旧 Grant 拒绝；FRESH 不创建 Permit |
+| Async 向量 | 纯记录验证与强制 current actor 的 restore/admission 分离；带 `scope_digest` 字段的记录必须 schema 拒绝；worker 从 `authorization_scope` 重算的 scope digest 必须与父 scope/新 Envelope 一致；session/delegation/assertion reference 必须双向 presence 相等，原 null 新增非 null 拒绝，已有值逐字段相等；队列篡改 action/resource/DataScope/字段投影、缺 principal/execution/deadline、原 deadline 过期均拒绝。REGISTERED 同 operation 经 fresh 沿用原 Permit；跨 operation、过期、SEND_STARTED/SENT/OUTCOME_UNKNOWN 后复用或换发拒绝；新 operation 使用旧 Grant 拒绝；FRESH 不创建 Permit |
 | Replay 向量 | 同一 jti 在两个实例/重启后、LOCAL_READ 重放、同 jti 异 binding 均拒绝；业务幂等重试必须新 jti + 同 Idempotency-Key；Store 不可用 fail-closed |
 | Error 向量 | 同一 resource ID 的“无权/不存在/跨 tenant”状态码、body schema、固定 detail、关键 header 与处理边界一致；`error_code` 不形成 oracle |
 | Event 向量 | 重复、乱序、gap、replay、跨 aggregate、同 sequence 不同 digest |
@@ -30028,6 +30032,431 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
             "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
           }
         }
+      },
+      "signed_context": "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmNvbnRleHQtZW52ZWxvcGUudjEiLCJraWQiOiJjb250ZXh0LWVudmVsb3BlLXRlc3QxIiwidHlwIjoib21uaS1jb250ZXh0LWVudmVsb3BlK2p3cyJ9.eyJhY3RvciI6eyJjb250cmFjdF92ZXJzaW9uIjoiMS4wIiwiZXhlY3V0aW9uIjp7ImFzc2VydGlvbl9yZWZlcmVuY2UiOm51bGwsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkZWxlZ2F0aW9uIjpudWxsLCJleHRlbnNpb25zIjp7fSwiaWRlbnRpdHlfZXBvY2giOiIyIiwiaWRlbnRpdHlfcmV2aXNpb24iOiIxMSIsInByaW5jaXBhbF9kaWdlc3QiOiJzaGEyNTY6MTUwM2M2NTk2YjQ4YjAyZGE0NmMxNDQ5ZTdhNDQ3MjZiNDNkYTE0NWJlNmVhMTMwODBiZDYwNDA3YzViOWY4ZiIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5leGVjdXRpb24tY29udGV4dC52MSIsInNlc3Npb24iOm51bGx9LCJleGVjdXRpb25fY29udGV4dF9kaWdlc3QiOiJzaGEyNTY6MDg5YWM2OGYxYjlhZDBmYjFiOGZkNWFkNWM3MWRhMDAwOGJjNGViMzNhMTFiNzZlMDExMjE5MzlmY2QzNDMyOCIsInByaW5jaXBhbCI6eyJhY3Rvcl9raW5kIjoiQ0FMTEVSX09OTFkiLCJjYWxsZXJfaWQiOiJjYWxsZXItZG9jIiwiY2xpZW50Ijp7ImNsaWVudF9pZCI6ImNsaWVudC1kb2MiLCJtYXBwaW5nX2lkIjoibWFwcGluZy1kb2MifSwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImVuZF91c2VyIjpudWxsLCJleHRlbnNpb25zIjp7fSwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLnByaW5jaXBhbC1jb250ZXh0LnYxIiwidGVuYW50X2lkIjoidGVuYW50LWEifSwicHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1NjoxNTAzYzY1OTZiNDhiMDJkYTQ2YzE0NDllN2E0NDcyNmI0M2RhMTQ1YmU2ZWExMzA4MGJkNjA0MDdjNWI5ZjhmIiwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLmFjdG9yLWNvbnRleHQudjEifSwiYXNzZXJ0aW9uX2RpZ2VzdCI6bnVsbCwiYXVkIjpbImh0dHBzOi8vZm91bmRhdGlvbi5leGFtcGxlLnRlc3QiXSwiYXV0aG9yaXphdGlvbl9zY29wZSI6eyJhY3Rpb24iOiJ1cm46b21uaTphY3Rpb246ZG9jdW1lbnRzOnJlYWQiLCJhcHByb3ZhbF9yZXF1aXJlZCI6ZmFsc2UsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkYXRhX3Njb3BlIjpudWxsLCJkYXRhX3Njb3BlX2RpZ2VzdCI6bnVsbCwiZWZmZWN0aXZlX2ZyZXNobmVzc19jbGFzcyI6IkxPQ0FMX1JFQUQiLCJmaWVsZF9wcm9qZWN0aW9uIjp7ImZpZWxkcyI6WyJ0aXRsZSIsIm93bmVyX2lkIl19LCJmaWVsZF9wcm9qZWN0aW9uX2RpZ2VzdCI6InNoYTI1NjpjNWI1ZmFiZThiMTQ0MTI5OWRmMGRlZjkzNGZmZTU1NDhkN2I3YWVjMDViMTM4NzYzMmNmZTkxZDA0ZjgxOWU4Iiwibm90X2FmdGVyIjoiMjAyNC0wMS0wMVQwMDowMToyMC4wMDBaIiwib3BlcmF0aW9uX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwicGFyZW50X3Njb3BlX2RpZ2VzdCI6bnVsbCwicmVxdWVzdF9wYXlsb2FkX2RpZ2VzdCI6InNoYTI1NjozMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzIiwicmVzb3VyY2UiOnsicmVzb3VyY2VfdHlwZSI6InVybjpvbW5pOnJlc291cmNlOmRvY3VtZW50czpkb2N1bWVudCIsInNlbGVjdG9yIjp7ImtpbmQiOiJJTlNUQU5DRSIsInJlc291cmNlX2luc3RhbmNlX2RpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIn19LCJyZXNvdXJjZV9hdHRyaWJ1dGVfZGlnZXN0Ijoic2hhMjU2OjZjODY2ZTM1OGMxYTE0NzhhNDQ5NTQ1MmJkNGM5MGE3ZmQ0NmEwNjQ4ZmM3OTg2OTY0NDVkN2EzY2RkMWQ3ZDIiLCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uYXV0aG9yaXphdGlvbi1zY29wZS52MSJ9LCJleHAiOjE3MDQwNjczMTAsImV4dGVuc2lvbnMiOnt9LCJmZW5jZV9lcG9jaCI6bnVsbCwiaG9wIjowLCJpYXQiOjE3MDQwNjcyMDAsImlkZW50aXR5X3JldmlzaW9uIjoiMTEiLCJpc3MiOiJodHRwczovL3dvcmtsb2FkLWlzc3Vlci5leGFtcGxlLnRlc3QiLCJqdGkiOiJjb250ZXh0LXJlcXVlc3Qtb25lIiwibmJmIjoxNzA0MDY3MjAwLCJub3RfYWZ0ZXIiOiIyMDI0LTAxLTAxVDAwOjAxOjMwLjAwMFoiLCJwYXJlbnRfZW52ZWxvcGVfZGlnZXN0IjpudWxsLCJwb2xpY3lfcmV2aXNpb24iOiIxMiIsInJlcXVlc3RfYmluZGluZyI6eyJib2R5X2RpZ2VzdCI6InNoYTI1Njo5MjMyNDU3ZDg5YzM0ZGNiZmE1MjVmODY3MWFkNmFjNjEwZWJkMTU5ZDdiNjRjMDBiZmNlM2UwZDY4NGRiNjU1IiwibWV0aG9kIjoiR0VUIiwib3BlcmF0aW9uX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwic2VtYW50aWNfaGVhZGVyc19kaWdlc3QiOiJzaGEyNTY6NTEwZGU0OWEzOTllODA5Mzk4NzZhZGE2Y2FlN2YxNWUwZjljMzg3YzVmOWViNGQwMTE0OWEyYWQwZTFkYmNmMCIsInVyaSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdC92MS9kb2N1bWVudHM_ej0xJmE9MiJ9LCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uY29udGV4dC1lbnZlbG9wZS52MSIsInN1YiI6Indvcmtsb2FkLWRvY3VtZW50IiwidHJhY2VwYXJlbnQiOiIwMC0xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMS0yMjIyMjIyMjIyMjIyMjIyLTAxIiwidHJ1c3RfcmV2aXNpb24iOiIxMyJ9.-DT1o-d_MWCMyMA12v617xTpQskqj1lC7g3mZ0HmNs1olhlzVy8XPRLA0JLQ22IwMe6IHVXxwKbgjLIfHV8tBA",
+      "async_actor": {
+        "schema": "omni.foundation.actor-context.v1",
+        "contract_version": "1.0",
+        "principal": {
+          "schema": "omni.foundation.principal-context.v1",
+          "contract_version": "1.0",
+          "tenant_id": "tenant-a",
+          "caller_id": "caller-doc",
+          "actor_kind": "END_USER",
+          "client": {
+            "client_id": "client-doc",
+            "mapping_id": "mapping-alice"
+          },
+          "end_user": {
+            "user_id": "user-alice",
+            "membership_id": "membership-alice",
+            "org_unit_ids": [
+              "org-a"
+            ]
+          },
+          "extensions": {}
+        },
+        "execution": {
+          "schema": "omni.foundation.execution-context.v1",
+          "contract_version": "1.0",
+          "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+          "session": {
+            "session_id": "session-alice",
+            "session_epoch": "3",
+            "session_revision": "7",
+            "state": "ACTIVE"
+          },
+          "delegation": null,
+          "assertion_reference": null,
+          "identity_revision": "11",
+          "identity_epoch": "2",
+          "extensions": {}
+        },
+        "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+        "execution_context_digest": "sha256:407503244d79424a7be4978f35077e27f212a10056ebf3fa68694395f91d187b"
+      },
+      "actor_with_delegation": {
+        "schema": "omni.foundation.actor-context.v1",
+        "contract_version": "1.0",
+        "principal": {
+          "schema": "omni.foundation.principal-context.v1",
+          "contract_version": "1.0",
+          "tenant_id": "tenant-a",
+          "caller_id": "caller-doc",
+          "actor_kind": "END_USER",
+          "client": {
+            "client_id": "client-doc",
+            "mapping_id": "mapping-alice"
+          },
+          "end_user": {
+            "user_id": "user-alice",
+            "membership_id": "membership-alice",
+            "org_unit_ids": [
+              "org-a"
+            ]
+          },
+          "extensions": {}
+        },
+        "execution": {
+          "schema": "omni.foundation.execution-context.v1",
+          "contract_version": "1.0",
+          "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+          "session": {
+            "session_id": "session-alice",
+            "session_epoch": "3",
+            "session_revision": "7",
+            "state": "ACTIVE"
+          },
+          "delegation": {
+            "root_delegation_id": "delegation-root",
+            "leaf_delegation_id": "delegation-leaf",
+            "leaf_grant_digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+            "remaining_depth": 0,
+            "chain_digest": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+            "chain_refs": [
+              {
+                "delegation_id": "delegation-leaf",
+                "delegation_revision": "1",
+                "state": "ACTIVE"
+              }
+            ]
+          },
+          "assertion_reference": null,
+          "identity_revision": "11",
+          "identity_epoch": "2",
+          "extensions": {}
+        },
+        "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+        "execution_context_digest": "sha256:024674d268227dd943b2f65c74eb1755efcb498e43fee606d065eb19315ceaae"
+      },
+      "actor_with_assertion": {
+        "schema": "omni.foundation.actor-context.v1",
+        "contract_version": "1.0",
+        "principal": {
+          "schema": "omni.foundation.principal-context.v1",
+          "contract_version": "1.0",
+          "tenant_id": "tenant-a",
+          "caller_id": "caller-doc",
+          "actor_kind": "END_USER",
+          "client": {
+            "client_id": "client-doc",
+            "mapping_id": "mapping-alice"
+          },
+          "end_user": {
+            "user_id": "user-alice",
+            "membership_id": "membership-alice",
+            "org_unit_ids": [
+              "org-a"
+            ]
+          },
+          "extensions": {}
+        },
+        "execution": {
+          "schema": "omni.foundation.execution-context.v1",
+          "contract_version": "1.0",
+          "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+          "session": {
+            "session_id": "session-alice",
+            "session_epoch": "3",
+            "session_revision": "7",
+            "state": "ACTIVE"
+          },
+          "delegation": null,
+          "assertion_reference": {
+            "actor_issuer": "https://issuer.actor.example.test",
+            "actor_issuer_key_thumbprint": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "assertion_digest": "sha256:8888888888888888888888888888888888888888888888888888888888888888"
+          },
+          "identity_revision": "11",
+          "identity_epoch": "2",
+          "extensions": {}
+        },
+        "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+        "execution_context_digest": "sha256:0cb819c28402b067cb786145f93477e85edca0a7f19cb1fe5cb009928e6ca3e1"
+      },
+      "async_end_user_record": {
+        "schema": "omni.foundation.async-context-record.v1",
+        "contract_version": "1.0",
+        "record_id": "record-one",
+        "record_issued_at": "2024-01-01T00:00:10.000Z",
+        "actor": {
+          "schema": "omni.foundation.actor-context.v1",
+          "contract_version": "1.0",
+          "principal": {
+            "schema": "omni.foundation.principal-context.v1",
+            "contract_version": "1.0",
+            "tenant_id": "tenant-a",
+            "caller_id": "caller-doc",
+            "actor_kind": "END_USER",
+            "client": {
+              "client_id": "client-doc",
+              "mapping_id": "mapping-alice"
+            },
+            "end_user": {
+              "user_id": "user-alice",
+              "membership_id": "membership-alice",
+              "org_unit_ids": [
+                "org-a"
+              ]
+            },
+            "extensions": {}
+          },
+          "execution": {
+            "schema": "omni.foundation.execution-context.v1",
+            "contract_version": "1.0",
+            "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+            "session": {
+              "session_id": "session-alice",
+              "session_epoch": "3",
+              "session_revision": "7",
+              "state": "ACTIVE"
+            },
+            "delegation": null,
+            "assertion_reference": null,
+            "identity_revision": "11",
+            "identity_epoch": "2",
+            "extensions": {}
+          },
+          "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+          "execution_context_digest": "sha256:407503244d79424a7be4978f35077e27f212a10056ebf3fa68694395f91d187b"
+        },
+        "authorization_scope": {
+          "schema": "omni.foundation.authorization-scope.v1",
+          "contract_version": "1.0",
+          "action": "urn:omni:action:documents:read",
+          "resource": {
+            "resource_type": "urn:omni:resource:documents:document",
+            "selector": {
+              "kind": "INSTANCE",
+              "resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+            }
+          },
+          "data_scope": null,
+          "data_scope_digest": null,
+          "field_projection": {
+            "fields": [
+              "title",
+              "owner_id"
+            ]
+          },
+          "field_projection_digest": "sha256:c5b5fabe8b1441299df0def934ffe5548d7b7aec05b1387632cfe91d04f819e8",
+          "effective_freshness_class": "LOCAL_READ",
+          "approval_required": false,
+          "not_after": "2024-01-01T00:01:20.000Z",
+          "operation_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+          "request_payload_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+          "resource_attribute_digest": "sha256:6c866e358c1a1478a4495452bd4c90a7fd46a0648fc798696445d7a3cdd1d7d2",
+          "parent_scope_digest": null
+        },
+        "assertion_digest": null,
+        "request_binding_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+        "original_workload_id": "workload-document",
+        "original_not_after": "2024-01-01T00:01:30.000Z",
+        "approval_ref": null,
+        "permit_ref": null,
+        "policy_revision": "12",
+        "trust_revision": "13",
+        "extensions": {},
+        "record_digest": "sha256:5daa574a7dfe5cb367a2bfa5cf351297d34100d3feb9a6ccf218e79838e62e39",
+        "record_signatures": [
+          "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmFzeW5jLWNvbnRleHQtcmVjb3JkLnYxIiwia2lkIjoiYXN5bmMtcmVjb3JkLXRlc3QxIiwidHlwIjoib21uaS1hc3luYy1jb250ZXh0LXJlY29yZCtqd3MifQ.eyJhY3RvciI6eyJjb250cmFjdF92ZXJzaW9uIjoiMS4wIiwiZXhlY3V0aW9uIjp7ImFzc2VydGlvbl9yZWZlcmVuY2UiOm51bGwsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkZWxlZ2F0aW9uIjpudWxsLCJleHRlbnNpb25zIjp7fSwiaWRlbnRpdHlfZXBvY2giOiIyIiwiaWRlbnRpdHlfcmV2aXNpb24iOiIxMSIsInByaW5jaXBhbF9kaWdlc3QiOiJzaGEyNTY6NGRmYTNjMTFmYjhjYzk2MmM0NzQ4M2JkZGE3MTM0Y2MwZjc3ODgxMWJlMTUzMmIxMjI5M2Y3ODc3MDViYmIwZCIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5leGVjdXRpb24tY29udGV4dC52MSIsInNlc3Npb24iOnsic2Vzc2lvbl9lcG9jaCI6IjMiLCJzZXNzaW9uX2lkIjoic2Vzc2lvbi1hbGljZSIsInNlc3Npb25fcmV2aXNpb24iOiI3Iiwic3RhdGUiOiJBQ1RJVkUifX0sImV4ZWN1dGlvbl9jb250ZXh0X2RpZ2VzdCI6InNoYTI1Njo0MDc1MDMyNDRkNzk0MjRhN2JlNDk3OGYzNTA3N2UyN2YyMTJhMTAwNTZlYmYzZmE2ODY5NDM5NWY5MWQxODdiIiwicHJpbmNpcGFsIjp7ImFjdG9yX2tpbmQiOiJFTkRfVVNFUiIsImNhbGxlcl9pZCI6ImNhbGxlci1kb2MiLCJjbGllbnQiOnsiY2xpZW50X2lkIjoiY2xpZW50LWRvYyIsIm1hcHBpbmdfaWQiOiJtYXBwaW5nLWFsaWNlIn0sImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJlbmRfdXNlciI6eyJtZW1iZXJzaGlwX2lkIjoibWVtYmVyc2hpcC1hbGljZSIsIm9yZ191bml0X2lkcyI6WyJvcmctYSJdLCJ1c2VyX2lkIjoidXNlci1hbGljZSJ9LCJleHRlbnNpb25zIjp7fSwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLnByaW5jaXBhbC1jb250ZXh0LnYxIiwidGVuYW50X2lkIjoidGVuYW50LWEifSwicHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1Njo0ZGZhM2MxMWZiOGNjOTYyYzQ3NDgzYmRkYTcxMzRjYzBmNzc4ODExYmUxNTMyYjEyMjkzZjc4NzcwNWJiYjBkIiwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLmFjdG9yLWNvbnRleHQudjEifSwiYXBwcm92YWxfcmVmIjpudWxsLCJhc3NlcnRpb25fZGlnZXN0IjpudWxsLCJhdXRob3JpemF0aW9uX3Njb3BlIjp7ImFjdGlvbiI6InVybjpvbW5pOmFjdGlvbjpkb2N1bWVudHM6cmVhZCIsImFwcHJvdmFsX3JlcXVpcmVkIjpmYWxzZSwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImRhdGFfc2NvcGUiOm51bGwsImRhdGFfc2NvcGVfZGlnZXN0IjpudWxsLCJlZmZlY3RpdmVfZnJlc2huZXNzX2NsYXNzIjoiTE9DQUxfUkVBRCIsImZpZWxkX3Byb2plY3Rpb24iOnsiZmllbGRzIjpbIm93bmVyX2lkIiwidGl0bGUiXX0sImZpZWxkX3Byb2plY3Rpb25fZGlnZXN0Ijoic2hhMjU2OmM1YjVmYWJlOGIxNDQxMjk5ZGYwZGVmOTM0ZmZlNTU0OGQ3YjdhZWMwNWIxMzg3NjMyY2ZlOTFkMDRmODE5ZTgiLCJub3RfYWZ0ZXIiOiIyMDI0LTAxLTAxVDAwOjAxOjIwLjAwMFoiLCJvcGVyYXRpb25fZGlnZXN0Ijoic2hhMjU2OjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIiLCJwYXJlbnRfc2NvcGVfZGlnZXN0IjpudWxsLCJyZXF1ZXN0X3BheWxvYWRfZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMiLCJyZXNvdXJjZSI6eyJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6ZG9jdW1lbnRzOmRvY3VtZW50Iiwic2VsZWN0b3IiOnsia2luZCI6IklOU1RBTkNFIiwicmVzb3VyY2VfaW5zdGFuY2VfZGlnZXN0Ijoic2hhMjU2OjExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEifX0sInJlc291cmNlX2F0dHJpYnV0ZV9kaWdlc3QiOiJzaGEyNTY6NmM4NjZlMzU4YzFhMTQ3OGE0NDk1NDUyYmQ0YzkwYTdmZDQ2YTA2NDhmYzc5ODY5NjQ0NWQ3YTNjZGQxZDdkMiIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5hdXRob3JpemF0aW9uLXNjb3BlLnYxIn0sImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJleHRlbnNpb25zIjp7fSwib3JpZ2luYWxfbm90X2FmdGVyIjoiMjAyNC0wMS0wMVQwMDowMTozMC4wMDBaIiwib3JpZ2luYWxfd29ya2xvYWRfaWQiOiJ3b3JrbG9hZC1kb2N1bWVudCIsInBlcm1pdF9yZWYiOm51bGwsInBvbGljeV9yZXZpc2lvbiI6IjEyIiwicmVjb3JkX2lkIjoicmVjb3JkLW9uZSIsInJlY29yZF9pc3N1ZWRfYXQiOiIyMDI0LTAxLTAxVDAwOjAwOjEwLjAwMFoiLCJyZXF1ZXN0X2JpbmRpbmdfZGlnZXN0Ijoic2hhMjU2OjU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTUiLCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uYXN5bmMtY29udGV4dC1yZWNvcmQudjEiLCJ0cnVzdF9yZXZpc2lvbiI6IjEzIn0.1DDDUnvlKdbGsDpVcUr44s4r1pKa53Ck0sn2Pi9asomO5mrCVBEnZufdg62m5Axg8rC91c7K8ItsV_eI2BlrBw"
+        ]
+      },
+      "actor_with_changed_session_revision": {
+        "schema": "omni.foundation.actor-context.v1",
+        "contract_version": "1.0",
+        "principal": {
+          "schema": "omni.foundation.principal-context.v1",
+          "contract_version": "1.0",
+          "tenant_id": "tenant-a",
+          "caller_id": "caller-doc",
+          "actor_kind": "END_USER",
+          "client": {
+            "client_id": "client-doc",
+            "mapping_id": "mapping-alice"
+          },
+          "end_user": {
+            "user_id": "user-alice",
+            "membership_id": "membership-alice",
+            "org_unit_ids": [
+              "org-a"
+            ]
+          },
+          "extensions": {}
+        },
+        "execution": {
+          "schema": "omni.foundation.execution-context.v1",
+          "contract_version": "1.0",
+          "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+          "session": {
+            "session_id": "session-alice",
+            "session_epoch": "3",
+            "session_revision": "8",
+            "state": "ACTIVE"
+          },
+          "delegation": null,
+          "assertion_reference": null,
+          "identity_revision": "11",
+          "identity_epoch": "2",
+          "extensions": {}
+        },
+        "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+        "execution_context_digest": "sha256:be77fab7d5e65a2b5cb6a75f8aaa5e045ec579b2bee4537943637c620a62ee59"
+      },
+      "actor_with_reduced_delegation": {
+        "schema": "omni.foundation.actor-context.v1",
+        "contract_version": "1.0",
+        "principal": {
+          "schema": "omni.foundation.principal-context.v1",
+          "contract_version": "1.0",
+          "tenant_id": "tenant-a",
+          "caller_id": "caller-doc",
+          "actor_kind": "END_USER",
+          "client": {
+            "client_id": "client-doc",
+            "mapping_id": "mapping-alice"
+          },
+          "end_user": {
+            "user_id": "user-alice",
+            "membership_id": "membership-alice",
+            "org_unit_ids": [
+              "org-a"
+            ]
+          },
+          "extensions": {}
+        },
+        "execution": {
+          "schema": "omni.foundation.execution-context.v1",
+          "contract_version": "1.0",
+          "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+          "session": {
+            "session_id": "session-alice",
+            "session_epoch": "3",
+            "session_revision": "7",
+            "state": "ACTIVE"
+          },
+          "delegation": {
+            "root_delegation_id": "delegation-root",
+            "leaf_delegation_id": "delegation-leaf",
+            "leaf_grant_digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+            "remaining_depth": 0,
+            "chain_digest": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+            "chain_refs": [
+              {
+                "delegation_id": "delegation-leaf",
+                "delegation_revision": "1",
+                "state": "ACTIVE"
+              }
+            ]
+          },
+          "assertion_reference": null,
+          "identity_revision": "11",
+          "identity_epoch": "2",
+          "extensions": {}
+        },
+        "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+        "execution_context_digest": "sha256:024674d268227dd943b2f65c74eb1755efcb498e43fee606d065eb19315ceaae"
+      },
+      "async_delegation_depth_record": {
+        "schema": "omni.foundation.async-context-record.v1",
+        "contract_version": "1.0",
+        "record_id": "record-one",
+        "record_issued_at": "2024-01-01T00:00:10.000Z",
+        "actor": {
+          "schema": "omni.foundation.actor-context.v1",
+          "contract_version": "1.0",
+          "principal": {
+            "schema": "omni.foundation.principal-context.v1",
+            "contract_version": "1.0",
+            "tenant_id": "tenant-a",
+            "caller_id": "caller-doc",
+            "actor_kind": "END_USER",
+            "client": {
+              "client_id": "client-doc",
+              "mapping_id": "mapping-alice"
+            },
+            "end_user": {
+              "user_id": "user-alice",
+              "membership_id": "membership-alice",
+              "org_unit_ids": [
+                "org-a"
+              ]
+            },
+            "extensions": {}
+          },
+          "execution": {
+            "schema": "omni.foundation.execution-context.v1",
+            "contract_version": "1.0",
+            "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+            "session": {
+              "session_id": "session-alice",
+              "session_epoch": "3",
+              "session_revision": "7",
+              "state": "ACTIVE"
+            },
+            "delegation": {
+              "root_delegation_id": "delegation-root",
+              "leaf_delegation_id": "delegation-leaf",
+              "leaf_grant_digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+              "remaining_depth": 1,
+              "chain_digest": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+              "chain_refs": [
+                {
+                  "delegation_id": "delegation-leaf",
+                  "delegation_revision": "1",
+                  "state": "ACTIVE"
+                }
+              ]
+            },
+            "assertion_reference": null,
+            "identity_revision": "11",
+            "identity_epoch": "2",
+            "extensions": {}
+          },
+          "principal_digest": "sha256:4dfa3c11fb8cc962c47483bdda7134cc0f778811be1532b12293f787705bbb0d",
+          "execution_context_digest": "sha256:2833df89df7dc534669a676f1d30d8aa456687a1be37f33fa336251257bfea0c"
+        },
+        "authorization_scope": {
+          "schema": "omni.foundation.authorization-scope.v1",
+          "contract_version": "1.0",
+          "action": "urn:omni:action:documents:read",
+          "resource": {
+            "resource_type": "urn:omni:resource:documents:document",
+            "selector": {
+              "kind": "INSTANCE",
+              "resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+            }
+          },
+          "data_scope": null,
+          "data_scope_digest": null,
+          "field_projection": {
+            "fields": [
+              "title",
+              "owner_id"
+            ]
+          },
+          "field_projection_digest": "sha256:c5b5fabe8b1441299df0def934ffe5548d7b7aec05b1387632cfe91d04f819e8",
+          "effective_freshness_class": "LOCAL_READ",
+          "approval_required": false,
+          "not_after": "2024-01-01T00:01:20.000Z",
+          "operation_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+          "request_payload_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+          "resource_attribute_digest": "sha256:6c866e358c1a1478a4495452bd4c90a7fd46a0648fc798696445d7a3cdd1d7d2",
+          "parent_scope_digest": null
+        },
+        "assertion_digest": null,
+        "request_binding_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+        "original_workload_id": "workload-document",
+        "original_not_after": "2024-01-01T00:01:30.000Z",
+        "approval_ref": null,
+        "permit_ref": null,
+        "policy_revision": "12",
+        "trust_revision": "13",
+        "extensions": {},
+        "record_digest": "sha256:7532c205d3babe39b44b692f332de5d7e9c00ca9ed80d8bdfcecc7f417c6425f",
+        "record_signatures": [
+          "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmFzeW5jLWNvbnRleHQtcmVjb3JkLnYxIiwia2lkIjoiYXN5bmMtcmVjb3JkLXRlc3QxIiwidHlwIjoib21uaS1hc3luYy1jb250ZXh0LXJlY29yZCtqd3MifQ.eyJhY3RvciI6eyJjb250cmFjdF92ZXJzaW9uIjoiMS4wIiwiZXhlY3V0aW9uIjp7ImFzc2VydGlvbl9yZWZlcmVuY2UiOm51bGwsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkZWxlZ2F0aW9uIjp7ImNoYWluX2RpZ2VzdCI6InNoYTI1Njo3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3IiwiY2hhaW5fcmVmcyI6W3siZGVsZWdhdGlvbl9pZCI6ImRlbGVnYXRpb24tbGVhZiIsImRlbGVnYXRpb25fcmV2aXNpb24iOiIxIiwic3RhdGUiOiJBQ1RJVkUifV0sImxlYWZfZGVsZWdhdGlvbl9pZCI6ImRlbGVnYXRpb24tbGVhZiIsImxlYWZfZ3JhbnRfZGlnZXN0Ijoic2hhMjU2OjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjYiLCJyZW1haW5pbmdfZGVwdGgiOjEsInJvb3RfZGVsZWdhdGlvbl9pZCI6ImRlbGVnYXRpb24tcm9vdCJ9LCJleHRlbnNpb25zIjp7fSwiaWRlbnRpdHlfZXBvY2giOiIyIiwiaWRlbnRpdHlfcmV2aXNpb24iOiIxMSIsInByaW5jaXBhbF9kaWdlc3QiOiJzaGEyNTY6NGRmYTNjMTFmYjhjYzk2MmM0NzQ4M2JkZGE3MTM0Y2MwZjc3ODgxMWJlMTUzMmIxMjI5M2Y3ODc3MDViYmIwZCIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5leGVjdXRpb24tY29udGV4dC52MSIsInNlc3Npb24iOnsic2Vzc2lvbl9lcG9jaCI6IjMiLCJzZXNzaW9uX2lkIjoic2Vzc2lvbi1hbGljZSIsInNlc3Npb25fcmV2aXNpb24iOiI3Iiwic3RhdGUiOiJBQ1RJVkUifX0sImV4ZWN1dGlvbl9jb250ZXh0X2RpZ2VzdCI6InNoYTI1NjoyODMzZGY4OWRmN2RjNTM0NjY5YTY3NmYxZDMwZDhhYTQ1NjY4N2ExYmUzN2YzM2ZhMzM2MjUxMjU3YmZlYTBjIiwicHJpbmNpcGFsIjp7ImFjdG9yX2tpbmQiOiJFTkRfVVNFUiIsImNhbGxlcl9pZCI6ImNhbGxlci1kb2MiLCJjbGllbnQiOnsiY2xpZW50X2lkIjoiY2xpZW50LWRvYyIsIm1hcHBpbmdfaWQiOiJtYXBwaW5nLWFsaWNlIn0sImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJlbmRfdXNlciI6eyJtZW1iZXJzaGlwX2lkIjoibWVtYmVyc2hpcC1hbGljZSIsIm9yZ191bml0X2lkcyI6WyJvcmctYSJdLCJ1c2VyX2lkIjoidXNlci1hbGljZSJ9LCJleHRlbnNpb25zIjp7fSwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLnByaW5jaXBhbC1jb250ZXh0LnYxIiwidGVuYW50X2lkIjoidGVuYW50LWEifSwicHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1Njo0ZGZhM2MxMWZiOGNjOTYyYzQ3NDgzYmRkYTcxMzRjYzBmNzc4ODExYmUxNTMyYjEyMjkzZjc4NzcwNWJiYjBkIiwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLmFjdG9yLWNvbnRleHQudjEifSwiYXBwcm92YWxfcmVmIjpudWxsLCJhc3NlcnRpb25fZGlnZXN0IjpudWxsLCJhdXRob3JpemF0aW9uX3Njb3BlIjp7ImFjdGlvbiI6InVybjpvbW5pOmFjdGlvbjpkb2N1bWVudHM6cmVhZCIsImFwcHJvdmFsX3JlcXVpcmVkIjpmYWxzZSwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImRhdGFfc2NvcGUiOm51bGwsImRhdGFfc2NvcGVfZGlnZXN0IjpudWxsLCJlZmZlY3RpdmVfZnJlc2huZXNzX2NsYXNzIjoiTE9DQUxfUkVBRCIsImZpZWxkX3Byb2plY3Rpb24iOnsiZmllbGRzIjpbIm93bmVyX2lkIiwidGl0bGUiXX0sImZpZWxkX3Byb2plY3Rpb25fZGlnZXN0Ijoic2hhMjU2OmM1YjVmYWJlOGIxNDQxMjk5ZGYwZGVmOTM0ZmZlNTU0OGQ3YjdhZWMwNWIxMzg3NjMyY2ZlOTFkMDRmODE5ZTgiLCJub3RfYWZ0ZXIiOiIyMDI0LTAxLTAxVDAwOjAxOjIwLjAwMFoiLCJvcGVyYXRpb25fZGlnZXN0Ijoic2hhMjU2OjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIiLCJwYXJlbnRfc2NvcGVfZGlnZXN0IjpudWxsLCJyZXF1ZXN0X3BheWxvYWRfZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMiLCJyZXNvdXJjZSI6eyJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6ZG9jdW1lbnRzOmRvY3VtZW50Iiwic2VsZWN0b3IiOnsia2luZCI6IklOU1RBTkNFIiwicmVzb3VyY2VfaW5zdGFuY2VfZGlnZXN0Ijoic2hhMjU2OjExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEifX0sInJlc291cmNlX2F0dHJpYnV0ZV9kaWdlc3QiOiJzaGEyNTY6NmM4NjZlMzU4YzFhMTQ3OGE0NDk1NDUyYmQ0YzkwYTdmZDQ2YTA2NDhmYzc5ODY5NjQ0NWQ3YTNjZGQxZDdkMiIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5hdXRob3JpemF0aW9uLXNjb3BlLnYxIn0sImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJleHRlbnNpb25zIjp7fSwib3JpZ2luYWxfbm90X2FmdGVyIjoiMjAyNC0wMS0wMVQwMDowMTozMC4wMDBaIiwib3JpZ2luYWxfd29ya2xvYWRfaWQiOiJ3b3JrbG9hZC1kb2N1bWVudCIsInBlcm1pdF9yZWYiOm51bGwsInBvbGljeV9yZXZpc2lvbiI6IjEyIiwicmVjb3JkX2lkIjoicmVjb3JkLW9uZSIsInJlY29yZF9pc3N1ZWRfYXQiOiIyMDI0LTAxLTAxVDAwOjAwOjEwLjAwMFoiLCJyZXF1ZXN0X2JpbmRpbmdfZGlnZXN0Ijoic2hhMjU2OjU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTUiLCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uYXN5bmMtY29udGV4dC1yZWNvcmQudjEiLCJ0cnVzdF9yZXZpc2lvbiI6IjEzIn0.bJuQBRBwyT4o8LYvA1lc1wMAqnJDzgSw7qm9rf7XvxRbXyYjnQe7WbsnTJ_5exu9lWlAhfCAQT2G7UgubCmUDA"
+        ]
       }
     },
     "forbidden_side_effects": [
@@ -30065,6 +30494,19 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
           "digest": "sha256:10bbf562bed9ec9550480a7bef5de984e4de0fc74ab1a168dba360ad2450c81b"
         },
         "provenance": "Wire 5.2 hashes raw body bytes, never parsed JSON"
+      },
+      {
+        "vector_id": "context.http-body.reject-content-type-over-256",
+        "operation": "http_body_digest",
+        "input": {
+          "raw_base64": "eA==",
+          "content_type": "application/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "Wire 5.2 HTTPBody construction enforces generated content_type maxLength 256"
       },
       {
         "vector_id": "context.request-binding.accept",
@@ -30224,6 +30666,41 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
           "error_code": "invalid_request"
         },
         "provenance": "Wire 5.2 duplicate content-type is ambiguous"
+      },
+      {
+        "vector_id": "context.semantic-headers.reject-auth-token-name",
+        "operation": "semantic_headers_digest",
+        "input": {
+          "headers": {
+            "x-auth-token": [
+              "opaque-secret"
+            ]
+          }
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "Wire 5.2 authentication-token header aliases cannot enter semantic headers"
+      },
+      {
+        "vector_id": "context.semantic-headers.reject-structural-credential-name",
+        "operation": "semantic_headers_digest",
+        "input": {
+          "headers": {
+            "authorization_scope": [
+              "opaque-secret"
+            ],
+            "token_id_digest": [
+              "opaque-secret"
+            ]
+          }
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "Wire 5.2 structural credential aliases are never valid semantic header names"
       },
       {
         "vector_id": "context.resource-facts.accept",
@@ -30409,15 +30886,37 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "vector_id": "context.action-invocation.accept",
         "operation": "action_invocation_validate",
         "input": {
-          "value_ref": "action_invocation",
-          "expected_scope_ref": "authorization_scope",
+          "jws_ref": "signed_context",
+          "test_only_trust": {
+            "test_only": true,
+            "warning": "test-only workload key; not a production TrustBundle",
+            "issuer": "https://workload-issuer.example.test",
+            "workload_id": "workload-document",
+            "keys": {
+              "context-envelope-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              },
+              "async-record-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              }
+            }
+          },
           "effective_action_ref": "effective_action",
           "resource_descriptor_ref": "resource_descriptor",
           "declared_fields": [
             "title",
             "owner_id"
           ],
-          "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+          "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "expected_issuer": "https://workload-issuer.example.test",
+          "expected_workload_id": "workload-document",
+          "expected_audience": "https://foundation.example.test",
+          "effective_now": "2024-01-01T00:00:10.000Z",
+          "value_ref": "action_invocation"
         },
         "expected": {
           "accepted": true,
@@ -30431,6 +30930,36 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "vector_id": "context.action-invocation.reject-facts",
         "operation": "action_invocation_validate",
         "input": {
+          "jws_ref": "signed_context",
+          "test_only_trust": {
+            "test_only": true,
+            "warning": "test-only workload key; not a production TrustBundle",
+            "issuer": "https://workload-issuer.example.test",
+            "workload_id": "workload-document",
+            "keys": {
+              "context-envelope-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              },
+              "async-record-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              }
+            }
+          },
+          "effective_action_ref": "effective_action",
+          "resource_descriptor_ref": "resource_descriptor",
+          "declared_fields": [
+            "title",
+            "owner_id"
+          ],
+          "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "expected_issuer": "https://workload-issuer.example.test",
+          "expected_workload_id": "workload-document",
+          "expected_audience": "https://foundation.example.test",
+          "effective_now": "2024-01-01T00:00:10.000Z",
           "value_ref": "action_invocation",
           "mutations": [
             {
@@ -30442,21 +30971,64 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
               ],
               "value": "u2"
             }
-          ],
-          "expected_scope_ref": "authorization_scope",
-          "effective_action_ref": "effective_action",
-          "resource_descriptor_ref": "resource_descriptor",
-          "declared_fields": [
-            "title",
-            "owner_id"
-          ],
-          "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+          ]
         },
         "expected": {
           "accepted": false,
           "error_code": "integrity_error"
         },
         "provenance": "Wire 5.1.1 ResourceFacts tamper retains old digest and rejects"
+      },
+      {
+        "vector_id": "context.action-invocation.reject-self-reported-write",
+        "operation": "action_invocation_validate",
+        "input": {
+          "jws_ref": "signed_context",
+          "test_only_trust": {
+            "test_only": true,
+            "warning": "test-only workload key; not a production TrustBundle",
+            "issuer": "https://workload-issuer.example.test",
+            "workload_id": "workload-document",
+            "keys": {
+              "context-envelope-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              },
+              "async-record-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              }
+            }
+          },
+          "effective_action_ref": "effective_action",
+          "resource_descriptor_ref": "resource_descriptor",
+          "declared_fields": [
+            "title",
+            "owner_id"
+          ],
+          "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "expected_issuer": "https://workload-issuer.example.test",
+          "expected_workload_id": "workload-document",
+          "expected_audience": "https://foundation.example.test",
+          "effective_now": "2024-01-01T00:00:10.000Z",
+          "value_ref": "action_invocation",
+          "mutations": [
+            {
+              "op": "set",
+              "path": [
+                "action"
+              ],
+              "value": "urn:omni:action:documents:write"
+            }
+          ]
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "context_mismatch"
+        },
+        "provenance": "Wire 5.1.1 self-reported write invocation cannot replace the verified read scope"
       },
       {
         "vector_id": "context.envelope.accept",
@@ -30669,6 +31241,88 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "provenance": "Wire 5.1 raw credential in signed payload rejects"
       },
       {
+        "vector_id": "context.envelope.reject-camel-private-key",
+        "operation": "context_envelope_validate",
+        "input": {
+          "jws": "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmNvbnRleHQtZW52ZWxvcGUudjEiLCJraWQiOiJjb250ZXh0LWVudmVsb3BlLXRlc3QxIiwidHlwIjoib21uaS1jb250ZXh0LWVudmVsb3BlK2p3cyJ9.eyJhY3RvciI6eyJjb250cmFjdF92ZXJzaW9uIjoiMS4wIiwiZXhlY3V0aW9uIjp7ImFzc2VydGlvbl9yZWZlcmVuY2UiOm51bGwsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkZWxlZ2F0aW9uIjpudWxsLCJleHRlbnNpb25zIjp7fSwiaWRlbnRpdHlfZXBvY2giOiIyIiwiaWRlbnRpdHlfcmV2aXNpb24iOiIxMSIsInByaW5jaXBhbF9kaWdlc3QiOiJzaGEyNTY6MTUwM2M2NTk2YjQ4YjAyZGE0NmMxNDQ5ZTdhNDQ3MjZiNDNkYTE0NWJlNmVhMTMwODBiZDYwNDA3YzViOWY4ZiIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5leGVjdXRpb24tY29udGV4dC52MSIsInNlc3Npb24iOm51bGx9LCJleGVjdXRpb25fY29udGV4dF9kaWdlc3QiOiJzaGEyNTY6MDg5YWM2OGYxYjlhZDBmYjFiOGZkNWFkNWM3MWRhMDAwOGJjNGViMzNhMTFiNzZlMDExMjE5MzlmY2QzNDMyOCIsInByaW5jaXBhbCI6eyJhY3Rvcl9raW5kIjoiQ0FMTEVSX09OTFkiLCJjYWxsZXJfaWQiOiJjYWxsZXItZG9jIiwiY2xpZW50Ijp7ImNsaWVudF9pZCI6ImNsaWVudC1kb2MiLCJtYXBwaW5nX2lkIjoibWFwcGluZy1kb2MifSwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImVuZF91c2VyIjpudWxsLCJleHRlbnNpb25zIjp7fSwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLnByaW5jaXBhbC1jb250ZXh0LnYxIiwidGVuYW50X2lkIjoidGVuYW50LWEifSwicHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1NjoxNTAzYzY1OTZiNDhiMDJkYTQ2YzE0NDllN2E0NDcyNmI0M2RhMTQ1YmU2ZWExMzA4MGJkNjA0MDdjNWI5ZjhmIiwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLmFjdG9yLWNvbnRleHQudjEifSwiYXNzZXJ0aW9uX2RpZ2VzdCI6bnVsbCwiYXVkIjpbImh0dHBzOi8vZm91bmRhdGlvbi5leGFtcGxlLnRlc3QiXSwiYXV0aG9yaXphdGlvbl9zY29wZSI6eyJhY3Rpb24iOiJ1cm46b21uaTphY3Rpb246ZG9jdW1lbnRzOnJlYWQiLCJhcHByb3ZhbF9yZXF1aXJlZCI6ZmFsc2UsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkYXRhX3Njb3BlIjpudWxsLCJkYXRhX3Njb3BlX2RpZ2VzdCI6bnVsbCwiZWZmZWN0aXZlX2ZyZXNobmVzc19jbGFzcyI6IkxPQ0FMX1JFQUQiLCJmaWVsZF9wcm9qZWN0aW9uIjp7ImZpZWxkcyI6WyJ0aXRsZSIsIm93bmVyX2lkIl19LCJmaWVsZF9wcm9qZWN0aW9uX2RpZ2VzdCI6InNoYTI1NjpjNWI1ZmFiZThiMTQ0MTI5OWRmMGRlZjkzNGZmZTU1NDhkN2I3YWVjMDViMTM4NzYzMmNmZTkxZDA0ZjgxOWU4Iiwibm90X2FmdGVyIjoiMjAyNC0wMS0wMVQwMDowMToyMC4wMDBaIiwib3BlcmF0aW9uX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwicGFyZW50X3Njb3BlX2RpZ2VzdCI6bnVsbCwicmVxdWVzdF9wYXlsb2FkX2RpZ2VzdCI6InNoYTI1NjozMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzIiwicmVzb3VyY2UiOnsicmVzb3VyY2VfdHlwZSI6InVybjpvbW5pOnJlc291cmNlOmRvY3VtZW50czpkb2N1bWVudCIsInNlbGVjdG9yIjp7ImtpbmQiOiJJTlNUQU5DRSIsInJlc291cmNlX2luc3RhbmNlX2RpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIn19LCJyZXNvdXJjZV9hdHRyaWJ1dGVfZGlnZXN0Ijoic2hhMjU2OjZjODY2ZTM1OGMxYTE0NzhhNDQ5NTQ1MmJkNGM5MGE3ZmQ0NmEwNjQ4ZmM3OTg2OTY0NDVkN2EzY2RkMWQ3ZDIiLCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uYXV0aG9yaXphdGlvbi1zY29wZS52MSJ9LCJleHAiOjE3MDQwNjczMTAsImV4dGVuc2lvbnMiOnsiYWNtZS5jb250ZXh0Ijp7InByaXZhdGVLZXkiOiJvcGFxdWUtc2VjcmV0In19LCJmZW5jZV9lcG9jaCI6bnVsbCwiaG9wIjowLCJpYXQiOjE3MDQwNjcyMDAsImlkZW50aXR5X3JldmlzaW9uIjoiMTEiLCJpc3MiOiJodHRwczovL3dvcmtsb2FkLWlzc3Vlci5leGFtcGxlLnRlc3QiLCJqdGkiOiJjb250ZXh0LXJlcXVlc3Qtb25lIiwibmJmIjoxNzA0MDY3MjAwLCJub3RfYWZ0ZXIiOiIyMDI0LTAxLTAxVDAwOjAxOjMwLjAwMFoiLCJwYXJlbnRfZW52ZWxvcGVfZGlnZXN0IjpudWxsLCJwb2xpY3lfcmV2aXNpb24iOiIxMiIsInJlcXVlc3RfYmluZGluZyI6eyJib2R5X2RpZ2VzdCI6InNoYTI1Njo5MjMyNDU3ZDg5YzM0ZGNiZmE1MjVmODY3MWFkNmFjNjEwZWJkMTU5ZDdiNjRjMDBiZmNlM2UwZDY4NGRiNjU1IiwibWV0aG9kIjoiR0VUIiwib3BlcmF0aW9uX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwic2VtYW50aWNfaGVhZGVyc19kaWdlc3QiOiJzaGEyNTY6NTEwZGU0OWEzOTllODA5Mzk4NzZhZGE2Y2FlN2YxNWUwZjljMzg3YzVmOWViNGQwMTE0OWEyYWQwZTFkYmNmMCIsInVyaSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdC92MS9kb2N1bWVudHM_ej0xJmE9MiJ9LCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uY29udGV4dC1lbnZlbG9wZS52MSIsInN1YiI6Indvcmtsb2FkLWRvY3VtZW50IiwidHJhY2VwYXJlbnQiOiIwMC0xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMS0yMjIyMjIyMjIyMjIyMjIyLTAxIiwidHJ1c3RfcmV2aXNpb24iOiIxMyJ9.Msy128N97qE7W3Jdw2e6-bXsJu5ZK1C_gLnZR7XM4Xfl7Ekp-zYp9VuBeH-Seso-GYhzP6CtJR_uzek2qfuqBg",
+          "test_only_trust": {
+            "test_only": true,
+            "warning": "test-only workload key; not a production TrustBundle",
+            "issuer": "https://workload-issuer.example.test",
+            "workload_id": "workload-document",
+            "keys": {
+              "context-envelope-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              },
+              "async-record-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              }
+            }
+          },
+          "effective_action_ref": "effective_action",
+          "resource_descriptor_ref": "resource_descriptor",
+          "declared_fields": [
+            "title",
+            "owner_id"
+          ],
+          "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "expected_issuer": "https://workload-issuer.example.test",
+          "expected_workload_id": "workload-document",
+          "expected_audience": "https://foundation.example.test",
+          "effective_now": "2024-01-01T00:00:10.000Z"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "Wire 5.2 camelCase private-key alias rejects before a signed payload is admitted"
+      },
+      {
+        "vector_id": "context.envelope.reject-extension-structural-credential-key",
+        "operation": "context_envelope_validate",
+        "input": {
+          "jws": "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmNvbnRleHQtZW52ZWxvcGUudjEiLCJraWQiOiJjb250ZXh0LWVudmVsb3BlLXRlc3QxIiwidHlwIjoib21uaS1jb250ZXh0LWVudmVsb3BlK2p3cyJ9.eyJhY3RvciI6eyJjb250cmFjdF92ZXJzaW9uIjoiMS4wIiwiZXhlY3V0aW9uIjp7ImFzc2VydGlvbl9yZWZlcmVuY2UiOm51bGwsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkZWxlZ2F0aW9uIjpudWxsLCJleHRlbnNpb25zIjp7fSwiaWRlbnRpdHlfZXBvY2giOiIyIiwiaWRlbnRpdHlfcmV2aXNpb24iOiIxMSIsInByaW5jaXBhbF9kaWdlc3QiOiJzaGEyNTY6MTUwM2M2NTk2YjQ4YjAyZGE0NmMxNDQ5ZTdhNDQ3MjZiNDNkYTE0NWJlNmVhMTMwODBiZDYwNDA3YzViOWY4ZiIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5leGVjdXRpb24tY29udGV4dC52MSIsInNlc3Npb24iOm51bGx9LCJleGVjdXRpb25fY29udGV4dF9kaWdlc3QiOiJzaGEyNTY6MDg5YWM2OGYxYjlhZDBmYjFiOGZkNWFkNWM3MWRhMDAwOGJjNGViMzNhMTFiNzZlMDExMjE5MzlmY2QzNDMyOCIsInByaW5jaXBhbCI6eyJhY3Rvcl9raW5kIjoiQ0FMTEVSX09OTFkiLCJjYWxsZXJfaWQiOiJjYWxsZXItZG9jIiwiY2xpZW50Ijp7ImNsaWVudF9pZCI6ImNsaWVudC1kb2MiLCJtYXBwaW5nX2lkIjoibWFwcGluZy1kb2MifSwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImVuZF91c2VyIjpudWxsLCJleHRlbnNpb25zIjp7fSwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLnByaW5jaXBhbC1jb250ZXh0LnYxIiwidGVuYW50X2lkIjoidGVuYW50LWEifSwicHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1NjoxNTAzYzY1OTZiNDhiMDJkYTQ2YzE0NDllN2E0NDcyNmI0M2RhMTQ1YmU2ZWExMzA4MGJkNjA0MDdjNWI5ZjhmIiwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLmFjdG9yLWNvbnRleHQudjEifSwiYXNzZXJ0aW9uX2RpZ2VzdCI6bnVsbCwiYXVkIjpbImh0dHBzOi8vZm91bmRhdGlvbi5leGFtcGxlLnRlc3QiXSwiYXV0aG9yaXphdGlvbl9zY29wZSI6eyJhY3Rpb24iOiJ1cm46b21uaTphY3Rpb246ZG9jdW1lbnRzOnJlYWQiLCJhcHByb3ZhbF9yZXF1aXJlZCI6ZmFsc2UsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkYXRhX3Njb3BlIjpudWxsLCJkYXRhX3Njb3BlX2RpZ2VzdCI6bnVsbCwiZWZmZWN0aXZlX2ZyZXNobmVzc19jbGFzcyI6IkxPQ0FMX1JFQUQiLCJmaWVsZF9wcm9qZWN0aW9uIjp7ImZpZWxkcyI6WyJ0aXRsZSIsIm93bmVyX2lkIl19LCJmaWVsZF9wcm9qZWN0aW9uX2RpZ2VzdCI6InNoYTI1NjpjNWI1ZmFiZThiMTQ0MTI5OWRmMGRlZjkzNGZmZTU1NDhkN2I3YWVjMDViMTM4NzYzMmNmZTkxZDA0ZjgxOWU4Iiwibm90X2FmdGVyIjoiMjAyNC0wMS0wMVQwMDowMToyMC4wMDBaIiwib3BlcmF0aW9uX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwicGFyZW50X3Njb3BlX2RpZ2VzdCI6bnVsbCwicmVxdWVzdF9wYXlsb2FkX2RpZ2VzdCI6InNoYTI1NjozMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzIiwicmVzb3VyY2UiOnsicmVzb3VyY2VfdHlwZSI6InVybjpvbW5pOnJlc291cmNlOmRvY3VtZW50czpkb2N1bWVudCIsInNlbGVjdG9yIjp7ImtpbmQiOiJJTlNUQU5DRSIsInJlc291cmNlX2luc3RhbmNlX2RpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIn19LCJyZXNvdXJjZV9hdHRyaWJ1dGVfZGlnZXN0Ijoic2hhMjU2OjZjODY2ZTM1OGMxYTE0NzhhNDQ5NTQ1MmJkNGM5MGE3ZmQ0NmEwNjQ4ZmM3OTg2OTY0NDVkN2EzY2RkMWQ3ZDIiLCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uYXV0aG9yaXphdGlvbi1zY29wZS52MSJ9LCJleHAiOjE3MDQwNjczMTAsImV4dGVuc2lvbnMiOnsiYWNtZS5jb250ZXh0LnN0cnVjdHVyYWwiOnsiYXV0aG9yaXphdGlvbl9zY29wZSI6Im9wYXF1ZS1zZWNyZXQiLCJ0b2tlbl9pZF9kaWdlc3QiOiJvcGFxdWUtc2VjcmV0In19LCJmZW5jZV9lcG9jaCI6bnVsbCwiaG9wIjowLCJpYXQiOjE3MDQwNjcyMDAsImlkZW50aXR5X3JldmlzaW9uIjoiMTEiLCJpc3MiOiJodHRwczovL3dvcmtsb2FkLWlzc3Vlci5leGFtcGxlLnRlc3QiLCJqdGkiOiJjb250ZXh0LXJlcXVlc3Qtb25lIiwibmJmIjoxNzA0MDY3MjAwLCJub3RfYWZ0ZXIiOiIyMDI0LTAxLTAxVDAwOjAxOjMwLjAwMFoiLCJwYXJlbnRfZW52ZWxvcGVfZGlnZXN0IjpudWxsLCJwb2xpY3lfcmV2aXNpb24iOiIxMiIsInJlcXVlc3RfYmluZGluZyI6eyJib2R5X2RpZ2VzdCI6InNoYTI1Njo5MjMyNDU3ZDg5YzM0ZGNiZmE1MjVmODY3MWFkNmFjNjEwZWJkMTU5ZDdiNjRjMDBiZmNlM2UwZDY4NGRiNjU1IiwibWV0aG9kIjoiR0VUIiwib3BlcmF0aW9uX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwic2VtYW50aWNfaGVhZGVyc19kaWdlc3QiOiJzaGEyNTY6NTEwZGU0OWEzOTllODA5Mzk4NzZhZGE2Y2FlN2YxNWUwZjljMzg3YzVmOWViNGQwMTE0OWEyYWQwZTFkYmNmMCIsInVyaSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdC92MS9kb2N1bWVudHM_ej0xJmE9MiJ9LCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uY29udGV4dC1lbnZlbG9wZS52MSIsInN1YiI6Indvcmtsb2FkLWRvY3VtZW50IiwidHJhY2VwYXJlbnQiOiIwMC0xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMS0yMjIyMjIyMjIyMjIyMjIyLTAxIiwidHJ1c3RfcmV2aXNpb24iOiIxMyJ9._ewFuWQjasgbcSntPQjh1uZv9ZzK9C4O7yoW7S6PZPA0Ri6mR8piB9YJrcgVPm5Cl6aQXZCHrGwAnxiWWv2FCw",
+          "test_only_trust": {
+            "test_only": true,
+            "warning": "test-only workload key; not a production TrustBundle",
+            "issuer": "https://workload-issuer.example.test",
+            "workload_id": "workload-document",
+            "keys": {
+              "context-envelope-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              },
+              "async-record-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              }
+            }
+          },
+          "effective_action_ref": "effective_action",
+          "resource_descriptor_ref": "resource_descriptor",
+          "declared_fields": [
+            "title",
+            "owner_id"
+          ],
+          "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "expected_issuer": "https://workload-issuer.example.test",
+          "expected_workload_id": "workload-document",
+          "expected_audience": "https://foundation.example.test",
+          "effective_now": "2024-01-01T00:00:10.000Z"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "Wire 5.2 structural credential-name exemptions apply only at exact schema paths, never nested extensions"
+      },
+      {
         "vector_id": "context.envelope.reject-identity-revision",
         "operation": "context_envelope_validate",
         "input": {
@@ -30708,6 +31362,48 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
           "error_code": "context_mismatch"
         },
         "provenance": "Wire 5.1 Identity revision binds ActorContext"
+      },
+      {
+        "vector_id": "context.envelope.reject-numericdate-overflow",
+        "operation": "context_envelope_validate",
+        "input": {
+          "jws": "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmNvbnRleHQtZW52ZWxvcGUudjEiLCJraWQiOiJjb250ZXh0LWVudmVsb3BlLXRlc3QxIiwidHlwIjoib21uaS1jb250ZXh0LWVudmVsb3BlK2p3cyJ9.eyJhY3RvciI6eyJjb250cmFjdF92ZXJzaW9uIjoiMS4wIiwiZXhlY3V0aW9uIjp7ImFzc2VydGlvbl9yZWZlcmVuY2UiOm51bGwsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkZWxlZ2F0aW9uIjpudWxsLCJleHRlbnNpb25zIjp7fSwiaWRlbnRpdHlfZXBvY2giOiIyIiwiaWRlbnRpdHlfcmV2aXNpb24iOiIxMSIsInByaW5jaXBhbF9kaWdlc3QiOiJzaGEyNTY6MTUwM2M2NTk2YjQ4YjAyZGE0NmMxNDQ5ZTdhNDQ3MjZiNDNkYTE0NWJlNmVhMTMwODBiZDYwNDA3YzViOWY4ZiIsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5leGVjdXRpb24tY29udGV4dC52MSIsInNlc3Npb24iOm51bGx9LCJleGVjdXRpb25fY29udGV4dF9kaWdlc3QiOiJzaGEyNTY6MDg5YWM2OGYxYjlhZDBmYjFiOGZkNWFkNWM3MWRhMDAwOGJjNGViMzNhMTFiNzZlMDExMjE5MzlmY2QzNDMyOCIsInByaW5jaXBhbCI6eyJhY3Rvcl9raW5kIjoiQ0FMTEVSX09OTFkiLCJjYWxsZXJfaWQiOiJjYWxsZXItZG9jIiwiY2xpZW50Ijp7ImNsaWVudF9pZCI6ImNsaWVudC1kb2MiLCJtYXBwaW5nX2lkIjoibWFwcGluZy1kb2MifSwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImVuZF91c2VyIjpudWxsLCJleHRlbnNpb25zIjp7fSwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLnByaW5jaXBhbC1jb250ZXh0LnYxIiwidGVuYW50X2lkIjoidGVuYW50LWEifSwicHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1NjoxNTAzYzY1OTZiNDhiMDJkYTQ2YzE0NDllN2E0NDcyNmI0M2RhMTQ1YmU2ZWExMzA4MGJkNjA0MDdjNWI5ZjhmIiwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLmFjdG9yLWNvbnRleHQudjEifSwiYXNzZXJ0aW9uX2RpZ2VzdCI6bnVsbCwiYXVkIjpbImh0dHBzOi8vZm91bmRhdGlvbi5leGFtcGxlLnRlc3QiXSwiYXV0aG9yaXphdGlvbl9zY29wZSI6eyJhY3Rpb24iOiJ1cm46b21uaTphY3Rpb246ZG9jdW1lbnRzOnJlYWQiLCJhcHByb3ZhbF9yZXF1aXJlZCI6ZmFsc2UsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkYXRhX3Njb3BlIjpudWxsLCJkYXRhX3Njb3BlX2RpZ2VzdCI6bnVsbCwiZWZmZWN0aXZlX2ZyZXNobmVzc19jbGFzcyI6IkxPQ0FMX1JFQUQiLCJmaWVsZF9wcm9qZWN0aW9uIjp7ImZpZWxkcyI6WyJ0aXRsZSIsIm93bmVyX2lkIl19LCJmaWVsZF9wcm9qZWN0aW9uX2RpZ2VzdCI6InNoYTI1NjpjNWI1ZmFiZThiMTQ0MTI5OWRmMGRlZjkzNGZmZTU1NDhkN2I3YWVjMDViMTM4NzYzMmNmZTkxZDA0ZjgxOWU4Iiwibm90X2FmdGVyIjoiMjAyNC0wMS0wMVQwMDowMToyMC4wMDBaIiwib3BlcmF0aW9uX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwicGFyZW50X3Njb3BlX2RpZ2VzdCI6bnVsbCwicmVxdWVzdF9wYXlsb2FkX2RpZ2VzdCI6InNoYTI1NjozMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzIiwicmVzb3VyY2UiOnsicmVzb3VyY2VfdHlwZSI6InVybjpvbW5pOnJlc291cmNlOmRvY3VtZW50czpkb2N1bWVudCIsInNlbGVjdG9yIjp7ImtpbmQiOiJJTlNUQU5DRSIsInJlc291cmNlX2luc3RhbmNlX2RpZ2VzdCI6InNoYTI1NjoxMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExIn19LCJyZXNvdXJjZV9hdHRyaWJ1dGVfZGlnZXN0Ijoic2hhMjU2OjZjODY2ZTM1OGMxYTE0NzhhNDQ5NTQ1MmJkNGM5MGE3ZmQ0NmEwNjQ4ZmM3OTg2OTY0NDVkN2EzY2RkMWQ3ZDIiLCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uYXV0aG9yaXphdGlvbi1zY29wZS52MSJ9LCJleHAiOjI1MzQwMjMwMDgwMCwiZXh0ZW5zaW9ucyI6e30sImZlbmNlX2Vwb2NoIjpudWxsLCJob3AiOjAsImlhdCI6MjUzNDAyMzAwNjgwLCJpZGVudGl0eV9yZXZpc2lvbiI6IjExIiwiaXNzIjoiaHR0cHM6Ly93b3JrbG9hZC1pc3N1ZXIuZXhhbXBsZS50ZXN0IiwianRpIjoiY29udGV4dC1yZXF1ZXN0LW9uZSIsIm5iZiI6MjUzNDAyMzAwNjgwLCJub3RfYWZ0ZXIiOiI5OTk5LTEyLTMxVDIzOjU5OjU5LjAwMFoiLCJwYXJlbnRfZW52ZWxvcGVfZGlnZXN0IjpudWxsLCJwb2xpY3lfcmV2aXNpb24iOiIxMiIsInJlcXVlc3RfYmluZGluZyI6eyJib2R5X2RpZ2VzdCI6InNoYTI1Njo5MjMyNDU3ZDg5YzM0ZGNiZmE1MjVmODY3MWFkNmFjNjEwZWJkMTU5ZDdiNjRjMDBiZmNlM2UwZDY4NGRiNjU1IiwibWV0aG9kIjoiR0VUIiwib3BlcmF0aW9uX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwic2VtYW50aWNfaGVhZGVyc19kaWdlc3QiOiJzaGEyNTY6NTEwZGU0OWEzOTllODA5Mzk4NzZhZGE2Y2FlN2YxNWUwZjljMzg3YzVmOWViNGQwMTE0OWEyYWQwZTFkYmNmMCIsInVyaSI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdC92MS9kb2N1bWVudHM_ej0xJmE9MiJ9LCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uY29udGV4dC1lbnZlbG9wZS52MSIsInN1YiI6Indvcmtsb2FkLWRvY3VtZW50IiwidHJhY2VwYXJlbnQiOiIwMC0xMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMS0yMjIyMjIyMjIyMjIyMjIyLTAxIiwidHJ1c3RfcmV2aXNpb24iOiIxMyJ9.UGWbknTCSC1Bz8iC0fTFNLGc8iASrOq4DVNx7qJti_2rl6Am5RPrmkRAC1JR_27Z-IJpOeF9fZrp5AS7Td8fBw",
+          "test_only_trust": {
+            "test_only": true,
+            "warning": "test-only workload key; not a production TrustBundle",
+            "issuer": "https://workload-issuer.example.test",
+            "workload_id": "workload-document",
+            "keys": {
+              "context-envelope-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              },
+              "async-record-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              }
+            }
+          },
+          "effective_action_ref": "effective_action",
+          "resource_descriptor_ref": "resource_descriptor",
+          "declared_fields": [
+            "title",
+            "owner_id"
+          ],
+          "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "expected_issuer": "https://workload-issuer.example.test",
+          "expected_workload_id": "workload-document",
+          "expected_audience": "https://foundation.example.test",
+          "effective_now": "2024-01-01T00:00:10.000Z",
+          "enforce_time": false
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "Wire 5.1 schema-valid exp=253402300800 fails closed as invalid_request"
       },
       {
         "vector_id": "context.scope-attenuation.accept",
@@ -31090,7 +31786,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
       },
       {
         "vector_id": "context.async-context.accept",
-        "operation": "async_context_validate",
+        "operation": "async_context_restore",
         "input": {
           "test_only_trust": {
             "test_only": true,
@@ -31133,8 +31829,212 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "provenance": "Wire 5.6 real JWS verifies canonical record body and digest"
       },
       {
-        "vector_id": "context.async-context.reject-scope-digest",
+        "vector_id": "context.async-context.verify.accept",
         "operation": "async_context_validate",
+        "input": {
+          "test_only_trust": {
+            "test_only": true,
+            "warning": "test-only workload key; not a production TrustBundle",
+            "issuer": "https://workload-issuer.example.test",
+            "workload_id": "workload-document",
+            "keys": {
+              "context-envelope-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              },
+              "async-record-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              }
+            }
+          },
+          "effective_action_ref": "effective_action",
+          "resource_descriptor_ref": "resource_descriptor",
+          "declared_fields": [
+            "title",
+            "owner_id"
+          ],
+          "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "expected_original_workload_id": "workload-document",
+          "effective_now": "2024-01-01T00:00:10.000Z",
+          "value_ref": "async_context_record",
+          "current_actor_ref": "actor"
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b226163746f72223a7b22636f6e74726163745f76657273696f6e223a22312e30222c22657865637574696f6e223a7b22617373657274696f6e5f7265666572656e6365223a6e756c6c2c22636f6e74726163745f76657273696f6e223a22312e30222c2264656c65676174696f6e223a6e756c6c2c22657874656e73696f6e73223a7b7d2c226964656e746974795f65706f6368223a2232222c226964656e746974795f7265766973696f6e223a223131222c227072696e636970616c5f646967657374223a227368613235363a31353033633635393662343862303264613436633134343965376134343732366234336461313435626536656131333038306264363034303763356239663866222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e657865637574696f6e2d636f6e746578742e7631222c2273657373696f6e223a6e756c6c7d2c22657865637574696f6e5f636f6e746578745f646967657374223a227368613235363a30383961633638663162396164306662316238666435616435633731646130303038626334656233336131316237366530313132313933396663643334333238222c227072696e636970616c223a7b226163746f725f6b696e64223a2243414c4c45525f4f4e4c59222c2263616c6c65725f6964223a2263616c6c65722d646f63222c22636c69656e74223a7b22636c69656e745f6964223a22636c69656e742d646f63222c226d617070696e675f6964223a226d617070696e672d646f63227d2c22636f6e74726163745f76657273696f6e223a22312e30222c22656e645f75736572223a6e756c6c2c22657874656e73696f6e73223a7b7d2c22736368656d61223a226f6d6e692e666f756e646174696f6e2e7072696e636970616c2d636f6e746578742e7631222c2274656e616e745f6964223a2274656e616e742d61227d2c227072696e636970616c5f646967657374223a227368613235363a31353033633635393662343862303264613436633134343965376134343732366234336461313435626536656131333038306264363034303763356239663866222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e6163746f722d636f6e746578742e7631227d2c22617070726f76616c5f726566223a6e756c6c2c22617373657274696f6e5f646967657374223a6e756c6c2c22617574686f72697a6174696f6e5f73636f7065223a7b22616374696f6e223a2275726e3a6f6d6e693a616374696f6e3a646f63756d656e74733a72656164222c22617070726f76616c5f7265717569726564223a66616c73652c22636f6e74726163745f76657273696f6e223a22312e30222c22646174615f73636f7065223a6e756c6c2c22646174615f73636f70655f646967657374223a6e756c6c2c226566666563746976655f66726573686e6573735f636c617373223a224c4f43414c5f52454144222c226669656c645f70726f6a656374696f6e223a7b226669656c6473223a5b226f776e65725f6964222c227469746c65225d7d2c226669656c645f70726f6a656374696f6e5f646967657374223a227368613235363a63356235666162653862313434313239396466306465663933346666653535343864376237616563303562313338373633326366653931643034663831396538222c226e6f745f6166746572223a22323032342d30312d30315430303a30313a32302e3030305a222c226f7065726174696f6e5f646967657374223a227368613235363a32323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232222c22706172656e745f73636f70655f646967657374223a6e756c6c2c22726571756573745f7061796c6f61645f646967657374223a227368613235363a33333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333222c227265736f75726365223a7b227265736f757263655f74797065223a2275726e3a6f6d6e693a7265736f757263653a646f63756d656e74733a646f63756d656e74222c2273656c6563746f72223a7b226b696e64223a22494e5354414e4345222c227265736f757263655f696e7374616e63655f646967657374223a227368613235363a31313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131227d7d2c227265736f757263655f6174747269627574655f646967657374223a227368613235363a36633836366533353863316131343738613434393534353262643463393061376664343661303634386663373938363936343435643761336364643164376432222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e617574686f72697a6174696f6e2d73636f70652e7631227d2c22636f6e74726163745f76657273696f6e223a22312e30222c22657874656e73696f6e73223a7b7d2c226f726967696e616c5f6e6f745f6166746572223a22323032342d30312d30315430303a30313a33302e3030305a222c226f726967696e616c5f776f726b6c6f61645f6964223a22776f726b6c6f61642d646f63756d656e74222c227065726d69745f726566223a6e756c6c2c22706f6c6963795f7265766973696f6e223a223132222c227265636f72645f6964223a227265636f72642d6f6e65222c227265636f72645f6973737565645f6174223a22323032342d30312d30315430303a30303a31302e3030305a222c22726571756573745f62696e64696e675f646967657374223a227368613235363a35353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535353535222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e6173796e632d636f6e746578742d7265636f72642e7631222c2274727573745f7265766973696f6e223a223133227d",
+          "digest": "sha256:14807510f083c6769643b4440ef496762bc3206a290f1481b775ba4011dcb9a5",
+          "record_digest": "sha256:14807510f083c6769643b4440ef496762bc3206a290f1481b775ba4011dcb9a5",
+          "verified_kid": "async-record-test1"
+        },
+        "provenance": "Wire 5.6 pure record verification performs no current-actor admission"
+      },
+      {
+        "vector_id": "context.async-context.reject-add-delegation",
+        "operation": "async_context_restore",
+        "input": {
+          "test_only_trust": {
+            "test_only": true,
+            "warning": "test-only workload key; not a production TrustBundle",
+            "issuer": "https://workload-issuer.example.test",
+            "workload_id": "workload-document",
+            "keys": {
+              "context-envelope-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              },
+              "async-record-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              }
+            }
+          },
+          "effective_action_ref": "effective_action",
+          "resource_descriptor_ref": "resource_descriptor",
+          "declared_fields": [
+            "title",
+            "owner_id"
+          ],
+          "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "expected_original_workload_id": "workload-document",
+          "effective_now": "2024-01-01T00:00:10.000Z",
+          "value_ref": "async_end_user_record",
+          "current_actor_ref": "actor_with_delegation"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "forbidden"
+        },
+        "provenance": "Wire 5.6 restore rejects null delegation becoming non-null"
+      },
+      {
+        "vector_id": "context.async-context.reject-add-assertion",
+        "operation": "async_context_restore",
+        "input": {
+          "test_only_trust": {
+            "test_only": true,
+            "warning": "test-only workload key; not a production TrustBundle",
+            "issuer": "https://workload-issuer.example.test",
+            "workload_id": "workload-document",
+            "keys": {
+              "context-envelope-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              },
+              "async-record-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              }
+            }
+          },
+          "effective_action_ref": "effective_action",
+          "resource_descriptor_ref": "resource_descriptor",
+          "declared_fields": [
+            "title",
+            "owner_id"
+          ],
+          "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "expected_original_workload_id": "workload-document",
+          "effective_now": "2024-01-01T00:00:10.000Z",
+          "value_ref": "async_end_user_record",
+          "current_actor_ref": "actor_with_assertion"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "forbidden"
+        },
+        "provenance": "Wire 5.6 restore rejects null assertion reference becoming non-null"
+      },
+      {
+        "vector_id": "context.async-context.reject-session-revision-change",
+        "operation": "async_context_restore",
+        "input": {
+          "test_only_trust": {
+            "test_only": true,
+            "warning": "test-only workload key; not a production TrustBundle",
+            "issuer": "https://workload-issuer.example.test",
+            "workload_id": "workload-document",
+            "keys": {
+              "context-envelope-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              },
+              "async-record-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              }
+            }
+          },
+          "effective_action_ref": "effective_action",
+          "resource_descriptor_ref": "resource_descriptor",
+          "declared_fields": [
+            "title",
+            "owner_id"
+          ],
+          "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "expected_original_workload_id": "workload-document",
+          "effective_now": "2024-01-01T00:00:10.000Z",
+          "value_ref": "async_end_user_record",
+          "current_actor_ref": "actor_with_changed_session_revision"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "forbidden"
+        },
+        "provenance": "Wire 5.6 restore requires an existing session to remain exactly equal, including session_revision"
+      },
+      {
+        "vector_id": "context.async-context.reject-delegation-depth-change",
+        "operation": "async_context_restore",
+        "input": {
+          "test_only_trust": {
+            "test_only": true,
+            "warning": "test-only workload key; not a production TrustBundle",
+            "issuer": "https://workload-issuer.example.test",
+            "workload_id": "workload-document",
+            "keys": {
+              "context-envelope-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              },
+              "async-record-test1": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              }
+            }
+          },
+          "effective_action_ref": "effective_action",
+          "resource_descriptor_ref": "resource_descriptor",
+          "declared_fields": [
+            "title",
+            "owner_id"
+          ],
+          "expected_resource_instance_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "expected_original_workload_id": "workload-document",
+          "effective_now": "2024-01-01T00:00:10.000Z",
+          "value_ref": "async_delegation_depth_record",
+          "current_actor_ref": "actor_with_reduced_delegation"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "forbidden"
+        },
+        "provenance": "Wire 5.6 restore requires an existing delegation to remain exactly equal, including remaining_depth"
+      },
+      {
+        "vector_id": "context.async-context.reject-scope-digest",
+        "operation": "async_context_restore",
         "input": {
           "test_only_trust": {
             "test_only": true,
@@ -31251,7 +32151,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
       },
       {
         "vector_id": "context.async-context.reject-expired",
-        "operation": "async_context_validate",
+        "operation": "async_context_restore",
         "input": {
           "test_only_trust": {
             "test_only": true,
@@ -31367,7 +32267,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
       },
       {
         "vector_id": "context.async-context.reject-tenant",
-        "operation": "async_context_validate",
+        "operation": "async_context_restore",
         "input": {
           "test_only_trust": {
             "test_only": true,
@@ -31436,7 +32336,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
       },
       {
         "vector_id": "context.async-context.reject-credential",
-        "operation": "async_context_validate",
+        "operation": "async_context_restore",
         "input": {
           "test_only_trust": {
             "test_only": true,
@@ -31556,7 +32456,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
       },
       {
         "vector_id": "context.async-context.reject-request-binding-tamper",
-        "operation": "async_context_validate",
+        "operation": "async_context_restore",
         "input": {
           "test_only_trust": {
             "test_only": true,
@@ -31672,7 +32572,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
       },
       {
         "vector_id": "context.async-context.reject-owner",
-        "operation": "async_context_validate",
+        "operation": "async_context_restore",
         "input": {
           "test_only_trust": {
             "test_only": true,
@@ -31788,7 +32688,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
       },
       {
         "vector_id": "context.async-context.reject-unregistered-key",
-        "operation": "async_context_validate",
+        "operation": "async_context_restore",
         "input": {
           "test_only_trust": {
             "test_only": true,

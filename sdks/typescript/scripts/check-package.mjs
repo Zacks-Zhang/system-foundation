@@ -76,7 +76,7 @@ export async function checkPackage() {
       path.resolve(packageRoot, "../../contract/generated/vectors/context-envelope.json"),
       "utf8",
     ));
-    assert.equal(contextDocument.vectors.length, 46);
+    assert.equal(contextDocument.vectors.length, 58);
     const packDirectory = path.join(temporary, "pack");
     const extractDirectory = path.join(temporary, "extract");
     const installDirectory = path.join(temporary, "install");
@@ -148,6 +148,7 @@ export async function checkPackage() {
         externalSubjectMaterial,
         fieldProjectionMaterial,
         HttpBody,
+        httpBodyDigest,
         InMemoryNonceStore,
         InMemoryReplayStore,
         normalizeSemanticHeaders,
@@ -173,6 +174,7 @@ export async function checkPackage() {
         validateResourceFacts,
         validateUrn,
         verifyActorAssertion,
+        restoreAsyncContextRecord,
         verifyAsyncContextRecord,
         verifyContextEnvelope,
         verifyRequestBinding,
@@ -479,7 +481,11 @@ export async function checkPackage() {
         const raw = Buffer.from(input.raw_base64, "base64");
         const body = HttpBody.create(raw, input.content_type);
         assert.equal(body.byteLength, raw.length);
-        assert.notEqual(body.raw, body.raw);
+        assert.equal(body.digest, httpBodyDigest(raw));
+        assert.equal(Object.hasOwn(body, "raw"), false);
+        assert.equal("raw" in body, false);
+        assert.equal(Object.getOwnPropertyDescriptor(HttpBody.prototype, "raw"), undefined);
+        assert.ok(body.contentType === null || body.contentType.length <= 256);
         return body;
       };
       const contextScopeOptions = (input) => ({
@@ -546,14 +552,19 @@ export async function checkPackage() {
             result.canonical_hex = Buffer.from(material.canonical).toString("hex");
             result.digest = material.digest;
           } else if (vector.operation === "action_invocation_validate") {
-            const options = contextScopeOptions(input);
-            const scope = validateAuthorizationScope(input.expected_scope, options);
-            const invocation = validateActionInvocation(input.value, {
-              ...options,
-              expectedScope: input.expected_scope,
+            const verified = verifyContextEnvelope(input.jws, {
+              trustView: new ConsumerContextTrust(input.test_only_trust),
+              ...contextScopeOptions(input),
+              expectedIssuer: input.expected_issuer,
+              expectedWorkloadId: input.expected_workload_id,
+              expectedAudience: input.expected_audience,
+              effectiveNow: new Date(input.effective_now),
             });
-            assert.equal(invocation.scopeDigest, scope.digest);
-            result.canonical_hex = Buffer.from(scope.canonical).toString("hex");
+            const invocation = validateActionInvocation(input.value, {
+              verifiedScope: verified.authorizationScope,
+            });
+            assert.equal(invocation.scopeDigest, verified.scope.digest);
+            result.canonical_hex = Buffer.from(verified.scope.canonical).toString("hex");
             result.digest = invocation.scopeDigest;
           } else if (vector.operation === "scope_attenuate") {
             const material = attenuateAuthorizationScope(input.parent, input.child, contextScopeOptions(input));
@@ -602,12 +613,24 @@ export async function checkPackage() {
               effectiveNow: new Date(input.effective_now),
             });
           } else if (vector.operation === "async_context_validate") {
-            const verified = verifyAsyncContextRecord(input.value, {
+            const verifyOptions = {
               trustView: new ConsumerAsyncContextTrust(input.test_only_trust),
               ...contextScopeOptions(input),
               expectedOriginalWorkloadId: input.expected_original_workload_id,
               effectiveNow: new Date(input.effective_now),
-              ...(input.current_actor === undefined ? {} : { currentActor: input.current_actor }),
+            };
+            const verified = verifyAsyncContextRecord(input.value, verifyOptions);
+            result.canonical_hex = Buffer.from(verified.canonical).toString("hex");
+            result.digest = verified.digest;
+            result.record_digest = verified.digest;
+            result.verified_kid = verified.verifiedKids[0];
+          } else if (vector.operation === "async_context_restore") {
+            const verified = restoreAsyncContextRecord(input.value, {
+              trustView: new ConsumerAsyncContextTrust(input.test_only_trust),
+              ...contextScopeOptions(input),
+              expectedOriginalWorkloadId: input.expected_original_workload_id,
+              effectiveNow: new Date(input.effective_now),
+              currentActor: input.current_actor,
             });
             result.canonical_hex = Buffer.from(verified.canonical).toString("hex");
             result.digest = verified.digest;
@@ -652,12 +675,12 @@ export async function checkPackage() {
         }
         contextResults.push(result);
       }
-      assert.equal(contextResults.length, 46);
-      assert.equal(new Set(contextResults.map((item) => item.vector_id)).size, 46);
+      assert.equal(contextResults.length, 58);
+      assert.equal(new Set(contextResults.map((item) => item.vector_id)).size, 58);
       const contextAccepted = contextResults.filter((item) => item.accepted).length;
       const contextRejected = contextResults.length - contextAccepted;
-      assert.equal(contextAccepted, 15);
-      assert.equal(contextRejected, 31);
+      assert.equal(contextAccepted, 16);
+      assert.equal(contextRejected, 42);
       const contextAcceptedVector = contextDocument.vectors.find(
         (vector) => vector.vector_id === "context.envelope.accept",
       );

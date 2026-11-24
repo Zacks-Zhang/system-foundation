@@ -46,7 +46,7 @@ function projectionFields(operation) {
     ].sort();
   }
   if (operation === "replay_consume") return [...baseFields, "jti"].sort();
-  if (operation === "async_context_validate") {
+  if (operation === "async_context_validate" || operation === "async_context_restore") {
     return [...baseFields, "record_digest", "verified_kid"].sort();
   }
   return [...baseFields].sort();

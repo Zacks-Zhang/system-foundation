@@ -157,10 +157,10 @@ node examples/registration-facts.mjs
 
 - `verifyContextEnvelope` 只接受 Ed25519 Compact JWS，先按实际 issuer、workload 和 kid 获取测试或调用方信任视图中的 key，再验签和核对 canonical payload。返回的 `VerifiedContext` 以 `WeakSet` 标记，不能被普通对象伪造；`ReplayGuard` 只接受该验证结果。
 - `validateResourceFacts`、`validateAuthorizationScope` 与 `attenuateAuthorizationScope` 把 action/resource/instance/facts/field projection 绑定到机械计算的域分隔摘要。collection 与 instance 不可互换，实例摘要必须由独立事实提供，`field_projection_digest` 不能反过来扩大 scope。
-- `validateActionInvocation` 要求实际 action、resource、operation、payload 与已验证 scope 一致，ResourceFacts 摘要一致，field projection 只能是签名范围的子集。
-- `HttpBody.create` 只接受最多 16 MiB 的原始字节，并通过 `byteLength` 暴露长度；`raw` 每次返回防御性副本，`toString`/inspect 只显示长度、content-type 和 digest，不显示 body。`buildRequestBinding`/`verifyRequestBinding` 绑定规范化 method、path、原样 query、semantic headers 和 body 摘要。重复或含糊 query、重复 `content-type`、敏感 header、路径或字节篡改均拒绝。
+- `validateActionInvocation` 的第二个参数只能接收 `verifyContextEnvelope` 产生的 `verified.authorizationScope` provenance seal；裸 scope、普通 `{ digest }`、自报 scope 和自报 compare basis 都在进入比较前拒绝。调用还必须与实际 action、resource、operation、payload 和 ResourceFacts 一致，field projection 只能是签名范围的子集。
+- `HttpBody.create` 只接受最多 16 MiB 的原始字节；规范化后的 `content-type` 最多 256 字符。raw bytes 保存在对象私有 storage 中，公共 API 只暴露 `byteLength`、`contentType` 和 `digest`，`toString`/inspect 也不显示 body。`buildRequestBinding`/`verifyRequestBinding` 绑定规范化 method、path、原样 query、semantic headers 和 body 摘要。重复或含糊 query、重复 `content-type`、敏感 header、路径或字节篡改均拒绝。
 - `InMemoryReplayStore`、`InMemoryNonceStore` 和 `ReplayGuard` 是同步测试适配器。replay owner 是精确的 `(iss,aud,jti)`，nonce owner 是 `(purpose,nonce)`；`LOCAL_READ` 必定消费 jti，重复消费抛 `integrity_error`。该存储不提供生产持久化语义。
-- `verifyAsyncContextRecord` 验证所有 Async Compact JWS 覆盖完整 canonical record body，并核对 workload、actor、scope、时间、request binding 和 record digest。恢复时可传入当前 ActorContext；principal、tenant、session、epoch、delegation 与 assertion reference 不得替换。`signAsyncContextRecord` 对同一绑定重新签名。
+- `verifyAsyncContextRecord` 只验证所有 Async Compact JWS 覆盖完整 canonical record body，并核对 workload、actor、scope、时间、request binding 和 record digest；它不接受当前 actor，也不授予 worker 恢复资格。需要 worker 准入时调用 `restoreAsyncContextRecord`，它要求当前 ActorContext，并双向比较 presence；session、delegation 与 assertion reference 必须完整 canonical 相等，包含 `session_revision` 和 `remaining_depth`。记录中的 null 不能被恢复为新增非 null 事实，已存在的 session、delegation depth 或其他 continuation 字段也不能替换或降级。`signAsyncContextRecord` 对同一绑定重新签名。
 
 可运行示例展示真实 Envelope 验签、原始 body/request binding、LOCAL_READ replay 拒绝、Async 恢复和重签：
 
@@ -177,7 +177,7 @@ node examples/context-envelope.mjs \
   --vector ../../contract/generated/vectors/context-envelope.json
 ```
 
-本片没有复制身份事实或以 `scope_digest` 代替 scope。DataScope、Policy、TrustBundle/Fence、真实 HTTP 服务、真实 IdP、持久 ReplayStore/NonceStore、真实传输和生产准入仍为 UNCOVERED。原始 token、cookie、bearer/API key 和 JWT 不得进入 Context/Actor/Async 线对象。
+本片没有复制身份事实或以 `scope_digest` 代替 scope。credential/auth 字段按 kebab-case、snake_case 和 camelCase 归一后，按秘密与认证语义拒绝；`privateKey`、`token`、`raw_token`、`opaque_token`、`authorizationScope`、`x-auth-token`、`x-access-token`、`x-api-token`、`authorization-scope`、`token-id-digest` 等别名不能进入线对象、extension、semantic headers、JWS payload 或摘要输入。NumericDate 超出可解析的四位 UTC 年历时稳定抛 `ContractError("invalid_request")`。DataScope、Policy、TrustBundle/Fence、真实 HTTP 服务、共享 audience 的多 tenant 生产映射、真实 IdP、持久 ReplayStore/NonceStore、真实传输和生产准入仍为 UNCOVERED。原始 token、cookie、bearer/API key 和 JWT 不得进入 Context/Actor/Async 线对象。
 
 ## Descriptor JWS 边界
 

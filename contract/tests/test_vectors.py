@@ -22,6 +22,7 @@ from foundation_contract.context_envelope import (
     validate_resource_facts,
     verify_request_binding,
     raw_envelope_digest,
+    restore_async_context_record,
 )
 from foundation_contract.errors import ContractError
 from foundation_contract.generator import FORBIDDEN_SIDE_EFFECTS
@@ -446,20 +447,25 @@ def _run_vector(vector: dict, vectors: dict) -> None:
         assert result.digest == expected["digest"]
     elif operation == "action_invocation_validate":
         inputs = vector["input"]
-        expected_scope = validate_authorization_scope(
-            inputs["expected_scope"],
+        verified = verify_context_envelope(
+            inputs["jws"],
+            trust_view=VectorContextTrust(inputs["test_only_trust"]),
             effective_action=inputs["effective_action"],
             resource_descriptor=inputs["resource_descriptor"],
             declared_fields=inputs["declared_fields"],
+            expected_issuer=inputs["expected_issuer"],
+            expected_workload_id=inputs["expected_workload_id"],
+            expected_audience=inputs["expected_audience"],
+            effective_now=parse_time(inputs["effective_now"]),
             expected_resource_instance_digest=inputs.get("expected_resource_instance_digest"),
         )
+        expected_scope = verified.scope
         run = lambda: validate_action_invocation(
             inputs["value"],
-            expected_scope=inputs["expected_scope"],
+            expected_scope=expected_scope,
             effective_action=inputs["effective_action"],
             resource_descriptor=inputs["resource_descriptor"],
             declared_fields=inputs["declared_fields"],
-            expected_resource_instance_digest=inputs.get("expected_resource_instance_digest"),
         )
         if not expected["accepted"]:
             _expect_rejection(vector, run)
@@ -546,9 +552,10 @@ def _run_vector(vector: dict, vectors: dict) -> None:
             _expect_rejection(vector, run)
             return
         run()
-    elif operation == "async_context_validate":
+    elif operation in {"async_context_validate", "async_context_restore"}:
         inputs = vector["input"]
-        run = lambda: verify_async_context_record(
+        verify = verify_async_context_record if operation == "async_context_validate" else restore_async_context_record
+        run = lambda: verify(
             inputs["value"],
             trust_view=VectorAsyncTrust(inputs["test_only_trust"]),
             effective_action=inputs["effective_action"],
@@ -556,7 +563,7 @@ def _run_vector(vector: dict, vectors: dict) -> None:
             declared_fields=inputs["declared_fields"],
             expected_original_workload_id=inputs["expected_original_workload_id"],
             effective_now=parse_time(inputs["effective_now"]),
-            current_actor=inputs.get("current_actor"),
+            **({"current_actor": inputs["current_actor"]} if operation == "async_context_restore" else {}),
             expected_resource_instance_digest=inputs.get("expected_resource_instance_digest"),
         )
         if not expected["accepted"]:
@@ -751,13 +758,14 @@ def test_manifest_vector_suite_is_complete(vectors: dict) -> None:
 
 def test_context_vector_suite_is_complete(vectors: dict) -> None:
     selected = [vector for key, vector in vectors.items() if key.startswith("context.")]
-    assert len(selected) == 46
-    assert sum(vector["expected"]["accepted"] for vector in selected) == 15
-    assert sum(not vector["expected"]["accepted"] for vector in selected) == 31
+    assert len(selected) == 58
+    assert sum(vector["expected"]["accepted"] for vector in selected) == 16
+    assert sum(not vector["expected"]["accepted"] for vector in selected) == 42
     assert {
         vector["operation"] for vector in selected
     } == {
         "action_invocation_validate",
+        "async_context_restore",
         "async_context_validate",
         "authorization_scope_validate",
         "context_envelope_validate",
@@ -776,3 +784,20 @@ def test_context_vector_suite_is_complete(vectors: dict) -> None:
         for vector in selected
         if not vector["expected"]["accepted"]
     } == {"invalid_request", "integrity_error", "forbidden", "context_mismatch", "unavailable", "unauthenticated"}
+    assert {
+        "context.action-invocation.reject-self-reported-write",
+        "context.async-context.reject-add-assertion",
+        "context.async-context.reject-add-delegation",
+        "context.async-context.reject-delegation-depth-change",
+        "context.async-context.reject-session-revision-change",
+        "context.async-context.verify.accept",
+        "context.envelope.reject-camel-private-key",
+        "context.envelope.reject-extension-structural-credential-key",
+        "context.envelope.reject-numericdate-overflow",
+        "context.http-body.reject-content-type-over-256",
+        "context.semantic-headers.reject-auth-token-name",
+        "context.semantic-headers.reject-structural-credential-name",
+    }.issubset(vectors)
+    for vector in selected:
+        if vector["operation"] in {"action_invocation_validate", "async_context_restore"}:
+            assert "expected_scope" not in vector["input"]

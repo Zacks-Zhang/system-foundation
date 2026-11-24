@@ -5,7 +5,7 @@
   "additionalProperties": false,
   "required": ["report_schema_version", "status", "scope", "kit", "contract_version", "schema_version", "vector_version", "catalog", "report_schema", "schema_inventory", "openapi", "openapi_summary", "vector_artifacts", "vector_counts", "operation_counts", "domain_summaries", "historical_regression", "registration_facts", "manifest", "identity_context", "context_envelope", "jws_golden", "generator", "packages", "implementations", "git_head", "test_profile", "vectors", "samples", "problem", "environment", "time", "UNCOVERED"],
   "properties": {
-    "report_schema_version": {"const": "5.0.0"},
+    "report_schema_version": {"const": "5.2.0"},
     "status": {"const": "PASS"},
     "scope": {"type": "string", "pattern": "S04 ContextEnvelope/AuthorizationScope/ActionInvocation/RequestBinding/Replay-Nonce/AsyncContext"},
     "kit": {"allOf": [{"$ref": "#/$defs/versionedImplementation"}, {"properties": {"name": {"const": "S04-L0"}}}]},
@@ -99,7 +99,7 @@
         "source_id": {"const": "vectors.context-envelope.v1"}, "catalog_digest": {"$ref": "#/$defs/prefixedHash"},
         "test_only": {"const": true}, "production_trust_bundle": {"const": "UNCOVERED"},
         "golden_marker_sha256": {"$ref": "#/$defs/hash"},
-        "vector_count": {"const": 46}, "accepted_count": {"const": 15}, "rejected_count": {"const": 31},
+        "vector_count": {"const": 58}, "accepted_count": {"const": 16}, "rejected_count": {"const": 42},
         "operation_counts": {"$ref": "#/$defs/operationCounts"}
       }
     },
@@ -146,10 +146,10 @@
         "name": {"const": "foundation-s04-context-binding-cross-language-l0-v5"}, "requirement": {"const": "S04/OP305"}, "level": {"const": "L0"},
         "source_sha256": {"$ref": "#/$defs/hash"}, "vector_count": {"type": "integer", "minimum": 1},
         "accepted_count": {"type": "integer", "minimum": 0}, "rejected_count": {"type": "integer", "minimum": 0},
-        "context_vector_count": {"const": 46}, "context_accepted_count": {"const": 15}, "context_rejected_count": {"const": 31},
+        "context_vector_count": {"const": 58}, "context_accepted_count": {"const": 16}, "context_rejected_count": {"const": 42},
         "closed_projections": {
           "type": "object", "additionalProperties": false,
-          "required": ["standard", "jws", "approval_request_derive", "actor_context_validate", "actor_assertion_verify", "delegation_validate", "manifest_submission", "context_envelope_validate", "replay_consume", "async_context_validate", "problem"],
+          "required": ["standard", "jws", "approval_request_derive", "actor_context_validate", "actor_assertion_verify", "delegation_validate", "manifest_submission", "context_envelope_validate", "replay_consume", "async_context_validate", "async_context_restore", "problem"],
           "properties": {
             "standard": {"const": ["vector_id", "canonical_hex", "digest", "accepted", "error_code"]},
             "jws": {"const": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "jws", "verified_kids"]},
@@ -161,6 +161,7 @@
             "context_envelope_validate": {"const": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "jti", "raw_envelope_digest", "request_binding_digest", "scope_digest", "verified_kid"]},
             "replay_consume": {"const": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "jti"]},
             "async_context_validate": {"const": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "record_digest", "verified_kid"]},
+            "async_context_restore": {"const": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "record_digest", "verified_kid"]},
             "problem": {"const": ["vector_id", "accepted", "error_code", "response"]}
           }
         }

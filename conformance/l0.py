@@ -65,6 +65,7 @@ IDENTITY_OPERATIONS = (
 )
 CONTEXT_ENVELOPE_OPERATIONS = {
     "action_invocation_validate",
+    "async_context_restore",
     "async_context_validate",
     "authorization_scope_validate",
     "context_envelope_validate",
@@ -86,8 +87,17 @@ CRITICAL = {
     "workload.digest.known-answer",
     "context.async-context.reject-request-binding-tamper",
     "context.async-context.reject-scope-digest",
+    "context.async-context.reject-add-assertion",
+    "context.async-context.reject-add-delegation",
+    "context.async-context.reject-delegation-depth-change",
+    "context.async-context.reject-session-revision-change",
+    "context.action-invocation.reject-self-reported-write",
     "context.envelope.reject-credential",
+    "context.envelope.reject-camel-private-key",
     "context.envelope.reject-duplicate-identity",
+    "context.envelope.reject-extension-structural-credential-key",
+    "context.envelope.reject-numericdate-overflow",
+    "context.http-body.reject-content-type-over-256",
     "context.nonce.reject-replay",
     "context.replay.local-read.reject-replay",
     "context.replay.local-read.reject-same-jti-different-binding",
@@ -95,6 +105,8 @@ CRITICAL = {
     "context.request-binding.reject.content-type-mismatch",
     "context.request-binding.reject.missing-content-type",
     "context.request-binding.reject.query-duplicate",
+    "context.semantic-headers.reject-auth-token-name",
+    "context.semantic-headers.reject-structural-credential-name",
 }
 PROBLEM_HEADERS = {"Content-Type", "X-Request-Id", "X-Contract-Version"}
 MILLISECOND_UTC = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", re.ASCII)
@@ -237,7 +249,7 @@ def _projection_fields(operation: str) -> tuple[str, ...]:
         return FIELDS + CONTEXT_ENVELOPE_FIELDS
     if operation == "replay_consume":
         return FIELDS + REPLAY_FIELDS
-    if operation == "async_context_validate":
+    if operation in {"async_context_validate", "async_context_restore"}:
         return FIELDS + ASYNC_CONTEXT_FIELDS
     if operation in CONTEXT_ENVELOPE_OPERATIONS:
         return FIELDS
@@ -351,7 +363,7 @@ def _validate_semantics(item: dict[str, Any], vector: dict[str, Any]) -> None:
     elif operation == "context_envelope_validate":
         if not all(isinstance(item[field], str) and item[field] for field in CONTEXT_ENVELOPE_FIELDS):
             raise ComparisonError(f"accepted ContextEnvelope lacks verified bindings: {vector_id}")
-    elif operation == "async_context_validate":
+    elif operation in {"async_context_validate", "async_context_restore"}:
         if not all(isinstance(item[field], str) and item[field] for field in ASYNC_CONTEXT_FIELDS):
             raise ComparisonError(f"accepted AsyncContextRecord lacks verified bindings: {vector_id}")
     elif operation == "replay_consume" and item["jti"] is not None:
@@ -982,21 +994,22 @@ def check_context_envelope_semantics(
 ) -> None:
     """Independently pin raw-byte, scope, replay and async failure boundaries."""
 
-    if len(vectors) != 46:
-        raise ComparisonError(f"ContextEnvelope expected 46 vectors, got {len(vectors)}")
+    if len(vectors) != 58:
+        raise ComparisonError(f"ContextEnvelope expected 58 vectors, got {len(vectors)}")
     ids = [vector.get("vector_id") for vector in vectors]
     if any(not isinstance(vector_id, str) or not vector_id for vector_id in ids) or len(ids) != len(set(ids)):
-        raise ComparisonError("ContextEnvelope vector IDs must be 46 unique non-empty strings")
+        raise ComparisonError("ContextEnvelope vector IDs must be 58 unique non-empty strings")
     operation_counts = Counter(vector["operation"] for vector in vectors)
     accepted_counts = Counter(
         vector["operation"] for vector in vectors if vector["expected"]["accepted"]
     )
     if dict(operation_counts) != {
-        "action_invocation_validate": 2,
-        "async_context_validate": 8,
+        "action_invocation_validate": 3,
+        "async_context_restore": 12,
+        "async_context_validate": 1,
         "authorization_scope_validate": 4,
-        "context_envelope_validate": 6,
-        "http_body_digest": 1,
+        "context_envelope_validate": 9,
+        "http_body_digest": 2,
         "nonce_consume": 3,
         "raw_envelope_digest": 1,
         "replay_consume": 5,
@@ -1004,11 +1017,12 @@ def check_context_envelope_semantics(
         "request_binding_validate": 1,
         "resource_facts_validate": 3,
         "scope_attenuate": 3,
-        "semantic_headers_digest": 3,
+        "semantic_headers_digest": 5,
     }:
         raise ComparisonError(f"ContextEnvelope operation inventory differs: {dict(operation_counts)}")
     if dict(accepted_counts) != {
         "action_invocation_validate": 1,
+        "async_context_restore": 1,
         "async_context_validate": 1,
         "authorization_scope_validate": 1,
         "context_envelope_validate": 1,
@@ -1022,10 +1036,11 @@ def check_context_envelope_semantics(
         "semantic_headers_digest": 1,
     }:
         raise ComparisonError(f"ContextEnvelope accepted inventory differs: {dict(accepted_counts)}")
-    if (sum(accepted_counts.values()), len(vectors) - sum(accepted_counts.values())) != (15, 31):
-        raise ComparisonError("ContextEnvelope inventory differs from 46=15/31")
+    if (sum(accepted_counts.values()), len(vectors) - sum(accepted_counts.values())) != (16, 42):
+        raise ComparisonError("ContextEnvelope inventory differs from 58=16/42")
 
     domains = {
+        "async_context_restore": "async_context_record_digest_domain",
         "async_context_validate": "async_context_record_digest_domain",
         "action_invocation_validate": "authorization_scope_digest_domain",
         "authorization_scope_validate": "authorization_scope_digest_domain",
@@ -1109,8 +1124,13 @@ def check_context_envelope_semantics(
         "context.semantic-headers.reject-sensitive": "invalid_request",
         "context.authorization-scope.reject-collection-substitution": "context_mismatch",
         "context.action-invocation.reject-facts": "integrity_error",
+        "context.action-invocation.reject-self-reported-write": "context_mismatch",
         "context.envelope.reject-signature-tamper": "integrity_error",
         "context.envelope.reject-credential": "invalid_request",
+        "context.envelope.reject-camel-private-key": "invalid_request",
+        "context.envelope.reject-extension-structural-credential-key": "invalid_request",
+        "context.envelope.reject-numericdate-overflow": "invalid_request",
+        "context.http-body.reject-content-type-over-256": "invalid_request",
         "context.replay.local-read.reject-replay": "integrity_error",
         "context.replay.local-read.reject-same-jti-different-binding": "integrity_error",
         "context.nonce.reject-replay": "integrity_error",
@@ -1118,6 +1138,12 @@ def check_context_envelope_semantics(
         "context.async-context.reject-credential": "invalid_request",
         "context.async-context.reject-request-binding-tamper": "integrity_error",
         "context.async-context.reject-owner": "unauthenticated",
+        "context.async-context.reject-add-delegation": "forbidden",
+        "context.async-context.reject-add-assertion": "forbidden",
+        "context.async-context.reject-delegation-depth-change": "forbidden",
+        "context.async-context.reject-session-revision-change": "forbidden",
+        "context.semantic-headers.reject-auth-token-name": "invalid_request",
+        "context.semantic-headers.reject-structural-credential-name": "invalid_request",
     }
     for vector_id, error_code in expected_rejections.items():
         vector = by_id.get(vector_id)
@@ -1140,7 +1166,10 @@ def check_context_envelope_semantics(
     reject_scope = by_id["context.async-context.reject-scope-digest"]["input"]["value"]
     if "scope_digest" not in reject_scope:
         raise ComparisonError("AsyncContextRecord containment vector lacks its forbidden scope_digest")
-    credential_keys = {"access_token", "api_key", "authorization", "bearer", "bearer_token", "cookie"}
+    credential_keys = {
+        "access_token", "api_key", "authorization", "bearer", "bearer_token",
+        "cookie", "privateKey", "x-auth-token",
+    }
     def contains_credential(value: Any) -> bool:
         if isinstance(value, dict):
             return bool(set(value) & credential_keys) or any(
@@ -1165,10 +1194,86 @@ def check_context_envelope_semantics(
     if tamper["value"]["body_digest"] == tampered_digest:
         raise ComparisonError("RequestBinding body-tamper vector does not change the exact body bytes")
 
-    async_accept = by_id["context.async-context.accept"]["input"]["value"]
-    if "scope_digest" in async_accept or any(
-        key in async_accept for key in ("authorization", "cookie", "access_token", "api_key", "bearer")
+    verify_accept = by_id["context.async-context.verify.accept"]
+    if "current_actor" in verify_accept["input"]:
+        raise ComparisonError("AsyncContext pure verification vector must not carry a current actor")
+    for vector_id in (
+        "context.async-context.accept",
+        "context.async-context.reject-add-delegation",
+        "context.async-context.reject-add-assertion",
     ):
+        vector = by_id[vector_id]
+        if vector["operation"] != "async_context_restore" or not isinstance(vector["input"].get("current_actor"), dict):
+            raise ComparisonError(f"AsyncContext restore vector lacks its current actor: {vector_id}")
+    for vector_id, field in (
+        ("context.async-context.reject-add-delegation", "delegation"),
+        ("context.async-context.reject-add-assertion", "assertion_reference"),
+    ):
+        vector = by_id[vector_id]
+        recorded = vector["input"]["value"]["actor"]["execution"][field]
+        restored = vector["input"]["current_actor"]["execution"][field]
+        if recorded is not None or restored is None:
+            raise ComparisonError(f"AsyncContext null-to-non-null restore vector is invalid: {vector_id}")
+
+    action_ids = {vector["vector_id"] for vector in vectors if vector["operation"] == "action_invocation_validate"}
+    for vector_id in action_ids:
+        inputs = by_id[vector_id]["input"]
+        if not isinstance(inputs.get("jws"), str) or "expected_scope" in inputs:
+            raise ComparisonError(f"ActionInvocation vector bypasses the verified Envelope seal: {vector_id}")
+    self_reported = by_id["context.action-invocation.reject-self-reported-write"]
+    segment = self_reported["input"]["jws"].split(".")[1]
+    signed = json.loads(base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4)))
+    if signed["authorization_scope"]["action"] == self_reported["input"]["value"]["action"]:
+        raise ComparisonError("ActionInvocation self-reported write vector does not change the action")
+
+    overflow = by_id["context.envelope.reject-numericdate-overflow"]
+    overflow_segment = overflow["input"]["jws"].split(".")[1]
+    overflow_payload = json.loads(
+        base64.urlsafe_b64decode(overflow_segment + "=" * (-len(overflow_segment) % 4))
+    )
+    if any(not isinstance(overflow_payload.get(field), int) or abs(overflow_payload[field]) > 253402300799 for field in ("iat", "nbf", "exp")):
+        pass
+    else:
+        raise ComparisonError("ContextEnvelope NumericDate overflow vector is not outside the supported range")
+    oversized = by_id["context.http-body.reject-content-type-over-256"]
+    if not isinstance(oversized["input"].get("content_type"), str) or len(oversized["input"]["content_type"].encode("utf-8")) <= 256:
+        raise ComparisonError("HTTPBody contentType vector does not exceed 256 UTF-8 bytes")
+    auth_alias = by_id["context.semantic-headers.reject-auth-token-name"]
+    if set(auth_alias["input"]["headers"]) != {"x-auth-token"}:
+        raise ComparisonError("Semantic header authentication alias vector differs")
+    structural_header = by_id["context.semantic-headers.reject-structural-credential-name"]
+    if set(structural_header["input"]["headers"]) != {"authorization_scope", "token_id_digest"}:
+        raise ComparisonError("Semantic header structural credential vector differs")
+    structural_envelope = by_id["context.envelope.reject-extension-structural-credential-key"]
+    structural_segment = structural_envelope["input"]["jws"].split(".")[1]
+    structural_payload = json.loads(
+        base64.urlsafe_b64decode(structural_segment + "=" * (-len(structural_segment) % 4))
+    )
+    structural_values = structural_payload.get("extensions", {}).get("acme.context.structural", {})
+    if set(structural_values) != {"authorization_scope", "token_id_digest"}:
+        raise ComparisonError("ContextEnvelope structural credential extension vector differs")
+
+    session_change = by_id["context.async-context.reject-session-revision-change"]["input"]
+    recorded_session = session_change["value"]["actor"]["execution"]["session"]
+    current_session = session_change["current_actor"]["execution"]["session"]
+    if (
+        recorded_session["session_id"] != current_session["session_id"]
+        or recorded_session["session_epoch"] != current_session["session_epoch"]
+        or recorded_session["session_revision"] == current_session["session_revision"]
+    ):
+        raise ComparisonError("AsyncContext session-revision vector does not isolate revision drift")
+    depth_change = by_id["context.async-context.reject-delegation-depth-change"]["input"]
+    recorded_delegation = depth_change["value"]["actor"]["execution"]["delegation"]
+    current_delegation = depth_change["current_actor"]["execution"]["delegation"]
+    if (
+        recorded_delegation["root_delegation_id"] != current_delegation["root_delegation_id"]
+        or recorded_delegation["leaf_delegation_id"] != current_delegation["leaf_delegation_id"]
+        or recorded_delegation["remaining_depth"] == current_delegation["remaining_depth"]
+    ):
+        raise ComparisonError("AsyncContext delegation-depth vector does not isolate depth drift")
+
+    async_accept = by_id["context.async-context.accept"]["input"]["value"]
+    if "scope_digest" in async_accept or contains_credential(async_accept):
         raise ComparisonError("AsyncContextRecord contains a derived scope digest or raw credential")
 
 
@@ -1730,11 +1835,11 @@ def main() -> int:
         raise ComparisonError("Manifest inventory differs from 103=27/76")
     if (len(registration_vectors), registration_accepted, len(registration_vectors) - registration_accepted) != (25, 7, 18):
         raise ComparisonError("RegistrationFacts inventory differs from 25=7/18")
-    if (len(context_vectors), context_accepted, len(context_vectors) - context_accepted) != (46, 15, 31):
-        raise ComparisonError("ContextEnvelope inventory differs from 46=15/31")
-    if (len(all_vectors), accepted_count, rejected_count) != (383, 97, 286):
+    if (len(context_vectors), context_accepted, len(context_vectors) - context_accepted) != (58, 16, 42):
+        raise ComparisonError("ContextEnvelope inventory differs from 58=16/42")
+    if (len(all_vectors), accepted_count, rejected_count) != (395, 98, 297):
         raise ComparisonError(
-            f"catalog vector inventory differs from 383=97/286: {len(all_vectors)}={accepted_count}/{rejected_count}"
+            f"catalog vector inventory differs from 395=98/297: {len(all_vectors)}={accepted_count}/{rejected_count}"
         )
     if len(comparisons) != len(all_vectors):
         raise ComparisonError(f"expected {len(all_vectors)} executed comparisons, got {len(comparisons)}")
@@ -1778,7 +1883,7 @@ def main() -> int:
         })
     report_schema_path = HERE / "report.schema.json"
     report = {
-        "report_schema_version": "5.0.0",
+        "report_schema_version": "5.2.0",
         "status": "PASS",
         "scope": "S04 ContextEnvelope/AuthorizationScope/ActionInvocation/RequestBinding/Replay-Nonce/AsyncContext catalog-driven Python and TypeScript L0 on recorded artifacts",
         "kit": {
@@ -1913,6 +2018,7 @@ def main() -> int:
                 "context_envelope_validate": list(FIELDS + CONTEXT_ENVELOPE_FIELDS),
                 "replay_consume": list(FIELDS + REPLAY_FIELDS),
                 "async_context_validate": list(FIELDS + ASYNC_CONTEXT_FIELDS),
+                "async_context_restore": list(FIELDS + ASYNC_CONTEXT_FIELDS),
                 "problem": ["vector_id", "accepted", "error_code", "response"],
             },
         },

@@ -452,8 +452,22 @@ def test_context_schema_and_vector_slice_is_closed_and_complete() -> None:
         block for block in specification.vector_blocks
         if block.source_id == "vectors.context-envelope.v1"
     )
-    assert len(vectors.vectors) == 46
-    assert sum(vector["expected"]["accepted"] for vector in vectors.vectors) == 15
+    assert len(vectors.vectors) == 58
+    assert sum(vector["expected"]["accepted"] for vector in vectors.vectors) == 16
+    assert {
+        "context.action-invocation.reject-self-reported-write",
+        "context.async-context.reject-add-assertion",
+        "context.async-context.reject-add-delegation",
+        "context.async-context.reject-delegation-depth-change",
+        "context.async-context.reject-session-revision-change",
+        "context.async-context.verify.accept",
+        "context.envelope.reject-camel-private-key",
+        "context.envelope.reject-extension-structural-credential-key",
+        "context.envelope.reject-numericdate-overflow",
+        "context.http-body.reject-content-type-over-256",
+        "context.semantic-headers.reject-auth-token-name",
+        "context.semantic-headers.reject-structural-credential-name",
+    } <= {vector["vector_id"] for vector in vectors.vectors}
     artifact = json.loads((GENERATED / "vectors/context-envelope.json").read_bytes())
     assert artifact["test_only"] is True
     assert artifact["production_trust_bundle"] == "UNCOVERED"

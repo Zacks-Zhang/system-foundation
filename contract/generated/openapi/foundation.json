@@ -263,7 +263,7 @@
         ],
         "title": "ActionDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.action-descriptor.v1"
       },
@@ -642,7 +642,7 @@
         ],
         "title": "ActionInvocation",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.action-invocation.v1"
       },
@@ -1252,7 +1252,7 @@
         ],
         "title": "ActorAssertion",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.actor-assertion.v1"
       },
@@ -1471,7 +1471,7 @@
         ],
         "title": "ActorAssertionReference",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.actor-assertion-reference.v1"
       },
@@ -1718,7 +1718,7 @@
         ],
         "title": "ActorAssertionVerificationEvidence",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.actor-assertion-verification-evidence.v1"
       },
@@ -2255,7 +2255,7 @@
         ],
         "title": "ActorContext",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.actor-context.v1"
       },
@@ -2534,7 +2534,7 @@
         ],
         "title": "ApiDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.api-descriptor.v1"
       },
@@ -2774,7 +2774,7 @@
         ],
         "title": "ApiOperation",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.api-operation.v1"
       },
@@ -2993,7 +2993,7 @@
         ],
         "title": "ApprovalRequestOperation",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.approval-request-operation.v1"
       },
@@ -3498,7 +3498,7 @@
         ],
         "title": "AssertionActorContext",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.assertion-actor-context.v1"
       },
@@ -3834,7 +3834,7 @@
         ],
         "title": "AssertionExecutionFacts",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.assertion-execution-facts.v1"
       },
@@ -4688,7 +4688,7 @@
         ],
         "title": "AsyncContextRecord",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.async-context-record.v1"
       },
@@ -5078,7 +5078,7 @@
         ],
         "title": "AuthorizationScope",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.authorization-scope.v1"
       },
@@ -5289,7 +5289,7 @@
         ],
         "title": "CommonTypes",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.common-types.v1"
       },
@@ -6177,7 +6177,7 @@
         ],
         "title": "ContextEnvelope",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.context-envelope.v1"
       },
@@ -6511,7 +6511,7 @@
         ],
         "title": "DataSchema",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.data-schema.v1"
       },
@@ -6924,7 +6924,7 @@
         ],
         "title": "DelegationGrant",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.delegation-grant.v1"
       },
@@ -7259,7 +7259,7 @@
         ],
         "title": "EffectiveActionDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.effective-action-descriptor.v1"
       },
@@ -7502,7 +7502,7 @@
         ],
         "title": "EnvironmentBinding",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.environment-binding.v1"
       },
@@ -7855,7 +7855,7 @@
         ],
         "title": "EventDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.event-descriptor.v1"
       },
@@ -7984,7 +7984,7 @@
         "$ref": "#/components/schemas/EventSchema/$defs/SchemaNode",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "EventSchema",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.event-schema.v1"
       },
@@ -8348,7 +8348,7 @@
         ],
         "title": "ExecutionContext",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.execution-context.v1"
       },
@@ -8566,7 +8566,7 @@
         ],
         "title": "ExternalSubject",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.external-subject.v1"
       },
@@ -8590,7 +8590,7 @@
         ],
         "title": "FieldProjection",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.field-projection.v1"
       },
@@ -8821,7 +8821,7 @@
         ],
         "title": "HTTPBody",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.http-body.v1"
       },
@@ -9108,7 +9108,7 @@
         ],
         "title": "HookDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.hook-descriptor.v1"
       },
@@ -10210,7 +10210,7 @@
         ],
         "title": "Manifest",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.manifest.v1"
       },
@@ -10461,7 +10461,7 @@
         ],
         "title": "ManifestSet",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.manifest-set.v1"
       },
@@ -10518,7 +10518,7 @@
         ],
         "title": "MicrofrontendCSP",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.microfrontend-csp.v1"
       },
@@ -10817,7 +10817,7 @@
         ],
         "title": "MicrofrontendDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.microfrontend-descriptor.v1"
       },
@@ -11101,7 +11101,7 @@
         ],
         "title": "NamespaceOwnership",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.namespace-ownership.v1"
       },
@@ -11338,7 +11338,7 @@
         ],
         "title": "NonceRecord",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.nonce-record.v1"
       },
@@ -11684,7 +11684,7 @@
         ],
         "title": "PrincipalContext",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.principal-context.v1"
       },
@@ -11847,7 +11847,7 @@
         ],
         "title": "Problem",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.problem.v1"
       },
@@ -11874,7 +11874,7 @@
         ],
         "title": "ReconciliationDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.reconciliation-descriptor.v1"
       },
@@ -11956,7 +11956,7 @@
         ],
         "title": "RegistrationFacts",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.registration-facts.v1"
       },
@@ -12192,7 +12192,7 @@
         ],
         "title": "ReplayRecord",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.replay-record.v1"
       },
@@ -12423,7 +12423,7 @@
         ],
         "title": "RequestBinding",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.request-binding.v1"
       },
@@ -12460,7 +12460,7 @@
         ],
         "title": "ResourceAttribute",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.resource-attribute.v1"
       },
@@ -12725,7 +12725,7 @@
         ],
         "title": "ResourceDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.resource-descriptor.v1"
       },
@@ -12974,7 +12974,7 @@
         ],
         "title": "ResourceFacts",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.resource-facts.v1"
       },
@@ -13016,7 +13016,7 @@
         ],
         "title": "SdkRequirement",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.sdk-requirement.v1"
       },
@@ -13040,7 +13040,7 @@
         "title": "SemanticHeaders",
         "type": "object",
         "x-bounded-map": true,
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.semantic-headers.v1"
       },
@@ -13288,7 +13288,7 @@
         ],
         "title": "UsageMeterDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.usage-meter-descriptor.v1"
       },
@@ -13527,7 +13527,7 @@
         ],
         "title": "WorkloadDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.workload-descriptor.v1"
       },
@@ -13586,7 +13586,7 @@
         ],
         "title": "WorkloadRegistrationDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.workload-registration-descriptor.v1"
       },
@@ -13629,7 +13629,7 @@
         ],
         "title": "WorkloadRegistrationDescriptorPreimage",
         "type": "object",
-        "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+        "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
         "x-contract-version": "1.0",
         "x-source-id": "schema.workload-registration-descriptor-preimage.v1"
       }
@@ -13638,7 +13638,7 @@
   "info": {
     "title": "Foundation Contract 1.0 contextual request binding slice",
     "version": "0.4.0",
-    "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+    "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
     "x-contract-version": "1.0",
     "x-source-id": "catalog.s04.v1"
   },

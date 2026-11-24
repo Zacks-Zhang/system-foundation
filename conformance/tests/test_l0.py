@@ -884,7 +884,7 @@ def _actual_context_vectors():
 def test_context_envelope_semantic_inventory_is_exact():
     catalog, vectors = _actual_context_vectors()
     accepted = sum(vector["expected"]["accepted"] for vector in vectors)
-    assert (len(vectors), accepted, len(vectors) - accepted) == (46, 15, 31)
+    assert (len(vectors), accepted, len(vectors) - accepted) == (58, 16, 42)
     check_context_envelope_semantics(vectors, catalog)
 
 
@@ -901,6 +901,17 @@ def test_context_envelope_semantic_inventory_is_exact():
         "nonce_owner",
         "async_scope_digest",
         "accepted_async_scope_digest",
+        "restore_without_actor",
+        "verify_with_actor",
+        "action_seal_bypass",
+        "null_to_nonnull_restore",
+        "content_type_limit",
+        "credential_alias",
+        "numericdate_overflow",
+        "structural_header",
+        "structural_extension",
+        "session_revision",
+        "delegation_depth",
         "digest_domain",
     ],
 )
@@ -935,6 +946,43 @@ def test_context_envelope_semantic_inventory_fails_closed(mutation):
     elif mutation == "accepted_async_scope_digest":
         vector = next(item for item in vectors if item["vector_id"] == "context.async-context.accept")
         vector["input"]["value"]["scope_digest"] = "sha256:" + "0" * 64
+    elif mutation == "restore_without_actor":
+        vector = next(item for item in vectors if item["vector_id"] == "context.async-context.accept")
+        vector["input"].pop("current_actor")
+    elif mutation == "verify_with_actor":
+        vector = next(item for item in vectors if item["vector_id"] == "context.async-context.verify.accept")
+        vector["input"]["current_actor"] = vectors[0]["input"]
+    elif mutation == "action_seal_bypass":
+        vector = next(item for item in vectors if item["vector_id"] == "context.action-invocation.accept")
+        vector["input"]["expected_scope"] = {}
+    elif mutation == "null_to_nonnull_restore":
+        vector = next(item for item in vectors if item["vector_id"] == "context.async-context.reject-add-delegation")
+        vector["input"]["value"]["actor"]["execution"]["delegation"] = vector["input"]["current_actor"]["execution"]["delegation"]
+    elif mutation == "content_type_limit":
+        vector = next(item for item in vectors if item["vector_id"] == "context.http-body.reject-content-type-over-256")
+        vector["input"]["content_type"] = "a" * 256
+    elif mutation == "credential_alias":
+        vector = next(item for item in vectors if item["vector_id"] == "context.semantic-headers.reject-auth-token-name")
+        vector["input"]["headers"] = {"accept": ["application/json"]}
+    elif mutation == "numericdate_overflow":
+        vector = next(item for item in vectors if item["vector_id"] == "context.envelope.reject-numericdate-overflow")
+        vector["input"]["jws"] = next(
+            item["input"]["jws"] for item in vectors if item["vector_id"] == "context.envelope.accept"
+        )
+    elif mutation == "structural_header":
+        vector = next(item for item in vectors if item["vector_id"] == "context.semantic-headers.reject-structural-credential-name")
+        vector["input"]["headers"] = {"accept": ["application/json"]}
+    elif mutation == "structural_extension":
+        vector = next(item for item in vectors if item["vector_id"] == "context.envelope.reject-extension-structural-credential-key")
+        vector["input"]["jws"] = next(
+            item["input"]["jws"] for item in vectors if item["vector_id"] == "context.envelope.accept"
+        )
+    elif mutation == "session_revision":
+        vector = next(item for item in vectors if item["vector_id"] == "context.async-context.reject-session-revision-change")
+        vector["input"]["current_actor"]["execution"]["session"]["session_revision"] = vector["input"]["value"]["actor"]["execution"]["session"]["session_revision"]
+    elif mutation == "delegation_depth":
+        vector = next(item for item in vectors if item["vector_id"] == "context.async-context.reject-delegation-depth-change")
+        vector["input"]["current_actor"]["execution"]["delegation"]["remaining_depth"] = vector["input"]["value"]["actor"]["execution"]["delegation"]["remaining_depth"]
     else:
         vector = next(item for item in vectors if item["vector_id"] == "context.semantic-headers.accept")
         vector["expected"]["digest"] = "sha256:" + "0" * 64
@@ -954,6 +1002,10 @@ def test_context_envelope_semantic_inventory_fails_closed(mutation):
         }),
         ("replay_consume", REPLAY_FIELDS, {"jti": None}),
         ("async_context_validate", ASYNC_CONTEXT_FIELDS, {
+            "record_digest": "sha256:" + "4" * 64,
+            "verified_kid": "async-record-test1",
+        }),
+        ("async_context_restore", ASYNC_CONTEXT_FIELDS, {
             "record_digest": "sha256:" + "4" * 64,
             "verified_kid": "async-record-test1",
         }),

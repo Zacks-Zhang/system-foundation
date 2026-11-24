@@ -28,11 +28,16 @@ export interface ContextMaterial<T extends RecordValue = RecordValue> {
   readonly digest: string;
 }
 
+export interface VerifiedAuthorizationScope {
+  readonly digest: string;
+}
+
 export interface VerifiedContext {
   readonly payload: ContextEnvelope;
   readonly effectiveAction: RecordValue;
   readonly actor: ContextMaterial;
   readonly scope: ContextMaterial;
+  readonly authorizationScope: VerifiedAuthorizationScope;
   readonly requestBinding: RequestBinding;
   readonly requestBindingDigest: string;
   readonly audience: string;
@@ -120,8 +125,8 @@ export interface ScopeValidationOptions {
   readonly expectedResourceInstanceDigest?: string | null;
 }
 
-export interface ValidateActionInvocationOptions extends ScopeValidationOptions {
-  readonly expectedScope: unknown;
+export interface ValidateActionInvocationOptions {
+  readonly verifiedScope: VerifiedAuthorizationScope;
 }
 
 export interface RequestBytes {
@@ -141,7 +146,10 @@ export interface VerifyAsyncContextRecordOptions extends ScopeValidationOptions 
   readonly trustView: AsyncContextRecordTrustView;
   readonly expectedOriginalWorkloadId: string;
   readonly effectiveNow: Date;
-  readonly currentActor?: unknown;
+}
+
+export interface RestoreAsyncContextRecordOptions extends VerifyAsyncContextRecordOptions {
+  readonly currentActor: unknown;
 }
 
 export interface ReplayStoreOptions {
@@ -193,34 +201,46 @@ const REQUIRED_HEADER = new Set(["alg", "kid", "typ", "contract_version", "diges
 const ALLOWED_HEADER = new Set([...REQUIRED_HEADER, "b64", "crit"]);
 const PUBLIC_JWK_FIELDS = ["crv", "kty", "x"] as const;
 const PRIVATE_JWK_FIELDS = [...PUBLIC_JWK_FIELDS, "d"] as const;
-const CREDENTIAL_KEYS = [
+const STRUCTURAL_KEY_PATHS = new Map([
+  ["ContextEnvelope.authorization_scope", "authorization_scope"],
+  ["AsyncContextRecord.authorization_scope", "authorization_scope"],
+]);
+const CREDENTIAL_KEY_FRAGMENTS = [
   "access_token",
   "accesstoken",
   "api_key",
   "apikey",
-  "authorization",
-  "bearer",
+  "auth_token",
+  "authtoken",
   "client_secret",
-  "cookie",
-  "credential",
+  "clientsecret",
   "id_token",
-  "jwt",
-  "password",
+  "idtoken",
+  "opaque_token",
+  "opaquetoken",
   "private_key",
+  "privatekey",
+  "raw_token",
+  "rawtoken",
   "refresh_token",
   "refreshtoken",
-  "secret",
   "set_cookie",
+  "setcookie",
   "user_token",
+  "usertoken",
 ] as const;
-const SENSITIVE_HEADERS = new Set([
+const CREDENTIAL_KEY_WORDS = new Set([
   "authorization",
+  "bearer",
   "cookie",
-  "proxy-authorization",
-  "set-cookie",
-  "x-api-key",
+  "credential",
+  "jwt",
+  "password",
+  "secret",
+  "token",
 ]);
 const verifiedContexts = new WeakSet<object>();
+const verifiedAuthorizationScopes = new WeakMap<object, VerifiedAuthorizationScopeSnapshot>();
 interface VerifiedFactsSnapshot {
   readonly payload: RecordValue;
   readonly effectiveAction: RecordValue;
@@ -232,8 +252,45 @@ interface VerifiedFactsSnapshot {
   readonly expiresAtMs: number;
   readonly rawEnvelopeDigest: string;
 }
+interface VerifiedAuthorizationScopeSnapshot {
+  readonly material: ContextMaterial;
+  readonly effectiveAction: RecordValue;
+  readonly resourceDescriptor: unknown;
+  readonly declaredFields: readonly string[];
+  readonly expectedResourceInstanceDigest: string | null | undefined;
+}
 const verifiedFacts = new WeakMap<object, VerifiedFactsSnapshot>();
 const encoder = new TextEncoder();
+
+function createVerifiedAuthorizationScope(
+  material: ContextMaterial,
+  options: ScopeValidationOptions,
+): VerifiedAuthorizationScope {
+  const seal: VerifiedAuthorizationScope = Object.freeze({ digest: material.digest });
+  verifiedAuthorizationScopes.set(seal, {
+    material: {
+      value: structuredClone(material.value),
+      canonical: new Uint8Array(material.canonical),
+      digest: material.digest,
+    },
+    effectiveAction: structuredClone(validateEffectiveActionFact(options.effectiveAction)),
+    resourceDescriptor: structuredClone(options.resourceDescriptor),
+    declaredFields: Object.freeze([...options.declaredFields]),
+    expectedResourceInstanceDigest: options.expectedResourceInstanceDigest,
+  });
+  return seal;
+}
+
+function verifiedAuthorizationScopeSnapshot(value: unknown): VerifiedAuthorizationScopeSnapshot {
+  if (typeof value !== "object" || value === null) {
+    throw invalidRequest("ActionInvocation requires a VerifiedAuthorizationScope provenance seal");
+  }
+  const snapshot = verifiedAuthorizationScopes.get(value);
+  if (snapshot === undefined) {
+    throw invalidRequest("ActionInvocation requires a VerifiedAuthorizationScope provenance seal");
+  }
+  return snapshot;
+}
 
 function isRecord(value: unknown): value is RecordValue {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -281,6 +338,30 @@ function cloneData<T>(value: T): T {
   return structuredClone(parsed) as T;
 }
 
+function normalizedCredentialKey(value: string): string {
+  return value
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replaceAll("-", "_")
+    .replaceAll("/", "_")
+    .toLowerCase();
+}
+
+function isForbiddenCredentialKey(value: string, path?: string): boolean {
+  const normalized = normalizedCredentialKey(value);
+  if (path !== undefined && STRUCTURAL_KEY_PATHS.get(path) === normalized) return false;
+  const compact = normalized.replaceAll("_", "");
+  if (
+    CREDENTIAL_KEY_FRAGMENTS.some((fragment) => compact.includes(fragment.replaceAll("_", "")))
+    || compact.endsWith("token")
+    || compact.endsWith("secret")
+    || compact.endsWith("credential")
+  ) {
+    return true;
+  }
+  const words = normalized.split("_").filter(Boolean);
+  return words.some((word) => CREDENTIAL_KEY_WORDS.has(word));
+}
+
 function guardCredentials(value: unknown, path = "value", field?: string): void {
   if (Array.isArray(value)) {
     value.forEach((child, index) => guardCredentials(child, `${path}[${index}]`, field));
@@ -288,15 +369,11 @@ function guardCredentials(value: unknown, path = "value", field?: string): void 
   }
   if (isRecord(value)) {
     for (const [key, child] of Object.entries(value)) {
-      const normalized = key.toLowerCase().replaceAll("-", "_").replaceAll("/", "_");
-      if (
-        normalized !== "token_id_digest"
-        && normalized !== "authorization_scope"
-        && CREDENTIAL_KEYS.some((part) => normalized.includes(part))
-      ) {
+      const childPath = `${path}.${key}`;
+      if (isForbiddenCredentialKey(key, childPath)) {
         throw invalidRequest(`${path} contains a forbidden credential field: ${key}`);
       }
-      guardCredentials(child, `${path}.${key}`, key);
+      guardCredentials(child, childPath, key);
     }
     return;
   }
@@ -369,6 +446,17 @@ function parseTime(value: unknown, label: string): Date {
 function requireDate(value: unknown, label: string): Date {
   if (!(value instanceof Date) || !Number.isFinite(value.getTime())) throw invalidRequest(`${label} must be a valid Date`);
   return value;
+}
+
+function numericDate(value: unknown, label: string): Date {
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+    throw invalidRequest(`${label} must be a NumericDate integer`);
+  }
+  const parsed = new Date(value * 1000);
+  if (!Number.isFinite(parsed.getTime()) || parsed.getUTCFullYear() > 9999) {
+    throw invalidRequest(`${label} is outside the four-digit UTC calendar`);
+  }
+  return parsed;
 }
 
 function wireTime(value: Date): string {
@@ -706,7 +794,9 @@ export function normalizeSemanticHeaders(value: unknown): Readonly<Record<string
   const result: Record<string, readonly string[]> = {};
   for (const [name, rawValues] of entries) {
     if (!HEADER_NAME.test(name)) throw invalidRequest("semantic header names must be lowercase HTTP tokens");
-    if (SENSITIVE_HEADERS.has(name)) throw invalidRequest("raw credential headers cannot enter semantic headers");
+    if (isForbiddenCredentialKey(name)) {
+      throw invalidRequest("raw credential headers cannot enter semantic headers");
+    }
     if (!Array.isArray(rawValues)) throw invalidRequest("semantic header values must be string arrays");
     if (rawValues.length < 1 || rawValues.length > 16) {
       throw invalidRequest("semantic header value arrays must contain 1..16 values");
@@ -766,14 +856,19 @@ export class HttpBody {
   readonly digest: string;
 
   private constructor(raw: Uint8Array, contentType: string | null) {
+    if (!(raw instanceof Uint8Array)) throw invalidRequest("HTTP body must be supplied as raw bytes");
+    if (raw.length > MAX_HTTP_BODY_BYTES) {
+      throw invalidRequest("HTTP body exceeds the 16777216-byte contract limit");
+    }
+    const normalizedType = contentType === null ? null : normalizeContentType(contentType);
+    if (normalizedType !== null && normalizedType.length > 256) {
+      throw invalidRequest("normalized content-type exceeds the 256-character contract limit");
+    }
+    if (raw.length > 0 && normalizedType === null) throw invalidRequest("non-empty HTTP body requires content-type");
     this.#raw = new Uint8Array(raw);
-    this.contentType = contentType;
+    this.contentType = normalizedType;
     this.digest = httpBodyDigest(this.#raw);
     Object.freeze(this);
-  }
-
-  get raw(): Uint8Array {
-    return new Uint8Array(this.#raw);
   }
 
   get byteLength(): number {
@@ -794,14 +889,7 @@ export class HttpBody {
 
   static create(raw: unknown, contentType?: unknown): HttpBody {
     if (!(raw instanceof Uint8Array)) throw invalidRequest("HTTP body must be supplied as raw bytes");
-    if (raw.length > MAX_HTTP_BODY_BYTES) {
-      throw invalidRequest("HTTP body exceeds the 16777216-byte contract limit");
-    }
-    const normalizedType = contentType === undefined || contentType === null
-      ? null
-      : normalizeContentType(contentType);
-    if (raw.length > 0 && normalizedType === null) throw invalidRequest("non-empty HTTP body requires content-type");
-    return new HttpBody(raw, normalizedType);
+    return new HttpBody(raw, contentType === undefined || contentType === null ? null : contentType as string);
   }
 }
 
@@ -1031,7 +1119,8 @@ export function attenuateAuthorizationScope(
 
 export function validateActionInvocation(value: unknown, options: ValidateActionInvocationOptions): ActionInvocationValidation {
   const invocation = validateSchema<RecordValue>(value, "ActionInvocation");
-  const scope = validateAuthorizationScope(options.expectedScope, options);
+  const scopeSnapshot = verifiedAuthorizationScopeSnapshot(options.verifiedScope);
+  const scope = scopeSnapshot.material;
   for (const field of ["action", "resource", "operation_digest", "request_payload_digest"]) {
     if (!canonicalEqual(invocation[field], scope.value[field])) {
       const message = field === "action"
@@ -1047,7 +1136,7 @@ export function validateActionInvocation(value: unknown, options: ValidateAction
   const actualProjection = invocation.field_projection;
   if (actualProjection !== null) {
     if (!isRecord(actualProjection) || !Array.isArray(actualProjection.fields)
-      || actualProjection.fields.some((field) => !options.declaredFields.includes(field as string))) {
+      || actualProjection.fields.some((field) => !scopeSnapshot.declaredFields.includes(field as string))) {
       throw invalidRequest("ActionInvocation projects an undeclared field");
     }
   }
@@ -1058,7 +1147,9 @@ export function validateActionInvocation(value: unknown, options: ValidateAction
       throw new ContractError("forbidden", "ActionInvocation widens the signed field projection");
     }
   }
-  const facts = validateResourceFacts(invocation.resource_facts, { resourceDescriptor: options.resourceDescriptor });
+  const facts = validateResourceFacts(invocation.resource_facts, {
+    resourceDescriptor: scopeSnapshot.resourceDescriptor,
+  });
   if (facts.digest !== scope.value.resource_attribute_digest) {
     throw new ContractError("integrity_error", "ActionInvocation ResourceFacts differ from the signed scope");
   }
@@ -1097,7 +1188,7 @@ export function buildRequestBinding(value: RequestBytes): RequestBinding {
   digest(value.operationDigest, "operation_digest");
   const headers = normalizeSemanticHeaders(value.semanticHeaders);
   const contentTypes = headers["content-type"];
-  if (body.raw.length > 0 && contentTypes === undefined) throw invalidRequest("non-empty HTTP body requires semantic content-type");
+  if (body.byteLength > 0 && contentTypes === undefined) throw invalidRequest("non-empty HTTP body requires semantic content-type");
   if (contentTypes !== undefined && body.contentType !== normalizeContentType(contentTypes[0])) {
     throw new ContractError("context_mismatch", "HTTPBody content-type differs from semantic headers");
   }
@@ -1197,10 +1288,11 @@ function validateContextEnvelopePayload(
   const exp = payload.exp as number;
   if (!(iat <= nbf && nbf < exp)) throw invalidRequest("ContextEnvelope requires iat <= nbf < exp");
   if (exp - iat > 120) throw invalidRequest("ContextEnvelope lifetime exceeds 120 seconds");
-  const expiresAt = new Date(exp * 1000);
-  if (!Number.isFinite(expiresAt.getTime())) throw invalidRequest("ContextEnvelope exp is outside the UTC calendar");
+  const issuedAt = numericDate(iat, "ContextEnvelope iat");
+  const notBefore = numericDate(nbf, "ContextEnvelope nbf");
+  const expiresAt = numericDate(exp, "ContextEnvelope exp");
   const enforceTime = options.enforceTime ?? true;
-  if (enforceTime && !(nbf * 1000 <= effectiveNow.getTime() && effectiveNow.getTime() < expiresAt.getTime())) {
+  if (enforceTime && !(notBefore.getTime() <= effectiveNow.getTime() && effectiveNow.getTime() < expiresAt.getTime())) {
     throw new ContractError("unauthenticated", "ContextEnvelope is outside its validity window");
   }
   const envelopeDeadline = parseTime(payload.not_after, "ContextEnvelope.not_after");
@@ -1337,11 +1429,20 @@ export function verifyContextEnvelope(value: unknown, options: VerifyContextEnve
     throw new ContractError("integrity_error", "ContextEnvelope signed payload is not canonical RFC 8785 payload");
   }
   const validated = validateContextEnvelopePayload(parsed, options);
+  if (validated.payload.hop === 0) {
+    if (options.parentContext !== undefined) throw invalidRequest("first-hop ContextEnvelope must not receive a parent VerifiedContext");
+  } else {
+    if (!isVerifiedContext(options.parentContext)) throw invalidRequest("subsequent ContextEnvelope requires the verified parent context");
+    validateContextContinuation(options.parentContext, validated, options);
+  }
+  const effectiveAction = validateEffectiveActionFact(options.effectiveAction);
+  const authorizationScope = createVerifiedAuthorizationScope(validated.scope, options);
   const verified: VerifiedContext = Object.freeze({
     payload: validated.payload as ContextEnvelope,
-    effectiveAction: validateEffectiveActionFact(options.effectiveAction),
+    effectiveAction,
     actor: validated.actor,
     scope: validated.scope,
+    authorizationScope,
     requestBinding: validated.requestBinding,
     requestBindingDigest: validated.requestBindingDigest,
     audience: options.expectedAudience,
@@ -1351,12 +1452,6 @@ export function verifyContextEnvelope(value: unknown, options: VerifyContextEnve
     payloadDigest: contextEnvelopeDigest(validated.payload),
     verifiedKid: item.header.kid as string,
   });
-  if (validated.payload.hop === 0) {
-    if (options.parentContext !== undefined) throw invalidRequest("first-hop ContextEnvelope must not receive a parent VerifiedContext");
-  } else {
-    if (!isVerifiedContext(options.parentContext)) throw invalidRequest("subsequent ContextEnvelope requires the verified parent context");
-    validateContextContinuation(options.parentContext, validated, options);
-  }
   verifiedContexts.add(verified);
   const snapshotScope: ContextMaterial = {
     value: structuredClone(validated.scope.value),
@@ -1599,32 +1694,32 @@ function validateActorContinuation(recordActor: RecordValue, currentActorValue: 
   if (BigInt(currentExecution.identity_revision as string) < BigInt(recordExecution.identity_revision as string)) {
     throw new ContractError("forbidden", "async continuation regresses identity_revision");
   }
-  if (recordExecution.session !== null) {
+  if (recordExecution.session === null) {
+    if (currentExecution.session !== null) {
+      throw new ContractError("forbidden", "async continuation adds a session that was absent from the record");
+    }
+  } else {
     const currentSession = currentExecution.session;
     if (!isRecord(currentSession) || currentSession.state !== "ACTIVE") {
       throw new ContractError("forbidden", "async continuation requires the original session to remain ACTIVE");
     }
-    for (const field of ["session_id", "session_epoch"]) {
-      if (currentSession[field] !== (recordExecution.session as RecordValue)[field]) {
-        throw new ContractError("forbidden", `async continuation changes ${field}`);
-      }
+    if (!canonicalEqual(currentSession, recordExecution.session)) {
+      throw new ContractError("forbidden", "async continuation changes the session");
     }
   }
   const recordDelegation = recordExecution.delegation;
   const currentDelegation = currentExecution.delegation;
-  if (recordDelegation !== null) {
-    if (!isRecord(currentDelegation)) throw new ContractError("forbidden", "async continuation removed delegation");
-    for (const field of ["root_delegation_id", "leaf_delegation_id", "leaf_grant_digest", "chain_digest", "chain_refs"]) {
-      if (!canonicalEqual(currentDelegation[field], (recordDelegation as RecordValue)[field])) {
-        throw new ContractError("forbidden", `async continuation changes ${field}`);
-      }
+  if (recordDelegation === null) {
+    if (currentDelegation !== null) {
+      throw new ContractError("forbidden", "async continuation adds a delegation that was absent from the record");
     }
-    if ((currentDelegation.remaining_depth as number) > ((recordDelegation as RecordValue).remaining_depth as number)) {
-      throw new ContractError("forbidden", "async continuation increases remaining delegation depth");
+  } else {
+    if (!isRecord(currentDelegation)) throw new ContractError("forbidden", "async continuation removed delegation");
+    if (!canonicalEqual(currentDelegation, recordDelegation)) {
+      throw new ContractError("forbidden", "async continuation changes the delegation");
     }
   }
-  if (recordExecution.assertion_reference !== null
-    && !canonicalEqual(currentExecution.assertion_reference, recordExecution.assertion_reference)) {
+  if (!canonicalEqual(currentExecution.assertion_reference, recordExecution.assertion_reference)) {
     throw new ContractError("forbidden", "async continuation replaces assertion reference");
   }
 }
@@ -1665,6 +1760,9 @@ function verifyAsyncSignatures(
 }
 
 export function verifyAsyncContextRecord(value: unknown, options: VerifyAsyncContextRecordOptions): AsyncContextValidation {
+  if (Object.hasOwn(options, "currentActor")) {
+    throw invalidRequest("worker admission requires restoreAsyncContextRecord with a current actor");
+  }
   const record = validateSchema<RecordValue>(value, "AsyncContextRecord");
   const effectiveNow = requireDate(options.effectiveNow, "effective_now");
   const signatures = verifyAsyncSignatures(record, { ...options, effectiveNow });
@@ -1699,7 +1797,6 @@ export function verifyAsyncContextRecord(value: unknown, options: VerifyAsyncCon
   if (record.record_digest !== asyncContextRecordDigest(record)) {
     throw new ContractError("integrity_error", "AsyncContextRecord record_digest mismatch");
   }
-  if (options.currentActor !== undefined) validateActorContinuation(actor.value, options.currentActor);
   return {
     record: structuredClone(record),
     canonical: new Uint8Array(signatures.payload),
@@ -1708,4 +1805,18 @@ export function verifyAsyncContextRecord(value: unknown, options: VerifyAsyncCon
     verifiedKids: Object.freeze([...signatures.kids]),
     signedPayload: new Uint8Array(signatures.payload),
   };
+}
+
+export function restoreAsyncContextRecord(
+  value: unknown,
+  options: RestoreAsyncContextRecordOptions,
+): AsyncContextValidation {
+  if (options.currentActor === undefined) {
+    throw invalidRequest("restoreAsyncContextRecord requires the current actor");
+  }
+  const { currentActor, ...verifyOptions } = options;
+  const verified = verifyAsyncContextRecord(value, verifyOptions);
+  const recordActor = actorMaterial(verified.record.actor);
+  validateActorContinuation(recordActor.value, currentActor);
+  return verified;
 }

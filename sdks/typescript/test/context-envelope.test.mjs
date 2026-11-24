@@ -8,6 +8,7 @@ import {
   InMemoryNonceStore,
   InMemoryReplayStore,
   ReplayGuard,
+  asyncContextRecordDigest,
   attenuateAuthorizationScope,
   authorizationScopeDigest,
   buildRequestBinding,
@@ -18,6 +19,7 @@ import {
   normalizeRequestUri,
   normalizeSemanticHeaders,
   requestBindingDigest,
+  restoreAsyncContextRecord,
   signAsyncContextRecord,
   signContextEnvelope,
   validateActionInvocation,
@@ -122,15 +124,14 @@ test("raw bytes, URI and semantic headers produce the exact binding", () => {
   const bodyVector = vectorById.get("context.request-binding.body.accept");
   const bodyDigestVector = vectorById.get("context.http-body.raw-bytes.accept");
   const raw = Buffer.from(bodyVector.input.raw_base64, "base64");
+  const original = Buffer.from(raw);
   const body = HttpBody.create(raw, bodyVector.input.content_type);
   assert.equal(body.digest, bodyDigestVector.expected.digest);
-  assert.equal(body.byteLength, raw.length);
-  assert.ok(body.raw instanceof Uint8Array);
+  assert.equal(body.byteLength, original.length);
+  assert.equal(Object.hasOwn(body, "raw"), false);
+  assert.equal("raw" in body, false);
   raw[0] = 0;
-  assert.notEqual(body.raw[0], 0, "HttpBody must own its input bytes");
-  const exposed = body.raw;
-  exposed[0] = 0;
-  assert.notEqual(body.raw[0], 0, "HttpBody must expose defensive copies");
+  assert.equal(body.digest, httpBodyDigest(original), "HttpBody must own its input bytes");
   assert.doesNotMatch(body.toString(), /\{"n":1\}/);
   assert.doesNotMatch(inspect(body), /\{"n":1\}/);
   assertContractError(() => HttpBody.create(Buffer.from('{"n":1}'), null));
@@ -150,18 +151,29 @@ test("raw bytes, URI and semantic headers produce the exact binding", () => {
   });
   assert.equal(Buffer.from(canonicalize(binding)).toString("hex"), bodyVector.expected.canonical_hex);
   assert.equal(requestBindingDigest(binding), bodyVector.expected.digest);
-  assert.equal(httpBodyDigest(body.raw), body.digest);
-  assert.deepEqual(body, HttpBody.create(body.raw, body.contentType));
+  assert.equal(httpBodyDigest(original), body.digest);
+  assert.equal(HttpBody.create(original, body.contentType).digest, body.digest);
 });
 
 test("HTTP body enforces the 16 MiB contract limit", () => {
   const limit = 16 * 1024 * 1024;
   const accepted = HttpBody.create(new Uint8Array(limit), "application/octet-stream");
   assert.equal(accepted.byteLength, limit);
-  assert.equal(accepted.raw.length, limit);
   assertContractError(
     () => HttpBody.create(new Uint8Array(limit + 1), "application/octet-stream"),
   );
+});
+
+test("HTTP body enforces normalized content-type length and keeps bytes private", () => {
+  const prefix = "text/plain;x=";
+  const boundary = prefix + "x".repeat(256 - prefix.length);
+  assert.equal(HttpBody.create(new Uint8Array(0), boundary).contentType, boundary);
+  assertContractError(() => HttpBody.create(new Uint8Array(0), boundary + "x"));
+  const body = HttpBody.create(Buffer.from("private-body"), "text/plain");
+  assert.equal(Object.hasOwn(body, "raw"), false);
+  assert.equal("raw" in body, false);
+  assert.equal(body.byteLength, Buffer.byteLength("private-body"));
+  assert.match(body.digest, /^sha256:[0-9a-f]{64}$/);
 });
 
 test("request verification rejects body/header/path/query substitution", () => {
@@ -204,18 +216,20 @@ test("scope digest is mechanical and invocation cannot widen it", () => {
   collection.resource.selector = { kind: "COLLECTION", resource_instance_digest: null };
   assertContractError(() => validateAuthorizationScope(collection, options), "context_mismatch");
 
+  const sealed = verifyContext();
   const invocationVector = vectorById.get("context.action-invocation.accept");
   const invocation = validateActionInvocation(invocationVector.input.value, {
-    ...scopeOptions(invocationVector.input),
-    expectedScope: invocationVector.input.expected_scope,
+    verifiedScope: sealed.authorizationScope,
   });
-  const widened = structuredClone(invocationVector.input.value);
-  widened.action = "urn:omni:action:documents:write";
-  assertContractError(() => validateActionInvocation(widened, {
-    ...scopeOptions(invocationVector.input),
-    expectedScope: invocationVector.input.expected_scope,
+  const selfReported = structuredClone(invocationVector.input.value);
+  selfReported.action = "urn:omni:action:documents:write";
+  assertContractError(() => validateActionInvocation(selfReported, {
+    verifiedScope: sealed.authorizationScope,
   }), "context_mismatch");
-  assert.equal(invocation.scopeDigest, invocationVector.expected.digest);
+  assertContractError(() => validateActionInvocation(invocationVector.input.value, {
+    verifiedScope: { digest: sealed.scope.digest },
+  }));
+  assert.equal(invocation.scopeDigest, sealed.scope.digest);
 });
 
 test("STRING_SET sorts by canonical JSON UTF-8 bytes including non-BMP values", () => {
@@ -248,6 +262,56 @@ test("semantic headers reject raw credentials under non-sensitive names", () => 
       "x-diagnostic": [` ${rawCredential} `],
     }));
   }
+});
+
+test("credential aliases and structural-name escapes are rejected before signing", () => {
+  const vector = vectorById.get("context.async-context.accept");
+  assert.ok(vector);
+  for (const key of [
+    "privateKey",
+    "token",
+    "raw_token",
+    "opaque_token",
+    "rawToken",
+    "opaqueToken",
+    "sessionTokenSuffix",
+    "token_id_digest",
+    "authorizationScope",
+  ]) {
+    const record = structuredClone(vector.input.value);
+    record.extensions["acme.credentials"] = { [key]: "raw-test-secret" };
+    assertContractError(() => signAsyncContextRecord(record, {
+      privateKeyJwk: PRIVATE_JWK,
+      kid: "async-record-test1",
+    }));
+  }
+  for (const name of [
+    "x-auth-token",
+    "x-access-token",
+    "x-api-token",
+    "authorization-scope",
+    "token-id-digest",
+  ]) {
+    assertContractError(() => normalizeSemanticHeaders({ [name]: ["raw-test-secret"] }));
+  }
+  assert.deepEqual(
+    normalizeSemanticHeaders({ "trace-id": ["test-trace"] }),
+    { "trace-id": ["test-trace"] },
+  );
+  assert.doesNotThrow(() => signAsyncContextRecord(vector.input.value, {
+    privateKeyJwk: PRIVATE_JWK,
+    kid: "async-record-test1",
+  }));
+});
+
+test("signed envelope maps NumericDate calendar overflow to invalid_request", () => {
+  const input = contextInput();
+  const payload = JSON.parse(Buffer.from(input.jws.split(".")[1], "base64url").toString("utf8"));
+  payload.iat = 253402300740;
+  payload.nbf = 253402300740;
+  payload.exp = 253402300800;
+  const jws = resignContextPayload(input, payload);
+  assertContractError(() => verifyContext({ ...input, jws }), "invalid_request");
 });
 
 test("request URI rejects whitespace and invalid authorities while preserving valid forms", () => {
@@ -484,16 +548,29 @@ test("nonce and replay owners are independent and LOCAL_READ always consumes", (
   assert.equal(nonceStore.records.length, 2);
 });
 
+function resignAsyncMutation(value) {
+  const record = structuredClone(value);
+  record.record_digest = asyncContextRecordDigest(record);
+  return signAsyncContextRecord(record, {
+    privateKeyJwk: PRIVATE_JWK,
+    kid: "async-record-test1",
+  });
+}
+
 test("async record restores the same actor and binding and can be re-signed", () => {
   const vector = vectorById.get("context.async-context.accept");
   const input = vector.input;
-  const verified = verifyAsyncContextRecord(input.value, {
+  const verifyOptions = {
     trustView: new AsyncContextTrust(input.test_only_trust),
     ...scopeOptions(input),
     expectedOriginalWorkloadId: input.expected_original_workload_id,
     effectiveNow: new Date(input.effective_now),
+  };
+  const verified = restoreAsyncContextRecord(input.value, {
+    ...verifyOptions,
     currentActor: input.current_actor,
   });
+  assert.equal(verifyAsyncContextRecord(input.value, verifyOptions).digest, verified.digest);
   assert.equal(verified.digest, vector.expected.record_digest);
   assert.equal(verified.verifiedKids[0], vector.expected.verified_kid);
   assert.equal(Object.hasOwn(verified.record, "scope_digest"), false);
@@ -502,11 +579,8 @@ test("async record restores the same actor and binding and can be re-signed", ()
     kid: "async-record-test1",
   });
   assert.deepEqual(resigned.record_signatures, input.value.record_signatures);
-  verifyAsyncContextRecord(resigned, {
-    trustView: new AsyncContextTrust(input.test_only_trust),
-    ...scopeOptions(input),
-    expectedOriginalWorkloadId: input.expected_original_workload_id,
-    effectiveNow: new Date(input.effective_now),
+  restoreAsyncContextRecord(resigned, {
+    ...verifyOptions,
     currentActor: input.current_actor,
   });
 
@@ -527,10 +601,88 @@ test("async record restores the same actor and binding and can be re-signed", ()
   }));
 });
 
+test("async restoration rejects null delegation and assertion presence expansion", () => {
+  const vector = vectorById.get("context.async-context.accept");
+  const input = vector.input;
+  const verifyOptions = {
+    trustView: new AsyncContextTrust(input.test_only_trust),
+    ...scopeOptions(input),
+    expectedOriginalWorkloadId: input.expected_original_workload_id,
+    effectiveNow: new Date(input.effective_now),
+  };
+  const nullRecord = structuredClone(input.value);
+  nullRecord.actor.execution.delegation = null;
+  nullRecord.actor.execution.assertion_reference = null;
+  nullRecord.actor.execution_context_digest = executionContextDigest(nullRecord.actor.execution);
+  nullRecord.assertion_digest = null;
+  const signed = resignAsyncMutation(nullRecord);
+  const verified = verifyAsyncContextRecord(signed, verifyOptions);
+  restoreAsyncContextRecord(signed, { ...verifyOptions, currentActor: nullRecord.actor });
+  assert.equal(verified.digest, nullRecord.record_digest);
+  assertContractError(() => verifyAsyncContextRecord(signed, {
+    ...verifyOptions,
+    currentActor: nullRecord.actor,
+  }));
+
+  const delegationVector = vectorById.get("context.async-context.reject-add-delegation");
+  assert.ok(delegationVector);
+  assertContractError(() => restoreAsyncContextRecord(delegationVector.input.value, {
+    trustView: new AsyncContextTrust(delegationVector.input.test_only_trust),
+    ...scopeOptions(delegationVector.input),
+    expectedOriginalWorkloadId: delegationVector.input.expected_original_workload_id,
+    effectiveNow: new Date(delegationVector.input.effective_now),
+    currentActor: delegationVector.input.current_actor,
+  }), "forbidden");
+
+  const assertionVector = vectorById.get("context.async-context.reject-add-assertion");
+  assert.ok(assertionVector);
+  assertContractError(() => restoreAsyncContextRecord(assertionVector.input.value, {
+    trustView: new AsyncContextTrust(assertionVector.input.test_only_trust),
+    ...scopeOptions(assertionVector.input),
+    expectedOriginalWorkloadId: assertionVector.input.expected_original_workload_id,
+    effectiveNow: new Date(assertionVector.input.effective_now),
+    currentActor: assertionVector.input.current_actor,
+  }), "forbidden");
+});
+
+test("async restoration requires complete session and delegation equality", () => {
+  const sessionVector = vectorById.get("context.async-context.reject-add-delegation");
+  assert.ok(sessionVector);
+  const sessionOptions = {
+    trustView: new AsyncContextTrust(sessionVector.input.test_only_trust),
+    ...scopeOptions(sessionVector.input),
+    expectedOriginalWorkloadId: sessionVector.input.expected_original_workload_id,
+    effectiveNow: new Date(sessionVector.input.effective_now),
+  };
+  const sessionActor = structuredClone(sessionVector.input.value.actor);
+  sessionActor.execution.session.session_revision = "8";
+  sessionActor.execution_context_digest = executionContextDigest(sessionActor.execution);
+  assertContractError(() => restoreAsyncContextRecord(sessionVector.input.value, {
+    ...sessionOptions,
+    currentActor: sessionActor,
+  }), "forbidden");
+
+  const depthVector = vectorById.get("context.async-context.reject-add-delegation");
+  assert.ok(depthVector);
+  const record = structuredClone(depthVector.input.value);
+  const delegation = structuredClone(depthVector.input.current_actor.execution.delegation);
+  delegation.remaining_depth = 1;
+  record.actor.execution.delegation = delegation;
+  record.actor.execution_context_digest = executionContextDigest(record.actor.execution);
+  const signed = resignAsyncMutation(record);
+  const currentActor = structuredClone(record.actor);
+  currentActor.execution.delegation.remaining_depth = 0;
+  currentActor.execution_context_digest = executionContextDigest(currentActor.execution);
+  assertContractError(() => restoreAsyncContextRecord(signed, {
+    ...sessionOptions,
+    currentActor,
+  }), "forbidden");
+});
+
 test("async restore rejects actor replacement and expired authorization", () => {
   const tenantVector = vectorById.get("context.async-context.reject-tenant");
   assert.throws(
-    () => verifyAsyncContextRecord(tenantVector.input.value, {
+    () => restoreAsyncContextRecord(tenantVector.input.value, {
       trustView: new AsyncContextTrust(tenantVector.input.test_only_trust),
       ...scopeOptions(tenantVector.input),
       expectedOriginalWorkloadId: tenantVector.input.expected_original_workload_id,

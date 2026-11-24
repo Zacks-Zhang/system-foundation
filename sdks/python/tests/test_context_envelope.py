@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import base64
 import copy
+import inspect
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -14,11 +16,13 @@ from foundation_sdk.context_envelope import (
     InMemoryNonceStore,
     InMemoryReplayStore,
     ReplayGuard,
+    VerifiedAuthorizationScope,
     VerifiedContext,
     async_context_record_digest,
     authorization_scope_digest,
     build_request_binding,
     normalize_request_uri,
+    restore_async_context_record,
     validate_action_invocation,
     verify_async_context_record,
     validate_authorization_scope,
@@ -404,7 +408,12 @@ def async_record(*, actor: dict | None = None) -> dict:
 
 
 def validate_async(value: dict, **overrides):
-    return verify_async_context_record(
+    current_actor = overrides.pop("current_actor", None)
+    verifier = verify_async_context_record if current_actor is None else restore_async_context_record
+    arguments = {}
+    if current_actor is not None:
+        arguments["current_actor"] = current_actor
+    return verifier(
         value,
         trust_view=AsyncTrust(trust_fixture()),
         effective_action=effective_action(),
@@ -414,6 +423,7 @@ def validate_async(value: dict, **overrides):
         effective_now=NOW,
         expected_resource_instance_digest=INSTANCE_DIGEST,
         catalog_path=CATALOG,
+        **arguments,
         **overrides,
     )
 
@@ -520,6 +530,15 @@ def test_envelope_rejects_unverified_effective_action_digest() -> None:
             effective_action=invalid_effective,
         )
     assert caught.value.error_code == "integrity_error"
+
+
+def test_signed_schema_valid_numeric_date_outside_python_calendar_is_stable_contract_error() -> None:
+    payload = envelope()
+    payload.update({"iat": 253402300680, "nbf": 253402300680, "exp": 253402300800})
+    raw = sign_context_envelope(payload, private_key_jwk=PRIVATE_JWK, kid=CONTEXT_KID, catalog_path=CATALOG)
+    with pytest.raises(ContractError) as caught:
+        validate_envelope(raw, encode_payload=False, enforce_time=False)
+    assert caught.value.error_code == "invalid_request"
 
 
 def test_envelope_verifier_applies_closed_schema_to_signed_payload() -> None:
@@ -803,8 +822,9 @@ def invocation() -> dict:
 
 
 def test_action_invocation_uses_independent_scope_and_rejects_attribute_tamper() -> None:
+    verified = validate_envelope(envelope())
     arguments = dict(
-        expected_scope=scope(),
+        expected_scope=verified.scope,
         effective_action=effective_action(),
         resource_descriptor=resource_descriptor(),
         declared_fields=["title", "owner_id"],
@@ -823,6 +843,74 @@ def test_action_invocation_uses_independent_scope_and_rejects_attribute_tamper()
         with pytest.raises(ContractError) as caught:
             validate_action_invocation(value, **arguments)
         assert caught.value.error_code == error
+
+
+def test_action_invocation_rejects_self_reported_scope_without_verified_provenance() -> None:
+    verified = validate_envelope(envelope())
+    assert isinstance(verified.scope, VerifiedAuthorizationScope)
+    assert verified.scope.provenance == "context_envelope"
+    assert verified.scope.raw_envelope_digest == verified.raw_envelope_digest
+    detached_scope = verified.scope.value
+    detached_scope["action"] = "urn:omni:action:documents:write"
+    assert verified.scope.value["action"] == ACTION
+    with pytest.raises(TypeError):
+        VerifiedAuthorizationScope()
+
+    self_reported = scope()
+    self_reported["action"] = "urn:omni:action:documents:write"
+    write_invocation = invocation()
+    write_invocation["action"] = self_reported["action"]
+    with pytest.raises(ContractError) as self_report_error:
+        validate_action_invocation(
+            write_invocation,
+            expected_scope=self_reported,
+            effective_action=effective_action(),
+            resource_descriptor=resource_descriptor(),
+            declared_fields=["title", "owner_id"],
+            expected_resource_instance_digest=INSTANCE_DIGEST,
+            catalog_path=CATALOG,
+        )
+    assert self_report_error.value.error_code == "invalid_request"
+
+    with pytest.raises(ContractError) as read_write_error:
+        validate_action_invocation(
+            write_invocation,
+            expected_scope=verified.scope,
+            effective_action=effective_action(),
+            resource_descriptor=resource_descriptor(),
+            declared_fields=["title", "owner_id"],
+            expected_resource_instance_digest=INSTANCE_DIGEST,
+            catalog_path=CATALOG,
+        )
+    assert read_write_error.value.error_code == "context_mismatch"
+
+
+def test_reflected_scope_replacement_cannot_change_signed_read_to_write() -> None:
+    verified = validate_envelope(envelope())
+    reflected_scope = copy.copy(verified.scope)
+    write_scope = scope()
+    write_scope["action"] = "urn:omni:action:documents:write"
+    with pytest.raises(AttributeError):
+        object.__setattr__(reflected_scope, "value", write_scope)
+    assert not hasattr(reflected_scope, "__dict__")
+    with pytest.raises(AttributeError):
+        object.__setattr__(reflected_scope, "digest", "sha256:" + "0" * 64)
+    with pytest.raises(TypeError):
+        replace(reflected_scope)
+
+    write_invocation = invocation()
+    write_invocation["action"] = write_scope["action"]
+    with pytest.raises(ContractError) as caught:
+        validate_action_invocation(
+            write_invocation,
+            expected_scope=reflected_scope,
+            effective_action=effective_action(),
+            resource_descriptor=resource_descriptor(),
+            declared_fields=["title", "owner_id"],
+            expected_resource_instance_digest=INSTANCE_DIGEST,
+            catalog_path=CATALOG,
+        )
+    assert caught.value.error_code == "invalid_request"
 
 
 def test_scope_attenuation_cannot_change_resource_action_or_widen_fields() -> None:
@@ -936,9 +1024,17 @@ def test_semantic_headers_preserve_duplicates_but_reject_ambiguous_or_secret_val
     assert rebuilt["semantic_headers_digest"] != binding["semantic_headers_digest"]
     for invalid in (
         {"Authorization": ["Bearer secret"]},
+        {"x-auth-token": ["opaque-secret"]},
+        {"x-access-token": ["opaque-secret"]},
+        {"x-api-token": ["opaque-secret"]},
+        {"x-session-token": ["opaque-secret"]},
+        {"x-client-secret": ["opaque-secret"]},
         {"accept": ["Bearer raw-token"]},
+        {"accept": ["prefix Bearer raw-token"]},
         {"accept": ["cookie=session=raw"]},
+        {"accept": ["prefix; cookie=session=raw"]},
         {"accept": ["eyJhbGciOiJub25lIn0.e30."]},
+        {"accept": ["prefix eyJhbGciOiJub25lIn0.e30.suffix"]},
         {"accept": ["-----BEGIN PRIVATE KEY-----secret"]},
         {"accept": []},
         {"accept": [""]},
@@ -955,6 +1051,62 @@ def test_semantic_headers_preserve_duplicates_but_reject_ambiguous_or_secret_val
             )
 
 
+def test_credential_keys_are_normalized_across_kebab_snake_and_camel_case() -> None:
+    for field in (
+        "privateKey",
+        "token",
+        "raw_token",
+        "opaque_token",
+        "accessToken",
+        "accesstoken",
+        "clientSecret",
+    ):
+        payload = envelope()
+        payload["extensions"]["acme.context"] = {field: "credential-value"}
+        with pytest.raises(ContractError) as sign_error:
+            sign_context_envelope(payload, private_key_jwk=PRIVATE_JWK, kid=CONTEXT_KID, catalog_path=CATALOG)
+        assert sign_error.value.error_code == "invalid_request"
+
+        raw = unchecked_compact(
+            canonicalize(payload),
+            typ="omni-context-envelope+jws",
+            domain="omni.foundation.context-envelope.v1",
+        )
+        with pytest.raises(ContractError) as verify_error:
+            validate_envelope(raw, encode_payload=False)
+        assert verify_error.value.error_code == "invalid_request"
+
+
+def test_structural_credential_exemptions_do_not_leak_into_extensions_or_headers() -> None:
+    for nested_key in ("authorization_scope", "authorization-scope", "token_id_digest", "token-id-digest"):
+        payload = envelope()
+        payload["extensions"]["acme.context"] = {nested_key: scope()}
+        with pytest.raises(ContractError) as sign_error:
+            sign_context_envelope(payload, private_key_jwk=PRIVATE_JWK, kid=CONTEXT_KID, catalog_path=CATALOG)
+        assert sign_error.value.error_code == "invalid_request"
+
+        raw = unchecked_compact(
+            canonicalize(payload),
+            typ="omni-context-envelope+jws",
+            domain="omni.foundation.context-envelope.v1",
+        )
+        with pytest.raises(ContractError) as verify_error:
+            validate_envelope(raw, encode_payload=False)
+        assert verify_error.value.error_code == "invalid_request"
+
+    body = HTTPBody.create(b"")
+    for name in ("authorization-scope", "token-id-digest"):
+        with pytest.raises(ContractError):
+            build_request_binding(
+                method="GET",
+                uri="https://api.example.test/v1/documents",
+                body=body,
+                semantic_headers={name: ["opaque-value"]},
+                operation_digest=OPERATION_DIGEST,
+                catalog_path=CATALOG,
+            )
+
+
 def test_request_binding_hashes_raw_body_and_rejects_header_or_body_tamper() -> None:
     raw_marker = b"trace=HTTP_BODY_REPR_SECRET_MARKER"
     safe_body = HTTPBody.create(raw_marker, content_type="text/plain")
@@ -963,6 +1115,10 @@ def test_request_binding_hashes_raw_body_and_rejects_header_or_body_tamper() -> 
     assert "raw=" not in rendered_body
     assert f"byte_length={len(raw_marker)}" in rendered_body
     assert safe_body.digest in rendered_body
+    assert not hasattr(safe_body, "raw")
+    assert all("raw" not in name.lower() for name in dir(safe_body) if not name.startswith("_"))
+    with pytest.raises(TypeError):
+        HTTPBody(raw_marker, "text/plain", safe_body.digest)
 
     maximum_body = bytes(16 * 1024 * 1024)
     assert HTTPBody.create(maximum_body, content_type="application/octet-stream").byte_length == len(maximum_body)
@@ -970,20 +1126,22 @@ def test_request_binding_hashes_raw_body_and_rejects_header_or_body_tamper() -> 
     with pytest.raises(ContractError) as oversize:
         HTTPBody.create(oversize_raw, content_type="application/octet-stream")
     assert oversize.value.error_code == "invalid_request"
-    forged_oversize = HTTPBody(oversize_raw, "application/octet-stream", "sha256:" + "0" * 64)
-    with pytest.raises(ContractError, match="16 MiB"):
-        build_request_binding(
-            method="POST",
-            uri="https://api.example.test/v1/documents",
-            body=forged_oversize,
-            semantic_headers={"content-type": ["application/octet-stream"]},
-            operation_digest=OPERATION_DIGEST,
-            catalog_path=CATALOG,
-        )
+    with pytest.raises(TypeError):
+        HTTPBody(oversize_raw, "application/octet-stream", "sha256:" + "0" * 64)
+
+    content_type_prefix = "text/plain;x="
+    boundary_type = content_type_prefix + "a" * (256 - len(content_type_prefix))
+    assert len(boundary_type) == 256
+    HTTPBody.create(b"body", content_type=boundary_type)
+    oversized_type = content_type_prefix + "a" * (1026 - len(content_type_prefix))
+    assert len(oversized_type) == 1026
+    with pytest.raises(ContractError, match="256"):
+        HTTPBody.create(b"body", content_type=oversized_type)
 
     body = HTTPBody.create(b'{"n":1}', content_type="application/json")
     headers = {**semantic_headers(), "content-type": ["application/json"]}
-    forged_digest = HTTPBody(body.raw, body.content_type, "sha256:" + "0" * 64)
+    forged_digest = HTTPBody.create(b'{"n":1}', content_type="application/json")
+    object.__setattr__(forged_digest, "_HTTPBody__digest", "sha256:" + "0" * 64)
     with pytest.raises(ContractError) as forged_error:
         build_request_binding(
             method="POST",
@@ -994,12 +1152,24 @@ def test_request_binding_hashes_raw_body_and_rejects_header_or_body_tamper() -> 
             catalog_path=CATALOG,
         )
     assert forged_error.value.error_code == "integrity_error"
-    noncanonical_type = HTTPBody(body.raw, "Application/JSON", body.digest)
+    noncanonical_type = HTTPBody.create(b'{"n":1}', content_type="application/json")
+    object.__setattr__(noncanonical_type, "_HTTPBody__content_type", "Application/JSON")
     with pytest.raises(ContractError, match="content-type must be canonical"):
         build_request_binding(
             method="POST",
             uri="https://api.example.test/v1/documents?mode=exact",
             body=noncanonical_type,
+            semantic_headers=headers,
+            operation_digest=OPERATION_DIGEST,
+            catalog_path=CATALOG,
+        )
+    oversized_private_type = HTTPBody.create(b'{"n":1}', content_type="application/json")
+    object.__setattr__(oversized_private_type, "_HTTPBody__content_type", oversized_type)
+    with pytest.raises(ContractError, match="256"):
+        build_request_binding(
+            method="POST",
+            uri="https://api.example.test/v1/documents?mode=exact",
+            body=oversized_private_type,
             semantic_headers=headers,
             operation_digest=OPERATION_DIGEST,
             catalog_path=CATALOG,
@@ -1078,8 +1248,20 @@ def test_replay_owner_is_exact_and_local_read_always_consumes() -> None:
     verified.scope.value["effective_freshness_class"] = "PUBLIC_NONSECURITY"
     verified.effective_action["effective_category"] = "PUBLIC_NONSECURITY"
     verified.request_binding["body_digest"] = "sha256:" + "9" * 64
-    object.__setattr__(verified, "audience", "https://forged.example.test")
-    object.__setattr__(verified, "request_binding_digest", "sha256:" + "8" * 64)
+    for name, value in (
+        ("audience", "https://forged.example.test"),
+        ("request_binding_digest", "sha256:" + "8" * 64),
+        ("_security_snapshot", object()),
+    ):
+        with pytest.raises(AttributeError):
+            object.__setattr__(verified, name, value)
+    assert not hasattr(verified, "__dict__")
+    assert not hasattr(verified, "_security_snapshot")
+    with pytest.raises(TypeError):
+        replace(verified)
+    reflected = copy.copy(verified)
+    with pytest.raises(AttributeError):
+        object.__setattr__(reflected, "jti", "forged-jti")
 
     record = guard.consume(verified, effective_now=NOW)
     assert record is not None
@@ -1089,6 +1271,9 @@ def test_replay_owner_is_exact_and_local_read_always_consumes() -> None:
     with pytest.raises(ContractError) as caught:
         guard.consume(verified, effective_now=NOW)
     assert caught.value.error_code == "integrity_error"
+    with pytest.raises(ContractError) as reflected_error:
+        guard.consume(reflected, effective_now=NOW)
+    assert reflected_error.value.error_code == "invalid_request"
 
     class ForeignVerifiedContext:
         pass
@@ -1297,6 +1482,54 @@ def test_async_restore_rejects_tenant_and_identity_replacement() -> None:
     with pytest.raises(ContractError) as caught:
         validate_async(async_record(), current_actor=actor_context(tenant_id="tenant-b"))
     assert caught.value.error_code == "forbidden"
+
+
+def test_async_verify_and_worker_restore_are_distinct_entry_points() -> None:
+    record = async_record(actor=end_user_actor())
+    verify_parameters = inspect.signature(verify_async_context_record).parameters
+    restore_parameters = inspect.signature(restore_async_context_record).parameters
+    assert "current_actor" not in verify_parameters
+    assert "current_actor" in restore_parameters
+    assert restore_parameters["current_actor"].default is inspect.Parameter.empty
+    assert verify_async_context_record(
+        record,
+        trust_view=AsyncTrust(trust_fixture()),
+        effective_action=effective_action(),
+        resource_descriptor=resource_descriptor(),
+        declared_fields=["title", "owner_id"],
+        expected_original_workload_id=WORKLOAD,
+        effective_now=NOW,
+        expected_resource_instance_digest=INSTANCE_DIGEST,
+        catalog_path=CATALOG,
+    ).digest == record["record_digest"]
+
+
+def test_async_restore_rejects_null_to_nonnull_session_delegation_and_assertion() -> None:
+    record = async_record(actor=end_user_actor())
+    current_session = end_user_actor()
+    current_session["execution"]["session"]["session_revision"] = "8"
+    current_session["execution_context_digest"] = execution_context_digest(current_session["execution"])
+
+    assertion_actor, _ = actor_with_assertion("sha256:" + "8" * 64)
+    for current in (current_session, delegation_actor(), assertion_actor):
+        with pytest.raises(ContractError) as caught:
+            validate_async(record, current_actor=current)
+        assert caught.value.error_code == "forbidden"
+
+
+def test_async_restore_requires_exact_non_null_session_delegation_and_assertion() -> None:
+    for record_actor, current_actor in (
+        (end_user_actor(), lambda: end_user_actor(session_state="REVOKED")),
+        (delegation_actor(), lambda: delegation_actor(chain_state="REVOKED")),
+        (actor_with_assertion("sha256:" + "8" * 64)[0], lambda: actor_with_assertion("sha256:" + "9" * 64)[0]),
+    ):
+        record = async_record(actor=record_actor)
+        if record_actor["execution"]["assertion_reference"] is not None:
+            record["assertion_digest"] = record_actor["execution"]["assertion_reference"]["assertion_digest"]
+            record = resign_async(record)
+        with pytest.raises(ContractError) as caught:
+            validate_async(record, current_actor=current_actor())
+        assert caught.value.error_code == "forbidden"
 
 
 def test_async_end_user_requires_active_current_session() -> None:

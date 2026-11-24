@@ -213,7 +213,7 @@
   ],
   "title": "ExternalSubject",
   "type": "object",
-  "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+  "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
   "x-contract-version": "1.0",
   "x-source-id": "schema.external-subject.v1"
 }

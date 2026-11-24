@@ -45,9 +45,9 @@ test("real npm tarball is isolated and passes an empty-directory consumer golden
     rejected: 50,
   });
   assert.deepEqual(summary.isolatedConsumer.context, {
-    vectors: 46,
-    accepted: 15,
-    rejected: 31,
+    vectors: 58,
+    accepted: 16,
+    rejected: 42,
   });
   assert.deepEqual(summary.isolatedConsumer.manifest, {
     vectors: 103,

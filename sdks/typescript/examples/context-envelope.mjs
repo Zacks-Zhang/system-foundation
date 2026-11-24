@@ -10,6 +10,7 @@ import {
   InMemoryReplayStore,
   ReplayGuard,
   buildRequestBinding,
+  restoreAsyncContextRecord,
   canonicalize,
   signAsyncContextRecord,
   verifyAsyncContextRecord,
@@ -22,6 +23,7 @@ import { generatedCatalog } from "../dist/_generated/index.js";
 const repositoryRoot = path.resolve(fileURLToPath(new URL("../../..", import.meta.url)));
 const contextOperations = new Set([
   "action_invocation_validate",
+  "async_context_restore",
   "async_context_validate",
   "authorization_scope_validate",
   "context_envelope_validate",
@@ -174,10 +176,12 @@ function runExample() {
     declaredFields: asyncInput.declared_fields,
     expectedOriginalWorkloadId: asyncInput.expected_original_workload_id,
     effectiveNow: new Date(asyncInput.effective_now),
-    currentActor: asyncInput.current_actor,
     expectedResourceInstanceDigest: asyncInput.expected_resource_instance_digest,
   };
-  const restored = verifyAsyncContextRecord(asyncInput.value, asyncOptions);
+  const restored = restoreAsyncContextRecord(asyncInput.value, {
+    ...asyncOptions,
+    currentActor: asyncInput.current_actor,
+  });
   const resigned = signAsyncContextRecord(asyncInput.value, {
     privateKeyJwk: {
       kty: "OKP",
@@ -187,7 +191,10 @@ function runExample() {
     },
     kid: "async-record-test1",
   });
-  verifyAsyncContextRecord(resigned, asyncOptions);
+  restoreAsyncContextRecord(resigned, {
+    ...asyncOptions,
+    currentActor: asyncInput.current_actor,
+  });
 
   console.log(JSON.stringify({
     contract_version: "1.0",

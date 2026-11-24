@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import copy
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from foundation_contract.context_envelope import (
     InMemoryReplayStore,
     ReplayGuard,
     VerifiedContext,
+    VerifiedAuthorizationScope,
     async_context_record_digest,
     authorization_scope_digest,
     build_request_binding,
@@ -26,6 +28,7 @@ from foundation_contract.context_envelope import (
     validate_resource_facts,
     verify_request_binding,
     raw_envelope_digest,
+    restore_async_context_record,
     sign_async_context_record,
     sign_context_envelope,
 )
@@ -379,7 +382,9 @@ def async_record(*, actor: dict | None = None) -> dict:
 
 
 def validate_async(value: dict, **overrides):
-    return verify_async_context_record(
+    current_actor = overrides.pop("current_actor", None)
+    verify = verify_async_context_record if current_actor is None else restore_async_context_record
+    return verify(
         value,
         trust_view=AsyncTrust(trust_fixture()),
         effective_action=effective_action(),
@@ -387,6 +392,7 @@ def validate_async(value: dict, **overrides):
         declared_fields=["title", "owner_id"],
         expected_original_workload_id=WORKLOAD,
         effective_now=NOW,
+        **({"current_actor": current_actor} if current_actor is not None else {}),
         expected_resource_instance_digest=INSTANCE_DIGEST,
         catalog_path=CATALOG,
         **overrides,
@@ -421,7 +427,7 @@ def test_envelope_binds_verified_actor_scope_and_request_without_side_effects() 
     assert store.records[0].jti == "context-request-one"
 
 
-def test_verified_context_is_opaque_and_replay_reads_immutable_snapshot() -> None:
+def test_verified_context_registry_is_authoritative_after_public_tamper() -> None:
     with pytest.raises(TypeError):
         VerifiedContext()
 
@@ -437,40 +443,92 @@ def test_verified_context_is_opaque_and_replay_reads_immutable_snapshot() -> Non
     actor_view.value["principal"]["tenant_id"] = "tenant-forged"
     binding_view = verified.request_binding
     binding_view["uri"] = "https://forged.example.test/"
-
-    assert verified.effective_action["effective_category"] == "LOCAL_READ"
-    assert verified.scope.value["effective_freshness_class"] == "LOCAL_READ"
-    assert verified.actor.value["principal"]["tenant_id"] == "tenant-a"
-    assert verified.request_binding["uri"] == "https://api.example.test/v1/documents?z=1&a=2"
+    object.__setattr__(verified, "payload", {"jti": "forged-jti"})
+    object.__setattr__(verified, "raw_jws", "forged.jws.value")
+    assert not hasattr(verified, "_VerifiedContext__snapshot")
+    with pytest.raises(AttributeError):
+        object.__setattr__(verified, "_VerifiedContext__snapshot", object())
 
     record = ReplayGuard(store).consume(verified, effective_now=NOW)
     assert record is not None
+    assert record.jti == "context-request-one"
     assert len(store.records) == 1
 
     forged = object.__new__(VerifiedContext)
+    for field in VerifiedContext.__slots__:
+        if field != "__weakref__":
+            object.__setattr__(forged, field, None)
     with pytest.raises(ContractError) as caught:
         ReplayGuard(InMemoryReplayStore()).consume(forged, effective_now=NOW)
     assert caught.value.error_code == "unauthenticated"
 
 
+def test_registered_read_scope_cannot_be_replaced_with_self_reported_write() -> None:
+    verified = validate_envelope(envelope())
+    sealed_scope = verified.scope
+    write_value = copy.deepcopy(scope())
+    write_value["action"] = "urn:omni:action:documents:write"
+
+    with pytest.raises(TypeError):
+        replace(sealed_scope, value=write_value)
+    object.__setattr__(sealed_scope, "value", write_value)
+    assert not hasattr(sealed_scope, "_VerifiedAuthorizationScope__snapshot")
+    with pytest.raises(AttributeError):
+        object.__setattr__(sealed_scope, "_VerifiedAuthorizationScope__snapshot", object())
+
+    write_invocation = invocation()
+    write_invocation["action"] = "urn:omni:action:documents:write"
+    with pytest.raises(ContractError) as changed_scope:
+        validate_action_invocation(
+            write_invocation,
+            expected_scope=sealed_scope,
+            effective_action=effective_action(),
+            resource_descriptor=resource_descriptor(),
+            declared_fields=["title", "owner_id"],
+            catalog_path=CATALOG,
+        )
+    assert changed_scope.value.error_code == "context_mismatch"
+
+    forged_scope = object.__new__(VerifiedAuthorizationScope)
+    object.__setattr__(forged_scope, "value", write_value)
+    object.__setattr__(forged_scope, "canonical", canonicalize(write_value))
+    object.__setattr__(forged_scope, "digest", "sha256:" + "0" * 64)
+    object.__setattr__(forged_scope, "provenance", "context_envelope")
+    object.__setattr__(forged_scope, "raw_envelope_digest", verified.raw_envelope_digest)
+    with pytest.raises(ContractError) as unregistered:
+        validate_action_invocation(
+            write_invocation,
+            expected_scope=forged_scope,
+            effective_action=effective_action(),
+            resource_descriptor=resource_descriptor(),
+            declared_fields=["title", "owner_id"],
+            catalog_path=CATALOG,
+        )
+    assert unregistered.value.error_code == "invalid_request"
+
+
 def test_verified_snapshot_prevents_continuation_parent_mutation() -> None:
     parent = validate_envelope(signed_envelope(), encode_payload=False)
+    parent_raw_digest = parent.raw_envelope_digest
+    parent_scope_digest = parent.scope.digest
     parent_scope = parent.scope.value
     parent_scope["not_after"] = "2024-01-01T00:00:01.000Z"
     parent_actor = parent.actor.value
     parent_actor["principal"]["tenant_id"] = "tenant-forged"
+    object.__setattr__(parent, "payload", {"hop": 99})
+    object.__setattr__(parent, "raw_envelope_digest", "sha256:" + "0" * 64)
 
     child_payload = envelope()
     child_payload["hop"] = 1
     child_payload["jti"] = "context-request-immutable-parent"
-    child_payload["parent_envelope_digest"] = parent.raw_envelope_digest
-    child_payload["authorization_scope"]["parent_scope_digest"] = parent.scope.digest
+    child_payload["parent_envelope_digest"] = parent_raw_digest
+    child_payload["authorization_scope"]["parent_scope_digest"] = parent_scope_digest
     child = validate_envelope(
         signed_envelope(child_payload),
         encode_payload=False,
         parent_context=parent,
     )
-    assert child.payload["parent_envelope_digest"] == parent.raw_envelope_digest
+    assert child.payload["parent_envelope_digest"] == parent_raw_digest
 
 
 def test_envelope_requires_real_ed25519_jws_and_exact_raw_byte_digest() -> None:
@@ -687,11 +745,9 @@ def test_first_hop_requires_null_parent_scope_digest() -> None:
 def test_forged_http_body_digest_is_rejected() -> None:
     raw = b"body-with-forged-digest"
     canonical = HTTPBody.create(raw, content_type="application/octet-stream")
-    forged = HTTPBody(
-        raw=raw,
-        content_type="application/octet-stream",
-        digest="sha256:" + "0" * 64,
-    )
+    forged = HTTPBody.create(raw, content_type="application/octet-stream")
+    object.__setattr__(forged, "_HTTPBody__raw", b"different-private-body")
+    object.__setattr__(forged, "digest", "sha256:" + "0" * 64)
     with pytest.raises(ContractError) as caught:
         build_request_binding(
             method="POST",
@@ -727,6 +783,85 @@ def test_semantic_header_values_reject_embedded_credentials(secret_value: str) -
 
 
 @pytest.mark.parametrize(
+    "header_name",
+    [
+        "x-auth-token",
+        "x-access-token",
+        "x-api-token",
+        "x-auth-secret",
+        "x-credential",
+        "authorization_scope",
+        "token_id_digest",
+    ],
+)
+def test_semantic_header_names_reject_authentication_semantics(header_name: str) -> None:
+    with pytest.raises(ContractError) as caught:
+        build_request_binding(
+            method="GET",
+            uri="https://api.example.test/v1/documents",
+            body=HTTPBody.create(b""),
+            semantic_headers={header_name: ["opaque-secret"]},
+            operation_digest=OPERATION_DIGEST,
+            catalog_path=CATALOG,
+        )
+    assert caught.value.error_code == "invalid_request"
+
+
+@pytest.mark.parametrize(
+    "field_name",
+    ["privateKey", "token", "raw_token", "opaque_token", "accessToken", "refreshToken"],
+)
+def test_extension_credential_aliases_are_rejected_before_signing(field_name: str) -> None:
+    payload = envelope()
+    payload["extensions"]["acme.context"] = {field_name: "opaque-secret"}
+    with pytest.raises(ContractError) as caught:
+        sign_context_envelope(payload, private_key_jwk=PRIVATE_JWK, kid=CONTEXT_KID, catalog_path=CATALOG)
+    assert caught.value.error_code == "invalid_request"
+
+    record = async_record()
+    record["extensions"]["acme.async"] = {field_name: "opaque-secret"}
+    with pytest.raises(ContractError) as record_error:
+        async_context_record_digest(record, catalog_path=CATALOG)
+    assert record_error.value.error_code == "invalid_request"
+
+
+def test_structural_authorization_scope_name_is_not_mistaken_for_a_credential() -> None:
+    verified = validate_envelope(envelope())
+    assert verified.scope.value["schema"] == "omni.foundation.authorization-scope.v1"
+
+
+@pytest.mark.parametrize("field_name", ["authorization_scope", "token_id_digest"])
+def test_structural_credential_names_are_allowed_only_at_real_schema_paths(field_name: str) -> None:
+    from foundation_contract.context_envelope import _credential_guard
+
+    _credential_guard(
+        {"verification_evidence": {"token_id_digest": "sha256:" + "1" * 64}},
+        path=("ActorAssertion",),
+    )
+    _credential_guard(
+        {"token_id_digest": "sha256:" + "1" * 64},
+        path=("ActorAssertionVerificationEvidence",),
+    )
+
+    payload = envelope()
+    payload["extensions"]["acme.context"] = {field_name: "opaque-secret"}
+    with pytest.raises(ContractError) as envelope_error:
+        sign_context_envelope(
+            payload,
+            private_key_jwk=PRIVATE_JWK,
+            kid=CONTEXT_KID,
+            catalog_path=CATALOG,
+        )
+    assert envelope_error.value.error_code == "invalid_request"
+
+    record = async_record()
+    record["extensions"]["acme.async"] = {field_name: "opaque-secret"}
+    with pytest.raises(ContractError) as record_error:
+        async_context_record_digest(record, catalog_path=CATALOG)
+    assert record_error.value.error_code == "invalid_request"
+
+
+@pytest.mark.parametrize(
     "mutate,error",
     [
         (lambda value: value.update(scope_digest="sha256:" + "9" * 64), "invalid_request"),
@@ -754,6 +889,22 @@ def test_envelope_duplicate_and_nonfinite_json_are_rejected_before_schema() -> N
     value["extensions"]["acme.context"] = {"score": float("nan")}
     with pytest.raises(ContractError, match="non-finite"):
         validate_envelope(value)
+
+
+def test_schema_valid_numeric_date_overflow_is_a_contract_error() -> None:
+    payload = envelope()
+    payload["iat"] = 253402300680
+    payload["nbf"] = 253402300680
+    payload["exp"] = 253402300800
+    payload["not_after"] = "9999-12-31T23:59:59.000Z"
+    raw = unchecked_compact(
+        canonicalize(payload),
+        typ="omni-context-envelope+jws",
+        domain="omni.foundation.context-envelope.v1",
+    )
+    with pytest.raises(ContractError) as caught:
+        validate_envelope(raw, encode_payload=False, enforce_time=False)
+    assert caught.value.error_code == "invalid_request"
 
 
 def test_scope_digest_is_derived_from_complete_scope_and_field_order_is_stable() -> None:
@@ -855,15 +1006,17 @@ def invocation() -> dict:
     }
 
 
-def test_action_invocation_uses_independent_scope_and_rejects_attribute_tamper() -> None:
+def test_action_invocation_uses_verified_scope_provenance_and_rejects_attribute_tamper() -> None:
+    verified = validate_envelope(envelope())
     arguments = dict(
-        expected_scope=scope(),
+        expected_scope=verified.scope,
         effective_action=effective_action(),
         resource_descriptor=resource_descriptor(),
         declared_fields=["title", "owner_id"],
-        expected_resource_instance_digest=INSTANCE_DIGEST,
         catalog_path=CATALOG,
     )
+    assert verified.scope.provenance == "context_envelope"
+    assert verified.scope.raw_envelope_digest == verified.raw_envelope_digest
     validate_action_invocation(invocation(), **arguments)
     for mutate, error in (
         (lambda value: value.update(action="urn:omni:action:documents:write"), "context_mismatch"),
@@ -876,6 +1029,38 @@ def test_action_invocation_uses_independent_scope_and_rejects_attribute_tamper()
         with pytest.raises(ContractError) as caught:
             validate_action_invocation(value, **arguments)
         assert caught.value.error_code == error
+
+
+def test_action_invocation_rejects_plain_or_forged_scope_seals() -> None:
+    arguments = dict(
+        effective_action=effective_action(),
+        resource_descriptor=resource_descriptor(),
+        declared_fields=["title", "owner_id"],
+        catalog_path=CATALOG,
+    )
+    with pytest.raises(TypeError):
+        VerifiedAuthorizationScope()
+    forged = object.__new__(VerifiedAuthorizationScope)
+    for submitted in (scope(), forged):
+        with pytest.raises(ContractError) as caught:
+            validate_action_invocation(invocation(), expected_scope=submitted, **arguments)
+        assert caught.value.error_code == "invalid_request"
+
+
+def test_verified_read_envelope_cannot_authorize_self_reported_write_invocation() -> None:
+    verified_read = validate_envelope(envelope())
+    self_reported_write = invocation()
+    self_reported_write["action"] = "urn:omni:action:documents:write"
+    with pytest.raises(ContractError) as caught:
+        validate_action_invocation(
+            self_reported_write,
+            expected_scope=verified_read.scope,
+            effective_action=effective_action(),
+            resource_descriptor=resource_descriptor(),
+            declared_fields=["title", "owner_id"],
+            catalog_path=CATALOG,
+        )
+    assert caught.value.error_code == "context_mismatch"
 
 
 def test_scope_attenuation_cannot_change_resource_action_or_widen_fields() -> None:
@@ -1079,6 +1264,8 @@ def test_http_body_repr_never_leaks_raw_bytes() -> None:
     assert f"byte_length={len(raw)}" in rendered
     assert body.digest in rendered
     assert "content_type='application/octet-stream'" in rendered
+    assert not hasattr(body, "raw")
+    assert all(not (name == "raw" or (isinstance(member, property) and name == "raw")) for name, member in vars(HTTPBody).items())
 
 
 def test_http_body_size_boundary_is_enforced() -> None:
@@ -1086,13 +1273,25 @@ def test_http_body_size_boundary_is_enforced() -> None:
     raw = b"x" * max_size
     body = HTTPBody.create(raw, content_type="application/octet-stream")
     assert body.byte_length == max_size
-    assert len(body.raw) == max_size
     assert "x" * 64 not in repr(body)
 
     with pytest.raises(ContractError) as caught:
         HTTPBody.create(raw + b"x", content_type="application/octet-stream")
     assert caught.value.error_code == "invalid_request"
     assert str(max_size) in str(caught.value)
+
+
+def test_http_body_content_type_machine_limit_and_nonexposing_storage() -> None:
+    boundary = "application/" + "a" * (256 - len("application/"))
+    assert HTTPBody.create(b"", content_type=boundary).content_type == boundary
+    too_long = "application/" + "a" * 1014
+    assert len(too_long) == 1026
+    with pytest.raises(ContractError) as caught:
+        HTTPBody.create(b"x", content_type=too_long)
+    assert caught.value.error_code == "invalid_request"
+    body = HTTPBody.create(b"RAW_BODY_SECRET_MARKER", content_type="application/octet-stream")
+    assert body.byte_length == len(b"RAW_BODY_SECRET_MARKER")
+    assert not hasattr(body, "raw")
 
 
 def test_replay_owner_is_exact_and_local_read_always_consumes() -> None:
@@ -1356,6 +1555,111 @@ def test_async_end_user_cannot_swap_session_id_or_epoch() -> None:
         with pytest.raises(ContractError) as caught:
             validate_async(record, current_actor=current)
         assert caught.value.error_code == "forbidden"
+
+
+def test_async_pure_verification_is_separate_from_current_actor_restore() -> None:
+    record = async_record(actor=end_user_actor())
+    verified = validate_async(record)
+    assert verified.record["actor"]["execution"]["session"] is not None
+    restored = validate_async(record, current_actor=end_user_actor())
+    assert restored.digest == verified.digest
+    with pytest.raises(TypeError):
+        restore_async_context_record(record)  # type: ignore[call-arg]
+
+
+def test_async_restore_rejects_changed_session_revision() -> None:
+    record = async_record(actor=end_user_actor())
+    current = end_user_actor()
+    current["execution"]["session"]["session_revision"] = "8"
+    current["execution_context_digest"] = execution_context_digest(
+        current["execution"], catalog_path=CATALOG
+    )
+    with pytest.raises(ContractError, match="original session") as caught:
+        validate_async(record, current_actor=current)
+    assert caught.value.error_code == "forbidden"
+
+
+def test_async_restore_rejects_null_to_nonnull_delegation_and_assertion() -> None:
+    record = async_record(actor=end_user_actor())
+    delegation_actor = end_user_actor()
+    delegation_actor["execution"]["delegation"] = {
+        "root_delegation_id": "delegation-root",
+        "leaf_delegation_id": "delegation-leaf",
+        "leaf_grant_digest": "sha256:" + "6" * 64,
+        "remaining_depth": 0,
+        "chain_digest": "sha256:" + "7" * 64,
+        "chain_refs": [{
+            "delegation_id": "delegation-leaf",
+            "delegation_revision": "1",
+            "state": "ACTIVE",
+        }],
+    }
+    delegation_actor["execution_context_digest"] = execution_context_digest(
+        delegation_actor["execution"], catalog_path=CATALOG
+    )
+    with pytest.raises(ContractError, match="adds delegation") as delegation_error:
+        validate_async(record, current_actor=delegation_actor)
+    assert delegation_error.value.error_code == "forbidden"
+
+    assertion_actor = end_user_actor()
+    assertion_actor["execution"]["assertion_reference"] = {
+        "actor_issuer": "https://issuer.actor.example.test",
+        "actor_issuer_key_thumbprint": "A" * 43,
+        "assertion_digest": "sha256:" + "8" * 64,
+    }
+    assertion_actor["execution_context_digest"] = execution_context_digest(
+        assertion_actor["execution"], catalog_path=CATALOG
+    )
+    with pytest.raises(ContractError, match="adds assertion") as assertion_error:
+        validate_async(record, current_actor=assertion_actor)
+    assert assertion_error.value.error_code == "forbidden"
+
+
+def test_async_restore_requires_bidirectional_presence() -> None:
+    delegation_actor = end_user_actor()
+    delegation_actor["execution"]["delegation"] = {
+        "root_delegation_id": "delegation-root",
+        "leaf_delegation_id": "delegation-leaf",
+        "leaf_grant_digest": "sha256:" + "6" * 64,
+        "remaining_depth": 0,
+        "chain_digest": "sha256:" + "7" * 64,
+        "chain_refs": [{
+            "delegation_id": "delegation-leaf",
+            "delegation_revision": "1",
+            "state": "ACTIVE",
+        }],
+    }
+    delegation_actor["execution_context_digest"] = execution_context_digest(
+        delegation_actor["execution"], catalog_path=CATALOG
+    )
+    record = async_record(actor=delegation_actor)
+    with pytest.raises(ContractError, match="removed delegation"):
+        validate_async(record, current_actor=end_user_actor())
+
+    depth_one_actor = copy.deepcopy(delegation_actor)
+    depth_one_actor["execution"]["delegation"]["remaining_depth"] = 1
+    depth_one_actor["execution_context_digest"] = execution_context_digest(
+        depth_one_actor["execution"], catalog_path=CATALOG
+    )
+    depth_one_record = async_record(actor=depth_one_actor)
+    with pytest.raises(ContractError, match="changes delegation"):
+        validate_async(depth_one_record, current_actor=delegation_actor)
+
+    assertion_actor = end_user_actor()
+    assertion_actor["execution"]["assertion_reference"] = {
+        "actor_issuer": "https://issuer.actor.example.test",
+        "actor_issuer_key_thumbprint": "A" * 43,
+        "assertion_digest": "sha256:" + "8" * 64,
+    }
+    assertion_actor["execution_context_digest"] = execution_context_digest(
+        assertion_actor["execution"], catalog_path=CATALOG
+    )
+    assertion_record = async_record(actor=end_user_actor())
+    assertion_record["actor"] = assertion_actor
+    assertion_record["assertion_digest"] = assertion_actor["execution"]["assertion_reference"]["assertion_digest"]
+    assertion_record = resign_async(assertion_record)
+    with pytest.raises(ContractError, match="replaces assertion"):
+        validate_async(assertion_record, current_actor=end_user_actor())
 
 
 def test_actor_context_remains_s2_s3_closed() -> None:

@@ -21,7 +21,7 @@ export FC04A_TS_TARBALL=/path/foundation-sdk-core-0.1.0.tgz
 
 ## Catalog、schema 与路由
 
-当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596`、catalog 文件 SHA-256 `sha256:3a83230d562e66b1904eacc0f4cd17ae224a8ef31cb37c6cf7286e8fede5d9c4`、OpenAPI SHA-256 `sha256:a5d277ca2044f6c185b4cdf805626380dee5bb68ad0b1644ae09e2a48119dd37`、S04 context 向量 SHA-256 `sha256:f39e36abf1e2a405d51eff8b7ca161269cc82ba2ef63d93d82f3026d0b261ab8`。Catalog 包含 47 个 JSON Schema、9 个向量文件和 1 个 OpenAPI，共 57 个制品；47 个 schema 均有唯一 title，其中 46 个是顶层 object。
+当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817`、catalog 文件 SHA-256 `sha256:434fa7c6c841b3bd73b6356857b93f01611a544c1df4ccbea9ce08061c77c394`、Wire SHA-256 `sha256:8e69cad0a841c12e9a1047057b9ee6ab78d2b5679d0e7dd5bd816108b26d440a`、OpenAPI SHA-256 `sha256:620335b3fa460c07eac29a35ab56695768d7965288051bee2eb59a730f3c16e9`、S04 context 向量 SHA-256 `sha256:d61626f6ab5212291c4dae327f64a1d1c53cb845dea67314c2258026d185fa24`。Catalog 包含 47 个 JSON Schema、9 个向量文件和 1 个 OpenAPI，共 57 个制品；47 个 schema 均有唯一 title，其中 46 个是顶层 object。
 
 Runner 会独立校验：
 
@@ -42,11 +42,11 @@ Runner 会独立校验：
 | `vectors.context-envelope.v1` | Python `examples/context-envelope` 公共入口；Node `dist/conformance.js` |
 | 其余四个已知历史 source | `foundation_sdk.conformance_probe` / `dist/conformance.js` |
 
-输出按 operation 闭合：普通 operation 为五字段；JWS 为七字段；`manifest_submission` 增加 `status`；`approval_request_derive` 增加 operation/payload 双 digest；`actor_context_validate`、`actor_assertion_verify` 和 `delegation_validate` 使用各自身份投影；`context_envelope_validate` 增加 `jti`、raw envelope digest、request binding digest、scope digest 和实际 `kid`；`replay_consume` 增加 `jti`；`async_context_validate` 增加 record digest 和实际 `kid`；Problem 使用独立四字段响应投影。拒绝结果不得保留 canonical bytes、digest、派生 digest、scope、jti 或验签投影。
+输出按 operation 闭合：普通 operation 为五字段；JWS 为七字段；`manifest_submission` 增加 `status`；`approval_request_derive` 增加 operation/payload 双 digest；`actor_context_validate`、`actor_assertion_verify` 和 `delegation_validate` 使用各自身份投影；`context_envelope_validate` 增加 `jti`、raw envelope digest、request binding digest、scope digest 和实际 `kid`；`replay_consume` 增加 `jti`；`async_context_validate` 与 `async_context_restore` 增加 record digest 和实际 `kid`；Problem 使用独立四字段响应投影。拒绝结果不得保留 canonical bytes、digest、派生 digest、scope、jti 或验签投影。
 
 ## 实际计数
 
-当前 9 个文件共执行 383 条唯一向量，其中 97 accepted、286 rejected。
+当前 9 个文件共执行 395 条唯一向量，其中 98 accepted、297 rejected。
 
 | 域 | 向量 | accepted | rejected |
 | --- | ---: | ---: | ---: |
@@ -54,17 +54,17 @@ Runner 会独立校验：
 | T01 RegistrationFacts | 25 | 7 | 18 |
 | S02 Manifest/Resource/Action/URN | 103 | 27 | 76 |
 | S03 Principal/Execution/Assertion/Delegation | 64 | 14 | 50 |
-| S04 ContextEnvelope/Scope/Invocation/RequestBinding/Replay-Nonce/Async | 46 | 15 | 31 |
+| S04 ContextEnvelope/Scope/Invocation/RequestBinding/Replay-Nonce/Async | 58 | 16 | 42 |
 
 历史回归继续覆盖 JCS、兼容性、Problem、RegistrationFacts 和 Descriptor JWS。S02 保留 Manifest、effective category、审批提升、URN/namespace 和 submission 行为；S03 保留 UTC 毫秒、registered crit/base64、四种 RegistrationFacts 状态、identity trust 三元事实、逐 proof workload 绑定、Principal/Execution/ActorContext、ActorAssertion、ExternalSubject、FieldProjection 与 Delegation 的既有验证。`registration_revision` 首值、并发和恢复分配规则仍未选择。
 
-S04 的 46 条覆盖：规范化 method/path/query/header/body 字节与 content-type 绑定；重复或敏感 header、重复 query、body/header 篡改、缺失 content-type 和 canonicalization 错配拒绝；ResourceFacts、collection/instance、最小字段投影和 scope attenuation；ActionInvocation 对 action/resource/instance/精确 facts 的绑定；封闭 ContextEnvelope、真实 Ed25519 验签、无身份复制/凭证/自摘要；LOCAL_READ 的 jti 消费、重复或错绑拒绝、store unavailable；nonce 与 jti owner 字段分离；AsyncContextRecord 对原 workload、当前身份、tenant、时间、request binding 的绑定，并拒绝派生 `scope_digest`、凭证、过期 continuation 和错 owner/key。所有 context trust inputs 明确 `test_only=true` 且 `production_trust_bundle=UNCOVERED`；context golden marker 摘要为 `sha256:3a1bf58e82a2100f2df39f8dd2dd6f98501a39ff21ccf4296323929ff12674b9`。
+S04 的 58 条覆盖：规范化 method/path/query/header/body 字节与 content-type 绑定；重复、敏感、认证 token alias 或 structural credential header name、重复 query、body/header 篡改、1026-byte contentType、缺失 content-type 和 canonicalization 错配拒绝；ResourceFacts、collection/instance、最小字段投影和 scope attenuation；ActionInvocation 只接受已验签 Envelope 产生的 `VerifiedAuthorizationScope` seal，拒绝裸 scope/self-reported write；封闭 ContextEnvelope、真实 Ed25519 验签、camelCase private-key alias、extension 内 structural credential key、NumericDate overflow、无身份复制/凭证/自摘要；LOCAL_READ 的 jti 消费、重复或错绑拒绝、store unavailable；nonce 与 jti owner 字段分离；`async_context_validate` 保持纯记录验签，`async_context_restore` 必须提供当前 Actor/non-null current actor，并拒绝 delegation/assertion 从 null 变为 non-null、session revision 漂移、delegation remaining depth 漂移、派生 `scope_digest`、凭证、过期 continuation 和错 owner/key。所有 context trust inputs 明确 `test_only=true` 且 `production_trust_bundle=UNCOVERED`；context golden marker 摘要为 `sha256:3a1bf58e82a2100f2df39f8dd2dd6f98501a39ff21ccf4296323929ff12674b9`。
 
 报告写入 `conformance/reports/l0-report.json`，包含 catalog/source/artifact digest、schema inventory、OpenAPI 摘要、各域计数、context test profile、逐 operation 三向结果和 UNCOVERED。报告文件由 `report.schema.json` 校验。报告目录被忽略，不提交本机路径或临时结果。
 
 ## 制品隔离
 
-`check-isolation.sh` 检查源码与三种归档中的生产依赖、文件名、公开导出、schema title、验签调用和内容边界。wheel、sdist、npm tarball 三个隔离消费者分别执行完整 S04 的 46 条 context 向量，每端必须得到 15 accepted / 31 rejected；同时保留历史、T01、S02 和 S03 向量回归及独立 test-only Descriptor JWS golden。
+`check-isolation.sh` 检查源码与三种归档中的生产依赖、文件名、公开导出、schema title、验签调用和内容边界。wheel、sdist、npm tarball 三个隔离消费者分别执行完整 S04 的 58 条 context 向量，每端必须得到 16 accepted / 42 rejected；同时保留历史、T01、S02 和 S03 向量回归及独立 test-only Descriptor JWS golden。三个消费者都使用隔离环境中的 `VerifiedAuthorizationScope`/`restoreAsyncContextRecord` 路径，不能从源码模块或 conformance 进程借用 seal。
 
 归档不得含 conformance runner、测试向量、测试私钥、test-only trust root、远程取钥、contract generator、关闭验签开关或 fake Foundation 生产组件。Python wheel/sdist 必须含 `context_envelope.py` 及 context schema 文件；npm tarball 必须含 `dist/context-envelope.js`、对应 `.d.ts` 和生成模块中的 ContextEnvelope/AsyncContextRecord/RequestBinding 等 schema。Python 与 TypeScript context 模块必须保留真实 Ed25519 验签调用，绕过验签负例必须使隔离检查失败。隔离报告写入 `conformance/reports/isolation-report.json`。
 

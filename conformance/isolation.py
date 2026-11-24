@@ -164,6 +164,7 @@ PYTHON_EXPORTS |= {
     "SEMANTIC_HEADERS_DIGEST_DOMAIN",
     "SemanticHeaders",
     "VerifiedContext",
+    "VerifiedAuthorizationScope",
     "async_context_record_digest",
     "attenuate_authorization_scope",
     "authorization_scope_digest",
@@ -174,6 +175,7 @@ PYTHON_EXPORTS |= {
     "normalize_semantic_headers",
     "raw_envelope_digest",
     "request_binding_digest",
+    "restore_async_context_record",
     "resource_facts_digest",
     "semantic_headers_digest",
     "sign_async_context_record",
@@ -245,6 +247,7 @@ NODE_EXPORTS |= {
     "normalizeSemanticHeaders",
     "rawEnvelopeDigest",
     "requestBindingDigest",
+    "restoreAsyncContextRecord",
     "resourceFactsDigest",
     "semanticHeadersDigest",
     "signAsyncContextRecord",
@@ -696,6 +699,7 @@ from foundation_sdk import (
     raw_envelope_digest,
     registration_facts_digest,
     request_binding_digest,
+    restore_async_context_record,
     resource_facts_digest,
     semantic_headers_digest,
     sign_workload_registration_descriptor,
@@ -950,7 +954,7 @@ def context_projection(vector):
         result.update(jti=None, raw_envelope_digest=None, request_binding_digest=None, scope_digest=None, verified_kid=None)
     elif vector["operation"] == "replay_consume":
         result["jti"] = None
-    elif vector["operation"] == "async_context_validate":
+    elif vector["operation"] in {"async_context_validate", "async_context_restore"}:
         result.update(record_digest=None, verified_kid=None)
     return result
 
@@ -991,10 +995,17 @@ for vector in context_document["vectors"]:
             scope = validate_authorization_scope(inputs["value"], **context_options(inputs))
             result.update(canonical_hex=scope.canonical.hex(), digest=scope.digest)
         elif operation == "action_invocation_validate":
-            invocation = validate_action_invocation(inputs["value"], expected_scope=inputs["expected_scope"], **context_options(inputs))
-            scope = validate_authorization_scope(inputs["expected_scope"], **context_options(inputs))
-            assert invocation.scope_digest == scope.digest
-            result.update(canonical_hex=scope.canonical.hex(), digest=invocation.scope_digest)
+            checked = verify_context_envelope(
+                inputs["jws"], trust_view=ContextTrust(inputs["test_only_trust"]),
+                expected_issuer=inputs["expected_issuer"], expected_workload_id=inputs["expected_workload_id"],
+                expected_audience=inputs["expected_audience"], effective_now=parse_time(inputs["effective_now"]),
+                **context_options(inputs),
+            )
+            invocation = validate_action_invocation(
+                inputs["value"], expected_scope=checked.scope, **context_options(inputs)
+            )
+            assert invocation.scope_digest == checked.scope.digest
+            result.update(canonical_hex=checked.scope.canonical.hex(), digest=invocation.scope_digest)
         elif operation == "scope_attenuate":
             scope = attenuate_authorization_scope(inputs["parent"], inputs["child"], **context_options(inputs))
             assert scope.digest == authorization_scope_digest(scope.value, **context_options(inputs))
@@ -1023,13 +1034,19 @@ for vector in context_document["vectors"]:
         elif operation == "nonce_consume":
             store = InMemoryNonceStore(initial_records=inputs["records"], unavailable=inputs.get("store_unavailable", False))
             store.consume(purpose=inputs["purpose"], nonce=inputs["nonce"], valid_until=parse_time(inputs["valid_until"]), effective_now=parse_time(inputs["effective_now"]))
-        elif operation == "async_context_validate":
-            checked = verify_async_context_record(
-                inputs["value"], trust_view=ContextTrust(inputs["test_only_trust"]),
-                expected_original_workload_id=inputs["expected_original_workload_id"],
-                effective_now=parse_time(inputs["effective_now"]), current_actor=inputs.get("current_actor"),
+        elif operation in {"async_context_validate", "async_context_restore"}:
+            arguments = {
+                "trust_view": ContextTrust(inputs["test_only_trust"]),
+                "expected_original_workload_id": inputs["expected_original_workload_id"],
+                "effective_now": parse_time(inputs["effective_now"]),
                 **context_options(inputs),
-            )
+            }
+            if operation == "async_context_restore":
+                checked = restore_async_context_record(
+                    inputs["value"], current_actor=inputs["current_actor"], **arguments
+                )
+            else:
+                checked = verify_async_context_record(inputs["value"], **arguments)
             assert checked.digest == async_context_record_digest(checked.record)
             result.update(canonical_hex=checked.canonical.hex(), digest=checked.digest, record_digest=checked.digest, verified_kid=checked.verified_kids[0])
         else:
@@ -1050,11 +1067,11 @@ for vector in context_document["vectors"]:
         assert all(result[field] is None for field in result if field not in {"vector_id", "accepted", "error_code"}), vector["vector_id"]
     assert vector["forbidden_side_effects"] == ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]
     context_results.append(result)
-assert len(context_results) == 46
-assert len({item["vector_id"] for item in context_results}) == 46
+assert len(context_results) == 58
+assert len({item["vector_id"] for item in context_results}) == 58
 context_accepted = sum(item["accepted"] for item in context_results)
-assert (context_accepted, len(context_results) - context_accepted) == (15, 31)
-print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "registration_facts": {"vectors": 25, "accepted": registration_accepted, "rejected": 25 - registration_accepted}, "manifest": {"vectors": 103, "accepted": manifest_accepted, "rejected": 103 - manifest_accepted}, "identity_context": {"vectors": 64, "accepted": identity_accepted, "rejected": 64 - identity_accepted}, "context_envelope": {"vectors": 46, "accepted": context_accepted, "rejected": 46 - context_accepted}}))
+assert (context_accepted, len(context_results) - context_accepted) == (16, 42)
+print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "registration_facts": {"vectors": 25, "accepted": registration_accepted, "rejected": 25 - registration_accepted}, "manifest": {"vectors": 103, "accepted": manifest_accepted, "rejected": 103 - manifest_accepted}, "identity_context": {"vectors": 64, "accepted": identity_accepted, "rejected": 64 - identity_accepted}, "context_envelope": {"vectors": 58, "accepted": context_accepted, "rejected": 58 - context_accepted}}))
 '''
 
 NODE_CONSUMER = r'''
@@ -1085,6 +1102,7 @@ import {
   rawEnvelopeDigest,
   registrationFactsDigest,
   requestBindingDigest,
+  restoreAsyncContextRecord,
   resourceFactsDigest,
   semanticHeadersDigest,
   signWorkloadRegistrationDescriptor,
@@ -1369,7 +1387,7 @@ function contextProjection(vector) {
     Object.assign(result, { jti: null, raw_envelope_digest: null, request_binding_digest: null, scope_digest: null, verified_kid: null });
   } else if (vector.operation === "replay_consume") {
     result.jti = null;
-  } else if (vector.operation === "async_context_validate") {
+  } else if (vector.operation === "async_context_validate" || vector.operation === "async_context_restore") {
     Object.assign(result, { record_digest: null, verified_kid: null });
   }
   return result;
@@ -1388,8 +1406,9 @@ for (const vector of contextDocument.vectors) {
     } else if (operation === "raw_envelope_digest") {
       result.digest = rawEnvelopeDigest(inputs.jws);
     } else if (operation === "http_body_digest") {
-      const body = HttpBody.create(Buffer.from(inputs.raw_base64, "base64"), inputs.content_type);
-      assert.equal(body.digest, httpBodyDigest(body.raw));
+      const raw = Buffer.from(inputs.raw_base64, "base64");
+      const body = HttpBody.create(raw, inputs.content_type);
+      assert.equal(body.digest, httpBodyDigest(raw));
       result.digest = body.digest;
     } else if (operation === "request_binding_build" || operation === "request_binding_validate") {
       const request = {
@@ -1414,10 +1433,17 @@ for (const vector of contextDocument.vectors) {
       assert.equal(scope.digest, authorizationScopeDigest(inputs.value, contextOptions(inputs)));
       Object.assign(result, { canonical_hex: Buffer.from(scope.canonical).toString("hex"), digest: scope.digest });
     } else if (operation === "action_invocation_validate") {
-      const scope = validateAuthorizationScope(inputs.expected_scope, contextOptions(inputs));
-      const invocation = validateActionInvocation(inputs.value, { ...contextOptions(inputs), expectedScope: inputs.expected_scope });
-      assert.equal(invocation.scopeDigest, scope.digest);
-      Object.assign(result, { canonical_hex: Buffer.from(scope.canonical).toString("hex"), digest: invocation.scopeDigest });
+      const checked = verifyContextEnvelope(inputs.jws, {
+        trustView: new ContextTrust(inputs.test_only_trust),
+        ...contextOptions(inputs),
+        expectedIssuer: inputs.expected_issuer,
+        expectedWorkloadId: inputs.expected_workload_id,
+        expectedAudience: inputs.expected_audience,
+        effectiveNow: new Date(inputs.effective_now),
+      });
+      const invocation = validateActionInvocation(inputs.value, { verifiedScope: checked.authorizationScope });
+      assert.equal(invocation.scopeDigest, checked.scope.digest);
+      Object.assign(result, { canonical_hex: Buffer.from(checked.scope.canonical).toString("hex"), digest: invocation.scopeDigest });
     } else if (operation === "scope_attenuate") {
       const scope = attenuateAuthorizationScope(inputs.parent, inputs.child, contextOptions(inputs));
       assert.equal(scope.digest, authorizationScopeDigest(scope.value, contextOptions(inputs)));
@@ -1464,14 +1490,16 @@ for (const vector of contextDocument.vectors) {
         validUntil: new Date(inputs.valid_until),
         effectiveNow: new Date(inputs.effective_now),
       });
-    } else if (operation === "async_context_validate") {
-      const checked = verifyAsyncContextRecord(inputs.value, {
+    } else if (operation === "async_context_validate" || operation === "async_context_restore") {
+      const options = {
         trustView: new ContextTrust(inputs.test_only_trust),
         ...contextOptions(inputs),
         expectedOriginalWorkloadId: inputs.expected_original_workload_id,
         effectiveNow: new Date(inputs.effective_now),
-        ...(inputs.current_actor === undefined ? {} : { currentActor: inputs.current_actor }),
-      });
+      };
+      const checked = operation === "async_context_restore"
+        ? restoreAsyncContextRecord(inputs.value, { ...options, currentActor: inputs.current_actor })
+        : verifyAsyncContextRecord(inputs.value, options);
       assert.equal(checked.digest, asyncContextRecordDigest(checked.record));
       Object.assign(result, {
         canonical_hex: Buffer.from(checked.canonical).toString("hex"),
@@ -1504,11 +1532,11 @@ for (const vector of contextDocument.vectors) {
   assert.deepEqual(vector.forbidden_side_effects, ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]);
   contextResults.push(result);
 }
-assert.equal(contextResults.length, 46);
-assert.equal(new Set(contextResults.map((item) => item.vector_id)).size, 46);
+assert.equal(contextResults.length, 58);
+assert.equal(new Set(contextResults.map((item) => item.vector_id)).size, 58);
 const contextAccepted = contextResults.filter((item) => item.accepted).length;
-assert.equal(contextAccepted, 15);
-console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, registration_facts: { vectors: 25, accepted: registrationAccepted, rejected: 25 - registrationAccepted }, manifest: { vectors: 103, accepted: manifestAccepted, rejected: 103 - manifestAccepted }, identity_context: { vectors: 64, accepted: identityAccepted, rejected: 64 - identityAccepted }, context_envelope: { vectors: 46, accepted: contextAccepted, rejected: 46 - contextAccepted } }));
+assert.equal(contextAccepted, 16);
+console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, registration_facts: { vectors: 25, accepted: registrationAccepted, rejected: 25 - registrationAccepted }, manifest: { vectors: 103, accepted: manifestAccepted, rejected: 103 - manifestAccepted }, identity_context: { vectors: 64, accepted: identityAccepted, rejected: 64 - identityAccepted }, context_envelope: { vectors: 58, accepted: contextAccepted, rejected: 58 - contextAccepted } }));
 '''
 
 

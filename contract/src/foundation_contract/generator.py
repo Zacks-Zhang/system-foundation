@@ -502,6 +502,7 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
         "context_envelope_validate",
         "scope_attenuate",
         "async_context_validate",
+        "async_context_restore",
     }
     canonical_context_operations = CONTEXT_OBJECT_OPERATIONS - {"context_envelope_validate"}
     if operation in {"manifest_validate", "manifest_set_validate", "effective_action_validate", "approval_request_derive"} | canonical_context_operations:
@@ -530,6 +531,12 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
             for key in ("canonical_hex", "digest", "record_digest", "verified_kid")
         ):
             _fail("async_context_validate accepted vector requires canonical body, record digest and verified kid")
+    if operation == "async_context_restore" and expected["accepted"]:
+        if not all(
+            isinstance(expected.get(key), str) and expected[key]
+            for key in ("canonical_hex", "digest", "record_digest", "verified_kid")
+        ):
+            _fail("async_context_restore accepted vector requires canonical body, record digest and verified kid")
     if operation in IDENTITY_DIGEST_OPERATIONS and expected["accepted"]:
         answers = {"canonical_hex", "digest"}
         if answers - expected.keys() or not all(isinstance(expected[key], str) and expected[key] for key in answers):
@@ -928,20 +935,49 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
         }
     elif operation == "action_invocation_validate":
         invocation = _vector_object(source_input, values)
-        scope = _vector_object(source_input, values, name="expected_scope")
         effective = _vector_object(source_input, values, name="effective_action")
         descriptor = _vector_object(source_input, values, name="resource_descriptor")
-        _require_keys(source_input, {"declared_fields"}, {
-            "value", "value_ref", "mutations", "expected_scope", "expected_scope_ref", "expected_scope_mutations",
-            "effective_action", "effective_action_ref", "resource_descriptor", "resource_descriptor_ref",
-            "expected_resource_instance_digest",
-        })
+        _require_keys(
+            source_input,
+            {
+                "declared_fields",
+                "test_only_trust",
+                "expected_issuer",
+                "expected_workload_id",
+                "expected_audience",
+                "effective_now",
+            },
+            {
+                "value", "value_ref", "mutations", "jws", "jws_ref",
+                "effective_action", "effective_action_ref", "resource_descriptor", "resource_descriptor_ref",
+                "expected_resource_instance_digest",
+            },
+        )
+        jws_choices = [key for key in ("jws", "jws_ref") if key in source_input]
+        if len(jws_choices) != 1:
+            _fail("action_invocation_validate requires exactly one verified Envelope input")
+        if jws_choices[0] == "jws":
+            jws = source_input["jws"]
+            if not isinstance(jws, str):
+                _fail("action_invocation_validate jws must be a string")
+        else:
+            reference = source_input["jws_ref"]
+            if reference not in values or not isinstance(values[reference], str):
+                _fail(f"unknown signed ContextEnvelope reference: {reference}")
+            jws = values[reference]
+        if not isinstance(source_input["test_only_trust"], dict):
+            _fail("action_invocation_validate requires a test-only trust fixture")
         resolved["input"] = {
             "value": invocation,
-            "expected_scope": scope,
+            "jws": jws,
+            "test_only_trust": copy.deepcopy(source_input["test_only_trust"]),
             "effective_action": effective,
             "resource_descriptor": descriptor,
             "declared_fields": copy.deepcopy(source_input["declared_fields"]),
+            "expected_issuer": source_input["expected_issuer"],
+            "expected_workload_id": source_input["expected_workload_id"],
+            "expected_audience": source_input["expected_audience"],
+            "effective_now": source_input["effective_now"],
             **({"expected_resource_instance_digest": source_input["expected_resource_instance_digest"]} if "expected_resource_instance_digest" in source_input else {}),
         }
     elif operation == "context_envelope_validate":
@@ -1017,7 +1053,7 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
             **copy.deepcopy(source_input),
             "records": copy.deepcopy(source_input.get("records", [])),
         }
-    elif operation == "async_context_validate":
+    elif operation in {"async_context_validate", "async_context_restore"}:
         record = _vector_object(source_input, values)
         effective = _vector_object(source_input, values, name="effective_action")
         descriptor = _vector_object(source_input, values, name="resource_descriptor")
@@ -1030,7 +1066,11 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
             "current_actor_mutations", "expected_resource_instance_digest",
         })
         if not isinstance(source_input["test_only_trust"], dict):
-            _fail("async_context_validate requires a test-only trust fixture")
+            _fail(f"{operation} requires a test-only trust fixture")
+        if operation == "async_context_restore" and current_actor is None:
+            _fail("async_context_restore requires a current actor")
+        if operation == "async_context_validate" and "current_actor" in source_input:
+            _fail("async_context_validate is pure verification and cannot accept a current actor")
         resolved["input"] = {
             "value": record,
             "test_only_trust": copy.deepcopy(source_input["test_only_trust"]),
@@ -1039,7 +1079,7 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
             "declared_fields": copy.deepcopy(source_input["declared_fields"]),
             "expected_original_workload_id": source_input["expected_original_workload_id"],
             "effective_now": source_input["effective_now"],
-            "current_actor": current_actor,
+            **({"current_actor": current_actor} if operation == "async_context_restore" else {}),
             **({"expected_resource_instance_digest": source_input["expected_resource_instance_digest"]} if "expected_resource_instance_digest" in source_input else {}),
         }
     else:
@@ -1065,6 +1105,7 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
         "request_binding_validate",
         "replay_consume",
         "nonce_consume",
+        "async_context_restore",
     } and not expected["accepted"]:
         forbidden = {
             "canonical_hex",
@@ -1170,7 +1211,8 @@ def parse_specification(source: str) -> Specification:
                 vector["operation"].startswith("workload_jws_")
                 or vector["operation"] in {
                     "actor_assertion_verify", "delegation_validate",
-                    "context_envelope_validate", "replay_consume", "async_context_validate",
+                    "context_envelope_validate", "replay_consume",
+                    "async_context_validate", "async_context_restore",
                 }
                 for vector in resolved
             ) and payload.get("test_only") is not True:

@@ -52,6 +52,7 @@ import {
   validateActionInvocation,
   validateAuthorizationScope,
   validateResourceFacts,
+  restoreAsyncContextRecord,
   verifyAsyncContextRecord,
   verifyContextEnvelope,
   verifyRequestBinding,
@@ -774,8 +775,9 @@ const contextOperations: Readonly<Record<string, OperationDefinition>> = {
   http_body_digest: {
     extraFields: [],
     execute: (vector) => {
-      const body = vectorHttpBody(vector);
-      if (body.digest !== httpBodyDigest(body.raw)) throw new Error("HTTPBody digest drifted");
+      const rawBody = decodeBase64(vector.input.raw_base64);
+      const body = HttpBody.create(rawBody, vector.input.content_type);
+      if (body.digest !== httpBodyDigest(rawBody)) throw new Error("HTTPBody digest drifted");
       return accepted(vector, null, body.digest);
     },
   },
@@ -825,14 +827,19 @@ const contextOperations: Readonly<Record<string, OperationDefinition>> = {
   action_invocation_validate: {
     extraFields: [],
     execute: (vector) => {
-      const options = scopeOptions(vector);
-      const expectedScope = validateAuthorizationScope(vector.input.expected_scope, options);
-      const invocation = validateActionInvocation(vector.input.value, {
-        ...options,
-        expectedScope: vector.input.expected_scope,
+      const verified = verifyContextEnvelope(stringInput(vector.input.jws, "jws"), {
+        trustView: new TestOnlyContextTrust(vector.input.test_only_trust),
+        ...scopeOptions(vector),
+        expectedIssuer: stringInput(vector.input.expected_issuer, "expected_issuer"),
+        expectedWorkloadId: stringInput(vector.input.expected_workload_id, "expected_workload_id"),
+        expectedAudience: stringInput(vector.input.expected_audience, "expected_audience"),
+        effectiveNow: new Date(stringInput(vector.input.effective_now, "effective_now")),
       });
-      if (invocation.scopeDigest !== expectedScope.digest) throw new Error("invocation scope digest drifted");
-      return accepted(vector, expectedScope.canonical, invocation.scopeDigest);
+      const invocation = validateActionInvocation(vector.input.value, {
+        verifiedScope: verified.authorizationScope,
+      });
+      if (invocation.scopeDigest !== verified.scope.digest) throw new Error("invocation scope digest drifted");
+      return accepted(vector, verified.scope.canonical, invocation.scopeDigest);
     },
   },
   scope_attenuate: {
@@ -906,7 +913,7 @@ const contextOperations: Readonly<Record<string, OperationDefinition>> = {
   async_context_validate: {
     extraFields: ASYNC_CONTEXT_FIELDS,
     execute: (vector) => {
-      const verified = verifyAsyncContextRecord(vector.input.value, {
+      const verifyOptions = {
         trustView: new TestOnlyAsyncContextTrust(vector.input.test_only_trust),
         ...scopeOptions(vector),
         expectedOriginalWorkloadId: stringInput(
@@ -914,7 +921,26 @@ const contextOperations: Readonly<Record<string, OperationDefinition>> = {
           "expected_original_workload_id",
         ),
         effectiveNow: new Date(stringInput(vector.input.effective_now, "effective_now")),
-        ...(vector.input.current_actor === undefined ? {} : { currentActor: vector.input.current_actor }),
+      };
+      const verified = verifyAsyncContextRecord(vector.input.value, verifyOptions);
+      return accepted(vector, verified.canonical, verified.digest, {
+        record_digest: verified.digest,
+        verified_kid: verified.verifiedKids[0]!,
+      });
+    },
+  },
+  async_context_restore: {
+    extraFields: ASYNC_CONTEXT_FIELDS,
+    execute: (vector) => {
+      const verified = restoreAsyncContextRecord(vector.input.value, {
+        trustView: new TestOnlyAsyncContextTrust(vector.input.test_only_trust),
+        ...scopeOptions(vector),
+        expectedOriginalWorkloadId: stringInput(
+          vector.input.expected_original_workload_id,
+          "expected_original_workload_id",
+        ),
+        effectiveNow: new Date(stringInput(vector.input.effective_now, "effective_now")),
+        currentActor: vector.input.current_actor,
       });
       return accepted(vector, verified.canonical, verified.digest, {
         record_digest: verified.digest,
@@ -1005,6 +1031,7 @@ function main(): ProbeResult[] {
         || item.operation === "context_envelope_validate"
         || item.operation === "replay_consume"
         || item.operation === "async_context_validate"
+        || item.operation === "async_context_restore"
       ),
   );
   if (hasJws && (payload.test_only !== true || payload.production_trust_bundle !== "UNCOVERED")) {

@@ -6,11 +6,12 @@ import hashlib
 import math
 import re
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Protocol, Sequence
 from urllib.parse import unquote_to_bytes, urlsplit
+from weakref import WeakKeyDictionary
 
 from cryptography.exceptions import InvalidSignature
 from jsonschema import Draft202012Validator, FormatChecker
@@ -40,32 +41,36 @@ ID = re.compile(r"[a-z][a-z0-9_-]{0,127}", re.ASCII)
 METHOD = re.compile(r"[A-Z][A-Z0-9!#$%&'*+.^_`|~-]{0,15}", re.ASCII)
 HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9a-z-]+", re.ASCII)
 TRACEPARENT = re.compile(r"00-(?!0{32})[0-9a-f]{32}-(?!0{16})[0-9a-f]{16}-0[01]", re.ASCII)
-CREDENTIAL_KEYS = {
-    "access_token",
-    "accesstoken",
-    "api_key",
-    "apikey",
+_CREDENTIAL_COMPONENTS = {
+    "auth",
+    "authentication",
     "authorization",
     "bearer",
-    "client_secret",
     "cookie",
     "credential",
-    "id_token",
     "jwt",
     "password",
-    "private_key",
-    "refresh_token",
-    "refreshtoken",
     "secret",
-    "set_cookie",
-    "user_token",
+    "token",
 }
-SENSITIVE_HEADERS = {
-    "authorization",
-    "cookie",
-    "proxy-authorization",
-    "set-cookie",
-    "x-api-key",
+_CREDENTIAL_COMPACTS = {
+    "accesstoken",
+    "apikey",
+    "authtoken",
+    "clientsecret",
+    "idtoken",
+    "opaquetoken",
+    "privatekey",
+    "rawtoken",
+    "refreshtoken",
+    "setcookie",
+    "usertoken",
+}
+_STRUCTURAL_CREDENTIAL_PATHS = {
+    ("ContextEnvelope", "authorization_scope"),
+    ("AsyncContextRecord", "authorization_scope"),
+    ("ActorAssertion", "verification_evidence", "token_id_digest"),
+    ("ActorAssertionVerificationEvidence", "token_id_digest"),
 }
 ACTOR_UNORDERED_FIELDS = {"org_unit_ids"}
 CONTEXT_ENVELOPE_TYP = "omni-context-envelope+jws"
@@ -103,15 +108,46 @@ class ContextMaterial:
     digest: str
 
 
-@dataclass(frozen=True, repr=False)
+_HTTP_BODY_CREATE_SEAL = object()
+
+
 class HTTPBody:
-    raw: bytes
-    content_type: str | None
-    digest: str
+    """Bounded body metadata with private bytes used only during binding."""
+
+    __slots__ = ("__raw", "__content_type", "__digest", "__byte_length")
+
+    def __init__(self, *_args: Any, **_kwargs: Any) -> None:
+        raise TypeError("HTTPBody instances must be created with HTTPBody.create")
+
+    @classmethod
+    def _create(
+        cls,
+        seal: object,
+        raw: bytes,
+        content_type: str | None,
+        digest: str,
+    ) -> "HTTPBody":
+        if seal is not _HTTP_BODY_CREATE_SEAL:
+            raise TypeError("HTTPBody private seal mismatch")
+        body = object.__new__(cls)
+        object.__setattr__(body, "_HTTPBody__raw", raw)
+        object.__setattr__(body, "_HTTPBody__content_type", content_type)
+        object.__setattr__(body, "_HTTPBody__digest", digest)
+        object.__setattr__(body, "_HTTPBody__byte_length", len(raw))
+
+        return body
+
+    @property
+    def content_type(self) -> str | None:
+        return object.__getattribute__(self, "_HTTPBody__content_type")
+
+    @property
+    def digest(self) -> str:
+        return object.__getattribute__(self, "_HTTPBody__digest")
 
     @property
     def byte_length(self) -> int:
-        return len(self.raw)
+        return object.__getattribute__(self, "_HTTPBody__byte_length")
 
     def __repr__(self) -> str:
         return (
@@ -127,10 +163,12 @@ class HTTPBody:
         if len(body) > MAX_HTTP_BODY_BYTES:
             raise _invalid("HTTP body exceeds the 16 MiB schema limit")
         normalized_type = None if content_type is None else _normalize_content_type(content_type)
+        if normalized_type is not None and len(normalized_type) > 256:
+            raise _invalid("HTTPBody content_type exceeds 256 characters")
         if body and normalized_type is None:
             raise _invalid("non-empty HTTP body requires content-type")
         digest = "sha256:" + hashlib.sha256(b"omni.foundation.http-body.v1\x00" + body).hexdigest()
-        return cls(body, normalized_type, digest)
+        return cls._create(_HTTP_BODY_CREATE_SEAL, body, normalized_type, digest)
 
 
 @dataclass(frozen=True)
@@ -151,12 +189,88 @@ class ActionInvocationValidation:
 
 
 @dataclass(frozen=True)
+class _VerifiedAuthorizationScopeSnapshot:
+    scope_json: bytes
+    canonical: bytes
+    digest: str
+    provenance: str
+    raw_envelope_digest: str
+
+
+class VerifiedAuthorizationScope:
+    """Opaque scope provenance produced only while verifying a signed Envelope."""
+
+    __slots__ = ("__weakref__",)
+
+    def __init__(self, *_args: Any, **_kwargs: Any) -> None:
+        raise TypeError("VerifiedAuthorizationScope can only be created by trusted verification")
+
+    @property
+    def value(self) -> dict[str, Any]:
+        return parse_json(_read_verified_scope_snapshot(self).scope_json)
+
+    @property
+    def canonical(self) -> bytes:
+        return bytes(_read_verified_scope_snapshot(self).canonical)
+
+    @property
+    def digest(self) -> str:
+        return _read_verified_scope_snapshot(self).digest
+
+    @property
+    def provenance(self) -> str:
+        return _read_verified_scope_snapshot(self).provenance
+
+    @property
+    def raw_envelope_digest(self) -> str:
+        return _read_verified_scope_snapshot(self).raw_envelope_digest
+
+
+_VERIFIED_REGISTRY_LOCK = threading.Lock()
+_VERIFIED_SCOPE_REGISTRY: WeakKeyDictionary[
+    VerifiedAuthorizationScope, _VerifiedAuthorizationScopeSnapshot
+] = WeakKeyDictionary()
+
+
+def _make_verified_authorization_scope(
+    *,
+    material: ContextMaterial,
+    raw_envelope_digest: str,
+) -> VerifiedAuthorizationScope:
+    snapshot = _VerifiedAuthorizationScopeSnapshot(
+        scope_json=canonicalize(material.value),
+        canonical=bytes(material.canonical),
+        digest=material.digest,
+        provenance="context_envelope",
+        raw_envelope_digest=raw_envelope_digest,
+    )
+    scope = object.__new__(VerifiedAuthorizationScope)
+    with _VERIFIED_REGISTRY_LOCK:
+        _VERIFIED_SCOPE_REGISTRY[scope] = snapshot
+    return scope
+
+
+def _read_verified_scope_snapshot(value: Any) -> _VerifiedAuthorizationScopeSnapshot:
+    if type(value) is not VerifiedAuthorizationScope:
+        raise _invalid("expected_scope must be a VerifiedAuthorizationScope")
+    with _VERIFIED_REGISTRY_LOCK:
+        snapshot = _VERIFIED_SCOPE_REGISTRY.get(value)
+    if type(snapshot) is not _VerifiedAuthorizationScopeSnapshot:
+        raise _invalid("forged VerifiedAuthorizationScope has no trusted snapshot")
+    return snapshot
+
+
+@dataclass(frozen=True)
 class _VerifiedContextSnapshot:
-    payload: dict[str, Any]
-    effective_action: dict[str, Any]
-    actor: ContextMaterial
-    scope: ContextMaterial
-    request_binding: dict[str, Any]
+    payload_json: bytes
+    effective_action_json: bytes
+    actor_json: bytes
+    actor_canonical: bytes
+    actor_digest: str
+    scope_json: bytes
+    scope_canonical: bytes
+    scope_digest: str
+    request_binding_json: bytes
     request_binding_digest: str
     audience: str
     expires_at: datetime
@@ -166,64 +280,102 @@ class _VerifiedContextSnapshot:
     verified_kid: str
 
 
-_VERIFIED_CONTEXT_SEAL = object()
-
-
-@dataclass(frozen=True, init=False)
 class VerifiedContext:
-    payload: dict[str, Any]
-    effective_action: dict[str, Any]
-    actor: ContextMaterial
-    scope: ContextMaterial
-    request_binding: dict[str, Any]
-    request_binding_digest: str
-    audience: str
-    expires_at: datetime
-    raw_jws: str
-    raw_envelope_digest: str
-    payload_digest: str
-    verified_kid: str
-    _security_snapshot: _VerifiedContextSnapshot = field(repr=False, compare=False)
+    __slots__ = ("__weakref__",)
 
     def __init__(self, *_args: Any, **_kwargs: Any) -> None:
         raise _invalid("VerifiedContext must be created by verify_context_envelope")
 
-    @classmethod
-    def _seal(cls, seal: object, snapshot: _VerifiedContextSnapshot) -> "VerifiedContext":
-        if seal is not _VERIFIED_CONTEXT_SEAL:
-            raise _invalid("VerifiedContext private seal mismatch")
-        verified = object.__new__(cls)
-        for name in (
-            "payload",
-            "effective_action",
-            "actor",
-            "scope",
-            "request_binding",
-            "request_binding_digest",
-            "audience",
-            "expires_at",
-            "raw_jws",
-            "raw_envelope_digest",
-            "payload_digest",
-            "verified_kid",
-        ):
-            object.__setattr__(verified, name, _copy_verified_value(getattr(snapshot, name)))
-        object.__setattr__(verified, "_security_snapshot", snapshot)
-        return verified
+    @property
+    def payload(self) -> dict[str, Any]:
+        return parse_json(_verified_snapshot(self).payload_json)
+
+    @property
+    def effective_action(self) -> dict[str, Any]:
+        return parse_json(_verified_snapshot(self).effective_action_json)
+
+    @property
+    def actor(self) -> ContextMaterial:
+        snapshot = _verified_snapshot(self)
+        return ContextMaterial(parse_json(snapshot.actor_json), bytes(snapshot.actor_canonical), snapshot.actor_digest)
+
+    @property
+    def scope(self) -> VerifiedAuthorizationScope:
+        snapshot = _verified_snapshot(self)
+        return _make_verified_authorization_scope(
+            material=ContextMaterial(
+                parse_json(snapshot.scope_json),
+                bytes(snapshot.scope_canonical),
+                snapshot.scope_digest,
+            ),
+            raw_envelope_digest=snapshot.raw_envelope_digest,
+        )
+
+    @property
+    def request_binding(self) -> dict[str, Any]:
+        return parse_json(_verified_snapshot(self).request_binding_json)
+
+    @property
+    def request_binding_digest(self) -> str:
+        return _verified_snapshot(self).request_binding_digest
+
+    @property
+    def audience(self) -> str:
+        return _verified_snapshot(self).audience
+
+    @property
+    def expires_at(self) -> datetime:
+        return _verified_snapshot(self).expires_at
+
+    @property
+    def raw_jws(self) -> str:
+        return _verified_snapshot(self).raw_jws
+
+    @property
+    def raw_envelope_digest(self) -> str:
+        return _verified_snapshot(self).raw_envelope_digest
+
+    @property
+    def payload_digest(self) -> str:
+        return _verified_snapshot(self).payload_digest
+
+    @property
+    def verified_kid(self) -> str:
+        return _verified_snapshot(self).verified_kid
 
 
-def _copy_verified_value(value: Any) -> Any:
-    if isinstance(value, ContextMaterial):
-        return ContextMaterial(copy.deepcopy(value.value), value.canonical, value.digest)
-    return copy.deepcopy(value)
+_VERIFIED_CONTEXT_REGISTRY: WeakKeyDictionary[
+    VerifiedContext, _VerifiedContextSnapshot
+] = WeakKeyDictionary()
+
+
+def _make_verified_context(snapshot: _VerifiedContextSnapshot) -> VerifiedContext:
+    verified = object.__new__(VerifiedContext)
+    with _VERIFIED_REGISTRY_LOCK:
+        _VERIFIED_CONTEXT_REGISTRY[verified] = snapshot
+    return verified
 
 
 def _verified_snapshot(value: Any) -> _VerifiedContextSnapshot:
-    if not isinstance(value, VerifiedContext):
+    if type(value) is not VerifiedContext:
         raise _invalid("operation accepts only a VerifiedContext")
-    snapshot = getattr(value, "_security_snapshot", None)
-    if not isinstance(snapshot, _VerifiedContextSnapshot):
+    with _VERIFIED_REGISTRY_LOCK:
+        snapshot = _VERIFIED_CONTEXT_REGISTRY.get(value)
+    if type(snapshot) is not _VerifiedContextSnapshot:
         raise _invalid("VerifiedContext security snapshot is missing")
+    if not all(
+        isinstance(field, bytes)
+        for field in (
+            snapshot.payload_json,
+            snapshot.effective_action_json,
+            snapshot.actor_json,
+            snapshot.actor_canonical,
+            snapshot.scope_json,
+            snapshot.scope_canonical,
+            snapshot.request_binding_json,
+        )
+    ):
+        raise _invalid("VerifiedContext security snapshot is not immutable", "integrity_error")
     return snapshot
 
 
@@ -316,7 +468,7 @@ def _parsed_object(value: Any, name: str) -> dict[str, Any]:
 
 def _validate_schema(value: Any, name: str, catalog_path: Path | None) -> dict[str, Any]:
     parsed = _parsed_object(value, name)
-    _credential_guard(parsed, path=name)
+    _credential_guard(parsed, path=name, root_name=name)
     validator = Draft202012Validator(_schema(name, catalog_path), format_checker=FormatChecker())
     errors = sorted(validator.iter_errors(parsed), key=lambda error: list(error.absolute_path))
     if errors:
@@ -325,17 +477,56 @@ def _validate_schema(value: Any, name: str, catalog_path: Path | None) -> dict[s
     return parsed
 
 
-def _credential_guard(value: Any, *, path: str, field: str | None = None) -> None:
+def _credential_key_parts(value: str) -> tuple[str, str, set[str]]:
+    separated = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", value)
+    separated = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", separated)
+    normalized = re.sub(r"[^a-z0-9]+", "_", separated.lower()).strip("_")
+    parts = {part for part in normalized.split("_") if part}
+    return normalized, normalized.replace("_", ""), parts
+
+
+def _credential_key_rejected(value: str) -> bool:
+    normalized, compact, parts = _credential_key_parts(value)
+    if compact in _CREDENTIAL_COMPACTS or parts & _CREDENTIAL_COMPONENTS:
+        return True
+    ordered = normalized.split("_")
+    return any(
+        part in {"api", "private"} and ordered[index + 1] == "key"
+        for index, part in enumerate(ordered[:-1])
+    )
+
+
+def _credential_guard(
+    value: Any,
+    *,
+    path: str,
+    root_name: str,
+    relative_path: tuple[str, ...] = (),
+    field: str | None = None,
+) -> None:
     if isinstance(value, dict):
         for key, child in value.items():
-            normalized = key.lower().replace("-", "_").replace("/", "_")
-            if normalized not in {"token_id_digest", "authorization_scope"} and any(part in normalized for part in CREDENTIAL_KEYS):
+            child_path = relative_path + (key,) if isinstance(key, str) else relative_path
+            structurally_allowed = (root_name, *child_path) in _STRUCTURAL_CREDENTIAL_PATHS
+            if not structurally_allowed and (not isinstance(key, str) or _credential_key_rejected(key)):
                 raise _invalid(f"{path} contains a forbidden credential field: {key}")
-            _credential_guard(child, path=f"{path}.{key}", field=key)
+            _credential_guard(
+                child,
+                path=f"{path}.{key}",
+                root_name=root_name,
+                relative_path=child_path,
+                field=key,
+            )
         return
     if isinstance(value, list):
         for index, child in enumerate(value):
-            _credential_guard(child, path=f"{path}[{index}]", field=field)
+            _credential_guard(
+                child,
+                path=f"{path}[{index}]",
+                root_name=root_name,
+                relative_path=relative_path,
+                field=field,
+            )
         return
     if isinstance(value, str):
         stripped = value.strip()
@@ -346,6 +537,22 @@ def _credential_guard(value: Any, *, path: str, field: str | None = None) -> Non
             raise _invalid(f"{path} contains a raw JWT")
         if "-----BEGIN " in stripped and "PRIVATE KEY" in stripped:
             raise _invalid(f"{path} contains a private key")
+
+
+def _reject_semantic_header_credential(value: str) -> None:
+    lowered = value.lower()
+    if re.search(r"(?:^|[\s,;])bearer\s+\S+", lowered, re.ASCII):
+        raise _invalid("semantic header value contains a raw Bearer credential")
+    if re.search(r"(?:^|[\s;])cookie\s*=", lowered, re.ASCII):
+        raise _invalid("semantic header value contains a raw cookie")
+    if re.search(
+        r"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+(?![A-Za-z0-9_-])",
+        value,
+        re.ASCII,
+    ):
+        raise _invalid("semantic header value contains a raw JWT")
+    if re.search(r"-----BEGIN (?:(?:RSA|EC|OPENSSH) )?PRIVATE KEY-----", value, re.ASCII):
+        raise _invalid("semantic header value contains a private key")
 
 
 def _check_digest(value: Any, label: str) -> str:
@@ -368,6 +575,13 @@ def _check_time(value: Any, label: str) -> datetime:
 
 def _wire_time(value: datetime) -> str:
     return value.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _numeric_date(value: int, label: str) -> datetime:
+    try:
+        return datetime.fromtimestamp(value, timezone.utc)
+    except (OverflowError, OSError, ValueError) as error:
+        raise _invalid(f"{label} is outside the representable UTC calendar") from error
 
 
 def _check_control_free_ascii(value: str, label: str) -> None:
@@ -511,7 +725,7 @@ def normalize_semantic_headers(value: Any) -> dict[str, list[str]]:
     for name, raw_values in value.items():
         if not isinstance(name, str) or not HEADER_NAME.fullmatch(name):
             raise _invalid("semantic header names must be lowercase HTTP tokens")
-        if name in SENSITIVE_HEADERS:
+        if _credential_key_rejected(name):
             raise _invalid("raw credential headers cannot enter semantic headers")
         if not isinstance(raw_values, Sequence) or isinstance(raw_values, (str, bytes, bytearray)):
             raise _invalid("semantic header values must be string arrays")
@@ -528,7 +742,13 @@ def normalize_semantic_headers(value: Any) -> dict[str, list[str]]:
                 raise _invalid("semantic header values contain control characters")
             if len(item.encode("utf-8")) > 4096:
                 raise _invalid("semantic header value exceeds 4096 UTF-8 bytes")
-            _credential_guard(item, path=f"semantic_headers.{name}", field=name)
+            _reject_semantic_header_credential(item)
+            _credential_guard(
+                item,
+                path=f"semantic_headers.{name}",
+                root_name="SemanticHeaders",
+                field=name,
+            )
             normalized.append(item)
         if name == "content-type" and len(normalized) != 1:
             raise _invalid("content-type must have one unambiguous value")
@@ -785,7 +1005,7 @@ def attenuate_authorization_scope(
 def validate_action_invocation(
     value: Any,
     *,
-    expected_scope: Any,
+    expected_scope: VerifiedAuthorizationScope,
     effective_action: Any,
     resource_descriptor: Any,
     declared_fields: Iterable[str],
@@ -793,14 +1013,20 @@ def validate_action_invocation(
     catalog_path: Path | None = None,
 ) -> ActionInvocationValidation:
     invocation = _validate_schema(value, "ActionInvocation", catalog_path)
-    scope = validate_authorization_scope(
-        expected_scope,
-        effective_action=effective_action,
-        resource_descriptor=resource_descriptor,
-        declared_fields=declared_fields,
-        expected_resource_instance_digest=expected_resource_instance_digest,
-        catalog_path=catalog_path,
-    )
+    snapshot = _read_verified_scope_snapshot(expected_scope)
+    scope = ContextMaterial(parse_json(snapshot.scope_json), snapshot.canonical, snapshot.digest)
+    effective = _validate_effective_action_fact(effective_action, catalog_path)
+    descriptor = _validate_schema(resource_descriptor, "ResourceDescriptor", catalog_path)
+    if invocation["resource"]["resource_type"] != descriptor["resource_type"]:
+        raise _invalid("ActionInvocation resource_type differs from ResourceDescriptor")
+    if scope.value["action"] != effective["action"]:
+        raise _invalid("VerifiedAuthorizationScope action differs from current effective action", "context_mismatch")
+    if scope.value["resource"]["resource_type"] != effective["resource_type"]:
+        raise _invalid("VerifiedAuthorizationScope resource type differs from current effective action", "context_mismatch")
+    if CATEGORY_RANK[scope.value["effective_freshness_class"]] < CATEGORY_RANK[effective["effective_category"]]:
+        raise _invalid("VerifiedAuthorizationScope lowers the current effective freshness class")
+    if effective["effective_category"] == "CRITICAL_APPROVAL" and not scope.value["approval_required"]:
+        raise _invalid("current CRITICAL_APPROVAL requires scope approval")
     if invocation["action"] != scope.value["action"]:
         raise _invalid("ActionInvocation action differs from the signed scope", "context_mismatch")
     if invocation["resource"] != scope.value["resource"]:
@@ -850,24 +1076,29 @@ def request_binding_digest(value: Any, *, catalog_path: Path | None = None) -> s
 
 
 def _validated_http_body(body: Any) -> tuple[bytes, str | None]:
-    if not isinstance(body, HTTPBody):
+    if type(body) is not HTTPBody:
         raise _invalid("request binding requires explicit HTTPBody bytes")
-    if not isinstance(body.raw, bytes):
+    raw = object.__getattribute__(body, "_HTTPBody__raw")
+    if not isinstance(raw, bytes):
         raise _invalid("HTTPBody raw value must be bytes")
-    if len(body.raw) > MAX_HTTP_BODY_BYTES:
+    if len(raw) > MAX_HTTP_BODY_BYTES:
         raise _invalid("HTTP body exceeds the 16 MiB schema limit")
-    expected_digest = http_body_digest(body.raw)
+    if body.byte_length != len(raw):
+        raise _invalid("HTTPBody byte length does not match private storage", "integrity_error")
+    expected_digest = http_body_digest(raw)
     if body.digest != expected_digest:
         raise _invalid("HTTPBody digest does not match the actual raw bytes", "integrity_error")
     if body.content_type is not None:
         normalized_type = _normalize_content_type(body.content_type)
         if body.content_type != normalized_type:
             raise _invalid("HTTPBody content-type must be canonical")
+        if len(normalized_type) > 256:
+            raise _invalid("HTTPBody content_type exceeds 256 characters")
     else:
         normalized_type = None
-    if body.raw and normalized_type is None:
+    if raw and normalized_type is None:
         raise _invalid("non-empty HTTP body requires content-type")
-    return body.raw, normalized_type
+    return raw, normalized_type
 
 
 def build_request_binding(
@@ -1051,8 +1282,9 @@ def _validate_context_envelope_payload(
         raise _invalid("ContextEnvelope requires iat <= nbf < exp")
     if payload["exp"] - payload["iat"] > 120:
         raise _invalid("ContextEnvelope lifetime exceeds 120 seconds")
-    expires_at = datetime.fromtimestamp(payload["exp"], timezone.utc)
-    if enforce_time and not (datetime.fromtimestamp(payload["nbf"], timezone.utc) <= effective_now < expires_at):
+    expires_at = _numeric_date(payload["exp"], "exp")
+    not_before = _numeric_date(payload["nbf"], "nbf")
+    if enforce_time and not (not_before <= effective_now < expires_at):
         raise _invalid("ContextEnvelope is outside its validity window", "unauthenticated")
     envelope_deadline = _check_time(payload["not_after"], "ContextEnvelope.not_after")
     if envelope_deadline > expires_at or (enforce_time and envelope_deadline <= effective_now):
@@ -1127,11 +1359,13 @@ def _validate_context_continuation(
     catalog_path: Path | None,
 ) -> None:
     parent_snapshot = _verified_snapshot(parent)
-    if child.payload["hop"] != parent_snapshot.payload["hop"] + 1:
+    parent_payload = parse_json(parent_snapshot.payload_json)
+    parent_actor = parse_json(parent_snapshot.actor_json)
+    parent_scope = parse_json(parent_snapshot.scope_json)
+    if child.payload["hop"] != parent_payload["hop"] + 1:
         raise _invalid("ContextEnvelope hop must strictly increment by one")
     if child.payload["parent_envelope_digest"] != parent_snapshot.raw_envelope_digest:
         raise _invalid("parent_envelope_digest differs from the raw parent JWS bytes", "integrity_error")
-    parent_actor = parent_snapshot.actor.value
     child_actor = child.actor.value
     if canonicalize(_normalize_actor(parent_actor["principal"])) != canonicalize(_normalize_actor(child_actor["principal"])):
         raise _invalid("ContextEnvelope continuation replaces principal", "forbidden")
@@ -1158,7 +1392,7 @@ def _validate_context_continuation(
         if child_delegation["remaining_depth"] > parent_delegation["remaining_depth"]:
             raise _invalid("ContextEnvelope continuation increases remaining depth", "forbidden")
     attenuate_authorization_scope(
-        parent_snapshot.scope.value,
+        parent_scope,
         child.scope.value,
         effective_action=effective_action,
         resource_descriptor=resource_descriptor,
@@ -1167,9 +1401,9 @@ def _validate_context_continuation(
         catalog_path=catalog_path,
     )
     parent_audiences = (
-        {parent_snapshot.payload["aud"]}
-        if isinstance(parent_snapshot.payload["aud"], str)
-        else set(parent_snapshot.payload["aud"])
+        {parent_payload["aud"]}
+        if isinstance(parent_payload["aud"], str)
+        else set(parent_payload["aud"])
     )
     child_audiences = {child.payload["aud"]} if isinstance(child.payload["aud"], str) else set(child.payload["aud"])
     if not child_audiences.issubset(parent_audiences):
@@ -1228,11 +1462,15 @@ def verify_context_envelope(
     )
     raw_digest = raw_envelope_digest(value)
     snapshot = _VerifiedContextSnapshot(
-        payload=copy.deepcopy(validated.payload),
-        effective_action=copy.deepcopy(validated.effective_action),
-        actor=_copy_verified_value(validated.actor),
-        scope=_copy_verified_value(validated.scope),
-        request_binding=copy.deepcopy(validated.request_binding),
+        payload_json=canonicalize(validated.payload),
+        effective_action_json=canonicalize(validated.effective_action),
+        actor_json=canonicalize(validated.actor.value),
+        actor_canonical=bytes(validated.actor.canonical),
+        actor_digest=validated.actor.digest,
+        scope_json=canonicalize(validated.scope.value),
+        scope_canonical=bytes(validated.scope.canonical),
+        scope_digest=validated.scope.digest,
+        request_binding_json=canonicalize(validated.request_binding),
         request_binding_digest=validated.request_binding_digest,
         audience=expected_audience,
         expires_at=validated.expires_at,
@@ -1241,7 +1479,7 @@ def verify_context_envelope(
         payload_digest=context_envelope_digest(validated.payload, catalog_path=catalog_path),
         verified_kid=header["kid"],
     )
-    verified = VerifiedContext._seal(_VERIFIED_CONTEXT_SEAL, snapshot)
+    verified = _make_verified_context(snapshot)
     if validated.payload["hop"] == 0:
         if parent_context is not None:
             raise _invalid("first-hop ContextEnvelope must not receive a parent VerifiedContext")
@@ -1253,7 +1491,7 @@ def verify_context_envelope(
         _validate_context_continuation(
             parent_context,
             validated,
-            effective_action=_verified_snapshot(verified).effective_action,
+            effective_action=parse_json(_verified_snapshot(verified).effective_action_json),
             resource_descriptor=_validate_schema(resource_descriptor, "ResourceDescriptor", catalog_path),
             declared_fields=declared_fields,
             expected_resource_instance_digest=expected_resource_instance_digest,
@@ -1364,9 +1602,10 @@ class ReplayGuard:
         effective_now: datetime,
     ) -> ReplayRecord | None:
         snapshot = _verified_snapshot(verified)
-        scope = snapshot.scope.value
-        effective = snapshot.effective_action
-        actor = snapshot.actor.value
+        payload = parse_json(snapshot.payload_json)
+        scope = parse_json(snapshot.scope_json)
+        effective = parse_json(snapshot.effective_action_json)
+        actor = parse_json(snapshot.actor_json)
         execution = actor["execution"]
         public_without_security_facts = (
             scope["effective_freshness_class"] == "PUBLIC_NONSECURITY"
@@ -1381,9 +1620,9 @@ class ReplayGuard:
         if public_without_security_facts:
             return None
         return self.store.consume(
-            iss=snapshot.payload["iss"],
+            iss=payload["iss"],
             aud=snapshot.audience,
-            jti=snapshot.payload["jti"],
+            jti=payload["jti"],
             request_binding_digest=snapshot.request_binding_digest,
             expires_at=snapshot.expires_at,
             effective_now=effective_now,
@@ -1540,29 +1779,18 @@ def _validate_actor_continuation(record_actor: dict[str, Any], current_actor: An
         raise _invalid("async continuation changes identity_epoch", "forbidden")
     if int(current_execution["identity_revision"]) < int(record_execution["identity_revision"]):
         raise _invalid("async continuation regresses identity_revision", "forbidden")
-    if record_execution["session"] is not None:
-        current_session = current_execution["session"]
-        if current_session is None or current_session["state"] != "ACTIVE":
-            raise _invalid("async continuation requires the original session to remain ACTIVE", "forbidden")
-        for field in ("session_id", "session_epoch"):
-            if current_session[field] != record_execution["session"][field]:
-                raise _invalid(f"async continuation changes {field}", "forbidden")
-    record_delegation = record_execution["delegation"]
-    current_delegation = current_execution["delegation"]
-    if record_delegation is not None:
-        if current_delegation is None:
-            raise _invalid("async continuation removed delegation", "forbidden")
-        for field in ("root_delegation_id", "leaf_delegation_id", "leaf_grant_digest", "chain_digest", "chain_refs"):
-            if current_delegation[field] != record_delegation[field]:
-                raise _invalid(f"async continuation changes {field}", "forbidden")
-        if current_delegation["remaining_depth"] > record_delegation["remaining_depth"]:
-            raise _invalid("async continuation increases remaining delegation depth", "forbidden")
-    if record_execution["assertion_reference"] is not None:
-        if current_execution["assertion_reference"] != record_execution["assertion_reference"]:
-            raise _invalid("async continuation replaces assertion reference", "forbidden")
+    for field in ("session", "delegation", "assertion_reference"):
+        recorded = record_execution[field]
+        restored = current_execution[field]
+        if recorded is None and restored is not None:
+            raise _invalid(f"async continuation must preserve null {field}", "forbidden")
+        if recorded is not None and restored is None:
+            raise _invalid(f"async continuation removes {field}", "forbidden")
+        if recorded is not None and restored != recorded:
+            raise _invalid(f"async continuation changes {field}", "forbidden")
 
 
-def verify_async_context_record(
+def _verify_async_context_record(
     value: Any,
     *,
     trust_view: AsyncContextRecordTrustView,
@@ -1630,4 +1858,61 @@ def verify_async_context_record(
         scope.digest,
         verified_kids,
         signed_payload,
+    )
+
+
+def verify_async_context_record(
+    value: Any,
+    *,
+    trust_view: AsyncContextRecordTrustView,
+    effective_action: Any,
+    resource_descriptor: Any,
+    declared_fields: Iterable[str],
+    expected_original_workload_id: str,
+    effective_now: datetime,
+    expected_resource_instance_digest: str | None = None,
+    catalog_path: Path | None = None,
+) -> AsyncContextValidation:
+    """Verify the signed record itself without asserting worker restore admission."""
+
+    return _verify_async_context_record(
+        value,
+        trust_view=trust_view,
+        effective_action=effective_action,
+        resource_descriptor=resource_descriptor,
+        declared_fields=declared_fields,
+        expected_original_workload_id=expected_original_workload_id,
+        effective_now=effective_now,
+        current_actor=None,
+        expected_resource_instance_digest=expected_resource_instance_digest,
+        catalog_path=catalog_path,
+    )
+
+
+def restore_async_context_record(
+    value: Any,
+    *,
+    trust_view: AsyncContextRecordTrustView,
+    current_actor: Any,
+    effective_action: Any,
+    resource_descriptor: Any,
+    declared_fields: Iterable[str],
+    expected_original_workload_id: str,
+    effective_now: datetime,
+    expected_resource_instance_digest: str | None = None,
+    catalog_path: Path | None = None,
+) -> AsyncContextValidation:
+    """Admit a worker continuation only when current identity facts still match."""
+
+    return _verify_async_context_record(
+        value,
+        trust_view=trust_view,
+        effective_action=effective_action,
+        resource_descriptor=resource_descriptor,
+        declared_fields=declared_fields,
+        expected_original_workload_id=expected_original_workload_id,
+        effective_now=effective_now,
+        current_actor=current_actor,
+        expected_resource_instance_digest=expected_resource_instance_digest,
+        catalog_path=catalog_path,
     )

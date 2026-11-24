@@ -186,14 +186,14 @@ def test_identity_and_context_three_artifact_execution_are_exact(artifacts):
     assert (len(document["vectors"]), accepted, len(document["vectors"]) - accepted) == (64, 14, 50)
     context_document = json.loads((REPOSITORY / "contract/generated/vectors/context-envelope.json").read_text())
     context_accepted = sum(vector["expected"]["accepted"] for vector in context_document["vectors"])
-    assert (len(context_document["vectors"]), context_accepted, len(context_document["vectors"]) - context_accepted) == (46, 15, 31)
+    assert (len(context_document["vectors"]), context_accepted, len(context_document["vectors"]) - context_accepted) == (58, 16, 42)
     installations = verify_installations(artifacts)
     assert len(installations) == 3
     for installation in installations:
         identity = installation["consumer"]["identity_context"]
         assert identity == {"vectors": 64, "accepted": 14, "rejected": 50}
         context = installation["consumer"]["context_envelope"]
-        assert context == {"vectors": 46, "accepted": 15, "rejected": 31}
+        assert context == {"vectors": 58, "accepted": 16, "rejected": 42}
 
 
 def test_forbidden_production_samples_fail_without_mutating_original(artifacts, tmp_path, artifact, entry, content, rule):

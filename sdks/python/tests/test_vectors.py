@@ -86,6 +86,7 @@ def _context_probe(repository_root: Path):
 _CONTEXT_PROBE = _context_probe(Path(__file__).resolve().parents[3])
 _CONTEXT_OPERATIONS = {
     "action_invocation_validate",
+    "async_context_restore",
     "async_context_validate",
     "authorization_scope_validate",
     "context_envelope_validate",
@@ -218,9 +219,9 @@ def test_all_vectors_and_rejection_zero_side_effects(
     monkeypatch.setattr("http.client.HTTPConnection.request", forbidden_effect)
     monkeypatch.setattr("http.client.HTTPSConnection.request", forbidden_effect)
     results = {vector_id: _run_vector(vector) for vector_id, vector in vectors.items()}
-    assert len(results) == 383
-    assert sum(result["accepted"] for result in results.values()) == 97
-    assert sum(not result["accepted"] for result in results.values()) == 286
+    assert len(results) == 395
+    assert sum(result["accepted"] for result in results.values()) == 98
+    assert sum(not result["accepted"] for result in results.values()) == 297
     registration = [
         result for vector_id, result in results.items()
         if vector_id.startswith("registration.")
@@ -232,9 +233,9 @@ def test_all_vectors_and_rejection_zero_side_effects(
         result for vector_id, result in results.items()
         if vectors[vector_id]["operation"] not in _MANIFEST_OPERATIONS
     ]
-    assert len(historical) == 280
-    assert sum(result["accepted"] for result in historical) == 70
-    assert sum(not result["accepted"] for result in historical) == 210
+    assert len(historical) == 292
+    assert sum(result["accepted"] for result in historical) == 71
+    assert sum(not result["accepted"] for result in historical) == 221
     manifest = [
         result for vector_id, result in results.items()
         if vectors[vector_id]["operation"] in _MANIFEST_OPERATIONS
@@ -253,9 +254,9 @@ def test_all_vectors_and_rejection_zero_side_effects(
         result for vector_id, result in results.items()
         if vectors[vector_id]["operation"] in _CONTEXT_OPERATIONS
     ]
-    assert len(context) == 46
-    assert sum(result["accepted"] for result in context) == 15
-    assert sum(not result["accepted"] for result in context) == 31
+    assert len(context) == 58
+    assert sum(result["accepted"] for result in context) == 16
+    assert sum(not result["accepted"] for result in context) == 42
     for vector_id, result in results.items():
         _assert_result(vectors[vector_id], result, vectors)
 
@@ -309,7 +310,7 @@ def test_probe_cli_emits_stable_json_for_every_file(
             assert set(result) >= {"vector_id", "canonical_hex", "digest", "accepted", "error_code"}
             _assert_result(vector, result, vectors)
             seen.append(result["vector_id"])
-    assert len(seen) == 383
+    assert len(seen) == 395
     assert "manifest.reject.event-schema-empty-node" in seen
     assert set(seen) == set(vectors)
 
