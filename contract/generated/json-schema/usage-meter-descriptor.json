@@ -14,6 +14,21 @@
       "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
       "type": "string"
     },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
+    },
     "id": {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
       "type": "string"
@@ -130,6 +145,18 @@
       "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
       "type": "string"
     },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
     "resource_urn": {
       "maxLength": 512,
       "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
@@ -148,9 +175,21 @@
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
       "type": "string"
     },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
     "time": {
       "format": "date-time",
       "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
       "type": "string"
     }
   },
@@ -204,7 +243,7 @@
   ],
   "title": "UsageMeterDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.usage-meter-descriptor.v1"
 }

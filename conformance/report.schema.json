@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Foundation S02 catalog-driven cross-language L0 report",
+  "title": "Foundation S03 identity catalog-driven cross-language L0 report",
   "type": "object",
   "additionalProperties": false,
-  "required": ["report_schema_version", "status", "scope", "kit", "contract_version", "schema_version", "vector_version", "catalog", "report_schema", "schema_inventory", "openapi", "openapi_summary", "vector_artifacts", "vector_counts", "operation_counts", "domain_summaries", "historical_regression", "registration_facts", "manifest", "jws_golden", "generator", "packages", "implementations", "git_head", "test_profile", "vectors", "samples", "problem", "environment", "time", "UNCOVERED"],
+  "required": ["report_schema_version", "status", "scope", "kit", "contract_version", "schema_version", "vector_version", "catalog", "report_schema", "schema_inventory", "openapi", "openapi_summary", "vector_artifacts", "vector_counts", "operation_counts", "domain_summaries", "historical_regression", "registration_facts", "manifest", "identity_context", "jws_golden", "generator", "packages", "implementations", "git_head", "test_profile", "vectors", "samples", "problem", "environment", "time", "UNCOVERED"],
   "properties": {
-    "report_schema_version": {"const": "3.0.0"},
+    "report_schema_version": {"const": "4.0.0"},
     "status": {"const": "PASS"},
-    "scope": {"type": "string", "pattern": "S02 Manifest/Resource/Action/URN"},
-    "kit": {"allOf": [{"$ref": "#/$defs/versionedImplementation"}, {"properties": {"name": {"const": "S02-L0"}}}]},
+    "scope": {"type": "string", "pattern": "S03 Principal/Execution/Assertion/Delegation"},
+    "kit": {"allOf": [{"$ref": "#/$defs/versionedImplementation"}, {"properties": {"name": {"const": "S03-L0"}}}]},
     "contract_version": {"type": "string", "minLength": 1},
     "schema_version": {"type": "string", "minLength": 1},
     "vector_version": {"type": "string", "minLength": 1},
@@ -23,8 +23,8 @@
           "properties": {"path": {"type": "string", "minLength": 1}, "sha256": {"$ref": "#/$defs/hash"}, "actual_sha256": {"$ref": "#/$defs/hash"}}
         },
         "catalog_version": {"type": "string", "minLength": 1},
-        "catalog_digest": {"const": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8"},
-        "recomputed_catalog_digest": {"const": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8"},
+        "catalog_digest": {"$ref": "#/$defs/prefixedHash"},
+        "recomputed_catalog_digest": {"$ref": "#/$defs/prefixedHash"},
         "digest_algorithm": {"const": "artifact-identities-rfc8785-sha256-v1"},
         "artifact_count": {"type": "integer", "minimum": 1},
         "artifact_digests": {"type": "object", "minProperties": 1, "additionalProperties": {"$ref": "#/$defs/prefixedHash"}}
@@ -45,12 +45,14 @@
     "openapi_summary": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["component_count", "component_defs_count", "component_id_count", "draft_2020_12_validated"],
+      "required": ["component_count", "component_defs_count", "component_id_count", "component_ref_count", "draft_2020_12_validated", "document_root_refs_validated"],
       "properties": {
         "component_count": {"type": "integer", "minimum": 1},
         "component_defs_count": {"type": "integer", "minimum": 0},
         "component_id_count": {"const": 0},
-        "draft_2020_12_validated": {"const": true}
+        "component_ref_count": {"type": "integer", "minimum": 1},
+        "draft_2020_12_validated": {"const": true},
+        "document_root_refs_validated": {"const": true}
       }
     },
     "vector_artifacts": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/vectorArtifact"}},
@@ -69,7 +71,7 @@
         "type": "object", "additionalProperties": false,
         "required": ["source_id", "adapter", "vector_count", "accepted_count", "rejected_count", "operations"],
         "properties": {
-          "source_id": {"type": "string", "minLength": 1}, "adapter": {"enum": ["standard", "problem", "registration", "manifest"]},
+          "source_id": {"type": "string", "minLength": 1}, "adapter": {"enum": ["standard", "problem", "registration", "manifest", "identity"]},
           "vector_count": {"type": "integer", "minimum": 1}, "accepted_count": {"type": "integer", "minimum": 0},
           "rejected_count": {"type": "integer", "minimum": 0}, "operations": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}}
         }
@@ -78,6 +80,12 @@
     "historical_regression": {"$ref": "#/$defs/domainCount"},
     "registration_facts": {"$ref": "#/$defs/domainCount"},
     "manifest": {
+      "allOf": [
+        {"$ref": "#/$defs/domainCount"},
+        {"type": "object", "required": ["operation_counts"], "properties": {"operation_counts": {"$ref": "#/$defs/operationCounts"}}}
+      ]
+    },
+    "identity_context": {
       "allOf": [
         {"$ref": "#/$defs/domainCount"},
         {"type": "object", "required": ["operation_counts"], "properties": {"operation_counts": {"$ref": "#/$defs/operationCounts"}}}
@@ -123,16 +131,19 @@
       "type": "object", "additionalProperties": false,
       "required": ["name", "requirement", "level", "source_sha256", "vector_count", "accepted_count", "rejected_count", "closed_projections"],
       "properties": {
-        "name": {"const": "foundation-s02-catalog-cross-language-l0-v3"}, "requirement": {"const": "S02/OP303"}, "level": {"const": "L0"},
+        "name": {"const": "foundation-s03-identity-catalog-cross-language-l0-v4"}, "requirement": {"const": "S03/OP304"}, "level": {"const": "L0"},
         "source_sha256": {"$ref": "#/$defs/hash"}, "vector_count": {"type": "integer", "minimum": 1},
         "accepted_count": {"type": "integer", "minimum": 0}, "rejected_count": {"type": "integer", "minimum": 0},
         "closed_projections": {
           "type": "object", "additionalProperties": false,
-          "required": ["standard", "jws", "approval_request_derive", "manifest_submission", "problem"],
+          "required": ["standard", "jws", "approval_request_derive", "actor_context_validate", "actor_assertion_verify", "delegation_validate", "manifest_submission", "problem"],
           "properties": {
             "standard": {"const": ["vector_id", "canonical_hex", "digest", "accepted", "error_code"]},
             "jws": {"const": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "jws", "verified_kids"]},
             "approval_request_derive": {"const": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "operation_digest", "payload_digest"]},
+            "actor_context_validate": {"const": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "actor_context_digest", "execution_digest"]},
+            "actor_assertion_verify": {"const": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "actor_assertion_reference", "actor_context_digest", "execution_digest", "verified_kid"]},
+            "delegation_validate": {"const": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "chain_digest", "chain_refs", "remaining_depth"]},
             "manifest_submission": {"const": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "status"]},
             "problem": {"const": ["vector_id", "accepted", "error_code", "response"]}
           }
@@ -187,7 +198,7 @@
         {
           "type": "object", "required": ["adapter", "vector_count", "accepted_count", "rejected_count", "operation_counts"],
           "properties": {
-            "adapter": {"enum": ["standard", "problem", "registration", "manifest"]},
+            "adapter": {"enum": ["standard", "problem", "registration", "manifest", "identity"]},
             "vector_count": {"type": "integer", "minimum": 1}, "accepted_count": {"type": "integer", "minimum": 0},
             "rejected_count": {"type": "integer", "minimum": 0}, "operation_counts": {"$ref": "#/$defs/operationCounts"}
           }
@@ -224,6 +235,9 @@
         {"type": "object", "additionalProperties": false, "required": ["vector_id", "canonical_hex", "digest", "accepted", "error_code"], "properties": {"vector_id": {"type": "string"}, "canonical_hex": {"type": ["string", "null"]}, "digest": {"type": ["string", "null"]}, "accepted": {"type": "boolean"}, "error_code": {"type": ["string", "null"]}}},
         {"type": "object", "additionalProperties": false, "required": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "status"], "properties": {"vector_id": {"type": "string"}, "canonical_hex": {"type": ["string", "null"]}, "digest": {"type": ["string", "null"]}, "accepted": {"type": "boolean"}, "error_code": {"type": ["string", "null"]}, "status": {"type": ["string", "null"]}}},
         {"type": "object", "additionalProperties": false, "required": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "operation_digest", "payload_digest"], "properties": {"vector_id": {"type": "string"}, "canonical_hex": {"type": ["string", "null"]}, "digest": {"type": ["string", "null"]}, "accepted": {"type": "boolean"}, "error_code": {"type": ["string", "null"]}, "operation_digest": {"type": ["string", "null"]}, "payload_digest": {"type": ["string", "null"]}}},
+        {"type": "object", "additionalProperties": false, "required": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "actor_context_digest", "execution_digest"], "properties": {"vector_id": {"type": "string"}, "canonical_hex": {"type": ["string", "null"]}, "digest": {"type": ["string", "null"]}, "accepted": {"type": "boolean"}, "error_code": {"type": ["string", "null"]}, "actor_context_digest": {"type": ["string", "null"]}, "execution_digest": {"type": ["string", "null"]}}},
+        {"type": "object", "additionalProperties": false, "required": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "actor_assertion_reference", "actor_context_digest", "execution_digest", "verified_kid"], "properties": {"vector_id": {"type": "string"}, "canonical_hex": {"type": ["string", "null"]}, "digest": {"type": ["string", "null"]}, "accepted": {"type": "boolean"}, "error_code": {"type": ["string", "null"]}, "actor_assertion_reference": {"type": ["object", "null"]}, "actor_context_digest": {"type": ["string", "null"]}, "execution_digest": {"type": ["string", "null"]}, "verified_kid": {"type": ["string", "null"]}}},
+        {"type": "object", "additionalProperties": false, "required": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "chain_digest", "chain_refs", "remaining_depth"], "properties": {"vector_id": {"type": "string"}, "canonical_hex": {"type": ["string", "null"]}, "digest": {"type": ["string", "null"]}, "accepted": {"type": "boolean"}, "error_code": {"type": ["string", "null"]}, "chain_digest": {"type": ["string", "null"]}, "chain_refs": {"type": ["array", "null"], "items": {"type": "object"}}, "remaining_depth": {"type": ["integer", "null"]}}},
         {"type": "object", "additionalProperties": false, "required": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "jws", "verified_kids"], "properties": {"vector_id": {"type": "string"}, "canonical_hex": {"type": ["string", "null"]}, "digest": {"type": ["string", "null"]}, "accepted": {"type": "boolean"}, "error_code": {"type": ["string", "null"]}, "jws": {"type": ["array", "null"], "items": {"type": "string"}}, "verified_kids": {"type": ["array", "null"], "items": {"type": "string"}}}},
         {"type": "object", "additionalProperties": false, "required": ["vector_id", "accepted", "error_code", "response"], "properties": {"vector_id": {"type": "string"}, "accepted": {"type": "boolean"}, "error_code": {"type": ["string", "null"]}, "response": {"type": ["object", "null"]}}}
       ]

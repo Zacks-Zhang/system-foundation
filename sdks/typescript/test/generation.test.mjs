@@ -35,16 +35,29 @@ test("generated schemas cover the complete catalog and preserve RegistrationFact
     .filter((artifact) => artifact.kind === "json-schema")
     .map((artifact) => artifact.path)
     .sort();
-  assert.equal(schemaPaths.length, 26);
+  assert.equal(schemaPaths.length, 37);
   assert.deepEqual(Object.keys(schemasByPath).sort(), schemaPaths);
-  assert.equal(Object.keys(schemasByTitle).length, 26);
+  assert.equal(Object.keys(schemasByTitle).length, 37);
   assert.equal(schemasByTitle.Manifest.title, "Manifest");
   assert.equal(schemasByTitle.ManifestSet.title, "ManifestSet");
   assert.equal(schemasByTitle.EffectiveActionDescriptor.title, "EffectiveActionDescriptor");
+  assert.equal(schemasByTitle.PrincipalContext.title, "PrincipalContext");
+  assert.equal(schemasByTitle.ExecutionContext.title, "ExecutionContext");
+  assert.equal(schemasByTitle.ActorContext.title, "ActorContext");
+  assert.equal(schemasByTitle.ActorAssertion.title, "ActorAssertion");
+  assert.equal(schemasByTitle.DelegationGrant.title, "DelegationGrant");
   assert.equal(generatedCatalog.contract_version, "1.0");
   assert.equal(generatedCatalog.reader_minor, 0);
   assert.deepEqual(generatedCatalog.features, ["approval-grant-v1", "resource-instance-digest-v1"]);
   assert.equal(generatedCatalog.registration_facts_digest_domain, "omni.foundation.registration-facts.v1");
+  assert.equal(generatedCatalog.principal_context_digest_domain, "omni.foundation.principal-context.v1");
+  assert.equal(generatedCatalog.execution_context_digest_domain, "omni.foundation.execution-context.v1");
+  assert.equal(generatedCatalog.actor_assertion_digest_domain, "omni.foundation.actor-assertion.v1");
+  assert.equal(generatedCatalog.delegation_chain_digest_domain, "omni.foundation.delegation-chain.v1");
+  assert.deepEqual(schemasByTitle.PrincipalContext.properties.actor_kind.enum, [
+    "CALLER_ONLY",
+    "END_USER",
+  ]);
   assert.equal(registrationFactsSchema.additionalProperties, false);
   assert.deepEqual(Object.keys(registrationFactsSchema.properties).sort(), ["manifest", "workload"]);
   assert.equal(Object.hasOwn(registrationFactsSchema.properties, "microfrontends"), false);
@@ -77,18 +90,23 @@ test("generated CommonTypes time schema rejects year zero and requires milliseco
 test("OpenAPI components are self-contained without root $id fields", async () => {
   assert.equal(
     sourceDigests.catalog.sha256,
-    "sha256:5da721e24356dc6dd7931e75c1dd5613692cf72c3cba4f4a57dda0bb716fae90",
+    "sha256:1ddbe938a7a4c109c3bf66cf3827aea906af09ef07ed4124fac7e65a86686277",
   );
   const artifact = generatedCatalog.artifacts.find((candidate) => candidate.kind === "openapi");
+  const identityArtifact = generatedCatalog.artifacts.find(
+    (candidate) => candidate.path === "vectors/identity-context.json",
+  );
   assert.ok(artifact);
-  assert.equal(artifact.sha256, "sha256:98ad5fdc163869b7e3b8e82cf9573116254c35a36abea218a17a948a3b667fde");
+  assert.ok(identityArtifact);
+  assert.equal(artifact.sha256, "sha256:b25f55c62e5e9db8f3be98cf7163c89b2c55eed35dfa2ed267b69f66b590812c");
+  assert.equal(identityArtifact.sha256, "sha256:51120d05001f4c12d59cbe370c40248debb8496231a916934c0f6ab67e74ce4f");
   const document = JSON.parse(await readFile(
     path.join(repositoryRoot, "contract/generated", artifact.path),
     "utf8",
   ));
   const components = document.components.schemas;
-  assert.equal(Object.keys(components).length, 26);
-  assert.equal(Object.values(components).filter((schema) => Object.hasOwn(schema, "$defs")).length, 18);
+  assert.equal(Object.keys(components).length, 37);
+  assert.equal(Object.values(components).filter((schema) => Object.hasOwn(schema, "$defs")).length, 28);
   assert.equal(Object.values(components).filter((schema) => Object.hasOwn(schema, "$id")).length, 0);
 });
 

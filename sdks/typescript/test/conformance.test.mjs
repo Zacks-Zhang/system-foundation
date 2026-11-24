@@ -20,6 +20,21 @@ function projectionFields(operation) {
   if (operation === "approval_request_derive") {
     return [...baseFields, "operation_digest", "payload_digest"].sort();
   }
+  if (operation === "actor_context_validate") {
+    return [...baseFields, "actor_context_digest", "execution_digest"].sort();
+  }
+  if (operation === "actor_assertion_verify") {
+    return [
+      ...baseFields,
+      "actor_assertion_reference",
+      "actor_context_digest",
+      "execution_digest",
+      "verified_kid",
+    ].sort();
+  }
+  if (operation === "delegation_validate") {
+    return [...baseFields, "chain_digest", "chain_refs", "remaining_depth"].sort();
+  }
   return [...baseFields].sort();
 }
 
@@ -68,6 +83,19 @@ for (const { path: vectorPath, document } of vectorSets) {
       if (vector.operation === "approval_request_derive" && Object.hasOwn(expected, "payload_digest")) {
         assert.equal(result.payload_digest, expected.payload_digest, vector.vector_id);
       }
+      for (const field of [
+        "actor_assertion_reference",
+        "actor_context_digest",
+        "chain_digest",
+        "chain_refs",
+        "execution_digest",
+        "remaining_depth",
+        "verified_kid",
+      ]) {
+        if (Object.hasOwn(expected, field)) {
+          assert.deepEqual(result[field], expected[field], vector.vector_id + ":" + field);
+        }
+      }
       if (!expected.accepted) {
         assert.equal(result.canonical_hex, null, vector.vector_id);
         assert.equal(result.digest, null, vector.vector_id);
@@ -81,6 +109,17 @@ for (const { path: vectorPath, document } of vectorSets) {
         if (vector.operation === "approval_request_derive") {
           assert.equal(result.operation_digest, null, vector.vector_id);
           assert.equal(result.payload_digest, null, vector.vector_id);
+        }
+        for (const field of [
+          "actor_assertion_reference",
+          "actor_context_digest",
+          "chain_digest",
+          "chain_refs",
+          "execution_digest",
+          "remaining_depth",
+          "verified_kid",
+        ]) {
+          if (Object.hasOwn(result, field)) assert.equal(result[field], null, vector.vector_id + ":" + field);
         }
       }
     }

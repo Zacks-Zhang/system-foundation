@@ -28,6 +28,21 @@ S02 实现的语义是：
 
 F-03 将 OpenAPI components 作为独立 JSON Schema 交付：26 个 components 全部通过标准 Draft 2020-12 metaschema 校验，18 个保留本地 `$defs`，所有 `$id` 移除，component 内 `#/$defs/...` 引用机械改写为 `#/components/schemas/<name>/$defs/...` 并从文档根解析。conformance 必须拒绝非法 component schema、含非空 fragment 的 `$id` 或残留 `$id`；这些检查只证明组件结构可解析，不代表 OpenAPI 路径已有真实 HTTP handler。
 
+## S03 Principal/Execution/ActorAssertion/Delegation 初始全集补齐
+
+S03 仍在未冻结 Contract 1.0 初始全集中补齐，不建立已发布数据迁移或兼容层。新增 `PrincipalContext`、`ExecutionContext`、`ActorContext`、`AssertionExecutionFacts`、`AssertionActorContext`、`ActorAssertionReference`、`ActorAssertionVerificationEvidence`、`ActorAssertion`、`ExternalSubject`、`FieldProjection` 与 `DelegationGrant`。`contract_version` 和 reader minor 保持 `1.0`/`0`，既有 feature 集保持不变。
+
+S03 的语义边界是：
+
+- Principal digest 覆盖完整稳定身份输入；session、delegation 和角色变化不得重写 principal。
+- Execution digest 覆盖完整 `{schema,contract_version,principal_digest,session,delegation,assertion_reference,identity_revision,identity_epoch,extensions}`，任一字段变化必须改变摘要。
+- ActorAssertion body 只含顶层 `issuer` 与 `AssertionActorContext`；不得含 assertion digest/reference、Execution digest、重复 session/delegation/identity 副本或原始凭证。验签通过后，由实际 JWS `kid` 对应 key 的 RFC 7638 thumbprint、body issuer 和完整 body digest 生成 reference，再合成 ExecutionContext/ActorContext。
+- ExternalSubject 摘要只含 `{issuer,subject}`；`VerificationEvidence` 不复用 assertion digest，也不接收原始 token/cookie/bearer。
+- DelegationGrant 的 issuer/audience/proof 与 grantor principal 交叉绑定；proof trust lookup 同时返回经注册材料验证的实际 signer workload，非根 child 的每个 proof 必须等于 parent `delegate_workload_id`，同一 principal 下的另一 workload 不能拼接下一跳。Chain 必须 root→leaf 连续、无环、digest 一致，并且 action/resource/audience/字段投影/时间窗口/depth 只能收缩。当前状态引用由调用方提供，父节点撤销、禁用或过期使整链失效。
+- S03 不提供独立 `SERVER_SESSION` principal；PolicyExpr/DataScope 字段只接受 null，完整策略/数据范围缩权属于 S05，8.5 FenceEvidence 的独立 verification evidence domain 留后续实现。
+
+当前 catalog identity 为 `sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5`，catalog 文件 SHA-256 为 `sha256:1ddbe938a7a4c109c3bf66cf3827aea906af09ef07ed4124fac7e65a86686277`，OpenAPI SHA-256 为 `sha256:b25f55c62e5e9db8f3be98cf7163c89b2c55eed35dfa2ed267b69f66b590812c`，identity 向量文件 SHA-256 为 `sha256:51120d05001f4c12d59cbe370c40248debb8496231a916934c0f6ab67e74ce4f`。catalog 包含 37 个 schema、8 个向量文件和 1 个 OpenAPI，共 46 个制品；总向量 337 条（82 accepted / 255 rejected），其中 S03 为 64 条（14 accepted / 50 rejected）。
+
 ## 线与执行语义
 
 RegistrationFacts 是只含 `{manifest,workload}` 的闭合对象，不含 `microfrontends`，也不额外增加 `schema` 或 `contract_version` 字段。
@@ -57,7 +72,7 @@ RegistrationFacts 是只含 `{manifest,workload}` 的闭合对象，不含 `micr
 - 完整 Contract 1.0 读者从初始全集起即必须支持 Manifest 四态；其他对象和 workload 状态语义不变。
 - 新 schema、OpenAPI components、catalog、双语言类型和语言中立向量必须由同一 Wire 机器块及各自固定生成器产生，不得手改生成物。
 
-RegistrationFacts 切片保持 25 条（7 accepted / 18 rejected），并包含在上面的 170 条历史回归中。Python wheel、Python sdist 和 npm tarball 的三个隔离消费者分别执行同一组历史回归与全部 103 条 Manifest 公共 API 向量。
+RegistrationFacts 切片保持 25 条（7 accepted / 18 rejected），并包含在上面的 170 条历史回归中。Python wheel、Python sdist 和 npm tarball 的三个隔离消费者分别执行同一组历史回归、全部 103 条 Manifest 与全部 64 条身份上下文公共 API 向量。
 
 ## 验证与回退
 
@@ -76,4 +91,4 @@ SDK 生成/测试和跨语言 L0 使用根 [README](../../README.md) 与 [CONTRI
 
 `registration_revision` 的首次分配值、并发和恢复分配规则仍为 **UNCOVERED**。显式 revision 的 schema/golden 只证明语法与摘要，不选择首值 0/1、默认值或生产分配算法，并继续阻断生产注册分配。
 
-Context、Policy、Trust、Fence、Approval 实装及 HTTP、Event、Audit、Usage 全量对象和路径仍不在 S02 内。真实 Foundation/RegistrationFacts/Fence/Core、生产 TrustBundle/bootstrap 和密钥管理、注册分配、PEP、生产消费者、完整 L2/L3、生产部署与准入、安全、性能、灾备、供应链发布和 GA 均为 **UNCOVERED**。S02 L0 结果不能替代这些证据，也不能外推为 FC-ALL、FS-00、FP-00、Core/SDK GA 或 OP261 完成。
+Envelope/AuthorizationScope、完整 Policy/DataScope、Trust/Fence/Approval 实装及 HTTP、Event、Audit、Usage 全量对象和路径仍不在 S03 内。真实 IdP/Foundation/RegistrationFacts/Fence/Core、生产 TrustBundle/bootstrap 和密钥管理、当前身份/委托撤销存储、注册分配、PEP、生产消费者、完整 L2/L3、生产部署与准入、安全、性能、灾备、供应链发布和 GA 均为 **UNCOVERED**。S03 L0 结果不能替代这些证据，也不能外推为 FC-ALL、FS-00、FP-00、Core/SDK GA 或 OP261 完成。

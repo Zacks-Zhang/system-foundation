@@ -12,6 +12,39 @@ import type { RegistrationFacts } from "./_generated/index.js";
 import { ContractError, invalidRequest } from "./errors.js";
 import { canonicalize } from "./json.js";
 import { parseJson } from "./raw.js";
+export {
+  actorAssertionDigest,
+  actorAssertionMaterial,
+  delegationChainDigest,
+  delegationBodyDigest,
+  executionContextDigest,
+  executionContextMaterial,
+  externalSubjectDigest,
+  externalSubjectMaterial,
+  fieldProjectionDigest,
+  fieldProjectionMaterial,
+  principalContextDigest,
+  principalContextMaterial,
+  signActorAssertion,
+  signDelegation,
+  validateActorContext,
+  validateDelegationChain,
+  verifyActorAssertion,
+} from "./identity-context.js";
+export type {
+  ActorAssertionReference,
+  ActorAssertionTrustContext,
+  ActorAssertionTrustView,
+  ActorAssertionVerification,
+  DelegationChainProjection,
+  DelegationChainValidation,
+  DelegationProofTrustView,
+  IdentityMaterial,
+  SignActorAssertionOptions,
+  SignDelegationOptions,
+  ValidateDelegationChainOptions,
+  VerifyActorAssertionOptions,
+} from "./identity-context.js";
 
 export interface RegistrationFactsValidationOptions {
   readonly expectedManifestDigest: string;

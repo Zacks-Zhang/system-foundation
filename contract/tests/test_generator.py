@@ -147,7 +147,7 @@ def test_output_root_symlink_is_rejected(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "replacement",
     [
-        ('  "source_id": "catalog.s02.v1"', '  "source_id": "schema.problem.v1"'),
+        ('  "source_id": "catalog.s03.v1"', '  "source_id": "schema.problem.v1"'),
         ('  "kind": "catalog",', '  "kind": "unknown",'),
         ('  "kind": "catalog",', '  "kind": "catalog",\n  "unknown_key": true,'),
         ('  "contract_version": "1.0",\n  "kind": "catalog",', '  "kind": "catalog",'),
@@ -162,7 +162,7 @@ def test_output_root_symlink_is_rejected(tmp_path: Path) -> None:
             '"items": {"type": "string", "maxLength": 16384, "pattern": "^(?!.*[\\\\r\\\\n])[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+$"}',
             '"prefixItems": [{"type": "string", "maxLength": 16384, "pattern": "^(?!.*[\\\\r\\\\n])[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+$"}],\n          "unevaluatedItems": true',
         ),
-        ('  "source_id": "catalog.s02.v1",', '  "source_id": "catalog.s02.v1",\n  "source_id": "duplicate",'),
+        ('  "source_id": "catalog.s03.v1",', '  "source_id": "catalog.s03.v1",\n  "source_id": "duplicate",'),
         ('"artifact": "json-schema/problem.json"', '"artifact": "../problem.json"'),
         ('"artifact": "json-schema/problem.json"', '"artifact": "/tmp/problem.json"'),
         ('"artifact": "vectors/jcs.json"', '"artifact": "vectors/workload-registration.json"'),
@@ -187,7 +187,7 @@ def test_final_catalog_validates(monkeypatch: pytest.MonkeyPatch) -> None:
     assert catalog["catalog_digest"].startswith("sha256:")
     assert "artifact content hashes are excluded" in catalog["digest_scope"]
     assert len(catalog["problem_errors"]) == 22
-    assert len(catalog["artifacts"]) == 34
+    assert len(catalog["artifacts"]) == 46
     assert catalog["manifest_digest_domain"] == "omni.foundation.manifest.v1"
     assert catalog["approval_request_operation_digest_domain"] == "omni.foundation.approval-request-operation.v1"
     assert all(path.is_file() for path in GENERATED.rglob("*.json"))
@@ -314,7 +314,10 @@ def test_openapi_components_resolve_concrete_schema_node_paths() -> None:
 def test_registration_facts_machine_slice_preserves_contract_compatibility() -> None:
     specification = parse_specification(SOURCE.read_text(encoding="utf-8"))
     assert specification.catalog["reader_minor"] == 0
-    assert specification.catalog["features"] == ["approval-grant-v1", "resource-instance-digest-v1"]
+    assert specification.catalog["features"] == [
+        "approval-grant-v1",
+        "resource-instance-digest-v1",
+    ]
     assert specification.catalog["registration_facts_digest_domain"] == "omni.foundation.registration-facts.v1"
     schema = next(block.schema for block in specification.schemas if block.name == "RegistrationFacts")
     assert set(schema["properties"]) == {"manifest", "workload"}
@@ -325,6 +328,87 @@ def test_registration_facts_machine_slice_preserves_contract_compatibility() -> 
     assert manifest["additionalProperties"] is False
     assert workload["additionalProperties"] is False
     assert "microfrontends" not in schema["properties"]
+
+
+def test_identity_schema_and_vector_slice_is_closed_and_complete() -> None:
+    specification = parse_specification(SOURCE.read_text(encoding="utf-8"))
+    names = {schema.name for schema in specification.schemas}
+    assert {
+        "PrincipalContext",
+        "ExecutionContext",
+        "ActorContext",
+        "ActorAssertionReference",
+        "AssertionExecutionFacts",
+        "AssertionActorContext",
+        "ActorAssertionVerificationEvidence",
+        "ActorAssertion",
+        "ExternalSubject",
+        "FieldProjection",
+        "DelegationGrant",
+    } <= names
+    identity_vectors = next(
+        block for block in specification.vector_blocks
+        if block.source_id == "vectors.identity-context.v1"
+    )
+    assert len(identity_vectors.vectors) == 64
+    assert sum(vector["expected"]["accepted"] for vector in identity_vectors.vectors) == 14
+    identity_by_id = {vector["vector_id"]: vector for vector in identity_vectors.vectors}
+    assert identity_by_id["identity.delegation.accept.same-workload-new-key"]["expected"]["accepted"] is True
+    assert identity_by_id["identity.delegation.reject.signer-workload-mismatch"]["expected"] == {
+        "accepted": False,
+        "error_code": "integrity_error",
+    }
+    for vector in identity_vectors.vectors:
+        if vector["operation"] != "delegation_validate":
+            continue
+        for entry in vector["input"]["test_only_proof_trust"]["keys"].values():
+            assert isinstance(entry["signer_workload_id"], str) and entry["signer_workload_id"]
+    assert {
+        vector["expected"]["error_code"]
+        for vector in identity_vectors.vectors
+        if not vector["expected"]["accepted"]
+    } == {"invalid_request", "integrity_error", "forbidden", "unauthenticated"}
+    openapi = json.loads((GENERATED / "openapi/foundation.json").read_bytes())
+    assert {
+        "PrincipalContext",
+        "ExecutionContext",
+        "ActorContext",
+        "ActorAssertion",
+        "DelegationGrant",
+        "FieldProjection",
+    } <= set(openapi["components"]["schemas"])
+    delegation = next(schema.schema for schema in specification.schemas if schema.name == "DelegationGrant")
+    assert delegation["properties"]["audience"]["minItems"] == 1
+    assert delegation["properties"]["resource_constraints"]["type"] == "null"
+    assert delegation["properties"]["data_scope"]["type"] == "null"
+    projection = next(schema.schema for schema in specification.schemas if schema.name == "FieldProjection")
+    assert "minItems" not in projection["properties"]["fields"]
+    assert projection["properties"]["fields"]["maxItems"] == 256
+    assert projection["properties"]["fields"]["x-unordered"] is True
+    assert projection["properties"]["fields"]["items"]["pattern"] == r"^(?!.*[\r\n])[a-z][a-z0-9_]{0,63}$"
+    execution = next(schema.schema for schema in specification.schemas if schema.name == "ExecutionContext")
+    assert execution["properties"]["session"]["anyOf"][0]["properties"]["state"]["enum"] == [
+        "ACTIVE",
+        "REVOKED",
+        "DISABLED",
+    ]
+    chain_ref = execution["properties"]["delegation"]["anyOf"][0]["properties"]["chain_refs"]["items"]
+    assert chain_ref["properties"]["state"]["enum"] == ["ACTIVE", "REVOKED", "DISABLED"]
+    assert chain_ref["properties"]["delegation_revision"] == {
+        "$ref": "schema://CommonTypes#/$defs/revision"
+    }
+
+
+def test_identity_digest_domains_are_fixed_in_catalog() -> None:
+    catalog = json.loads(CATALOG.read_bytes())
+    assert catalog["principal_context_digest_domain"] == "omni.foundation.principal-context.v1"
+    assert catalog["execution_context_digest_domain"] == "omni.foundation.execution-context.v1"
+    assert catalog["actor_context_digest_domain"] == "omni.foundation.actor-context.v1"
+    assert catalog["actor_assertion_digest_domain"] == "omni.foundation.actor-assertion.v1"
+    assert catalog["external_subject_digest_domain"] == "omni.foundation.external-subject.v1"
+    assert catalog["field_projection_digest_domain"] == "omni.foundation.field-projection.v1"
+    assert catalog["delegation_grant_digest_domain"] == "omni.foundation.delegation-grant.v1"
+    assert catalog["delegation_chain_digest_domain"] == "omni.foundation.delegation-chain.v1"
 
 
 def test_generate_refuses_extra_file_before_any_write(tmp_path: Path) -> None:

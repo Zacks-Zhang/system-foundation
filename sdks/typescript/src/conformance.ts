@@ -18,6 +18,25 @@ import {
   validateNamespaceOwnership,
   validateUrn,
 } from "./manifest.js";
+import {
+  actorAssertionDigest,
+  actorAssertionMaterial,
+  executionContextDigest,
+  executionContextMaterial,
+  externalSubjectDigest,
+  externalSubjectMaterial,
+  fieldProjectionDigest,
+  fieldProjectionMaterial,
+  principalContextDigest,
+  principalContextMaterial,
+  validateActorContext,
+  validateDelegationChain,
+  verifyActorAssertion,
+} from "./identity-context.js";
+import type {
+  ActorAssertionTrustView,
+  DelegationProofTrustView,
+} from "./identity-context.js";
 import type { OwnershipKind, UrnKind } from "./manifest.js";
 import {
   signWorkloadRegistrationDescriptor,
@@ -51,6 +70,13 @@ interface Expected {
   readonly payload_digest?: string;
   readonly status?: string;
   readonly verified_kids?: readonly string[];
+  readonly actor_assertion_reference?: Readonly<Record<string, string>>;
+  readonly actor_context_digest?: string;
+  readonly chain_digest?: string;
+  readonly chain_refs?: readonly Readonly<Record<string, unknown>>[];
+  readonly execution_digest?: string;
+  readonly remaining_depth?: number;
+  readonly verified_kid?: string;
 }
 
 interface Vector {
@@ -74,6 +100,13 @@ export interface ProbeResult {
   readonly payload_digest?: string | null;
   readonly status?: string | null;
   readonly verified_kids?: readonly string[] | null;
+  readonly actor_assertion_reference?: Readonly<Record<string, string>> | null;
+  readonly actor_context_digest?: string | null;
+  readonly chain_digest?: string | null;
+  readonly chain_refs?: readonly Readonly<Record<string, unknown>>[] | null;
+  readonly execution_digest?: string | null;
+  readonly remaining_depth?: number | null;
+  readonly verified_kid?: string | null;
 }
 
 interface OperationDefinition {
@@ -85,6 +118,14 @@ const BASE_FIELDS = ["vector_id", "canonical_hex", "digest", "accepted", "error_
 const JWS_FIELDS = ["jws", "verified_kids"] as const;
 const APPROVAL_FIELDS = ["operation_digest", "payload_digest"] as const;
 const SUBMISSION_FIELDS = ["status"] as const;
+const ACTOR_CONTEXT_FIELDS = ["actor_context_digest", "execution_digest"] as const;
+const ACTOR_ASSERTION_FIELDS = [
+  "actor_assertion_reference",
+  "actor_context_digest",
+  "execution_digest",
+  "verified_kid",
+] as const;
+const DELEGATION_FIELDS = ["chain_digest", "chain_refs", "remaining_depth"] as const;
 const FORBIDDEN_SIDE_EFFECTS = [
   "business_write",
   "grant_consumption",
@@ -144,6 +185,11 @@ function stringArrayInput(value: unknown, field: string): readonly string[] {
   const values = arrayInput(value, field);
   if (!values.every((item) => typeof item === "string")) throw invalidRequest(`${field} must be a string array`);
   return values as readonly string[];
+}
+
+function stringInput(value: unknown, field: string): string {
+  if (typeof value !== "string" || value.length === 0) throw invalidRequest(`${field} must be a non-empty string`);
+  return value;
 }
 
 function accepted(
@@ -325,6 +371,102 @@ function registrationFacts(vector: Vector, executable: boolean): ProbeResult {
   return accepted(vector, canonicalize(facts), registrationFactsDigest(facts));
 }
 
+function testOnlyKeys(value: unknown, label: string): readonly Record<string, unknown>[] {
+  if (!isRecord(value) || value.test_only !== true) {
+    throw invalidRequest(`${label} must be an explicit test-only fixture`);
+  }
+  if (typeof value.warning !== "string" || !value.warning.includes("not a production TrustBundle")) {
+    throw invalidRequest(`${label} must state that it is not a production TrustBundle`);
+  }
+  if (isRecord(value.keys)) {
+    const entries = Object.entries(value.keys).map(([kid, key]) => {
+      if (!isRecord(key)) throw invalidRequest(`${label} key must be an object: ${kid}`);
+      return { ...key, kid, test_only: true };
+    });
+    if (entries.length === 0) throw invalidRequest(`${label} keys must be non-empty`);
+    return entries;
+  }
+  if (Array.isArray(value.keys) && value.keys.length > 0 && value.keys.every(isRecord)) {
+    return value.keys;
+  }
+  if (typeof value.kid === "string" && isRecord(value.public_key_jwk)) {
+    return [value];
+  }
+  throw invalidRequest(`${label} keys must be a non-empty array, map or one flat key`);
+}
+
+function activeTestKey(
+  entries: readonly Record<string, unknown>[],
+  kid: string,
+  effectiveNow: Date,
+  issuer?: string,
+): Record<string, unknown> {
+  const entry = entries.find((candidate) => candidate.kid === kid);
+  if (
+    entry === undefined
+    || entry.test_only !== true
+    || (issuer !== undefined && entry.issuer !== issuer)
+    || (entry.state !== undefined && entry.state !== "ACTIVE")
+  ) {
+    throw new ContractError("unauthenticated", "unknown or ineligible local test-only actor key");
+  }
+  for (const field of ["not_before", "valid_until"]) {
+    if (entry[field] === undefined) continue;
+    const parsed = parseTestTime(entry[field]);
+    const active = field === "not_before"
+      ? parsed.getTime() <= effectiveNow.getTime()
+      : effectiveNow.getTime() < parsed.getTime();
+    if (!active) {
+      throw new ContractError("unauthenticated", "local test-only actor key is outside its validity window");
+    }
+  }
+  return entry;
+}
+
+class TestOnlyActorTrust implements ActorAssertionTrustView {
+  readonly #keys: readonly Record<string, unknown>[];
+
+  constructor(value: unknown) {
+    this.#keys = testOnlyKeys(value, "test_only_trust");
+  }
+
+  getActorAssertionKey(
+    kid: string,
+    context: { readonly issuer: string; readonly effectiveNow: Date },
+  ) {
+    const entry = activeTestKey(this.#keys, kid, context.effectiveNow, context.issuer);
+    const key = entry.public_key_jwk;
+    if (!isRecord(key)) throw invalidRequest("test-only actor key public_key_jwk is missing");
+    return key as { readonly kty: "OKP"; readonly crv: "Ed25519"; readonly x: string };
+  }
+}
+
+class TestOnlyDelegationTrust implements DelegationProofTrustView {
+  readonly #keys: readonly Record<string, unknown>[];
+
+  constructor(value: unknown) {
+    this.#keys = testOnlyKeys(value, "test_only_proof_trust");
+  }
+
+  getDelegationProofKey(
+    kid: string,
+    context: { readonly issuer: string; readonly effectiveNow: Date },
+  ) {
+    const entry = activeTestKey(this.#keys, kid, context.effectiveNow, context.issuer);
+    const key = entry.public_key_jwk;
+    const signer = entry.signer_principal_digest ?? entry.grantor_principal_digest;
+    const signerWorkload = entry.signer_workload_id;
+    if (!isRecord(key) || typeof signer !== "string" || typeof signerWorkload !== "string") {
+      throw invalidRequest("test-only delegation key is missing its key, principal or workload");
+    }
+    return [
+      key as { readonly kty: "OKP"; readonly crv: "Ed25519"; readonly x: string },
+      signer,
+      signerWorkload,
+    ] as const;
+  }
+}
+
 const manifestOperations: Readonly<Record<string, OperationDefinition>> = {
   manifest_validate: {
     extraFields: [],
@@ -407,9 +549,96 @@ const manifestOperations: Readonly<Record<string, OperationDefinition>> = {
   },
 };
 
+const identityOperations: Readonly<Record<string, OperationDefinition>> = {
+  principal_context_digest: {
+    extraFields: [],
+    execute: (vector) => {
+      const value = principalContextMaterial(vectorInput(vector));
+      return accepted(vector, value.canonical, value.digest);
+    },
+  },
+  execution_context_digest: {
+    extraFields: [],
+    execute: (vector) => {
+      const value = executionContextMaterial(vectorInput(vector));
+      return accepted(vector, value.canonical, value.digest);
+    },
+  },
+  external_subject_digest: {
+    extraFields: [],
+    execute: (vector) => {
+      const value = externalSubjectMaterial(vectorInput(vector));
+      return accepted(vector, value.canonical, value.digest);
+    },
+  },
+  field_projection_digest: {
+    extraFields: [],
+    execute: (vector) => {
+      const value = fieldProjectionMaterial(vectorInput(vector));
+      return accepted(vector, value.canonical, value.digest);
+    },
+  },
+  actor_assertion_digest: {
+    extraFields: [],
+    execute: (vector) => {
+      const value = actorAssertionMaterial(vectorInput(vector));
+      return accepted(vector, value.canonical, value.digest);
+    },
+  },
+  actor_context_validate: {
+    extraFields: ACTOR_CONTEXT_FIELDS,
+    execute: (vector) => {
+      const material = validateActorContext(vectorInput(vector));
+      const execution = (material.value.execution as Record<string, unknown>);
+      return accepted(vector, material.canonical, material.digest, {
+        actor_context_digest: material.digest,
+        execution_digest: executionContextDigest(execution),
+      });
+    },
+  },
+  actor_assertion_verify: {
+    extraFields: ACTOR_ASSERTION_FIELDS,
+    execute: (vector) => {
+      const verified = verifyActorAssertion(vector.input.value, {
+        trustView: new TestOnlyActorTrust(vector.input.test_only_trust),
+        expectedIssuer: stringInput(vector.input.expected_issuer, "expected_issuer"),
+        expectedAudiences: stringArrayInput(vector.input.expected_audiences, "expected_audiences"),
+        effectiveNow: new Date(vector.input.effective_now as string),
+      });
+      return accepted(vector, null, verified.assertionDigest, {
+        actor_assertion_reference: verified.reference,
+        actor_context_digest: verified.actorContextDigest,
+        execution_digest: verified.executionDigest,
+        verified_kid: verified.verifiedKid,
+      });
+    },
+  },
+  delegation_validate: {
+    extraFields: DELEGATION_FIELDS,
+    execute: (vector) => {
+      const validation = validateDelegationChain(vector.input.grants, {
+        trustView: new TestOnlyDelegationTrust(vector.input.test_only_proof_trust),
+        expectedAudiences: stringArrayInput(vector.input.expected_audiences, "expected_audiences"),
+        currentStates: arrayInput(vector.input.current_states, "current_states") as readonly Record<string, unknown>[],
+        principalBindings: vector.input.principal_bindings as Readonly<Record<string, Record<string, unknown>>>,
+        effectiveNow: new Date(vector.input.effective_now as string),
+        ...(vector.input.revoked_delegation_ids === undefined
+          ? {}
+          : { revokedDelegationIds: stringArrayInput(vector.input.revoked_delegation_ids, "revoked_delegation_ids") }),
+      });
+      return accepted(vector, validation.canonical, validation.digest, {
+        chain_digest: validation.projection.chain_digest,
+        chain_refs: validation.projection.chain_refs,
+        remaining_depth: validation.projection.remaining_depth,
+      });
+    },
+  },
+};
+
 export const VECTOR_OPERATIONS: Readonly<Record<string, OperationDefinition>> = Object.freeze({
   ...legacyOperations,
   ...manifestOperations,
+  ...identityOperations,
 });
 
 export function runVector(value: unknown): ProbeResult {

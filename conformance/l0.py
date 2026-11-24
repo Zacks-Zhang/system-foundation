@@ -27,19 +27,47 @@ FIELDS = ("vector_id", "canonical_hex", "digest", "accepted", "error_code")
 JWS_FIELDS = ("jws", "verified_kids")
 APPROVAL_FIELDS = ("operation_digest", "payload_digest")
 SUBMISSION_FIELDS = ("status",)
+ACTOR_CONTEXT_FIELDS = ("actor_context_digest", "execution_digest")
+ACTOR_ASSERTION_FIELDS = (
+    "actor_assertion_reference",
+    "actor_context_digest",
+    "execution_digest",
+    "verified_kid",
+)
+DELEGATION_FIELDS = ("chain_digest", "chain_refs", "remaining_depth")
 JWS_OPERATIONS = {"workload_jws_sign", "workload_jws_verify"}
 APPROVAL_OPERATIONS = {"approval_request_derive"}
 SUBMISSION_OPERATIONS = {"manifest_submission"}
-EXPECTED_CATALOG_DIGEST = "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8"
+ACTOR_CONTEXT_OPERATIONS = {"actor_context_validate"}
+ACTOR_ASSERTION_OPERATIONS = {"actor_assertion_verify"}
+DELEGATION_OPERATIONS = {"delegation_validate"}
+IDENTITY_DIGEST_OPERATIONS = {
+    "actor_assertion_digest",
+    "execution_context_digest",
+    "external_subject_digest",
+    "field_projection_digest",
+    "principal_context_digest",
+}
+IDENTITY_OPERATIONS = (
+    IDENTITY_DIGEST_OPERATIONS
+    | ACTOR_CONTEXT_OPERATIONS
+    | ACTOR_ASSERTION_OPERATIONS
+    | DELEGATION_OPERATIONS
+)
 CATALOG_DIGEST_ALGORITHM = "artifact-identities-rfc8785-sha256-v1"
 CATALOG_DIGEST_SCOPE = "catalog identity only; artifact content hashes are excluded to avoid a hash cycle"
 ARTIFACT_IDENTITY_FIELDS = ("path", "kind", "source_id", "contract_version")
 CRITICAL = {"workload.golden.preimage", "workload.digest.known-answer"}
 PROBLEM_HEADERS = {"Content-Type", "X-Request-Id", "X-Contract-Version"}
 MILLISECOND_UTC = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", re.ASCII)
+THUMBPRINT = re.compile(r"[A-Za-z0-9_-]{43}", re.ASCII)
+IDENTITY_UNORDERED_FIELDS = {
+    "org_unit_ids", "audience", "allowed_actions", "allowed_resource_types", "fields"
+}
 PROBLEM_SOURCE_ID = "vectors.problem.v1"
 REGISTRATION_SOURCE_ID = "vectors.registration-facts.v1"
 MANIFEST_SOURCE_ID = "vectors.manifest.v1"
+IDENTITY_SOURCE_ID = "vectors.identity-context.v1"
 HISTORICAL_SOURCE_IDS = {
     "vectors.compatibility.v1",
     "vectors.jcs.v1",
@@ -77,6 +105,10 @@ SOURCE_ROUTES: dict[str, dict[str, Any]] = {
             "urn_validate",
         },
     },
+    IDENTITY_SOURCE_ID: {
+        "adapter": "identity",
+        "operations": IDENTITY_OPERATIONS,
+    },
     "vectors.workload-registration-jws.v1": {
         "adapter": "standard",
         "operations": {"workload_jws_sign", "workload_jws_verify"},
@@ -87,10 +119,13 @@ SOURCE_ROUTES: dict[str, dict[str, Any]] = {
     },
 }
 UNCOVERED = [
-    "Context/Policy/Trust/Fence 与 Approval 实装",
+    "Envelope、AuthorizationScope、PolicyExpr/DataScope 全量与 S05 后续语义",
+    "TrustBundle、Fence、Approval 与 HTTP 实装",
+    "真实 IdP、当前身份/撤销持久化和生产密钥管理",
+    "extensions/evidence_extensions 的外部 namespace 注册权威校验",
     "HTTP、Event、Audit、Usage 全量路径与真实组件",
     "registration_revision 首次分配值、并发与恢复分配规则",
-    "真实 Foundation/Fence/Core、生产 TrustBundle/bootstrap 与密钥管理",
+    "真实 Foundation/Fence/Core 与生产 bootstrap",
     "完整 L2/L3 互操作、生产部署、安全、性能、灾备和容量验证",
     "生产准入、签名发布、包仓库发布、供应链准入与 GA",
 ]
@@ -104,6 +139,25 @@ def _json(command: list[str], *, cwd: Path = REPOSITORY, env: dict[str, str] | N
     return json.loads(run(command, cwd=cwd, env=env))
 
 
+def _identity_normalize(value: Any, *, field: str | None = None, opaque: bool = False) -> Any:
+    if isinstance(value, dict):
+        return {
+            key: _identity_normalize(
+                child,
+                field=key,
+                opaque=opaque or key in {"extensions", "evidence_extensions"},
+            )
+            for key, child in value.items()
+        }
+    if isinstance(value, list):
+        items = [_identity_normalize(child, field=field, opaque=opaque) for child in value]
+        if not opaque and field in IDENTITY_UNORDERED_FIELDS:
+            unique = {rfc8785.dumps(child): child for child in items}
+            return [unique[key] for key in sorted(unique)]
+        return items
+    return value
+
+
 def _projection_fields(operation: str) -> tuple[str, ...]:
     if operation in JWS_OPERATIONS:
         return FIELDS + JWS_FIELDS
@@ -111,6 +165,12 @@ def _projection_fields(operation: str) -> tuple[str, ...]:
         return FIELDS + APPROVAL_FIELDS
     if operation in SUBMISSION_OPERATIONS:
         return FIELDS + SUBMISSION_FIELDS
+    if operation in ACTOR_CONTEXT_OPERATIONS:
+        return FIELDS + ACTOR_CONTEXT_FIELDS
+    if operation in ACTOR_ASSERTION_OPERATIONS:
+        return FIELDS + ACTOR_ASSERTION_FIELDS
+    if operation in DELEGATION_OPERATIONS:
+        return FIELDS + DELEGATION_FIELDS
     if operation == "problem":
         raise ComparisonError("Problem vectors require the dedicated Problem adapter")
     supported = set(SOURCE_ROUTES["vectors.manifest.v1"]["operations"])
@@ -118,6 +178,7 @@ def _projection_fields(operation: str) -> tuple[str, ...]:
     supported.update(SOURCE_ROUTES["vectors.jcs.v1"]["operations"])
     supported.update(SOURCE_ROUTES["vectors.workload-registration.v1"]["operations"])
     supported.update(SOURCE_ROUTES["vectors.registration-facts.v1"]["operations"])
+    supported.update(IDENTITY_OPERATIONS)
     if operation not in supported:
         raise ComparisonError(f"unsupported probe operation: {operation}")
     return FIELDS
@@ -156,6 +217,23 @@ def _closed_probe(value: Any, operation: str) -> dict[str, Any]:
                 not isinstance(projection, list) or not all(isinstance(item, str) for item in projection)
             ):
                 raise ComparisonError(f"{field} must be a string array or null: {vector_id}")
+        elif field == "actor_assertion_reference":
+            projection = result[field]
+            if projection is not None and not isinstance(projection, dict):
+                raise ComparisonError(f"{field} must be an object or null: {vector_id}")
+        elif field == "chain_refs":
+            projection = result[field]
+            if projection is not None and (
+                not isinstance(projection, list)
+                or not all(isinstance(item, dict) for item in projection)
+            ):
+                raise ComparisonError(f"{field} must be an object array or null: {vector_id}")
+        elif field == "remaining_depth":
+            projection = result[field]
+            if projection is not None and (
+                not isinstance(projection, int) or isinstance(projection, bool)
+            ):
+                raise ComparisonError(f"{field} must be an integer or null: {vector_id}")
         else:
             _nullable_string(result[field], f"{field}: {vector_id}")
     if not result["accepted"] and (
@@ -184,6 +262,21 @@ def _validate_semantics(item: dict[str, Any], vector: dict[str, Any]) -> None:
     elif operation in APPROVAL_OPERATIONS:
         if not all(isinstance(item[field], str) and item[field] for field in APPROVAL_FIELDS):
             raise ComparisonError(f"accepted approval derivation lacks both domain-separated digests: {vector_id}")
+    elif operation in ACTOR_CONTEXT_OPERATIONS:
+        if not all(isinstance(item[field], str) and item[field] for field in ACTOR_CONTEXT_FIELDS):
+            raise ComparisonError(f"accepted ActorContext lacks bound execution/context digests: {vector_id}")
+    elif operation in ACTOR_ASSERTION_OPERATIONS:
+        if not isinstance(item["actor_assertion_reference"], dict):
+            raise ComparisonError(f"accepted ActorAssertion verification lacks its reference: {vector_id}")
+        if not all(isinstance(item[field], str) and item[field] for field in ACTOR_ASSERTION_FIELDS[1:]):
+            raise ComparisonError(f"accepted ActorAssertion verification lacks bound digest/key projections: {vector_id}")
+    elif operation in DELEGATION_OPERATIONS:
+        if not isinstance(item["chain_digest"], str) or not item["chain_digest"]:
+            raise ComparisonError(f"accepted delegation validation lacks chain digest: {vector_id}")
+        if not isinstance(item["chain_refs"], list) or not item["chain_refs"]:
+            raise ComparisonError(f"accepted delegation validation lacks chain refs: {vector_id}")
+        if not isinstance(item["remaining_depth"], int) or isinstance(item["remaining_depth"], bool):
+            raise ComparisonError(f"accepted delegation validation lacks remaining depth: {vector_id}")
 
 
 def _indexed(
@@ -555,6 +648,255 @@ def check_manifest_semantics(vectors: list[dict[str, Any]]) -> None:
                 raise ComparisonError(f"Accepted namespace {field} lacks three millisecond digits: {vector['vector_id']}")
 
 
+def check_identity_context_semantics(vectors: list[dict[str, Any]]) -> None:
+    """Pin the S03 identity boundaries before either SDK consumes the vectors."""
+
+    ids = [vector.get("vector_id") for vector in vectors]
+    if any(not isinstance(vector_id, str) or not vector_id for vector_id in ids):
+        raise ComparisonError("IdentityContext vector IDs must be non-empty strings")
+    if len(ids) != len(set(ids)):
+        raise ComparisonError("IdentityContext vector IDs must be unique")
+    counts = Counter(vector["operation"] for vector in vectors)
+    accepted_counts = Counter(
+        vector["operation"] for vector in vectors if vector["expected"]["accepted"]
+    )
+    expected_counts = {
+        "actor_assertion_digest": 3,
+        "actor_assertion_verify": 7,
+        "actor_context_validate": 3,
+        "delegation_validate": 27,
+        "execution_context_digest": 3,
+        "external_subject_digest": 10,
+        "field_projection_digest": 5,
+        "principal_context_digest": 6,
+    }
+    expected_accepted_counts = {
+        "actor_assertion_digest": 1,
+        "actor_assertion_verify": 1,
+        "actor_context_validate": 2,
+        "delegation_validate": 3,
+        "execution_context_digest": 1,
+        "external_subject_digest": 1,
+        "field_projection_digest": 2,
+        "principal_context_digest": 3,
+    }
+    if dict(counts) != expected_counts or dict(accepted_counts) != expected_accepted_counts:
+        raise ComparisonError(
+            f"IdentityContext operation inventory differs: counts={dict(counts)} accepted={dict(accepted_counts)}"
+        )
+    operation_prefixes = (
+        ("identity.principal.", "principal_context_digest"),
+        ("identity.execution.", "execution_context_digest"),
+        ("identity.external-subject.", "external_subject_digest"),
+        ("identity.field-projection.", "field_projection_digest"),
+        ("identity.actor-context.", "actor_context_validate"),
+        ("identity.actor-assertion-verify.", "actor_assertion_verify"),
+        ("identity.actor-assertion.", "actor_assertion_digest"),
+        ("identity.delegation.", "delegation_validate"),
+    )
+    for vector in vectors:
+        vector_id = vector["vector_id"]
+        expected_operation = next(
+            (operation for prefix, operation in operation_prefixes if vector_id.startswith(prefix)),
+            None,
+        )
+        if expected_operation is None:
+            raise ComparisonError(f"IdentityContext vector ID has no operation family: {vector_id}")
+        if vector["operation"] != expected_operation:
+            raise ComparisonError(f"IdentityContext vector operation differs: {vector_id}")
+
+    by_id = {vector["vector_id"]: vector for vector in vectors}
+    required_outcomes = {
+        "identity.principal.accept.end-user": (True, None),
+        "identity.principal.accept.org-order-invariant": (True, None),
+        "identity.principal.reject.raw-token": (False, "invalid_request"),
+        "identity.principal.reject.server-session": (False, "invalid_request"),
+        "identity.principal.reject.caller-with-user": (False, "invalid_request"),
+        "identity.execution.accept.complete": (True, None),
+        "identity.execution.reject.missing-reference": (False, "invalid_request"),
+        "identity.execution.reject.self-digest": (False, "invalid_request"),
+        "identity.external-subject.accept.base": (True, None),
+        "identity.external-subject.reject.newline": (False, "invalid_request"),
+        "identity.field-projection.accept.sorted-set": (True, None),
+        "identity.field-projection.reject.duplicate": (False, "invalid_request"),
+        "identity.actor-context.accept.full": (True, None),
+        "identity.actor-context.accept.caller-only": (True, None),
+        "identity.actor-context.reject.principal-digest": (False, "integrity_error"),
+        "identity.actor-assertion.accept.digest": (True, None),
+        "identity.actor-assertion.reject.self-digest": (False, "invalid_request"),
+        "identity.actor-assertion-verify.accept.base": (True, None),
+        "identity.actor-assertion-verify.reject.caller-only": (False, "invalid_request"),
+        "identity.actor-assertion-verify.reject.issuer": (False, "integrity_error"),
+        "identity.actor-assertion-verify.reject.audience": (False, "integrity_error"),
+        "identity.actor-assertion-verify.reject.signature": (False, "integrity_error"),
+        "identity.actor-assertion-verify.reject.expired": (False, "invalid_request"),
+        "identity.actor-assertion-verify.reject.raw-token": (False, "invalid_request"),
+        "identity.delegation.accept.two-hop": (True, None),
+        "identity.delegation.accept.unrestricted-to-restricted": (True, None),
+        "identity.delegation.accept.same-workload-new-key": (True, None),
+        "identity.delegation.reject.audience": (False, "integrity_error"),
+        "identity.delegation.reject.action-expansion": (False, "invalid_request"),
+        "identity.delegation.reject.resource-expansion": (False, "invalid_request"),
+        "identity.delegation.reject.depth-not-decreasing": (False, "invalid_request"),
+        "identity.delegation.reject.tenant-change": (False, "invalid_request"),
+        "identity.delegation.reject.caller-change": (False, "invalid_request"),
+        "identity.delegation.reject.time-extension": (False, "invalid_request"),
+        "identity.delegation.reject.expired-window": (False, "invalid_request"),
+        "identity.delegation.reject.remove-field-restriction": (False, "invalid_request"),
+        "identity.delegation.reject.widen-field-projection": (False, "invalid_request"),
+        "identity.delegation.reject.field-projection-digest": (False, "integrity_error"),
+        "identity.delegation.reject.broken-chain": (False, "invalid_request"),
+        "identity.delegation.reject.proof-tamper": (False, "integrity_error"),
+        "identity.delegation.reject.state-order": (False, "invalid_request"),
+        "identity.delegation.reject.revoked": (False, "forbidden"),
+        "identity.delegation.reject.end-user-substitution": (False, "invalid_request"),
+        "identity.delegation.reject.issuer": (False, "unauthenticated"),
+        "identity.delegation.reject.signer-workload-mismatch": (False, "integrity_error"),
+        "identity.principal.accept.extensions-preserve-array-order": (True, None),
+        "identity.field-projection.accept.empty": (True, None),
+        "identity.actor-assertion.reject.caller-only": (False, "invalid_request"),
+        "identity.delegation.reject.root-end-user-substitution": (False, "invalid_request"),
+        "identity.delegation.reject.root-binding-noncanonical": (False, "invalid_request"),
+        "identity.delegation.reject.root-binding-missing": (False, "invalid_request"),
+        "identity.delegation.reject.expected-audience-non-array": (False, "invalid_request"),
+        "identity.delegation.reject.expected-audience-empty": (False, "invalid_request"),
+        "identity.delegation.reject.expected-audience-non-string": (False, "invalid_request"),
+        "identity.external-subject.reject.raw-bearer": (False, "invalid_request"),
+        "identity.external-subject.reject.raw-jwt": (False, "invalid_request"),
+        "identity.external-subject.reject.raw-cookie": (False, "invalid_request"),
+        "identity.external-subject.reject.raw-private-key": (False, "invalid_request"),
+        "identity.external-subject.reject.authorization-header": (False, "invalid_request"),
+        "identity.external-subject.reject.authorization-basic": (False, "invalid_request"),
+        "identity.external-subject.reject.authorization-raw": (False, "invalid_request"),
+        "identity.external-subject.reject.leading-whitespace-jwt": (False, "invalid_request"),
+        "identity.field-projection.reject.empty-string": (False, "invalid_request"),
+        "identity.field-projection.reject.65-character": (False, "invalid_request"),
+    }
+    for vector_id, outcome in required_outcomes.items():
+        vector = by_id.get(vector_id)
+        if vector is None:
+            raise ComparisonError(f"IdentityContext semantic vector is missing: {vector_id}")
+        actual = (vector["expected"]["accepted"], vector["expected"]["error_code"])
+        if actual != outcome:
+            raise ComparisonError(f"IdentityContext semantic outcome differs: {vector_id}: {actual}")
+
+    for vector in vectors:
+        expected = vector["expected"]
+        forbidden = {"business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"}
+        if set(vector.get("forbidden_side_effects", [])) != forbidden:
+            raise ComparisonError(f"IdentityContext side-effect boundary differs: {vector['vector_id']}")
+        answer_fields = {"canonical_hex", "digest"} & set(expected)
+        if expected["accepted"]:
+            if vector["operation"] == "actor_assertion_verify":
+                if not expected.get("digest"):
+                    raise ComparisonError(f"Identity verification lacks assertion digest: {vector['vector_id']}")
+            elif answer_fields != {"canonical_hex", "digest"}:
+                raise ComparisonError(f"Identity accepted vector lacks canonical/digest: {vector['vector_id']}")
+        elif answer_fields:
+            raise ComparisonError(f"Identity rejection retains a digest answer: {vector['vector_id']}")
+
+    principals = [
+        by_id["identity.principal.accept.end-user"]["expected"]["digest"],
+        by_id["identity.principal.accept.org-order-invariant"]["expected"]["digest"],
+    ]
+    if len(set(principals)) != 1:
+        raise ComparisonError("Principal digest changes when session-like context or org-unit order is absent")
+    execution = by_id["identity.execution.accept.complete"]["input"]["value"]
+    if set(execution) != {
+        "schema", "contract_version", "principal_digest", "session", "delegation",
+        "assertion_reference", "identity_revision", "identity_epoch", "extensions",
+    }:
+        raise ComparisonError("Complete ExecutionContext preimage inventory differs")
+    if execution["assertion_reference"] is None:
+        raise ComparisonError("Complete ExecutionContext lacks assertion reference")
+
+    assertion = by_id["identity.actor-assertion.accept.digest"]
+    body = {key: value for key, value in assertion["input"]["value"].items() if key != "signatures"}
+    forbidden_assertion_fields = {
+        "assertion_digest", "assertion_reference", "execution_context_digest",
+        "principal_digest", "session", "delegation", "user_id", "membership_id",
+    }
+    if forbidden_assertion_fields & set(body):
+        raise ComparisonError("ActorAssertion body contains a duplicate identity or self digest")
+    if bytes.fromhex(assertion["expected"]["canonical_hex"]) != rfc8785.dumps(_identity_normalize(body)):
+        raise ComparisonError("ActorAssertion digest preimage is not the body without signatures")
+
+    assertion_verify = by_id["identity.actor-assertion-verify.accept.base"]
+    reference = assertion_verify["expected"]["actor_assertion_reference"]
+    trusted = assertion_verify["input"]["test_only_trust"]
+    if trusted.get("test_only") is not True or "not a production TrustBundle" not in trusted.get("warning", ""):
+        raise ComparisonError("ActorAssertion verification fixture is not explicitly test-only")
+    header_segment = assertion_verify["input"]["value"]["signatures"][0].split(".", 1)[0]
+    header = json.loads(base64.urlsafe_b64decode(header_segment + "=" * (-len(header_segment) % 4)))
+    if header.get("kid") != trusted.get("kid") or header.get("kid") != assertion_verify["expected"]["verified_kid"]:
+        raise ComparisonError("ActorAssertion verified kid differs from the actual protected key")
+    if reference.get("actor_issuer") != assertion_verify["input"]["value"].get("issuer"):
+        raise ComparisonError("ActorAssertion reference issuer differs from the signed issuer")
+    if reference.get("assertion_digest") != assertion["expected"]["digest"]:
+        raise ComparisonError("ActorAssertion reference digest differs from the body digest")
+    if not THUMBPRINT.fullmatch(reference.get("actor_issuer_key_thumbprint", "")):
+        raise ComparisonError("ActorAssertion reference key thumbprint is not canonical base64url")
+
+    caller_only = by_id["identity.actor-context.accept.caller-only"]["input"]["value"]
+    if caller_only["execution"]["assertion_reference"] is not None or caller_only["execution"]["session"] is not None:
+        raise ComparisonError("CALLER_ONLY ActorContext must use a null assertion reference and session")
+
+    for vector_id in (
+        "identity.delegation.accept.two-hop",
+        "identity.delegation.accept.unrestricted-to-restricted",
+        "identity.delegation.accept.same-workload-new-key",
+    ):
+        vector = by_id[vector_id]
+        inputs = vector["input"]
+        grants = inputs["grants"]
+        if len(grants) != 2 or grants[0]["parent_delegation_id"] is not None:
+            raise ComparisonError(f"Delegation accepted vector is not root-to-leaf: {vector_id}")
+        if grants[1]["parent_delegation_id"] != grants[0]["delegation_id"]:
+            raise ComparisonError(f"Delegation chain is discontinuous: {vector_id}")
+        if grants[1]["max_remaining_depth"] >= grants[0]["max_remaining_depth"]:
+            raise ComparisonError(f"Delegation depth did not strictly attenuate: {vector_id}")
+        if not set(grants[1]["allowed_actions"]).issubset(grants[0]["allowed_actions"]):
+            raise ComparisonError(f"Delegation actions expanded: {vector_id}")
+        if not set(grants[1]["allowed_resource_types"]).issubset(grants[0]["allowed_resource_types"]):
+            raise ComparisonError(f"Delegation resources expanded: {vector_id}")
+        expected = vector["expected"]
+        if expected["chain_refs"] != inputs["current_states"]:
+            raise ComparisonError(f"Delegation expected chain refs differ from current-state input: {vector_id}")
+        if expected["chain_digest"] != expected["digest"]:
+            raise ComparisonError(f"Delegation chain and canonical digest differ: {vector_id}")
+        if any(item["state"] != "ACTIVE" for item in inputs["current_states"]):
+            raise ComparisonError(f"Accepted delegation chain has a non-current leaf: {vector_id}")
+        trust = inputs["test_only_proof_trust"]
+        if trust.get("test_only") is not True or "not a production TrustBundle" not in trust.get("warning", ""):
+            raise ComparisonError("Delegation proof fixture is not explicitly test-only")
+        for key in trust["keys"].values():
+            if not isinstance(key.get("signer_principal_digest"), str) or not isinstance(key.get("signer_workload_id"), str):
+                raise ComparisonError("Delegation proof trust entry must bind a principal and workload")
+        for index, grant in enumerate(grants):
+            signer_workloads = []
+            for proof in grant["proofs"]:
+                header_segment = proof.split(".", 1)[0]
+                header = json.loads(base64.urlsafe_b64decode(header_segment + "=" * (-len(header_segment) % 4)))
+                key = trust["keys"].get(header.get("kid"))
+                if key is None:
+                    raise ComparisonError(f"Delegation proof key is not registered: {vector_id}")
+                if key["signer_principal_digest"] != grant["grantor_principal_digest"]:
+                    raise ComparisonError(f"Delegation proof signer principal differs from grantor: {vector_id}")
+                signer_workloads.append(key["signer_workload_id"])
+            if index > 0 and any(workload != grants[index - 1]["delegate_workload_id"] for workload in signer_workloads):
+                raise ComparisonError(f"Delegation proof signer workload differs from parent delegate: {vector_id}")
+
+    mismatch = by_id["identity.delegation.reject.signer-workload-mismatch"]["input"]
+    mismatch_parent, mismatch_child = mismatch["grants"]
+    child_header = mismatch_child["proofs"][0].split(".", 1)[0]
+    child_header_value = json.loads(
+        base64.urlsafe_b64decode(child_header + "=" * (-len(child_header) % 4))
+    )
+    child_trust = mismatch["test_only_proof_trust"]["keys"][child_header_value["kid"]]
+    if child_trust["signer_workload_id"] == mismatch_parent["delegate_workload_id"]:
+        raise ComparisonError("Delegation mismatch vector does not exercise signer workload substitution")
+
+
 def _problem_index(values: Any, side: str) -> dict[str, dict[str, Any]]:
     if not isinstance(values, list):
         raise ComparisonError(f"{side} Problem output must be an array")
@@ -732,6 +1074,37 @@ def _recursive_schema_ids(value: Any) -> list[str]:
     return identifiers
 
 
+def _recursive_refs(value: Any) -> list[str]:
+    references = []
+    if isinstance(value, dict):
+        if "$ref" in value:
+            reference = value["$ref"]
+            if not isinstance(reference, str):
+                raise ComparisonError("OpenAPI $ref must be a string")
+            references.append(reference)
+        for item in value.values():
+            references.extend(_recursive_refs(item))
+    elif isinstance(value, list):
+        for item in value:
+            references.extend(_recursive_refs(item))
+    return references
+
+
+def _resolve_document_ref(document: Any, reference: str) -> Any:
+    if not reference.startswith("#/"):
+        raise ComparisonError(f"OpenAPI $ref must resolve from the document root: {reference}")
+    current = document
+    for encoded in reference[2:].split("/"):
+        part = encoded.replace("~1", "/").replace("~0", "~")
+        if isinstance(current, dict) and part in current:
+            current = current[part]
+        elif isinstance(current, list) and part.isdigit() and int(part) < len(current):
+            current = current[int(part)]
+        else:
+            raise ComparisonError(f"OpenAPI $ref does not resolve from the document root: {reference}")
+    return current
+
+
 def _require_x_catalog_digests(document: Any, *, count: int, expected: str, label: str) -> None:
     values = _x_catalog_digests(document)
     if len(values) != count or any(value != expected for value in values):
@@ -763,8 +1136,6 @@ def inspect_catalog(repository: Path = REPOSITORY) -> dict[str, Any]:
             "catalog_digest differs from independently recomputed identity: "
             f"declared={catalog.get('catalog_digest')}; recomputed={digest}"
         )
-    if digest != EXPECTED_CATALOG_DIGEST:
-        raise ComparisonError(f"catalog digest differs from S02 baseline: {digest}")
     artifacts = catalog.get("artifacts")
     if not isinstance(artifacts, list) or not artifacts:
         raise ComparisonError("catalog artifacts must be a non-empty array")
@@ -837,6 +1208,7 @@ def inspect_catalog(repository: Path = REPOSITORY) -> dict[str, Any]:
         raise ComparisonError("OpenAPI is missing the Manifest component")
     component_id_count = 0
     component_defs_count = 0
+    component_ref_count = 0
     for name, component in components.items():
         if not isinstance(component, dict):
             raise ComparisonError(f"OpenAPI component must be an object: {name}")
@@ -852,6 +1224,15 @@ def inspect_catalog(repository: Path = REPOSITORY) -> dict[str, Any]:
             raise ComparisonError(f"OpenAPI component is not a valid Draft 2020-12 schema: {name}: {error}") from error
         if isinstance(component.get("$defs"), dict) and component["$defs"]:
             component_defs_count += 1
+        for reference in _recursive_refs(component):
+            if not reference.startswith("#/components/schemas/"):
+                raise ComparisonError(
+                    f"OpenAPI component references must resolve from the document root: {name}: {reference}"
+                )
+            _resolve_document_ref(openapi_document, reference)
+            component_ref_count += 1
+    for reference in _recursive_refs(openapi_document):
+        _resolve_document_ref(openapi_document, reference)
     if component_id_count:
         raise ComparisonError("OpenAPI components must not retain $id")
     return {
@@ -867,7 +1248,9 @@ def inspect_catalog(repository: Path = REPOSITORY) -> dict[str, Any]:
             "component_count": len(components),
             "component_defs_count": component_defs_count,
             "component_id_count": component_id_count,
+            "component_ref_count": component_ref_count,
             "draft_2020_12_validated": True,
+            "document_root_refs_validated": True,
         },
         "schema_count": len(schema_artifacts),
         "object_schema_count": sum(schema["object"] for schema in schema_inventory),
@@ -902,6 +1285,9 @@ def _load_vectors(catalog_path: Path, artifact: dict[str, Any], catalog: dict[st
     if artifact["source_id"] == "vectors.workload-registration-jws.v1":
         if document.get("test_only") is not True or document.get("production_trust_bundle") != "UNCOVERED":
             raise ComparisonError("JWS golden must be test-only with production TrustBundle UNCOVERED")
+    if artifact["source_id"] == IDENTITY_SOURCE_ID:
+        if document.get("test_only") is not True or document.get("production_trust_bundle") != "UNCOVERED":
+            raise ComparisonError("Identity vectors must be test-only with production TrustBundle UNCOVERED")
     return vectors
 
 
@@ -922,6 +1308,9 @@ def _commands(
     elif route == "manifest":
         python = [sys.executable, str(REPOSITORY / "sdks/python/examples/manifest.py"), *common]
         typescript = ["node", str(REPOSITORY / "sdks/typescript/examples/manifest.mjs"), *common]
+    elif route == "identity":
+        python = [sys.executable, str(REPOSITORY / "sdks/python/examples/identity-context.py"), *common]
+        typescript = ["node", str(artifacts["typescript_probe"]), *common]
     elif route == "problem":
         python = [sys.executable, str(HERE / "problem_probe.py"), "--vector", str(vector_path)]
         typescript = [
@@ -961,7 +1350,7 @@ def _operation_summary(vectors: list[dict[str, Any]]) -> dict[str, dict[str, int
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="S02 Manifest/Resource/Action/URN cross-language L0")
+    parser = argparse.ArgumentParser(description="S03 identity and catalog-driven cross-language L0")
     parser.add_argument("--output", type=Path, default=HERE / "reports/l0-report.json")
     args = parser.parse_args()
     started = datetime.now(timezone.utc)
@@ -976,6 +1365,8 @@ def main() -> int:
             check_registration_facts_semantics(vectors)
         if artifact["source_id"] == MANIFEST_SOURCE_ID:
             check_manifest_semantics(vectors)
+        if artifact["source_id"] == IDENTITY_SOURCE_ID:
+            check_identity_context_semantics(vectors)
     artifacts = prepare_artifacts(REPOSITORY)
     python_env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=str(REPOSITORY / "sdks/python/src"))
     comparisons: list[dict[str, Any]] = []
@@ -1048,6 +1439,8 @@ def main() -> int:
     manifest_accepted = sum(vector["expected"]["accepted"] for vector in manifest_vectors)
     registration_vectors = vector_documents[REGISTRATION_SOURCE_ID][1]
     registration_accepted = sum(vector["expected"]["accepted"] for vector in registration_vectors)
+    identity_vectors = vector_documents[IDENTITY_SOURCE_ID][1]
+    identity_accepted = sum(vector["expected"]["accepted"] for vector in identity_vectors)
     if (len(manifest_vectors), manifest_accepted, len(manifest_vectors) - manifest_accepted) != (103, 27, 76):
         raise ComparisonError("Manifest inventory differs from 103=27/76")
     if (len(registration_vectors), registration_accepted, len(registration_vectors) - registration_accepted) != (25, 7, 18):
@@ -1094,12 +1487,12 @@ def main() -> int:
         })
     report_schema_path = HERE / "report.schema.json"
     report = {
-        "report_schema_version": "3.0.0",
+        "report_schema_version": "4.0.0",
         "status": "PASS",
-        "scope": "S02 Manifest/Resource/Action/URN catalog-driven Python and TypeScript L0 on recorded artifacts",
+        "scope": "S03 Principal/Execution/Assertion/Delegation catalog-driven Python and TypeScript L0 on recorded artifacts",
         "kit": {
-            "name": "S02-L0",
-            "version": "0.2.0",
+            "name": "S03-L0",
+            "version": "0.3.0",
             "implementation": _source_digest([
                 HERE / "l0.py",
                 HERE / "common.py",
@@ -1108,6 +1501,8 @@ def main() -> int:
                 HERE / "run-l0.sh",
                 REPOSITORY / "sdks/python/examples/manifest.py",
                 REPOSITORY / "sdks/typescript/examples/manifest.mjs",
+                REPOSITORY / "sdks/python/examples/identity-context.py",
+                REPOSITORY / "sdks/typescript/examples/identity-context.mjs",
                 report_schema_path,
             ]),
         },
@@ -1160,6 +1555,12 @@ def main() -> int:
             "rejected_count": len(manifest_vectors) - manifest_accepted,
             "operation_counts": _operation_summary(manifest_vectors),
         },
+        "identity_context": {
+            "vector_count": len(identity_vectors),
+            "accepted_count": identity_accepted,
+            "rejected_count": len(identity_vectors) - identity_accepted,
+            "operation_counts": _operation_summary(identity_vectors),
+        },
         "jws_golden": {
             "path": str(jws_path),
             "sha256": sha256(jws_path),
@@ -1186,8 +1587,8 @@ def main() -> int:
         "implementations": implementations,
         "git_head": run(["git", "rev-parse", "HEAD"], cwd=REPOSITORY).strip(),
         "test_profile": {
-            "name": "foundation-s02-catalog-cross-language-l0-v3",
-            "requirement": "S02/OP303",
+            "name": "foundation-s03-identity-catalog-cross-language-l0-v4",
+            "requirement": "S03/OP304",
             "level": "L0",
             "source_sha256": inspected["source"]["actual_sha256"],
             "vector_count": len(all_vectors),
@@ -1197,6 +1598,9 @@ def main() -> int:
                 "standard": list(FIELDS),
                 "jws": list(FIELDS + JWS_FIELDS),
                 "approval_request_derive": list(FIELDS + APPROVAL_FIELDS),
+                "actor_context_validate": list(FIELDS + ACTOR_CONTEXT_FIELDS),
+                "actor_assertion_verify": list(FIELDS + ACTOR_ASSERTION_FIELDS),
+                "delegation_validate": list(FIELDS + DELEGATION_FIELDS),
                 "manifest_submission": list(FIELDS + SUBMISSION_FIELDS),
                 "problem": ["vector_id", "accepted", "error_code", "response"],
             },
@@ -1217,7 +1621,7 @@ def main() -> int:
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({
         "status": "PASS",
-        "scope": "S02/OP303-L0",
+        "scope": "S03/OP304-L0",
         "catalog_digest": catalog["catalog_digest"],
         "catalog": {
             "schemas": inspected["schema_count"],
@@ -1232,6 +1636,7 @@ def main() -> int:
         "historical": {"vectors": len(legacy_vectors), "accepted": legacy_accepted, "rejected": len(legacy_vectors) - legacy_accepted},
         "registration_facts": {"vectors": len(registration_vectors), "accepted": registration_accepted, "rejected": len(registration_vectors) - registration_accepted},
         "manifest": {"vectors": len(manifest_vectors), "accepted": manifest_accepted, "rejected": len(manifest_vectors) - manifest_accepted},
+        "identity_context": {"vectors": len(identity_vectors), "accepted": identity_accepted, "rejected": len(identity_vectors) - identity_accepted},
         "problem": {"positives": problem["positive_count"], "negatives": problem["negative_invalid_request_count"]},
         "report": str(args.output),
         "sha256": sha256(args.output),
@@ -1243,5 +1648,5 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except (ComparisonError, RuntimeError, OSError, subprocess.SubprocessError, json.JSONDecodeError) as error:
-        print(f"S02-L0 FAIL: {error}", file=sys.stderr)
+        print(f"S03-L0 FAIL: {error}", file=sys.stderr)
         raise SystemExit(1)

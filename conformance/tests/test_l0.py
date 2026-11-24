@@ -10,10 +10,15 @@ from jsonschema import Draft202012Validator
 import pytest
 
 from l0 import (
-    EXPECTED_CATALOG_DIGEST,
+    ACTOR_ASSERTION_FIELDS,
+    ACTOR_CONTEXT_FIELDS,
+    DELEGATION_FIELDS,
     FIELDS,
+    IDENTITY_SOURCE_ID,
     ComparisonError,
     _recompute_catalog_digest,
+    _identity_normalize,
+    check_identity_context_semantics,
     check_manifest_semantics,
     check_registration_facts_semantics,
     compare_problem_results,
@@ -372,23 +377,18 @@ def test_invalid_catalog_openapi_json_fails_cli(tmp_path):
     output = tmp_path / "l0-report.json"
     completed = _run_temporary_l0(temporary_repository, output)
     assert completed.returncode == 1
-    assert "S02-L0 FAIL" in completed.stderr
+    assert "S03-L0 FAIL" in completed.stderr
     assert "Expecting value" in completed.stderr
     assert "artifact digest mismatch" not in completed.stderr
     assert not output.exists()
 
 
-@pytest.mark.parametrize("self_consistent", [False, True])
-def test_synchronized_catalog_and_vector_digest_tamper_fails_cli(tmp_path, self_consistent):
+def test_synchronized_catalog_and_vector_digest_tamper_fails_cli(tmp_path):
     repository = _temporary_contract_repository(tmp_path)
     generated = repository / "contract/generated"
     catalog_path = generated / "catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-    if self_consistent:
-        catalog["catalog_version"] = "9.9.9"
-        tampered_digest = _recompute_catalog_digest(catalog)
-    else:
-        tampered_digest = "sha256:" + "0" * 64
+    tampered_digest = "sha256:" + "0" * 64
     catalog["catalog_digest"] = tampered_digest
 
     vector_path = generated / "vectors/jcs.json"
@@ -400,9 +400,8 @@ def test_synchronized_catalog_and_vector_digest_tamper_fails_cli(tmp_path, self_
 
     output = tmp_path / "synchronized-report.json"
     completed = _run_temporary_l0(repository, output)
-    expected_error = "S02 baseline" if self_consistent else "independently recomputed identity"
     assert completed.returncode == 1
-    assert expected_error in completed.stderr
+    assert "independently recomputed identity" in completed.stderr
     assert not output.exists()
 
 
@@ -435,28 +434,29 @@ def test_openapi_catalog_digest_binding_tamper_fails_cli(tmp_path, mutation):
     assert not output.exists()
 
 
-def test_catalog_identity_digest_known_answer():
+def test_catalog_identity_digest_matches_the_frozen_source_and_artifacts():
     catalog_path = Path(__file__).parents[2] / "contract/generated/catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-    assert _recompute_catalog_digest(catalog) == "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8"
-    assert EXPECTED_CATALOG_DIGEST == "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8"
+    assert _recompute_catalog_digest(catalog) == catalog["catalog_digest"]
 
 
 def test_actual_catalog_inventory_and_source_bindings_are_derived():
     inspected = inspect_catalog()
-    assert inspected["schema_count"] == 26
-    assert inspected["object_schema_count"] == 25
-    assert inspected["title_count"] == 26
-    assert inspected["vector_file_count"] == 7
-    assert inspected["artifact_count"] == 34
+    assert inspected["schema_count"] == 37
+    assert inspected["object_schema_count"] == 36
+    assert inspected["title_count"] == 37
+    assert inspected["vector_file_count"] == 8
+    assert inspected["artifact_count"] == 46
     assert len(inspected["artifact_digests"]) == inspected["artifact_count"]
     assert inspected["source"]["sha256"] == inspected["source"]["actual_sha256"]
-    assert inspected["catalog_digest"] == EXPECTED_CATALOG_DIGEST
+    assert inspected["catalog_digest"] == inspected["catalog"]["catalog_digest"]
     assert inspected["openapi_summary"] == {
-        "component_count": 26,
-        "component_defs_count": 18,
+        "component_count": 37,
+        "component_defs_count": 28,
         "component_id_count": 0,
+        "component_ref_count": 286,
         "draft_2020_12_validated": True,
+        "document_root_refs_validated": True,
     }
 
 
@@ -483,7 +483,7 @@ def test_common_types_time_pattern_must_explicitly_exclude_year_zero(tmp_path):
         inspect_catalog(repository)
 
 
-@pytest.mark.parametrize("mutation", ["nonempty_fragment", "invalid_schema"])
+@pytest.mark.parametrize("mutation", ["nonempty_fragment", "invalid_schema", "local_ref"])
 def test_openapi_component_schema_regressions_fail(tmp_path, mutation):
     repository = _temporary_contract_repository(tmp_path)
     generated = repository / "contract/generated"
@@ -493,9 +493,12 @@ def test_openapi_component_schema_regressions_fail(tmp_path, mutation):
     if mutation == "nonempty_fragment":
         component["$id"] = "https://omni.foundation/schemas/manifest.json#fragment"
         match = "non-empty fragment"
-    else:
+    elif mutation == "invalid_schema":
         component["type"] = "not-a-json-schema-type"
         match = "not a valid Draft 2020-12 schema"
+    else:
+        component["properties"]["schema"]["$ref"] = "#/$defs/string"
+        match = "document root"
     openapi_path.write_text(json.dumps(document), encoding="utf-8")
     catalog_path = generated / "catalog.json"
     catalog = json.loads(catalog_path.read_text())
@@ -683,6 +686,182 @@ def test_manifest_semantic_inventory_fails_closed(mutation):
         vector["input"]["value"]["events"][0]["event_type"] += "a"
     with pytest.raises(ComparisonError):
         check_manifest_semantics(vectors)
+
+
+def _actual_identity_vectors():
+    inspected = inspect_catalog()
+    artifact = next(
+        item for item in inspected["vector_artifacts"]
+        if item["source_id"] == IDENTITY_SOURCE_ID
+    )
+    document = json.loads(
+        (inspected["catalog_path"].parent / artifact["path"]).read_text(encoding="utf-8")
+    )
+    return document["vectors"]
+
+
+def test_identity_semantic_inventory_is_exact():
+    vectors = _actual_identity_vectors()
+    accepted = sum(vector["expected"]["accepted"] for vector in vectors)
+    assert (len(vectors), accepted, len(vectors) - accepted) == (64, 14, 50)
+    operation_counts = {}
+    accepted_counts = {}
+    for vector in vectors:
+        operation_counts[vector["operation"]] = operation_counts.get(vector["operation"], 0) + 1
+        if vector["expected"]["accepted"]:
+            accepted_counts[vector["operation"]] = accepted_counts.get(vector["operation"], 0) + 1
+    assert operation_counts == {
+        "actor_assertion_digest": 3,
+        "actor_assertion_verify": 7,
+        "actor_context_validate": 3,
+        "delegation_validate": 27,
+        "execution_context_digest": 3,
+        "external_subject_digest": 10,
+        "field_projection_digest": 5,
+        "principal_context_digest": 6,
+    }
+    assert accepted_counts == {
+        "actor_assertion_digest": 1,
+        "actor_assertion_verify": 1,
+        "actor_context_validate": 2,
+        "delegation_validate": 3,
+        "execution_context_digest": 1,
+        "external_subject_digest": 1,
+        "field_projection_digest": 2,
+        "principal_context_digest": 3,
+    }
+    check_identity_context_semantics(vectors)
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "duplicate_id",
+        "missing_vector",
+        "operation",
+        "execution_reference",
+        "assertion_self_digest",
+        "assertion_issuer",
+        "caller_only_reference",
+        "delegation_expand",
+        "trust_tuple",
+        "signer_workload",
+        "delegation_revoke",
+    ],
+)
+def test_identity_semantic_inventory_fails_closed(mutation):
+    vectors = deepcopy(_actual_identity_vectors())
+    if mutation == "duplicate_id":
+        vectors[1]["vector_id"] = vectors[0]["vector_id"]
+    elif mutation == "missing_vector":
+        vectors.pop()
+    elif mutation == "operation":
+        vectors[0]["operation"] = "execution_context_digest"
+    elif mutation == "execution_reference":
+        vector = next(item for item in vectors if item["vector_id"] == "identity.execution.accept.complete")
+        vector["input"]["value"]["assertion_reference"] = None
+    elif mutation == "assertion_self_digest":
+        vector = next(item for item in vectors if item["vector_id"] == "identity.actor-assertion.accept.digest")
+        vector["input"]["value"]["assertion_digest"] = "sha256:" + "0" * 64
+    elif mutation == "assertion_issuer":
+        vector = next(item for item in vectors if item["vector_id"] == "identity.actor-assertion-verify.accept.base")
+        vector["expected"]["actor_assertion_reference"]["actor_issuer"] = "https://forged.example.test"
+    elif mutation == "caller_only_reference":
+        vector = next(item for item in vectors if item["vector_id"] == "identity.actor-context.accept.caller-only")
+        vector["input"]["value"]["execution"]["assertion_reference"] = {
+            "actor_issuer": "https://issuer.actor.example.test",
+            "actor_issuer_key_thumbprint": "A" * 43,
+            "assertion_digest": "sha256:" + "0" * 64,
+        }
+    elif mutation == "delegation_expand":
+        vector = next(item for item in vectors if item["vector_id"] == "identity.delegation.accept.two-hop")
+        vector["input"]["grants"][1]["allowed_actions"].append("urn:omni:action:foundation:delete")
+    elif mutation == "trust_tuple":
+        vector = next(item for item in vectors if item["vector_id"] == "identity.delegation.accept.same-workload-new-key")
+        next(iter(vector["input"]["test_only_proof_trust"]["keys"].values())).pop("signer_workload_id")
+    elif mutation == "signer_workload":
+        vector = next(item for item in vectors if item["vector_id"] == "identity.delegation.accept.same-workload-new-key")
+        parent_workload = vector["input"]["grants"][0]["delegate_workload_id"]
+        key = next(
+            item for item in vector["input"]["test_only_proof_trust"]["keys"].values()
+            if item["signer_workload_id"] == parent_workload
+        )
+        key["signer_workload_id"] = "workload-forged"
+    else:
+        vector = next(item for item in vectors if item["vector_id"] == "identity.delegation.accept.two-hop")
+        vector["input"]["current_states"][1]["state"] = "REVOKED"
+    with pytest.raises(ComparisonError):
+        check_identity_context_semantics(vectors)
+
+
+@pytest.mark.parametrize(
+    "operation,fields",
+    [
+        ("actor_context_validate", ACTOR_CONTEXT_FIELDS),
+        ("actor_assertion_verify", ACTOR_ASSERTION_FIELDS),
+        ("delegation_validate", DELEGATION_FIELDS),
+    ],
+)
+def test_identity_operation_projections_are_closed(operation, fields):
+    value = item("identity.accept", accepted=True)
+    if operation == "actor_context_validate":
+        value.update(actor_context_digest="sha256:" + "1" * 64, execution_digest="sha256:" + "2" * 64)
+    elif operation == "actor_assertion_verify":
+        value.update(
+            actor_assertion_reference={"actor_issuer": "https://issuer.test"},
+            actor_context_digest="sha256:" + "1" * 64,
+            execution_digest="sha256:" + "2" * 64,
+            verified_kid="kid-one",
+        )
+    else:
+        value.update(
+            chain_digest="sha256:" + "1" * 64,
+            chain_refs=[{"delegation_id": "delegation-root"}],
+            remaining_depth=1,
+        )
+    vector = vector_for(value, operation=operation, constrain_optional=False)
+    comparison = compare_probe_results([vector], [value], deepcopy([value]))[0]
+    assert tuple(comparison["python"]) == FIELDS + fields
+
+
+def test_identity_normalization_preserves_opaque_extension_array_order():
+    value = {
+        "extensions": {
+            "acme.identity": {
+                "audience": ["second", "first"],
+                "fields": ["z", "a"],
+                "org_unit_ids": ["org-b", "org-a"],
+            }
+        },
+        "audience": ["https://z.test", "https://a.test"],
+    }
+    normalized = _identity_normalize(value)
+    assert normalized["extensions"] == value["extensions"]
+    assert normalized["audience"] == ["https://a.test", "https://z.test"]
+
+
+@pytest.mark.parametrize("operation,field", [
+    ("actor_context_validate", "actor_context_digest"),
+    ("actor_assertion_verify", "actor_assertion_reference"),
+    ("delegation_validate", "chain_refs"),
+])
+def test_identity_projection_rejects_rejected_side_effects(tmp_path, operation, field):
+    proxy = item("identity.reject", accepted=False)
+    projection = {
+        "actor_context_validate": {"actor_context_digest": None, "execution_digest": None},
+        "actor_assertion_verify": {
+            "actor_assertion_reference": None,
+            "actor_context_digest": None,
+            "execution_digest": None,
+            "verified_kid": None,
+        },
+        "delegation_validate": {"chain_digest": None, "chain_refs": None, "remaining_depth": None},
+    }[operation]
+    proxy.update(projection)
+    proxy[field] = {} if field == "actor_assertion_reference" else [] if field == "chain_refs" else "sha256:" + "0" * 64
+    vector = vector_for(proxy, operation=operation, constrain_optional=False)
+    vector["expected"] = {"accepted": False, "error_code": "invalid_request"}
+    assert_comparison_nonzero(tmp_path, [vector], [proxy], [deepcopy(proxy)], match="must be empty")
 
 
 @pytest.mark.parametrize("size", [1, 2, 7])

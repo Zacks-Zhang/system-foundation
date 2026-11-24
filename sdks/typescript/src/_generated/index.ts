@@ -1,6 +1,8 @@
 // Generated from the Foundation catalog and its referenced schemas. Do not edit.
 
 export const generatedCatalog = {
+  "actor_assertion_digest_domain": "omni.foundation.actor-assertion.v1",
+  "actor_context_digest_domain": "omni.foundation.actor-context.v1",
   "approval_operation_digest_domain": "omni.foundation.approval-operation.v1",
   "approval_request_operation_digest_domain": "omni.foundation.approval-request-operation.v1",
   "approval_request_payload_digest_domain": "omni.foundation.approval-request-payload.v1",
@@ -10,6 +12,30 @@ export const generatedCatalog = {
       "kind": "json-schema",
       "path": "json-schema/action-descriptor.json",
       "source_id": "schema.action-descriptor.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
+      "path": "json-schema/actor-assertion-reference.json",
+      "source_id": "schema.actor-assertion-reference.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
+      "path": "json-schema/actor-assertion-verification-evidence.json",
+      "source_id": "schema.actor-assertion-verification-evidence.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
+      "path": "json-schema/actor-assertion.json",
+      "source_id": "schema.actor-assertion.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
+      "path": "json-schema/actor-context.json",
+      "source_id": "schema.actor-context.v1"
     },
     {
       "contract_version": "1.0",
@@ -32,6 +58,18 @@ export const generatedCatalog = {
     {
       "contract_version": "1.0",
       "kind": "json-schema",
+      "path": "json-schema/assertion-actor-context.json",
+      "source_id": "schema.assertion-actor-context.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
+      "path": "json-schema/assertion-execution-facts.json",
+      "source_id": "schema.assertion-execution-facts.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
       "path": "json-schema/common-types.json",
       "source_id": "schema.common-types.v1"
     },
@@ -40,6 +78,12 @@ export const generatedCatalog = {
       "kind": "json-schema",
       "path": "json-schema/data-schema.json",
       "source_id": "schema.data-schema.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
+      "path": "json-schema/delegation-grant.json",
+      "source_id": "schema.delegation-grant.v1"
     },
     {
       "contract_version": "1.0",
@@ -64,6 +108,24 @@ export const generatedCatalog = {
       "kind": "json-schema",
       "path": "json-schema/event-schema.json",
       "source_id": "schema.event-schema.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
+      "path": "json-schema/execution-context.json",
+      "source_id": "schema.execution-context.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
+      "path": "json-schema/external-subject.json",
+      "source_id": "schema.external-subject.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
+      "path": "json-schema/field-projection.json",
+      "source_id": "schema.field-projection.v1"
     },
     {
       "contract_version": "1.0",
@@ -100,6 +162,12 @@ export const generatedCatalog = {
       "kind": "json-schema",
       "path": "json-schema/namespace-ownership.json",
       "source_id": "schema.namespace-ownership.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
+      "path": "json-schema/principal-context.json",
+      "source_id": "schema.principal-context.v1"
     },
     {
       "contract_version": "1.0",
@@ -165,13 +233,19 @@ export const generatedCatalog = {
       "contract_version": "1.0",
       "kind": "openapi",
       "path": "openapi/foundation.json",
-      "source_id": "catalog.s02.v1"
+      "source_id": "catalog.s03.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/compatibility.json",
       "source_id": "vectors.compatibility.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "vectors",
+      "path": "vectors/identity-context.json",
+      "source_id": "vectors.identity-context.v1"
     },
     {
       "contract_version": "1.0",
@@ -215,254 +289,344 @@ export const generatedCatalog = {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/action-descriptor.json",
-      "sha256": "sha256:c3323aa610afc63bc13400683324fd6aa5824ce023ebb2e451c0b1b20f2057e1",
+      "sha256": "sha256:b3e7faab37f2e15ea0b0ca62c61244beaef60d35368f3fd37bc34c6992d90ca9",
       "source_id": "schema.action-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
+      "path": "json-schema/actor-assertion-reference.json",
+      "sha256": "sha256:0ef00dbb7f0422aa9e8bf56e6fcc5fee52a998b6050a844bd5842ab98d7911c8",
+      "source_id": "schema.actor-assertion-reference.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
+      "path": "json-schema/actor-assertion-verification-evidence.json",
+      "sha256": "sha256:f287e98b0da89b64ce2caecb1a20248127733ffb3dd2c358d31ee48c4c97e78d",
+      "source_id": "schema.actor-assertion-verification-evidence.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
+      "path": "json-schema/actor-assertion.json",
+      "sha256": "sha256:247e2c766b084592eee76370869f99cfbe97f6b542e30a249b1bc1172432958f",
+      "source_id": "schema.actor-assertion.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
+      "path": "json-schema/actor-context.json",
+      "sha256": "sha256:46d0d8fba38b8f32d93ad4653ceba27b082e237d2c8eb47ad0d081cd77d8dc79",
+      "source_id": "schema.actor-context.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
       "path": "json-schema/api-descriptor.json",
-      "sha256": "sha256:4323f0204999a3fb3a936da8be823d43a0c003b4f4f55d57a8612b6e421d5c1a",
+      "sha256": "sha256:29c736983da5d2fce959bc1cfcd23582e779d73262b199e6d5aa9348bb5ff482",
       "source_id": "schema.api-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/api-operation.json",
-      "sha256": "sha256:03b2bd0e5412f08df01cb24b07d924e9173ebd1738abd644d133c12990678dce",
+      "sha256": "sha256:6a153f6e35e6b78320f6e550d658b8f76755094805930ff329f4ab4b14f24351",
       "source_id": "schema.api-operation.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/approval-request-operation.json",
-      "sha256": "sha256:7b154849e9a31e5be76bfa5bb241f867a52091f5f32015d62077e4d87f03f4a9",
+      "sha256": "sha256:4c53a168ea4661d5c0dbccf7353c07f9c09359ecd5a29189485fbd3966c25f62",
       "source_id": "schema.approval-request-operation.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
+      "path": "json-schema/assertion-actor-context.json",
+      "sha256": "sha256:f8992739a4443582e84aa936f43d795415a4cc2ddcde56a8595d990a5298eaab",
+      "source_id": "schema.assertion-actor-context.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
+      "path": "json-schema/assertion-execution-facts.json",
+      "sha256": "sha256:20921bee35d42332201870d2b658acdba7d44ff9871604a6cc6f03505e65c455",
+      "source_id": "schema.assertion-execution-facts.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
       "path": "json-schema/common-types.json",
-      "sha256": "sha256:5a22ce7f96050d66bb149df6e55a098846d8cdfcbbbac303e13661e17904105d",
+      "sha256": "sha256:2d056e003f348d65cc8753f7f5c58df9ff9a65a44197d1529d80559ae945ff3b",
       "source_id": "schema.common-types.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/data-schema.json",
-      "sha256": "sha256:a698efd98575c79c8906c6fef174c357741466b08986da3ff2f3777de89f072e",
+      "sha256": "sha256:f1fc5542e734f6a6ea4f777d2aeb743a04b3f6270556349e6911254bfaa16505",
       "source_id": "schema.data-schema.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
+      "path": "json-schema/delegation-grant.json",
+      "sha256": "sha256:b82acca0ba4de510eb227c333d7b2d677c2a8fc1793de8b701a64a1951046e54",
+      "source_id": "schema.delegation-grant.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
       "path": "json-schema/effective-action-descriptor.json",
-      "sha256": "sha256:109bc0d246bc8fd1c738bb1869f71e36ce5b17715550de19f7d53a9d98a8e9e8",
+      "sha256": "sha256:45e0100391741980be7d1584ee1d0c5d22b636759b5401f9311456be4cba201d",
       "source_id": "schema.effective-action-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/environment-binding.json",
-      "sha256": "sha256:a3d521ae1a9edcd392b9c664a857cef025b416d26835bb3719b1a855add35885",
+      "sha256": "sha256:81e9d6027139e99fd708c653ff077fb2b591685d0d37859da2b9fb47d18754f9",
       "source_id": "schema.environment-binding.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/event-descriptor.json",
-      "sha256": "sha256:3e62bb6f1cde8e6eea760e1703c66ad39d1a38455105e003f5228c1dd9ab5228",
+      "sha256": "sha256:acded8dc9265ee915468c6f74d9ea5f2a46780a5857e9b77f547c53038354573",
       "source_id": "schema.event-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/event-schema.json",
-      "sha256": "sha256:d9e06837a1221fb50a0e7019075de2459fa621551e89a412f5eaabfa35f56779",
+      "sha256": "sha256:5adcceaca9048203f7d4fc32efaa7450292d231142769c1aeefdcb1b32463c58",
       "source_id": "schema.event-schema.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
+      "path": "json-schema/execution-context.json",
+      "sha256": "sha256:eebce37597f3ee051099d62ab260675719e36aa3fc62a91936983f94a8872a61",
+      "source_id": "schema.execution-context.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
+      "path": "json-schema/external-subject.json",
+      "sha256": "sha256:cd1719f57d70750dc7c5a9db89debd5ad975a132819d986edf9024ebad3fe163",
+      "source_id": "schema.external-subject.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
+      "path": "json-schema/field-projection.json",
+      "sha256": "sha256:13405017c4d0b6284ea0a97c53b604dfd1526d0f9e44a22b92d0d24496f455a7",
+      "source_id": "schema.field-projection.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
       "path": "json-schema/hook-descriptor.json",
-      "sha256": "sha256:c387c8576f13bfb22582ff0d3d3c83f9ac093e9e1f563f8c0b8692a531ed49d3",
+      "sha256": "sha256:f27e6af45349b5eed2a6784ee4ec405e9207a46fb5e9a8a444b526a059c00570",
       "source_id": "schema.hook-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/manifest-set.json",
-      "sha256": "sha256:480ecca2256fba32b5990b8ae886ac7958f1b21584203c282289cd4ef6352b3f",
+      "sha256": "sha256:c5675d17a8d84ebb1d3bd8c819122470671a954a5733782722d62fad32db828f",
       "source_id": "schema.manifest-set.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/manifest.json",
-      "sha256": "sha256:46409c1c085e5dd8bb291dc5df8bb61368ded3469187f6db9a43e1166e7400cc",
+      "sha256": "sha256:248817cce4fafadb595dd14d67d315040fc0b48ac98913876d85ff64b89d7c96",
       "source_id": "schema.manifest.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/microfrontend-csp.json",
-      "sha256": "sha256:fc047ee4894a0593d95e4a4fda136a5d12ea4beb9713361df8696c85cef98df5",
+      "sha256": "sha256:cbe0f164e7e74fbff700ac56835eda05d8fc09e1464005325a9bb8663d3413a7",
       "source_id": "schema.microfrontend-csp.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/microfrontend-descriptor.json",
-      "sha256": "sha256:2529ea9a3704b76d9a98b6363e694f38126e0e25e977d9ee96f9d1e815fc5779",
+      "sha256": "sha256:c1105fc3f00203317142ce0395f4116b0f902f21f583aa390ec33728d159ec64",
       "source_id": "schema.microfrontend-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/namespace-ownership.json",
-      "sha256": "sha256:6bf111e71267dc42015d97b103684dafee4230172bec65aa2de392f4e7d6c5b4",
+      "sha256": "sha256:c36a40917b337b23f0411cd7c60fff67ecf46b3c1b0384a7787b659171111dbd",
       "source_id": "schema.namespace-ownership.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
+      "path": "json-schema/principal-context.json",
+      "sha256": "sha256:4748ab68c5f796af5fecea366173e39ababa1103c650c284d7a3e74792e579f9",
+      "source_id": "schema.principal-context.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "json-schema",
       "path": "json-schema/problem.json",
-      "sha256": "sha256:488ce659ed107999cd5fe956a953bb6b3c5fb0fd64a37ac50d027aeae48b6544",
+      "sha256": "sha256:eb68a87ae2428eebfcf28755fe4574632ab03e887ead7d3e2b25b743f5ec9c05",
       "source_id": "schema.problem.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/reconciliation-descriptor.json",
-      "sha256": "sha256:cd5bed0b77a0ad96504ddbc2018c957fcc4dcd1bdb43536eab942b160e490381",
+      "sha256": "sha256:7483914ee3c5e467d2bcd36be3d30f8762787aa8b3a702f0c3d21e6334fac596",
       "source_id": "schema.reconciliation-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/registration-facts.json",
-      "sha256": "sha256:baefef7321aa9833fd358d5a27314db9227d3433d6773ba08b2ac27a650de4f0",
+      "sha256": "sha256:7167f5bf4598a8632b1f3692cd862760538009598816e3007d6c2481740bdb6a",
       "source_id": "schema.registration-facts.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/resource-attribute.json",
-      "sha256": "sha256:d81d4dae85bdc1c1e93b53af2b2e18723186117c935cdc125abecd30666f36b5",
+      "sha256": "sha256:67e3374b37d0ed06a1eff326a01ce58f6d2cefd6959c17d18d36b4d1cf0a23bc",
       "source_id": "schema.resource-attribute.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/resource-descriptor.json",
-      "sha256": "sha256:2efd958834bdf016d52bd40f75ce455caf8f926859401d0f0cb586c8a06a9308",
+      "sha256": "sha256:0c299741317a8ee0dd7fdf87cbb6ea7823d9123f1f338f4e2a94c2347c7b8483",
       "source_id": "schema.resource-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/sdk-requirement.json",
-      "sha256": "sha256:c25af4504095891f1db5620648104be22308d9532ba953aa1223f0622078a245",
+      "sha256": "sha256:430ded4ba4c01ee4c3270927a68f7aa774bea53c1a5e507160590f6896f8df5e",
       "source_id": "schema.sdk-requirement.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/usage-meter-descriptor.json",
-      "sha256": "sha256:9edc5b52e953c66eae5355d63ebc3ccaa6bd8a5eb616028dc395f31ef2f99f0b",
+      "sha256": "sha256:f11a45a0217007b0d2d968b41901ae62425bc20002031e5dd997bbdf45d25c7c",
       "source_id": "schema.usage-meter-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/workload-descriptor.json",
-      "sha256": "sha256:3d09752b2ff66d6694597341004f233bee91abef4fa918b8d1b434e0f112ff9c",
+      "sha256": "sha256:8c3b2d8f18def60ae5ca01a5c67bf24ee8c6bbe3f8db9c87840e7701f052d7c3",
       "source_id": "schema.workload-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/workload-registration-descriptor-preimage.json",
-      "sha256": "sha256:811e739dc30275eca8548058e4ffcf22fb95c65bf589e391d6ced1fdad85d9e4",
+      "sha256": "sha256:91fa55000c5dc9b9d2d8db01a882a99189837db3281618afe6c30a2d12ac23cb",
       "source_id": "schema.workload-registration-descriptor-preimage.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/workload-registration-descriptor.json",
-      "sha256": "sha256:1785e02951dabef64f269ac567ff1db7b1baa9a2144f03f3ca66dd4ea914d888",
+      "sha256": "sha256:5235fbc45be21ff1ea10c8c1ee1e3233c44d3843e3a152559f935a6ea2ec41a7",
       "source_id": "schema.workload-registration-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "openapi",
       "path": "openapi/foundation.json",
-      "sha256": "sha256:98ad5fdc163869b7e3b8e82cf9573116254c35a36abea218a17a948a3b667fde",
-      "source_id": "catalog.s02.v1"
+      "sha256": "sha256:b25f55c62e5e9db8f3be98cf7163c89b2c55eed35dfa2ed267b69f66b590812c",
+      "source_id": "catalog.s03.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/compatibility.json",
-      "sha256": "sha256:10860ff7a7a45b31b4868a300d2c9d35f584411bb18c18555fae504203b32fe1",
+      "sha256": "sha256:d977c9bb00cd7aa0359804f4b379e5dd38bf27a4f92c34912c4096d79eede0c4",
       "source_id": "vectors.compatibility.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
+      "path": "vectors/identity-context.json",
+      "sha256": "sha256:51120d05001f4c12d59cbe370c40248debb8496231a916934c0f6ab67e74ce4f",
+      "source_id": "vectors.identity-context.v1"
+    },
+    {
+      "contract_version": "1.0",
+      "kind": "vectors",
       "path": "vectors/jcs.json",
-      "sha256": "sha256:f76cd8cb89d0a9f27a252d235349a2886b0affc91f5b18f97623dc79473487bd",
+      "sha256": "sha256:4b303991bb2d9a5482394dcaac78bc8ba40efce8f121805b5f1c717ad6ac58a7",
       "source_id": "vectors.jcs.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/manifest.json",
-      "sha256": "sha256:5ccf0e4970011868cae6486ded7086e5e733729db350c472ad208e7727bed024",
+      "sha256": "sha256:d2468967457a984c77a05bf3499e9fd2ca7a9e1266417dfd9d9ba6ba328632cf",
       "source_id": "vectors.manifest.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/problem.json",
-      "sha256": "sha256:e165e71cdade1ffae8a378f80242f04802317be77e136fb7520a769aea99e68d",
+      "sha256": "sha256:a805861a363e77fcba60b134b8710fc716fe9ea47f257e50948eca824fcf9054",
       "source_id": "vectors.problem.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/registration-facts.json",
-      "sha256": "sha256:d33d6e970373b8c7ff3d62e182d62423203729639c9e8fbe26fa06d2f11c18c5",
+      "sha256": "sha256:4f368c28b7029a3297cd236071cb767b03cdde3406f0decb51bc1fa948acd4ee",
       "source_id": "vectors.registration-facts.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/workload-registration-jws.json",
-      "sha256": "sha256:3bc7e49549710d56598a30324dc72ef8385cf17c78ef76939f7a4c4e5546ba86",
+      "sha256": "sha256:9134233aa1d1bc9239e9450cc66a2e46d6f9f0c17a75dc9e3304ba54ba3837fa",
       "source_id": "vectors.workload-registration-jws.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/workload-registration.json",
-      "sha256": "sha256:0d45b2f0924d886f117abfb101147749c025414fd4f8478af4595c3948f34dcc",
+      "sha256": "sha256:cf4d1259c3fa413e6b164ef75b52f49b2a3c8238d7a4da31c37a48a8cdb49ffd",
       "source_id": "vectors.workload-registration.v1"
     }
   ],
-  "catalog_digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
-  "catalog_version": "0.2.0",
+  "catalog_digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
+  "catalog_version": "0.3.0",
   "contract_version": "1.0",
+  "delegation_chain_digest_domain": "omni.foundation.delegation-chain.v1",
+  "delegation_grant_digest_domain": "omni.foundation.delegation-grant.v1",
   "digest_scope": "catalog identity only; artifact content hashes are excluded to avoid a hash cycle",
   "effective_action_digest_domain": "omni.foundation.effective-action-descriptor.v1",
   "event_schema_digest_domain": "omni.foundation.event-schema.v1",
+  "execution_context_digest_domain": "omni.foundation.execution-context.v1",
+  "external_subject_digest_domain": "omni.foundation.external-subject.v1",
   "features": [
     "approval-grant-v1",
     "resource-instance-digest-v1"
   ],
-  "generator_version": "0.2.0",
+  "field_projection_digest_domain": "omni.foundation.field-projection.v1",
+  "generator_version": "0.3.0",
   "manifest_digest_domain": "omni.foundation.manifest.v1",
   "manifest_set_digest_domain": "omni.foundation.manifest-set.v1",
+  "principal_context_digest_domain": "omni.foundation.principal-context.v1",
   "problem_errors": [
     {
       "error_code": "invalid_request",
@@ -577,133 +741,177 @@ export const generatedCatalog = {
   ],
   "reader_minor": 0,
   "registration_facts_digest_domain": "omni.foundation.registration-facts.v1",
-  "schema_version": "0.2.0",
+  "schema_version": "0.3.0",
   "source": {
     "path": "docs/design/foundation/wire-contract.md",
-    "sha256": "798bc2035567ea82419943df6d041a46a01fcf8d657aaab690eda9f5cf59e233"
+    "sha256": "9234fe32a373d812218d8616accca24b0bf6ca2c399ccf8a6094a9848e8a3967"
   },
   "uncovered": [
-    "registration_revision 首次分配值、并发和恢复分配规则",
-    "生产 TrustBundle/bootstrap 与真实注册签名密钥管理",
-    "Principal/Execution/Policy/Trust/Fence/HTTP 全量对象与完整第 10 章 OpenAPI",
+    "SERVER_SESSION 作为独立 principal 形态；S03 仅实现 CALLER_ONLY/END_USER",
+    "完整 PolicyExpr/DataScope 与 S05 后续字段投影；S03 仅接受 null 约束并使用受限字段缩窄",
+    "Envelope/AuthorizationScope/TrustBundle/Fence/HTTP 全量对象与完整第 10 章 OpenAPI",
+    "真实 IdP 与生产身份材料管理",
     "完整 L2/L3 与其余领域的真实副作用",
-    "真实 Foundation/IdP/Postgres/Collector 组件",
-    "生产门禁、真实副作用与部署安全"
+    "真实 Foundation/Postgres/Collector 组件与部署安全"
   ],
-  "vector_version": "0.2.0",
+  "vector_version": "0.3.0",
   "workload_digest_domain": "omni.foundation.workload-registration.v1"
 } as const;
 
 export const sourceDigests = {
   "catalog": {
     "path": "catalog.json",
-    "sha256": "sha256:5da721e24356dc6dd7931e75c1dd5613692cf72c3cba4f4a57dda0bb716fae90"
+    "sha256": "sha256:1ddbe938a7a4c109c3bf66cf3827aea906af09ef07ed4124fac7e65a86686277"
   },
-  "catalogDigest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "catalogDigest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "schemas": [
     {
       "path": "json-schema/action-descriptor.json",
-      "sha256": "sha256:c3323aa610afc63bc13400683324fd6aa5824ce023ebb2e451c0b1b20f2057e1"
+      "sha256": "sha256:b3e7faab37f2e15ea0b0ca62c61244beaef60d35368f3fd37bc34c6992d90ca9"
+    },
+    {
+      "path": "json-schema/actor-assertion-reference.json",
+      "sha256": "sha256:0ef00dbb7f0422aa9e8bf56e6fcc5fee52a998b6050a844bd5842ab98d7911c8"
+    },
+    {
+      "path": "json-schema/actor-assertion-verification-evidence.json",
+      "sha256": "sha256:f287e98b0da89b64ce2caecb1a20248127733ffb3dd2c358d31ee48c4c97e78d"
+    },
+    {
+      "path": "json-schema/actor-assertion.json",
+      "sha256": "sha256:247e2c766b084592eee76370869f99cfbe97f6b542e30a249b1bc1172432958f"
+    },
+    {
+      "path": "json-schema/actor-context.json",
+      "sha256": "sha256:46d0d8fba38b8f32d93ad4653ceba27b082e237d2c8eb47ad0d081cd77d8dc79"
     },
     {
       "path": "json-schema/api-descriptor.json",
-      "sha256": "sha256:4323f0204999a3fb3a936da8be823d43a0c003b4f4f55d57a8612b6e421d5c1a"
+      "sha256": "sha256:29c736983da5d2fce959bc1cfcd23582e779d73262b199e6d5aa9348bb5ff482"
     },
     {
       "path": "json-schema/api-operation.json",
-      "sha256": "sha256:03b2bd0e5412f08df01cb24b07d924e9173ebd1738abd644d133c12990678dce"
+      "sha256": "sha256:6a153f6e35e6b78320f6e550d658b8f76755094805930ff329f4ab4b14f24351"
     },
     {
       "path": "json-schema/approval-request-operation.json",
-      "sha256": "sha256:7b154849e9a31e5be76bfa5bb241f867a52091f5f32015d62077e4d87f03f4a9"
+      "sha256": "sha256:4c53a168ea4661d5c0dbccf7353c07f9c09359ecd5a29189485fbd3966c25f62"
+    },
+    {
+      "path": "json-schema/assertion-actor-context.json",
+      "sha256": "sha256:f8992739a4443582e84aa936f43d795415a4cc2ddcde56a8595d990a5298eaab"
+    },
+    {
+      "path": "json-schema/assertion-execution-facts.json",
+      "sha256": "sha256:20921bee35d42332201870d2b658acdba7d44ff9871604a6cc6f03505e65c455"
     },
     {
       "path": "json-schema/common-types.json",
-      "sha256": "sha256:5a22ce7f96050d66bb149df6e55a098846d8cdfcbbbac303e13661e17904105d"
+      "sha256": "sha256:2d056e003f348d65cc8753f7f5c58df9ff9a65a44197d1529d80559ae945ff3b"
     },
     {
       "path": "json-schema/data-schema.json",
-      "sha256": "sha256:a698efd98575c79c8906c6fef174c357741466b08986da3ff2f3777de89f072e"
+      "sha256": "sha256:f1fc5542e734f6a6ea4f777d2aeb743a04b3f6270556349e6911254bfaa16505"
+    },
+    {
+      "path": "json-schema/delegation-grant.json",
+      "sha256": "sha256:b82acca0ba4de510eb227c333d7b2d677c2a8fc1793de8b701a64a1951046e54"
     },
     {
       "path": "json-schema/effective-action-descriptor.json",
-      "sha256": "sha256:109bc0d246bc8fd1c738bb1869f71e36ce5b17715550de19f7d53a9d98a8e9e8"
+      "sha256": "sha256:45e0100391741980be7d1584ee1d0c5d22b636759b5401f9311456be4cba201d"
     },
     {
       "path": "json-schema/environment-binding.json",
-      "sha256": "sha256:a3d521ae1a9edcd392b9c664a857cef025b416d26835bb3719b1a855add35885"
+      "sha256": "sha256:81e9d6027139e99fd708c653ff077fb2b591685d0d37859da2b9fb47d18754f9"
     },
     {
       "path": "json-schema/event-descriptor.json",
-      "sha256": "sha256:3e62bb6f1cde8e6eea760e1703c66ad39d1a38455105e003f5228c1dd9ab5228"
+      "sha256": "sha256:acded8dc9265ee915468c6f74d9ea5f2a46780a5857e9b77f547c53038354573"
     },
     {
       "path": "json-schema/event-schema.json",
-      "sha256": "sha256:d9e06837a1221fb50a0e7019075de2459fa621551e89a412f5eaabfa35f56779"
+      "sha256": "sha256:5adcceaca9048203f7d4fc32efaa7450292d231142769c1aeefdcb1b32463c58"
+    },
+    {
+      "path": "json-schema/execution-context.json",
+      "sha256": "sha256:eebce37597f3ee051099d62ab260675719e36aa3fc62a91936983f94a8872a61"
+    },
+    {
+      "path": "json-schema/external-subject.json",
+      "sha256": "sha256:cd1719f57d70750dc7c5a9db89debd5ad975a132819d986edf9024ebad3fe163"
+    },
+    {
+      "path": "json-schema/field-projection.json",
+      "sha256": "sha256:13405017c4d0b6284ea0a97c53b604dfd1526d0f9e44a22b92d0d24496f455a7"
     },
     {
       "path": "json-schema/hook-descriptor.json",
-      "sha256": "sha256:c387c8576f13bfb22582ff0d3d3c83f9ac093e9e1f563f8c0b8692a531ed49d3"
+      "sha256": "sha256:f27e6af45349b5eed2a6784ee4ec405e9207a46fb5e9a8a444b526a059c00570"
     },
     {
       "path": "json-schema/manifest-set.json",
-      "sha256": "sha256:480ecca2256fba32b5990b8ae886ac7958f1b21584203c282289cd4ef6352b3f"
+      "sha256": "sha256:c5675d17a8d84ebb1d3bd8c819122470671a954a5733782722d62fad32db828f"
     },
     {
       "path": "json-schema/manifest.json",
-      "sha256": "sha256:46409c1c085e5dd8bb291dc5df8bb61368ded3469187f6db9a43e1166e7400cc"
+      "sha256": "sha256:248817cce4fafadb595dd14d67d315040fc0b48ac98913876d85ff64b89d7c96"
     },
     {
       "path": "json-schema/microfrontend-csp.json",
-      "sha256": "sha256:fc047ee4894a0593d95e4a4fda136a5d12ea4beb9713361df8696c85cef98df5"
+      "sha256": "sha256:cbe0f164e7e74fbff700ac56835eda05d8fc09e1464005325a9bb8663d3413a7"
     },
     {
       "path": "json-schema/microfrontend-descriptor.json",
-      "sha256": "sha256:2529ea9a3704b76d9a98b6363e694f38126e0e25e977d9ee96f9d1e815fc5779"
+      "sha256": "sha256:c1105fc3f00203317142ce0395f4116b0f902f21f583aa390ec33728d159ec64"
     },
     {
       "path": "json-schema/namespace-ownership.json",
-      "sha256": "sha256:6bf111e71267dc42015d97b103684dafee4230172bec65aa2de392f4e7d6c5b4"
+      "sha256": "sha256:c36a40917b337b23f0411cd7c60fff67ecf46b3c1b0384a7787b659171111dbd"
+    },
+    {
+      "path": "json-schema/principal-context.json",
+      "sha256": "sha256:4748ab68c5f796af5fecea366173e39ababa1103c650c284d7a3e74792e579f9"
     },
     {
       "path": "json-schema/problem.json",
-      "sha256": "sha256:488ce659ed107999cd5fe956a953bb6b3c5fb0fd64a37ac50d027aeae48b6544"
+      "sha256": "sha256:eb68a87ae2428eebfcf28755fe4574632ab03e887ead7d3e2b25b743f5ec9c05"
     },
     {
       "path": "json-schema/reconciliation-descriptor.json",
-      "sha256": "sha256:cd5bed0b77a0ad96504ddbc2018c957fcc4dcd1bdb43536eab942b160e490381"
+      "sha256": "sha256:7483914ee3c5e467d2bcd36be3d30f8762787aa8b3a702f0c3d21e6334fac596"
     },
     {
       "path": "json-schema/registration-facts.json",
-      "sha256": "sha256:baefef7321aa9833fd358d5a27314db9227d3433d6773ba08b2ac27a650de4f0"
+      "sha256": "sha256:7167f5bf4598a8632b1f3692cd862760538009598816e3007d6c2481740bdb6a"
     },
     {
       "path": "json-schema/resource-attribute.json",
-      "sha256": "sha256:d81d4dae85bdc1c1e93b53af2b2e18723186117c935cdc125abecd30666f36b5"
+      "sha256": "sha256:67e3374b37d0ed06a1eff326a01ce58f6d2cefd6959c17d18d36b4d1cf0a23bc"
     },
     {
       "path": "json-schema/resource-descriptor.json",
-      "sha256": "sha256:2efd958834bdf016d52bd40f75ce455caf8f926859401d0f0cb586c8a06a9308"
+      "sha256": "sha256:0c299741317a8ee0dd7fdf87cbb6ea7823d9123f1f338f4e2a94c2347c7b8483"
     },
     {
       "path": "json-schema/sdk-requirement.json",
-      "sha256": "sha256:c25af4504095891f1db5620648104be22308d9532ba953aa1223f0622078a245"
+      "sha256": "sha256:430ded4ba4c01ee4c3270927a68f7aa774bea53c1a5e507160590f6896f8df5e"
     },
     {
       "path": "json-schema/usage-meter-descriptor.json",
-      "sha256": "sha256:9edc5b52e953c66eae5355d63ebc3ccaa6bd8a5eb616028dc395f31ef2f99f0b"
+      "sha256": "sha256:f11a45a0217007b0d2d968b41901ae62425bc20002031e5dd997bbdf45d25c7c"
     },
     {
       "path": "json-schema/workload-descriptor.json",
-      "sha256": "sha256:3d09752b2ff66d6694597341004f233bee91abef4fa918b8d1b434e0f112ff9c"
+      "sha256": "sha256:8c3b2d8f18def60ae5ca01a5c67bf24ee8c6bbe3f8db9c87840e7701f052d7c3"
     },
     {
       "path": "json-schema/workload-registration-descriptor-preimage.json",
-      "sha256": "sha256:811e739dc30275eca8548058e4ffcf22fb95c65bf589e391d6ced1fdad85d9e4"
+      "sha256": "sha256:91fa55000c5dc9b9d2d8db01a882a99189837db3281618afe6c30a2d12ac23cb"
     },
     {
       "path": "json-schema/workload-registration-descriptor.json",
-      "sha256": "sha256:1785e02951dabef64f269ac567ff1db7b1baa9a2144f03f3ca66dd4ea914d888"
+      "sha256": "sha256:5235fbc45be21ff1ea10c8c1ee1e3233c44d3843e3a152559f935a6ea2ec41a7"
     }
   ]
 } as const;
@@ -723,6 +931,21 @@ export const actionDescriptorSchema = {
     "digest": {
       "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
       "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
     },
     "id": {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
@@ -840,6 +1063,18 @@ export const actionDescriptorSchema = {
       "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
       "type": "string"
     },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
     "resource_urn": {
       "maxLength": 512,
       "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
@@ -858,9 +1093,21 @@ export const actionDescriptorSchema = {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
       "type": "string"
     },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
     "time": {
       "format": "date-time",
       "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
       "type": "string"
     }
   },
@@ -932,12 +1179,12 @@ export const actionDescriptorSchema = {
   ],
   "title": "ActionDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.action-descriptor.v1"
 } as const;
 
-export const apiDescriptorSchema = {
+export const actorAssertionReferenceSchema = {
   "$defs": {
     "action_urn": {
       "maxLength": 512,
@@ -952,6 +1199,21 @@ export const apiDescriptorSchema = {
     "digest": {
       "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
       "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
     },
     "id": {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
@@ -1069,6 +1331,18 @@ export const apiDescriptorSchema = {
       "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
       "type": "string"
     },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
     "resource_urn": {
       "maxLength": 512,
       "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
@@ -1087,9 +1361,1642 @@ export const apiDescriptorSchema = {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
       "type": "string"
     },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
     "time": {
       "format": "date-time",
       "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
+      "type": "string"
+    }
+  },
+  "$id": "https://omni.foundation/schemas/actor-assertion-reference.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "actor_issuer": {
+      "$ref": "#/$defs/uri"
+    },
+    "actor_issuer_key_thumbprint": {
+      "$ref": "#/$defs/thumbprint"
+    },
+    "assertion_digest": {
+      "$ref": "#/$defs/digest"
+    }
+  },
+  "required": [
+    "actor_issuer",
+    "actor_issuer_key_thumbprint",
+    "assertion_digest"
+  ],
+  "title": "ActorAssertionReference",
+  "type": "object",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.actor-assertion-reference.v1"
+} as const;
+
+export const actorAssertionVerificationEvidenceSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
+      "type": "string"
+    }
+  },
+  "$id": "https://omni.foundation/schemas/actor-assertion-verification-evidence.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "auth_time": {
+      "$ref": "#/$defs/time"
+    },
+    "evidence_extensions": {
+      "$ref": "#/$defs/extensions"
+    },
+    "issuer": {
+      "$ref": "#/$defs/uri"
+    },
+    "key_thumbprint": {
+      "$ref": "#/$defs/thumbprint"
+    },
+    "method": {
+      "enum": [
+        "OIDC_USER",
+        "OAUTH_CLIENT",
+        "BFF_SESSION",
+        "DELEGATION",
+        "WORKLOAD"
+      ]
+    },
+    "source_request_id": {
+      "$ref": "#/$defs/request_id"
+    },
+    "subject_digest": {
+      "$ref": "#/$defs/digest"
+    },
+    "token_id_digest": {
+      "$ref": "#/$defs/digest"
+    },
+    "verified_at": {
+      "$ref": "#/$defs/time"
+    }
+  },
+  "required": [
+    "method",
+    "verified_at",
+    "issuer",
+    "subject_digest",
+    "key_thumbprint",
+    "source_request_id",
+    "evidence_extensions"
+  ],
+  "title": "ActorAssertionVerificationEvidence",
+  "type": "object",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.actor-assertion-verification-evidence.v1"
+} as const;
+
+export const actorAssertionSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
+      "type": "string"
+    }
+  },
+  "$id": "https://omni.foundation/schemas/actor-assertion.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "actor": {
+      "additionalProperties": false,
+      "properties": {
+        "contract_version": {
+          "const": "1.0"
+        },
+        "execution_facts": {
+          "additionalProperties": false,
+          "properties": {
+            "contract_version": {
+              "const": "1.0"
+            },
+            "delegation": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "chain_digest": {
+                      "$ref": "#/$defs/digest"
+                    },
+                    "chain_refs": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "delegation_id": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "delegation_revision": {
+                            "$ref": "#/$defs/revision"
+                          },
+                          "state": {
+                            "enum": [
+                              "ACTIVE",
+                              "REVOKED",
+                              "DISABLED"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "delegation_id",
+                          "delegation_revision",
+                          "state"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 33,
+                      "minItems": 1,
+                      "type": "array",
+                      "uniqueItems": true
+                    },
+                    "leaf_delegation_id": {
+                      "$ref": "#/$defs/id"
+                    },
+                    "leaf_grant_digest": {
+                      "$ref": "#/$defs/digest"
+                    },
+                    "remaining_depth": {
+                      "maximum": 32,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "root_delegation_id": {
+                      "$ref": "#/$defs/id"
+                    }
+                  },
+                  "required": [
+                    "root_delegation_id",
+                    "leaf_delegation_id",
+                    "leaf_grant_digest",
+                    "remaining_depth",
+                    "chain_digest",
+                    "chain_refs"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "extensions": {
+              "$ref": "#/$defs/extensions"
+            },
+            "identity_epoch": {
+              "$ref": "#/$defs/revision"
+            },
+            "identity_revision": {
+              "$ref": "#/$defs/revision"
+            },
+            "principal_digest": {
+              "$ref": "#/$defs/digest"
+            },
+            "schema": {
+              "const": "omni.foundation.assertion-execution-facts.v1"
+            },
+            "session": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "session_epoch": {
+                      "$ref": "#/$defs/revision"
+                    },
+                    "session_id": {
+                      "$ref": "#/$defs/id"
+                    },
+                    "session_revision": {
+                      "$ref": "#/$defs/revision"
+                    },
+                    "state": {
+                      "enum": [
+                        "ACTIVE",
+                        "REVOKED",
+                        "DISABLED"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "session_id",
+                    "session_epoch",
+                    "session_revision",
+                    "state"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "schema",
+            "contract_version",
+            "principal_digest",
+            "session",
+            "delegation",
+            "identity_revision",
+            "identity_epoch",
+            "extensions"
+          ],
+          "type": "object"
+        },
+        "principal": {
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "actor_kind": {
+                    "const": "END_USER"
+                  }
+                },
+                "required": [
+                  "actor_kind"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "end_user": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "membership_id": {
+                        "$ref": "#/$defs/id"
+                      },
+                      "org_unit_ids": {
+                        "items": {
+                          "$ref": "#/$defs/id"
+                        },
+                        "maxItems": 256,
+                        "type": "array",
+                        "uniqueItems": true
+                      },
+                      "user_id": {
+                        "$ref": "#/$defs/id"
+                      }
+                    },
+                    "required": [
+                      "user_id",
+                      "membership_id",
+                      "org_unit_ids"
+                    ],
+                    "type": "object"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "actor_kind": {
+                    "const": "CALLER_ONLY"
+                  }
+                },
+                "required": [
+                  "actor_kind"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "end_user": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          ],
+          "properties": {
+            "actor_kind": {
+              "enum": [
+                "CALLER_ONLY",
+                "END_USER"
+              ]
+            },
+            "caller_id": {
+              "$ref": "#/$defs/id"
+            },
+            "client": {
+              "additionalProperties": false,
+              "properties": {
+                "client_id": {
+                  "$ref": "#/$defs/id"
+                },
+                "mapping_id": {
+                  "$ref": "#/$defs/id"
+                }
+              },
+              "required": [
+                "client_id",
+                "mapping_id"
+              ],
+              "type": "object"
+            },
+            "contract_version": {
+              "const": "1.0"
+            },
+            "end_user": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "membership_id": {
+                      "$ref": "#/$defs/id"
+                    },
+                    "org_unit_ids": {
+                      "items": {
+                        "$ref": "#/$defs/id"
+                      },
+                      "maxItems": 256,
+                      "type": "array",
+                      "uniqueItems": true
+                    },
+                    "user_id": {
+                      "$ref": "#/$defs/id"
+                    }
+                  },
+                  "required": [
+                    "user_id",
+                    "membership_id",
+                    "org_unit_ids"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "extensions": {
+              "$ref": "#/$defs/extensions"
+            },
+            "schema": {
+              "const": "omni.foundation.principal-context.v1"
+            },
+            "tenant_id": {
+              "$ref": "#/$defs/tenant_id"
+            }
+          },
+          "required": [
+            "schema",
+            "contract_version",
+            "tenant_id",
+            "caller_id",
+            "actor_kind",
+            "client",
+            "end_user",
+            "extensions"
+          ],
+          "type": "object"
+        },
+        "principal_digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "schema": {
+          "const": "omni.foundation.assertion-actor-context.v1"
+        }
+      },
+      "required": [
+        "schema",
+        "contract_version",
+        "principal",
+        "execution_facts",
+        "principal_digest"
+      ],
+      "type": "object"
+    },
+    "assertion_id": {
+      "$ref": "#/$defs/id"
+    },
+    "audience": {
+      "items": {
+        "$ref": "#/$defs/uri"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    },
+    "contract_version": {
+      "const": "1.0"
+    },
+    "expires_at": {
+      "$ref": "#/$defs/time"
+    },
+    "issued_at": {
+      "$ref": "#/$defs/time"
+    },
+    "issuer": {
+      "$ref": "#/$defs/uri"
+    },
+    "not_before": {
+      "$ref": "#/$defs/time"
+    },
+    "schema": {
+      "const": "omni.foundation.actor-assertion.v1"
+    },
+    "signatures": {
+      "items": {
+        "$ref": "#/$defs/jws"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "type": "array"
+    },
+    "verification_evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "auth_time": {
+          "$ref": "#/$defs/time"
+        },
+        "evidence_extensions": {
+          "$ref": "#/$defs/extensions"
+        },
+        "issuer": {
+          "$ref": "#/$defs/uri"
+        },
+        "key_thumbprint": {
+          "$ref": "#/$defs/thumbprint"
+        },
+        "method": {
+          "enum": [
+            "OIDC_USER",
+            "OAUTH_CLIENT",
+            "BFF_SESSION",
+            "DELEGATION",
+            "WORKLOAD"
+          ]
+        },
+        "source_request_id": {
+          "$ref": "#/$defs/request_id"
+        },
+        "subject_digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "token_id_digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "verified_at": {
+          "$ref": "#/$defs/time"
+        }
+      },
+      "required": [
+        "method",
+        "verified_at",
+        "issuer",
+        "subject_digest",
+        "key_thumbprint",
+        "source_request_id",
+        "evidence_extensions"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema",
+    "contract_version",
+    "assertion_id",
+    "issuer",
+    "audience",
+    "actor",
+    "issued_at",
+    "not_before",
+    "expires_at",
+    "verification_evidence",
+    "signatures"
+  ],
+  "title": "ActorAssertion",
+  "type": "object",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.actor-assertion.v1"
+} as const;
+
+export const actorContextSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
+      "type": "string"
+    }
+  },
+  "$id": "https://omni.foundation/schemas/actor-context.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "contract_version": {
+      "const": "1.0"
+    },
+    "execution": {
+      "additionalProperties": false,
+      "properties": {
+        "assertion_reference": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "actor_issuer": {
+                  "$ref": "#/$defs/uri"
+                },
+                "actor_issuer_key_thumbprint": {
+                  "$ref": "#/$defs/thumbprint"
+                },
+                "assertion_digest": {
+                  "$ref": "#/$defs/digest"
+                }
+              },
+              "required": [
+                "actor_issuer",
+                "actor_issuer_key_thumbprint",
+                "assertion_digest"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "contract_version": {
+          "const": "1.0"
+        },
+        "delegation": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "chain_digest": {
+                  "$ref": "#/$defs/digest"
+                },
+                "chain_refs": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "delegation_id": {
+                        "$ref": "#/$defs/id"
+                      },
+                      "delegation_revision": {
+                        "$ref": "#/$defs/revision"
+                      },
+                      "state": {
+                        "enum": [
+                          "ACTIVE",
+                          "REVOKED",
+                          "DISABLED"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "delegation_id",
+                      "delegation_revision",
+                      "state"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 33,
+                  "minItems": 1,
+                  "type": "array",
+                  "uniqueItems": true
+                },
+                "leaf_delegation_id": {
+                  "$ref": "#/$defs/id"
+                },
+                "leaf_grant_digest": {
+                  "$ref": "#/$defs/digest"
+                },
+                "remaining_depth": {
+                  "maximum": 32,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "root_delegation_id": {
+                  "$ref": "#/$defs/id"
+                }
+              },
+              "required": [
+                "root_delegation_id",
+                "leaf_delegation_id",
+                "leaf_grant_digest",
+                "remaining_depth",
+                "chain_digest",
+                "chain_refs"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
+        },
+        "identity_epoch": {
+          "$ref": "#/$defs/revision"
+        },
+        "identity_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "principal_digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "schema": {
+          "const": "omni.foundation.execution-context.v1"
+        },
+        "session": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "session_epoch": {
+                  "$ref": "#/$defs/revision"
+                },
+                "session_id": {
+                  "$ref": "#/$defs/id"
+                },
+                "session_revision": {
+                  "$ref": "#/$defs/revision"
+                },
+                "state": {
+                  "enum": [
+                    "ACTIVE",
+                    "REVOKED",
+                    "DISABLED"
+                  ]
+                }
+              },
+              "required": [
+                "session_id",
+                "session_epoch",
+                "session_revision",
+                "state"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "contract_version",
+        "principal_digest",
+        "session",
+        "delegation",
+        "assertion_reference",
+        "identity_revision",
+        "identity_epoch",
+        "extensions"
+      ],
+      "type": "object"
+    },
+    "execution_context_digest": {
+      "$ref": "#/$defs/digest"
+    },
+    "principal": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "actor_kind": {
+                "const": "END_USER"
+              }
+            },
+            "required": [
+              "actor_kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "end_user": {
+                "additionalProperties": false,
+                "properties": {
+                  "membership_id": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "org_unit_ids": {
+                    "items": {
+                      "$ref": "#/$defs/id"
+                    },
+                    "maxItems": 256,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "user_id": {
+                    "$ref": "#/$defs/id"
+                  }
+                },
+                "required": [
+                  "user_id",
+                  "membership_id",
+                  "org_unit_ids"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "actor_kind": {
+                "const": "CALLER_ONLY"
+              }
+            },
+            "required": [
+              "actor_kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "end_user": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "actor_kind": {
+          "enum": [
+            "CALLER_ONLY",
+            "END_USER"
+          ]
+        },
+        "caller_id": {
+          "$ref": "#/$defs/id"
+        },
+        "client": {
+          "additionalProperties": false,
+          "properties": {
+            "client_id": {
+              "$ref": "#/$defs/id"
+            },
+            "mapping_id": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "client_id",
+            "mapping_id"
+          ],
+          "type": "object"
+        },
+        "contract_version": {
+          "const": "1.0"
+        },
+        "end_user": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "membership_id": {
+                  "$ref": "#/$defs/id"
+                },
+                "org_unit_ids": {
+                  "items": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "maxItems": 256,
+                  "type": "array",
+                  "uniqueItems": true
+                },
+                "user_id": {
+                  "$ref": "#/$defs/id"
+                }
+              },
+              "required": [
+                "user_id",
+                "membership_id",
+                "org_unit_ids"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
+        },
+        "schema": {
+          "const": "omni.foundation.principal-context.v1"
+        },
+        "tenant_id": {
+          "$ref": "#/$defs/tenant_id"
+        }
+      },
+      "required": [
+        "schema",
+        "contract_version",
+        "tenant_id",
+        "caller_id",
+        "actor_kind",
+        "client",
+        "end_user",
+        "extensions"
+      ],
+      "type": "object"
+    },
+    "principal_digest": {
+      "$ref": "#/$defs/digest"
+    },
+    "schema": {
+      "const": "omni.foundation.actor-context.v1"
+    }
+  },
+  "required": [
+    "schema",
+    "contract_version",
+    "principal",
+    "execution",
+    "principal_digest",
+    "execution_context_digest"
+  ],
+  "title": "ActorContext",
+  "type": "object",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.actor-context.v1"
+} as const;
+
+export const apiDescriptorSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
       "type": "string"
     }
   },
@@ -1174,7 +3081,7 @@ export const apiDescriptorSchema = {
   ],
   "title": "ApiDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.api-descriptor.v1"
 } as const;
@@ -1194,6 +3101,21 @@ export const apiOperationSchema = {
     "digest": {
       "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
       "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
     },
     "id": {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
@@ -1311,6 +3233,18 @@ export const apiOperationSchema = {
       "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
       "type": "string"
     },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
     "resource_urn": {
       "maxLength": 512,
       "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
@@ -1329,9 +3263,21 @@ export const apiOperationSchema = {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
       "type": "string"
     },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
     "time": {
       "format": "date-time",
       "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
       "type": "string"
     }
   },
@@ -1377,7 +3323,7 @@ export const apiOperationSchema = {
   ],
   "title": "ApiOperation",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.api-operation.v1"
 } as const;
@@ -1397,6 +3343,21 @@ export const approvalRequestOperationSchema = {
     "digest": {
       "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
       "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
     },
     "id": {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
@@ -1514,6 +3475,18 @@ export const approvalRequestOperationSchema = {
       "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
       "type": "string"
     },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
     "resource_urn": {
       "maxLength": 512,
       "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
@@ -1532,9 +3505,21 @@ export const approvalRequestOperationSchema = {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
       "type": "string"
     },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
     "time": {
       "format": "date-time",
       "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
       "type": "string"
     }
   },
@@ -1559,12 +3544,12 @@ export const approvalRequestOperationSchema = {
   ],
   "title": "ApprovalRequestOperation",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.approval-request-operation.v1"
 } as const;
 
-export const commonTypesSchema = {
+export const assertionActorContextSchema = {
   "$defs": {
     "action_urn": {
       "maxLength": 512,
@@ -1579,6 +3564,21 @@ export const commonTypesSchema = {
     "digest": {
       "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
       "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
     },
     "id": {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
@@ -1696,6 +3696,18 @@ export const commonTypesSchema = {
       "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
       "type": "string"
     },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
     "resource_urn": {
       "maxLength": 512,
       "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
@@ -1714,9 +3726,866 @@ export const commonTypesSchema = {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
       "type": "string"
     },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
     "time": {
       "format": "date-time",
       "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
+      "type": "string"
+    }
+  },
+  "$id": "https://omni.foundation/schemas/assertion-actor-context.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "contract_version": {
+      "const": "1.0"
+    },
+    "execution_facts": {
+      "additionalProperties": false,
+      "properties": {
+        "contract_version": {
+          "const": "1.0"
+        },
+        "delegation": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "chain_digest": {
+                  "$ref": "#/$defs/digest"
+                },
+                "chain_refs": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "delegation_id": {
+                        "$ref": "#/$defs/id"
+                      },
+                      "delegation_revision": {
+                        "$ref": "#/$defs/revision"
+                      },
+                      "state": {
+                        "enum": [
+                          "ACTIVE",
+                          "REVOKED",
+                          "DISABLED"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "delegation_id",
+                      "delegation_revision",
+                      "state"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 33,
+                  "minItems": 1,
+                  "type": "array",
+                  "uniqueItems": true
+                },
+                "leaf_delegation_id": {
+                  "$ref": "#/$defs/id"
+                },
+                "leaf_grant_digest": {
+                  "$ref": "#/$defs/digest"
+                },
+                "remaining_depth": {
+                  "maximum": 32,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "root_delegation_id": {
+                  "$ref": "#/$defs/id"
+                }
+              },
+              "required": [
+                "root_delegation_id",
+                "leaf_delegation_id",
+                "leaf_grant_digest",
+                "remaining_depth",
+                "chain_digest",
+                "chain_refs"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
+        },
+        "identity_epoch": {
+          "$ref": "#/$defs/revision"
+        },
+        "identity_revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "principal_digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "schema": {
+          "const": "omni.foundation.assertion-execution-facts.v1"
+        },
+        "session": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "session_epoch": {
+                  "$ref": "#/$defs/revision"
+                },
+                "session_id": {
+                  "$ref": "#/$defs/id"
+                },
+                "session_revision": {
+                  "$ref": "#/$defs/revision"
+                },
+                "state": {
+                  "enum": [
+                    "ACTIVE",
+                    "REVOKED",
+                    "DISABLED"
+                  ]
+                }
+              },
+              "required": [
+                "session_id",
+                "session_epoch",
+                "session_revision",
+                "state"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "contract_version",
+        "principal_digest",
+        "session",
+        "delegation",
+        "identity_revision",
+        "identity_epoch",
+        "extensions"
+      ],
+      "type": "object"
+    },
+    "principal": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "actor_kind": {
+                "const": "END_USER"
+              }
+            },
+            "required": [
+              "actor_kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "end_user": {
+                "additionalProperties": false,
+                "properties": {
+                  "membership_id": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "org_unit_ids": {
+                    "items": {
+                      "$ref": "#/$defs/id"
+                    },
+                    "maxItems": 256,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "user_id": {
+                    "$ref": "#/$defs/id"
+                  }
+                },
+                "required": [
+                  "user_id",
+                  "membership_id",
+                  "org_unit_ids"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "actor_kind": {
+                "const": "CALLER_ONLY"
+              }
+            },
+            "required": [
+              "actor_kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "end_user": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "actor_kind": {
+          "enum": [
+            "CALLER_ONLY",
+            "END_USER"
+          ]
+        },
+        "caller_id": {
+          "$ref": "#/$defs/id"
+        },
+        "client": {
+          "additionalProperties": false,
+          "properties": {
+            "client_id": {
+              "$ref": "#/$defs/id"
+            },
+            "mapping_id": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "client_id",
+            "mapping_id"
+          ],
+          "type": "object"
+        },
+        "contract_version": {
+          "const": "1.0"
+        },
+        "end_user": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "membership_id": {
+                  "$ref": "#/$defs/id"
+                },
+                "org_unit_ids": {
+                  "items": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "maxItems": 256,
+                  "type": "array",
+                  "uniqueItems": true
+                },
+                "user_id": {
+                  "$ref": "#/$defs/id"
+                }
+              },
+              "required": [
+                "user_id",
+                "membership_id",
+                "org_unit_ids"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
+        },
+        "schema": {
+          "const": "omni.foundation.principal-context.v1"
+        },
+        "tenant_id": {
+          "$ref": "#/$defs/tenant_id"
+        }
+      },
+      "required": [
+        "schema",
+        "contract_version",
+        "tenant_id",
+        "caller_id",
+        "actor_kind",
+        "client",
+        "end_user",
+        "extensions"
+      ],
+      "type": "object"
+    },
+    "principal_digest": {
+      "$ref": "#/$defs/digest"
+    },
+    "schema": {
+      "const": "omni.foundation.assertion-actor-context.v1"
+    }
+  },
+  "required": [
+    "schema",
+    "contract_version",
+    "principal",
+    "execution_facts",
+    "principal_digest"
+  ],
+  "title": "AssertionActorContext",
+  "type": "object",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.assertion-actor-context.v1"
+} as const;
+
+export const assertionExecutionFactsSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
+      "type": "string"
+    }
+  },
+  "$id": "https://omni.foundation/schemas/assertion-execution-facts.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "contract_version": {
+      "const": "1.0"
+    },
+    "delegation": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "chain_digest": {
+              "$ref": "#/$defs/digest"
+            },
+            "chain_refs": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "delegation_id": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "delegation_revision": {
+                    "$ref": "#/$defs/revision"
+                  },
+                  "state": {
+                    "enum": [
+                      "ACTIVE",
+                      "REVOKED",
+                      "DISABLED"
+                    ]
+                  }
+                },
+                "required": [
+                  "delegation_id",
+                  "delegation_revision",
+                  "state"
+                ],
+                "type": "object"
+              },
+              "maxItems": 33,
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "leaf_delegation_id": {
+              "$ref": "#/$defs/id"
+            },
+            "leaf_grant_digest": {
+              "$ref": "#/$defs/digest"
+            },
+            "remaining_depth": {
+              "maximum": 32,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "root_delegation_id": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "root_delegation_id",
+            "leaf_delegation_id",
+            "leaf_grant_digest",
+            "remaining_depth",
+            "chain_digest",
+            "chain_refs"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "extensions": {
+      "$ref": "#/$defs/extensions"
+    },
+    "identity_epoch": {
+      "$ref": "#/$defs/revision"
+    },
+    "identity_revision": {
+      "$ref": "#/$defs/revision"
+    },
+    "principal_digest": {
+      "$ref": "#/$defs/digest"
+    },
+    "schema": {
+      "const": "omni.foundation.assertion-execution-facts.v1"
+    },
+    "session": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "session_epoch": {
+              "$ref": "#/$defs/revision"
+            },
+            "session_id": {
+              "$ref": "#/$defs/id"
+            },
+            "session_revision": {
+              "$ref": "#/$defs/revision"
+            },
+            "state": {
+              "enum": [
+                "ACTIVE",
+                "REVOKED",
+                "DISABLED"
+              ]
+            }
+          },
+          "required": [
+            "session_id",
+            "session_epoch",
+            "session_revision",
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema",
+    "contract_version",
+    "principal_digest",
+    "session",
+    "delegation",
+    "identity_revision",
+    "identity_epoch",
+    "extensions"
+  ],
+  "title": "AssertionExecutionFacts",
+  "type": "object",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.assertion-execution-facts.v1"
+} as const;
+
+export const commonTypesSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
       "type": "string"
     }
   },
@@ -1733,7 +4602,7 @@ export const commonTypesSchema = {
   ],
   "title": "CommonTypes",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.common-types.v1"
 } as const;
@@ -1873,6 +4742,21 @@ export const dataSchemaSchema = {
       "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
       "type": "string"
     },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
+    },
     "id": {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
       "type": "string"
@@ -1989,6 +4873,18 @@ export const dataSchemaSchema = {
       "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
       "type": "string"
     },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
     "resource_urn": {
       "maxLength": 512,
       "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
@@ -2007,9 +4903,21 @@ export const dataSchemaSchema = {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
       "type": "string"
     },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
     "time": {
       "format": "date-time",
       "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
       "type": "string"
     }
   },
@@ -2030,12 +4938,12 @@ export const dataSchemaSchema = {
   ],
   "title": "DataSchema",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.data-schema.v1"
 } as const;
 
-export const effectiveActionDescriptorSchema = {
+export const delegationGrantSchema = {
   "$defs": {
     "action_urn": {
       "maxLength": 512,
@@ -2050,6 +4958,21 @@ export const effectiveActionDescriptorSchema = {
     "digest": {
       "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
       "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
     },
     "id": {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
@@ -2167,6 +5090,18 @@ export const effectiveActionDescriptorSchema = {
       "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
       "type": "string"
     },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
     "resource_urn": {
       "maxLength": 512,
       "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
@@ -2185,9 +5120,436 @@ export const effectiveActionDescriptorSchema = {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
       "type": "string"
     },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
     "time": {
       "format": "date-time",
       "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
+      "type": "string"
+    }
+  },
+  "$id": "https://omni.foundation/schemas/delegation-grant.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "field_projection": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "field_projection"
+        ]
+      },
+      "then": {
+        "properties": {
+          "field_projection_digest": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "field_projection": {
+            "not": {
+              "type": "null"
+            }
+          }
+        },
+        "required": [
+          "field_projection"
+        ]
+      },
+      "then": {
+        "properties": {
+          "field_projection_digest": {
+            "$ref": "#/$defs/digest"
+          }
+        }
+      }
+    }
+  ],
+  "properties": {
+    "allowed_actions": {
+      "items": {
+        "$ref": "#/$defs/action_urn"
+      },
+      "maxItems": 256,
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    },
+    "allowed_resource_types": {
+      "items": {
+        "$ref": "#/$defs/resource_urn"
+      },
+      "maxItems": 256,
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    },
+    "audience": {
+      "items": {
+        "$ref": "#/$defs/uri"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    },
+    "caller_id": {
+      "$ref": "#/$defs/id"
+    },
+    "contract_version": {
+      "const": "1.0"
+    },
+    "data_scope": {
+      "description": "Full DataScope is UNCOVERED until S05; S03 accepts null only.",
+      "type": "null"
+    },
+    "data_scope_digest": {
+      "type": "null"
+    },
+    "delegate_principal_digest": {
+      "$ref": "#/$defs/digest"
+    },
+    "delegate_workload_id": {
+      "$ref": "#/$defs/id"
+    },
+    "delegation_id": {
+      "$ref": "#/$defs/id"
+    },
+    "expires_at": {
+      "$ref": "#/$defs/time"
+    },
+    "field_projection": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "fields": {
+              "items": {
+                "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
+                "type": "string"
+              },
+              "maxItems": 256,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            }
+          },
+          "required": [
+            "fields"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "field_projection_digest": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/digest"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "grant_digest": {
+      "$ref": "#/$defs/digest"
+    },
+    "grantor_principal_digest": {
+      "$ref": "#/$defs/digest"
+    },
+    "identity_revision": {
+      "$ref": "#/$defs/revision"
+    },
+    "issuer": {
+      "$ref": "#/$defs/uri"
+    },
+    "max_remaining_depth": {
+      "maximum": 32,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "not_before": {
+      "$ref": "#/$defs/time"
+    },
+    "parent_delegation_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "policy_revision": {
+      "$ref": "#/$defs/revision"
+    },
+    "proofs": {
+      "items": {
+        "$ref": "#/$defs/jws"
+      },
+      "maxItems": 8,
+      "minItems": 1,
+      "type": "array"
+    },
+    "resource_constraints": {
+      "description": "Full PolicyExpr is UNCOVERED until S05; S03 accepts null only.",
+      "type": "null"
+    },
+    "schema": {
+      "const": "omni.foundation.delegation-grant.v1"
+    },
+    "tenant_id": {
+      "$ref": "#/$defs/tenant_id"
+    }
+  },
+  "required": [
+    "schema",
+    "contract_version",
+    "tenant_id",
+    "caller_id",
+    "delegation_id",
+    "parent_delegation_id",
+    "issuer",
+    "grantor_principal_digest",
+    "delegate_workload_id",
+    "delegate_principal_digest",
+    "audience",
+    "allowed_actions",
+    "allowed_resource_types",
+    "resource_constraints",
+    "data_scope",
+    "data_scope_digest",
+    "field_projection",
+    "field_projection_digest",
+    "not_before",
+    "expires_at",
+    "max_remaining_depth",
+    "identity_revision",
+    "policy_revision",
+    "grant_digest",
+    "proofs"
+  ],
+  "title": "DelegationGrant",
+  "type": "object",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.delegation-grant.v1"
+} as const;
+
+export const effectiveActionDescriptorSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
       "type": "string"
     }
   },
@@ -2328,7 +5690,7 @@ export const effectiveActionDescriptorSchema = {
   ],
   "title": "EffectiveActionDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.effective-action-descriptor.v1"
 } as const;
@@ -2348,6 +5710,21 @@ export const environmentBindingSchema = {
     "digest": {
       "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
       "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
     },
     "id": {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
@@ -2465,6 +5842,18 @@ export const environmentBindingSchema = {
       "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
       "type": "string"
     },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
     "resource_urn": {
       "maxLength": 512,
       "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
@@ -2483,9 +5872,21 @@ export const environmentBindingSchema = {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
       "type": "string"
     },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
     "time": {
       "format": "date-time",
       "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
       "type": "string"
     }
   },
@@ -2534,7 +5935,7 @@ export const environmentBindingSchema = {
   ],
   "title": "EnvironmentBinding",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.environment-binding.v1"
 } as const;
@@ -2674,6 +6075,21 @@ export const eventDescriptorSchema = {
       "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
       "type": "string"
     },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
+    },
     "id": {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
       "type": "string"
@@ -2790,6 +6206,18 @@ export const eventDescriptorSchema = {
       "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
       "type": "string"
     },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
     "resource_urn": {
       "maxLength": 512,
       "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
@@ -2808,9 +6236,21 @@ export const eventDescriptorSchema = {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
       "type": "string"
     },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
     "time": {
       "format": "date-time",
       "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
       "type": "string"
     }
   },
@@ -2850,7 +6290,7 @@ export const eventDescriptorSchema = {
   ],
   "title": "EventDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.event-descriptor.v1"
 } as const;
@@ -2981,12 +6421,12 @@ export const eventSchemaSchema = {
   "$ref": "#/$defs/SchemaNode",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "EventSchema",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.event-schema.v1"
 } as const;
 
-export const hookDescriptorSchema = {
+export const executionContextSchema = {
   "$defs": {
     "action_urn": {
       "maxLength": 512,
@@ -3001,6 +6441,21 @@ export const hookDescriptorSchema = {
     "digest": {
       "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
       "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
     },
     "id": {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
@@ -3118,6 +6573,18 @@ export const hookDescriptorSchema = {
       "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
       "type": "string"
     },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
     "resource_urn": {
       "maxLength": 512,
       "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
@@ -3136,9 +6603,633 @@ export const hookDescriptorSchema = {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
       "type": "string"
     },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
     "time": {
       "format": "date-time",
       "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
+      "type": "string"
+    }
+  },
+  "$id": "https://omni.foundation/schemas/execution-context.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "assertion_reference": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "actor_issuer": {
+              "$ref": "#/$defs/uri"
+            },
+            "actor_issuer_key_thumbprint": {
+              "$ref": "#/$defs/thumbprint"
+            },
+            "assertion_digest": {
+              "$ref": "#/$defs/digest"
+            }
+          },
+          "required": [
+            "actor_issuer",
+            "actor_issuer_key_thumbprint",
+            "assertion_digest"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "contract_version": {
+      "const": "1.0"
+    },
+    "delegation": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "chain_digest": {
+              "$ref": "#/$defs/digest"
+            },
+            "chain_refs": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "delegation_id": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "delegation_revision": {
+                    "$ref": "#/$defs/revision"
+                  },
+                  "state": {
+                    "enum": [
+                      "ACTIVE",
+                      "REVOKED",
+                      "DISABLED"
+                    ]
+                  }
+                },
+                "required": [
+                  "delegation_id",
+                  "delegation_revision",
+                  "state"
+                ],
+                "type": "object"
+              },
+              "maxItems": 33,
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "leaf_delegation_id": {
+              "$ref": "#/$defs/id"
+            },
+            "leaf_grant_digest": {
+              "$ref": "#/$defs/digest"
+            },
+            "remaining_depth": {
+              "maximum": 32,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "root_delegation_id": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "root_delegation_id",
+            "leaf_delegation_id",
+            "leaf_grant_digest",
+            "remaining_depth",
+            "chain_digest",
+            "chain_refs"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "extensions": {
+      "$ref": "#/$defs/extensions"
+    },
+    "identity_epoch": {
+      "$ref": "#/$defs/revision"
+    },
+    "identity_revision": {
+      "$ref": "#/$defs/revision"
+    },
+    "principal_digest": {
+      "$ref": "#/$defs/digest"
+    },
+    "schema": {
+      "const": "omni.foundation.execution-context.v1"
+    },
+    "session": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "session_epoch": {
+              "$ref": "#/$defs/revision"
+            },
+            "session_id": {
+              "$ref": "#/$defs/id"
+            },
+            "session_revision": {
+              "$ref": "#/$defs/revision"
+            },
+            "state": {
+              "enum": [
+                "ACTIVE",
+                "REVOKED",
+                "DISABLED"
+              ]
+            }
+          },
+          "required": [
+            "session_id",
+            "session_epoch",
+            "session_revision",
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema",
+    "contract_version",
+    "principal_digest",
+    "session",
+    "delegation",
+    "assertion_reference",
+    "identity_revision",
+    "identity_epoch",
+    "extensions"
+  ],
+  "title": "ExecutionContext",
+  "type": "object",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.execution-context.v1"
+} as const;
+
+export const externalSubjectSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
+      "type": "string"
+    }
+  },
+  "$id": "https://omni.foundation/schemas/external-subject.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "issuer": {
+      "$ref": "#/$defs/uri"
+    },
+    "subject": {
+      "maxLength": 512,
+      "minLength": 1,
+      "pattern": "^(?!.*[\\r\\n])(?:[^\\x00-\\x1f\\x7f]|[\\x20])*$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "issuer",
+    "subject"
+  ],
+  "title": "ExternalSubject",
+  "type": "object",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.external-subject.v1"
+} as const;
+
+export const fieldProjectionSchema = {
+  "$id": "https://omni.foundation/schemas/field-projection.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "fields": {
+      "items": {
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
+        "type": "string"
+      },
+      "maxItems": 256,
+      "type": "array",
+      "uniqueItems": true,
+      "x-unordered": true
+    }
+  },
+  "required": [
+    "fields"
+  ],
+  "title": "FieldProjection",
+  "type": "object",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.field-projection.v1"
+} as const;
+
+export const hookDescriptorSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
       "type": "string"
     }
   },
@@ -3231,7 +7322,7 @@ export const hookDescriptorSchema = {
   ],
   "title": "HookDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.hook-descriptor.v1"
 } as const;
@@ -3251,6 +7342,21 @@ export const manifestSetSchema = {
     "digest": {
       "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
       "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
     },
     "id": {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
@@ -3368,6 +7474,18 @@ export const manifestSetSchema = {
       "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
       "type": "string"
     },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
     "resource_urn": {
       "maxLength": 512,
       "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
@@ -3386,9 +7504,21 @@ export const manifestSetSchema = {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
       "type": "string"
     },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
     "time": {
       "format": "date-time",
       "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
       "type": "string"
     }
   },
@@ -3445,7 +7575,7 @@ export const manifestSetSchema = {
   ],
   "title": "ManifestSet",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.manifest-set.v1"
 } as const;
@@ -3585,6 +7715,21 @@ export const manifestSchema = {
       "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
       "type": "string"
     },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
+    },
     "id": {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
       "type": "string"
@@ -3701,6 +7846,18 @@ export const manifestSchema = {
       "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
       "type": "string"
     },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
     "resource_urn": {
       "maxLength": 512,
       "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
@@ -3719,9 +7876,21 @@ export const manifestSchema = {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
       "type": "string"
     },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
     "time": {
       "format": "date-time",
       "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
       "type": "string"
     }
   },
@@ -4510,7 +8679,7 @@ export const manifestSchema = {
   ],
   "title": "Manifest",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.manifest.v1"
 } as const;
@@ -4569,7 +8738,7 @@ export const microfrontendCSPSchema = {
   ],
   "title": "MicrofrontendCSP",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.microfrontend-csp.v1"
 } as const;
@@ -4589,6 +8758,21 @@ export const microfrontendDescriptorSchema = {
     "digest": {
       "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
       "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
     },
     "id": {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
@@ -4706,6 +8890,18 @@ export const microfrontendDescriptorSchema = {
       "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
       "type": "string"
     },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
     "resource_urn": {
       "maxLength": 512,
       "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
@@ -4724,9 +8920,21 @@ export const microfrontendDescriptorSchema = {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
       "type": "string"
     },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
     "time": {
       "format": "date-time",
       "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
       "type": "string"
     }
   },
@@ -4831,7 +9039,7 @@ export const microfrontendDescriptorSchema = {
   ],
   "title": "MicrofrontendDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.microfrontend-descriptor.v1"
 } as const;
@@ -4851,6 +9059,21 @@ export const namespaceOwnershipSchema = {
     "digest": {
       "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
       "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
     },
     "id": {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
@@ -4968,6 +9191,18 @@ export const namespaceOwnershipSchema = {
       "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
       "type": "string"
     },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
     "resource_urn": {
       "maxLength": 512,
       "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
@@ -4986,9 +9221,21 @@ export const namespaceOwnershipSchema = {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
       "type": "string"
     },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
     "time": {
       "format": "date-time",
       "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
       "type": "string"
     }
   },
@@ -5078,9 +9325,357 @@ export const namespaceOwnershipSchema = {
   ],
   "title": "NamespaceOwnership",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.namespace-ownership.v1"
+} as const;
+
+export const principalContextSchema = {
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
+      "type": "string"
+    }
+  },
+  "$id": "https://omni.foundation/schemas/principal-context.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "actor_kind": {
+            "const": "END_USER"
+          }
+        },
+        "required": [
+          "actor_kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "end_user": {
+            "additionalProperties": false,
+            "properties": {
+              "membership_id": {
+                "$ref": "#/$defs/id"
+              },
+              "org_unit_ids": {
+                "items": {
+                  "$ref": "#/$defs/id"
+                },
+                "maxItems": 256,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "user_id": {
+                "$ref": "#/$defs/id"
+              }
+            },
+            "required": [
+              "user_id",
+              "membership_id",
+              "org_unit_ids"
+            ],
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "actor_kind": {
+            "const": "CALLER_ONLY"
+          }
+        },
+        "required": [
+          "actor_kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "end_user": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ],
+  "properties": {
+    "actor_kind": {
+      "enum": [
+        "CALLER_ONLY",
+        "END_USER"
+      ]
+    },
+    "caller_id": {
+      "$ref": "#/$defs/id"
+    },
+    "client": {
+      "additionalProperties": false,
+      "properties": {
+        "client_id": {
+          "$ref": "#/$defs/id"
+        },
+        "mapping_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "client_id",
+        "mapping_id"
+      ],
+      "type": "object"
+    },
+    "contract_version": {
+      "const": "1.0"
+    },
+    "end_user": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "membership_id": {
+              "$ref": "#/$defs/id"
+            },
+            "org_unit_ids": {
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "maxItems": 256,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "user_id": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "user_id",
+            "membership_id",
+            "org_unit_ids"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "extensions": {
+      "$ref": "#/$defs/extensions"
+    },
+    "schema": {
+      "const": "omni.foundation.principal-context.v1"
+    },
+    "tenant_id": {
+      "$ref": "#/$defs/tenant_id"
+    }
+  },
+  "required": [
+    "schema",
+    "contract_version",
+    "tenant_id",
+    "caller_id",
+    "actor_kind",
+    "client",
+    "end_user",
+    "extensions"
+  ],
+  "title": "PrincipalContext",
+  "type": "object",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.principal-context.v1"
 } as const;
 
 export const problemSchema = {
@@ -5243,7 +9838,7 @@ export const problemSchema = {
   ],
   "title": "Problem",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.problem.v1"
 } as const;
@@ -5272,7 +9867,7 @@ export const reconciliationDescriptorSchema = {
   ],
   "title": "ReconciliationDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.reconciliation-descriptor.v1"
 } as const;
@@ -5356,7 +9951,7 @@ export const registrationFactsSchema = {
   ],
   "title": "RegistrationFacts",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.registration-facts.v1"
 } as const;
@@ -5395,7 +9990,7 @@ export const resourceAttributeSchema = {
   ],
   "title": "ResourceAttribute",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.resource-attribute.v1"
 } as const;
@@ -5415,6 +10010,21 @@ export const resourceDescriptorSchema = {
     "digest": {
       "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
       "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
     },
     "id": {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
@@ -5532,6 +10142,18 @@ export const resourceDescriptorSchema = {
       "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
       "type": "string"
     },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
     "resource_urn": {
       "maxLength": 512,
       "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
@@ -5550,9 +10172,21 @@ export const resourceDescriptorSchema = {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
       "type": "string"
     },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
     "time": {
       "format": "date-time",
       "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
       "type": "string"
     }
   },
@@ -5623,7 +10257,7 @@ export const resourceDescriptorSchema = {
   ],
   "title": "ResourceDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.resource-descriptor.v1"
 } as const;
@@ -5667,7 +10301,7 @@ export const sdkRequirementSchema = {
   ],
   "title": "SdkRequirement",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.sdk-requirement.v1"
 } as const;
@@ -5687,6 +10321,21 @@ export const usageMeterDescriptorSchema = {
     "digest": {
       "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
       "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
     },
     "id": {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
@@ -5804,6 +10453,18 @@ export const usageMeterDescriptorSchema = {
       "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
       "type": "string"
     },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
     "resource_urn": {
       "maxLength": 512,
       "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
@@ -5822,9 +10483,21 @@ export const usageMeterDescriptorSchema = {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
       "type": "string"
     },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
     "time": {
       "format": "date-time",
       "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
       "type": "string"
     }
   },
@@ -5878,7 +10551,7 @@ export const usageMeterDescriptorSchema = {
   ],
   "title": "UsageMeterDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.usage-meter-descriptor.v1"
 } as const;
@@ -5898,6 +10571,21 @@ export const workloadDescriptorSchema = {
     "digest": {
       "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
       "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
     },
     "id": {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
@@ -6015,6 +10703,18 @@ export const workloadDescriptorSchema = {
       "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
       "type": "string"
     },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
     "resource_urn": {
       "maxLength": 512,
       "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
@@ -6033,9 +10733,21 @@ export const workloadDescriptorSchema = {
       "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
       "type": "string"
     },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
     "time": {
       "format": "date-time",
       "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
       "type": "string"
     }
   },
@@ -6080,7 +10792,7 @@ export const workloadDescriptorSchema = {
   ],
   "title": "WorkloadDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.workload-descriptor.v1"
 } as const;
@@ -6125,7 +10837,7 @@ export const workloadRegistrationDescriptorPreimageSchema = {
   ],
   "title": "WorkloadRegistrationDescriptorPreimage",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.workload-registration-descriptor-preimage.v1"
 } as const;
@@ -6186,28 +10898,39 @@ export const workloadRegistrationDescriptorSchema = {
   ],
   "title": "WorkloadRegistrationDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:38711c475a68858e7d4c3ced0b36e3d71a822966e9f522ef740451b99b66cac8",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.workload-registration-descriptor.v1"
 } as const;
 
 export const schemasByPath = {
   "json-schema/action-descriptor.json": actionDescriptorSchema,
+  "json-schema/actor-assertion-reference.json": actorAssertionReferenceSchema,
+  "json-schema/actor-assertion-verification-evidence.json": actorAssertionVerificationEvidenceSchema,
+  "json-schema/actor-assertion.json": actorAssertionSchema,
+  "json-schema/actor-context.json": actorContextSchema,
   "json-schema/api-descriptor.json": apiDescriptorSchema,
   "json-schema/api-operation.json": apiOperationSchema,
   "json-schema/approval-request-operation.json": approvalRequestOperationSchema,
+  "json-schema/assertion-actor-context.json": assertionActorContextSchema,
+  "json-schema/assertion-execution-facts.json": assertionExecutionFactsSchema,
   "json-schema/common-types.json": commonTypesSchema,
   "json-schema/data-schema.json": dataSchemaSchema,
+  "json-schema/delegation-grant.json": delegationGrantSchema,
   "json-schema/effective-action-descriptor.json": effectiveActionDescriptorSchema,
   "json-schema/environment-binding.json": environmentBindingSchema,
   "json-schema/event-descriptor.json": eventDescriptorSchema,
   "json-schema/event-schema.json": eventSchemaSchema,
+  "json-schema/execution-context.json": executionContextSchema,
+  "json-schema/external-subject.json": externalSubjectSchema,
+  "json-schema/field-projection.json": fieldProjectionSchema,
   "json-schema/hook-descriptor.json": hookDescriptorSchema,
   "json-schema/manifest-set.json": manifestSetSchema,
   "json-schema/manifest.json": manifestSchema,
   "json-schema/microfrontend-csp.json": microfrontendCSPSchema,
   "json-schema/microfrontend-descriptor.json": microfrontendDescriptorSchema,
   "json-schema/namespace-ownership.json": namespaceOwnershipSchema,
+  "json-schema/principal-context.json": principalContextSchema,
   "json-schema/problem.json": problemSchema,
   "json-schema/reconciliation-descriptor.json": reconciliationDescriptorSchema,
   "json-schema/registration-facts.json": registrationFactsSchema,
@@ -6222,21 +10945,32 @@ export const schemasByPath = {
 
 export const schemasByTitle = {
   "ActionDescriptor": actionDescriptorSchema,
+  "ActorAssertionReference": actorAssertionReferenceSchema,
+  "ActorAssertionVerificationEvidence": actorAssertionVerificationEvidenceSchema,
+  "ActorAssertion": actorAssertionSchema,
+  "ActorContext": actorContextSchema,
   "ApiDescriptor": apiDescriptorSchema,
   "ApiOperation": apiOperationSchema,
   "ApprovalRequestOperation": approvalRequestOperationSchema,
+  "AssertionActorContext": assertionActorContextSchema,
+  "AssertionExecutionFacts": assertionExecutionFactsSchema,
   "CommonTypes": commonTypesSchema,
   "DataSchema": dataSchemaSchema,
+  "DelegationGrant": delegationGrantSchema,
   "EffectiveActionDescriptor": effectiveActionDescriptorSchema,
   "EnvironmentBinding": environmentBindingSchema,
   "EventDescriptor": eventDescriptorSchema,
   "EventSchema": eventSchemaSchema,
+  "ExecutionContext": executionContextSchema,
+  "ExternalSubject": externalSubjectSchema,
+  "FieldProjection": fieldProjectionSchema,
   "HookDescriptor": hookDescriptorSchema,
   "ManifestSet": manifestSetSchema,
   "Manifest": manifestSchema,
   "MicrofrontendCSP": microfrontendCSPSchema,
   "MicrofrontendDescriptor": microfrontendDescriptorSchema,
   "NamespaceOwnership": namespaceOwnershipSchema,
+  "PrincipalContext": principalContextSchema,
   "Problem": problemSchema,
   "ReconciliationDescriptor": reconciliationDescriptorSchema,
   "RegistrationFacts": registrationFactsSchema,
@@ -6261,6 +10995,150 @@ export type ActionDescriptor = {
   readonly "request_schema": ActionDescriptorDigest;
   readonly "resource_type": ActionDescriptorResourceUrn;
   readonly "side_effect": boolean;
+};
+
+export type ActorAssertionReference = {
+  readonly "actor_issuer": ActorAssertionReferenceUri;
+  readonly "actor_issuer_key_thumbprint": ActorAssertionReferenceThumbprint;
+  readonly "assertion_digest": ActorAssertionReferenceDigest;
+};
+
+export type ActorAssertionVerificationEvidence = {
+  readonly "auth_time"?: ActorAssertionVerificationEvidenceTime;
+  readonly "evidence_extensions": ActorAssertionVerificationEvidenceExtensions;
+  readonly "issuer": ActorAssertionVerificationEvidenceUri;
+  readonly "key_thumbprint": ActorAssertionVerificationEvidenceThumbprint;
+  readonly "method": "OIDC_USER" | "OAUTH_CLIENT" | "BFF_SESSION" | "DELEGATION" | "WORKLOAD";
+  readonly "source_request_id": ActorAssertionVerificationEvidenceRequestId;
+  readonly "subject_digest": ActorAssertionVerificationEvidenceDigest;
+  readonly "token_id_digest"?: ActorAssertionVerificationEvidenceDigest;
+  readonly "verified_at": ActorAssertionVerificationEvidenceTime;
+};
+
+export type ActorAssertion = {
+  readonly "actor": {
+  readonly "contract_version": "1.0";
+  readonly "execution_facts": {
+  readonly "contract_version": "1.0";
+  readonly "delegation": ({
+  readonly "chain_digest": ActorAssertionDigest;
+  readonly "chain_refs": ReadonlyArray<{
+  readonly "delegation_id": ActorAssertionId;
+  readonly "delegation_revision": ActorAssertionRevision;
+  readonly "state": "ACTIVE" | "REVOKED" | "DISABLED";
+}>;
+  readonly "leaf_delegation_id": ActorAssertionId;
+  readonly "leaf_grant_digest": ActorAssertionDigest;
+  readonly "remaining_depth": number;
+  readonly "root_delegation_id": ActorAssertionId;
+}) | null;
+  readonly "extensions": ActorAssertionExtensions;
+  readonly "identity_epoch": ActorAssertionRevision;
+  readonly "identity_revision": ActorAssertionRevision;
+  readonly "principal_digest": ActorAssertionDigest;
+  readonly "schema": "omni.foundation.assertion-execution-facts.v1";
+  readonly "session": ({
+  readonly "session_epoch": ActorAssertionRevision;
+  readonly "session_id": ActorAssertionId;
+  readonly "session_revision": ActorAssertionRevision;
+  readonly "state": "ACTIVE" | "REVOKED" | "DISABLED";
+}) | null;
+};
+  readonly "principal": ({
+  readonly "actor_kind": "CALLER_ONLY" | "END_USER";
+  readonly "caller_id": ActorAssertionId;
+  readonly "client": {
+  readonly "client_id": ActorAssertionId;
+  readonly "mapping_id": ActorAssertionId;
+};
+  readonly "contract_version": "1.0";
+  readonly "end_user": {
+  readonly "membership_id": ActorAssertionId;
+  readonly "org_unit_ids": ReadonlyArray<ActorAssertionId>;
+  readonly "user_id": ActorAssertionId;
+} | null;
+  readonly "extensions": ActorAssertionExtensions;
+  readonly "schema": "omni.foundation.principal-context.v1";
+  readonly "tenant_id": ActorAssertionTenantId;
+});
+  readonly "principal_digest": ActorAssertionDigest;
+  readonly "schema": "omni.foundation.assertion-actor-context.v1";
+};
+  readonly "assertion_id": ActorAssertionId;
+  readonly "audience": ReadonlyArray<ActorAssertionUri>;
+  readonly "contract_version": "1.0";
+  readonly "expires_at": ActorAssertionTime;
+  readonly "issued_at": ActorAssertionTime;
+  readonly "issuer": ActorAssertionUri;
+  readonly "not_before": ActorAssertionTime;
+  readonly "schema": "omni.foundation.actor-assertion.v1";
+  readonly "signatures": ReadonlyArray<ActorAssertionJws>;
+  readonly "verification_evidence": {
+  readonly "auth_time"?: ActorAssertionTime;
+  readonly "evidence_extensions": ActorAssertionExtensions;
+  readonly "issuer": ActorAssertionUri;
+  readonly "key_thumbprint": ActorAssertionThumbprint;
+  readonly "method": "OIDC_USER" | "OAUTH_CLIENT" | "BFF_SESSION" | "DELEGATION" | "WORKLOAD";
+  readonly "source_request_id": ActorAssertionRequestId;
+  readonly "subject_digest": ActorAssertionDigest;
+  readonly "token_id_digest"?: ActorAssertionDigest;
+  readonly "verified_at": ActorAssertionTime;
+};
+};
+
+export type ActorContext = {
+  readonly "contract_version": "1.0";
+  readonly "execution": {
+  readonly "assertion_reference": {
+  readonly "actor_issuer": ActorContextUri;
+  readonly "actor_issuer_key_thumbprint": ActorContextThumbprint;
+  readonly "assertion_digest": ActorContextDigest;
+} | null;
+  readonly "contract_version": "1.0";
+  readonly "delegation": ({
+  readonly "chain_digest": ActorContextDigest;
+  readonly "chain_refs": ReadonlyArray<{
+  readonly "delegation_id": ActorContextId;
+  readonly "delegation_revision": ActorContextRevision;
+  readonly "state": "ACTIVE" | "REVOKED" | "DISABLED";
+}>;
+  readonly "leaf_delegation_id": ActorContextId;
+  readonly "leaf_grant_digest": ActorContextDigest;
+  readonly "remaining_depth": number;
+  readonly "root_delegation_id": ActorContextId;
+}) | null;
+  readonly "extensions": ActorContextExtensions;
+  readonly "identity_epoch": ActorContextRevision;
+  readonly "identity_revision": ActorContextRevision;
+  readonly "principal_digest": ActorContextDigest;
+  readonly "schema": "omni.foundation.execution-context.v1";
+  readonly "session": ({
+  readonly "session_epoch": ActorContextRevision;
+  readonly "session_id": ActorContextId;
+  readonly "session_revision": ActorContextRevision;
+  readonly "state": "ACTIVE" | "REVOKED" | "DISABLED";
+}) | null;
+};
+  readonly "execution_context_digest": ActorContextDigest;
+  readonly "principal": ({
+  readonly "actor_kind": "CALLER_ONLY" | "END_USER";
+  readonly "caller_id": ActorContextId;
+  readonly "client": {
+  readonly "client_id": ActorContextId;
+  readonly "mapping_id": ActorContextId;
+};
+  readonly "contract_version": "1.0";
+  readonly "end_user": {
+  readonly "membership_id": ActorContextId;
+  readonly "org_unit_ids": ReadonlyArray<ActorContextId>;
+  readonly "user_id": ActorContextId;
+} | null;
+  readonly "extensions": ActorContextExtensions;
+  readonly "schema": "omni.foundation.principal-context.v1";
+  readonly "tenant_id": ActorContextTenantId;
+});
+  readonly "principal_digest": ActorContextDigest;
+  readonly "schema": "omni.foundation.actor-context.v1";
 };
 
 export type ApiDescriptor = {
@@ -6293,6 +11171,82 @@ export type ApprovalRequestOperation = {
   readonly "target_scope_digest": ApprovalRequestOperationDigest;
 };
 
+export type AssertionActorContext = {
+  readonly "contract_version": "1.0";
+  readonly "execution_facts": {
+  readonly "contract_version": "1.0";
+  readonly "delegation": ({
+  readonly "chain_digest": AssertionActorContextDigest;
+  readonly "chain_refs": ReadonlyArray<{
+  readonly "delegation_id": AssertionActorContextId;
+  readonly "delegation_revision": AssertionActorContextRevision;
+  readonly "state": "ACTIVE" | "REVOKED" | "DISABLED";
+}>;
+  readonly "leaf_delegation_id": AssertionActorContextId;
+  readonly "leaf_grant_digest": AssertionActorContextDigest;
+  readonly "remaining_depth": number;
+  readonly "root_delegation_id": AssertionActorContextId;
+}) | null;
+  readonly "extensions": AssertionActorContextExtensions;
+  readonly "identity_epoch": AssertionActorContextRevision;
+  readonly "identity_revision": AssertionActorContextRevision;
+  readonly "principal_digest": AssertionActorContextDigest;
+  readonly "schema": "omni.foundation.assertion-execution-facts.v1";
+  readonly "session": ({
+  readonly "session_epoch": AssertionActorContextRevision;
+  readonly "session_id": AssertionActorContextId;
+  readonly "session_revision": AssertionActorContextRevision;
+  readonly "state": "ACTIVE" | "REVOKED" | "DISABLED";
+}) | null;
+};
+  readonly "principal": ({
+  readonly "actor_kind": "CALLER_ONLY" | "END_USER";
+  readonly "caller_id": AssertionActorContextId;
+  readonly "client": {
+  readonly "client_id": AssertionActorContextId;
+  readonly "mapping_id": AssertionActorContextId;
+};
+  readonly "contract_version": "1.0";
+  readonly "end_user": {
+  readonly "membership_id": AssertionActorContextId;
+  readonly "org_unit_ids": ReadonlyArray<AssertionActorContextId>;
+  readonly "user_id": AssertionActorContextId;
+} | null;
+  readonly "extensions": AssertionActorContextExtensions;
+  readonly "schema": "omni.foundation.principal-context.v1";
+  readonly "tenant_id": AssertionActorContextTenantId;
+});
+  readonly "principal_digest": AssertionActorContextDigest;
+  readonly "schema": "omni.foundation.assertion-actor-context.v1";
+};
+
+export type AssertionExecutionFacts = {
+  readonly "contract_version": "1.0";
+  readonly "delegation": ({
+  readonly "chain_digest": AssertionExecutionFactsDigest;
+  readonly "chain_refs": ReadonlyArray<{
+  readonly "delegation_id": AssertionExecutionFactsId;
+  readonly "delegation_revision": AssertionExecutionFactsRevision;
+  readonly "state": "ACTIVE" | "REVOKED" | "DISABLED";
+}>;
+  readonly "leaf_delegation_id": AssertionExecutionFactsId;
+  readonly "leaf_grant_digest": AssertionExecutionFactsDigest;
+  readonly "remaining_depth": number;
+  readonly "root_delegation_id": AssertionExecutionFactsId;
+}) | null;
+  readonly "extensions": AssertionExecutionFactsExtensions;
+  readonly "identity_epoch": AssertionExecutionFactsRevision;
+  readonly "identity_revision": AssertionExecutionFactsRevision;
+  readonly "principal_digest": AssertionExecutionFactsDigest;
+  readonly "schema": "omni.foundation.assertion-execution-facts.v1";
+  readonly "session": ({
+  readonly "session_epoch": AssertionExecutionFactsRevision;
+  readonly "session_id": AssertionExecutionFactsId;
+  readonly "session_revision": AssertionExecutionFactsRevision;
+  readonly "state": "ACTIVE" | "REVOKED" | "DISABLED";
+}) | null;
+};
+
 export type CommonTypes = {
   readonly "id": string;
 };
@@ -6301,6 +11255,36 @@ export type DataSchema = {
   readonly "schema": DataSchemaSchemaNode;
   readonly "schema_digest": DataSchemaDigest;
 };
+
+export type DelegationGrant = ({
+  readonly "allowed_actions": ReadonlyArray<DelegationGrantActionUrn>;
+  readonly "allowed_resource_types": ReadonlyArray<DelegationGrantResourceUrn>;
+  readonly "audience": ReadonlyArray<DelegationGrantUri>;
+  readonly "caller_id": DelegationGrantId;
+  readonly "contract_version": "1.0";
+  readonly "data_scope": null;
+  readonly "data_scope_digest": null;
+  readonly "delegate_principal_digest": DelegationGrantDigest;
+  readonly "delegate_workload_id": DelegationGrantId;
+  readonly "delegation_id": DelegationGrantId;
+  readonly "expires_at": DelegationGrantTime;
+  readonly "field_projection": {
+  readonly "fields": ReadonlyArray<string>;
+} | null;
+  readonly "field_projection_digest": DelegationGrantDigest | null;
+  readonly "grant_digest": DelegationGrantDigest;
+  readonly "grantor_principal_digest": DelegationGrantDigest;
+  readonly "identity_revision": DelegationGrantRevision;
+  readonly "issuer": DelegationGrantUri;
+  readonly "max_remaining_depth": number;
+  readonly "not_before": DelegationGrantTime;
+  readonly "parent_delegation_id": DelegationGrantId | null;
+  readonly "policy_revision": DelegationGrantRevision;
+  readonly "proofs": ReadonlyArray<DelegationGrantJws>;
+  readonly "resource_constraints": null;
+  readonly "schema": "omni.foundation.delegation-grant.v1";
+  readonly "tenant_id": DelegationGrantTenantId;
+});
 
 export type EffectiveActionDescriptor = {
   readonly "action": EffectiveActionDescriptorActionUrn;
@@ -6339,6 +11323,47 @@ export type EventDescriptor = {
 };
 
 export type EventSchema = EventSchemaSchemaNode;
+
+export type ExecutionContext = {
+  readonly "assertion_reference": {
+  readonly "actor_issuer": ExecutionContextUri;
+  readonly "actor_issuer_key_thumbprint": ExecutionContextThumbprint;
+  readonly "assertion_digest": ExecutionContextDigest;
+} | null;
+  readonly "contract_version": "1.0";
+  readonly "delegation": ({
+  readonly "chain_digest": ExecutionContextDigest;
+  readonly "chain_refs": ReadonlyArray<{
+  readonly "delegation_id": ExecutionContextId;
+  readonly "delegation_revision": ExecutionContextRevision;
+  readonly "state": "ACTIVE" | "REVOKED" | "DISABLED";
+}>;
+  readonly "leaf_delegation_id": ExecutionContextId;
+  readonly "leaf_grant_digest": ExecutionContextDigest;
+  readonly "remaining_depth": number;
+  readonly "root_delegation_id": ExecutionContextId;
+}) | null;
+  readonly "extensions": ExecutionContextExtensions;
+  readonly "identity_epoch": ExecutionContextRevision;
+  readonly "identity_revision": ExecutionContextRevision;
+  readonly "principal_digest": ExecutionContextDigest;
+  readonly "schema": "omni.foundation.execution-context.v1";
+  readonly "session": ({
+  readonly "session_epoch": ExecutionContextRevision;
+  readonly "session_id": ExecutionContextId;
+  readonly "session_revision": ExecutionContextRevision;
+  readonly "state": "ACTIVE" | "REVOKED" | "DISABLED";
+}) | null;
+};
+
+export type ExternalSubject = {
+  readonly "issuer": ExternalSubjectUri;
+  readonly "subject": string;
+};
+
+export type FieldProjection = {
+  readonly "fields": ReadonlyArray<string>;
+};
 
 export type HookDescriptor = {
   readonly "actions": ReadonlyArray<HookDescriptorActionUrn>;
@@ -6518,6 +11543,24 @@ export type NamespaceOwnership = ({
   readonly "valid_until": NamespaceOwnershipTime;
 });
 
+export type PrincipalContext = ({
+  readonly "actor_kind": "CALLER_ONLY" | "END_USER";
+  readonly "caller_id": PrincipalContextId;
+  readonly "client": {
+  readonly "client_id": PrincipalContextId;
+  readonly "mapping_id": PrincipalContextId;
+};
+  readonly "contract_version": "1.0";
+  readonly "end_user": {
+  readonly "membership_id": PrincipalContextId;
+  readonly "org_unit_ids": ReadonlyArray<PrincipalContextId>;
+  readonly "user_id": PrincipalContextId;
+} | null;
+  readonly "extensions": PrincipalContextExtensions;
+  readonly "schema": "omni.foundation.principal-context.v1";
+  readonly "tenant_id": PrincipalContextTenantId;
+});
+
 export type Problem = ({
   readonly "contract_version": "1.0" & string;
   readonly "detail"?: string;
@@ -6622,6 +11665,8 @@ export type ActionDescriptorCapabilityUrn = string;
 
 export type ActionDescriptorDigest = string;
 
+export type ActionDescriptorExtensions = Readonly<Record<string, ActionDescriptorJson>>;
+
 export type ActionDescriptorId = string;
 
 export type ActionDescriptorJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
@@ -6632,6 +11677,8 @@ export type ActionDescriptorMeterUrn = string;
 
 export type ActionDescriptorNamespace = string;
 
+export type ActionDescriptorRequestId = string;
+
 export type ActionDescriptorResourceUrn = string;
 
 export type ActionDescriptorRevision = string;
@@ -6640,13 +11687,155 @@ export type ActionDescriptorSemver = string;
 
 export type ActionDescriptorTenantId = string;
 
+export type ActionDescriptorThumbprint = string;
+
 export type ActionDescriptorTime = string;
+
+export type ActionDescriptorUri = string;
+
+export type ActorAssertionReferenceActionUrn = string;
+
+export type ActorAssertionReferenceCapabilityUrn = string;
+
+export type ActorAssertionReferenceDigest = string;
+
+export type ActorAssertionReferenceExtensions = Readonly<Record<string, ActorAssertionReferenceJson>>;
+
+export type ActorAssertionReferenceId = string;
+
+export type ActorAssertionReferenceJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type ActorAssertionReferenceJws = string;
+
+export type ActorAssertionReferenceMeterUrn = string;
+
+export type ActorAssertionReferenceNamespace = string;
+
+export type ActorAssertionReferenceRequestId = string;
+
+export type ActorAssertionReferenceResourceUrn = string;
+
+export type ActorAssertionReferenceRevision = string;
+
+export type ActorAssertionReferenceSemver = string;
+
+export type ActorAssertionReferenceTenantId = string;
+
+export type ActorAssertionReferenceThumbprint = string;
+
+export type ActorAssertionReferenceTime = string;
+
+export type ActorAssertionReferenceUri = string;
+
+export type ActorAssertionVerificationEvidenceActionUrn = string;
+
+export type ActorAssertionVerificationEvidenceCapabilityUrn = string;
+
+export type ActorAssertionVerificationEvidenceDigest = string;
+
+export type ActorAssertionVerificationEvidenceExtensions = Readonly<Record<string, ActorAssertionVerificationEvidenceJson>>;
+
+export type ActorAssertionVerificationEvidenceId = string;
+
+export type ActorAssertionVerificationEvidenceJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type ActorAssertionVerificationEvidenceJws = string;
+
+export type ActorAssertionVerificationEvidenceMeterUrn = string;
+
+export type ActorAssertionVerificationEvidenceNamespace = string;
+
+export type ActorAssertionVerificationEvidenceRequestId = string;
+
+export type ActorAssertionVerificationEvidenceResourceUrn = string;
+
+export type ActorAssertionVerificationEvidenceRevision = string;
+
+export type ActorAssertionVerificationEvidenceSemver = string;
+
+export type ActorAssertionVerificationEvidenceTenantId = string;
+
+export type ActorAssertionVerificationEvidenceThumbprint = string;
+
+export type ActorAssertionVerificationEvidenceTime = string;
+
+export type ActorAssertionVerificationEvidenceUri = string;
+
+export type ActorAssertionActionUrn = string;
+
+export type ActorAssertionCapabilityUrn = string;
+
+export type ActorAssertionDigest = string;
+
+export type ActorAssertionExtensions = Readonly<Record<string, ActorAssertionJson>>;
+
+export type ActorAssertionId = string;
+
+export type ActorAssertionJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type ActorAssertionJws = string;
+
+export type ActorAssertionMeterUrn = string;
+
+export type ActorAssertionNamespace = string;
+
+export type ActorAssertionRequestId = string;
+
+export type ActorAssertionResourceUrn = string;
+
+export type ActorAssertionRevision = string;
+
+export type ActorAssertionSemver = string;
+
+export type ActorAssertionTenantId = string;
+
+export type ActorAssertionThumbprint = string;
+
+export type ActorAssertionTime = string;
+
+export type ActorAssertionUri = string;
+
+export type ActorContextActionUrn = string;
+
+export type ActorContextCapabilityUrn = string;
+
+export type ActorContextDigest = string;
+
+export type ActorContextExtensions = Readonly<Record<string, ActorContextJson>>;
+
+export type ActorContextId = string;
+
+export type ActorContextJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type ActorContextJws = string;
+
+export type ActorContextMeterUrn = string;
+
+export type ActorContextNamespace = string;
+
+export type ActorContextRequestId = string;
+
+export type ActorContextResourceUrn = string;
+
+export type ActorContextRevision = string;
+
+export type ActorContextSemver = string;
+
+export type ActorContextTenantId = string;
+
+export type ActorContextThumbprint = string;
+
+export type ActorContextTime = string;
+
+export type ActorContextUri = string;
 
 export type ApiDescriptorActionUrn = string;
 
 export type ApiDescriptorCapabilityUrn = string;
 
 export type ApiDescriptorDigest = string;
+
+export type ApiDescriptorExtensions = Readonly<Record<string, ApiDescriptorJson>>;
 
 export type ApiDescriptorId = string;
 
@@ -6658,6 +11847,8 @@ export type ApiDescriptorMeterUrn = string;
 
 export type ApiDescriptorNamespace = string;
 
+export type ApiDescriptorRequestId = string;
+
 export type ApiDescriptorResourceUrn = string;
 
 export type ApiDescriptorRevision = string;
@@ -6666,13 +11857,19 @@ export type ApiDescriptorSemver = string;
 
 export type ApiDescriptorTenantId = string;
 
+export type ApiDescriptorThumbprint = string;
+
 export type ApiDescriptorTime = string;
+
+export type ApiDescriptorUri = string;
 
 export type ApiOperationActionUrn = string;
 
 export type ApiOperationCapabilityUrn = string;
 
 export type ApiOperationDigest = string;
+
+export type ApiOperationExtensions = Readonly<Record<string, ApiOperationJson>>;
 
 export type ApiOperationId = string;
 
@@ -6684,6 +11881,8 @@ export type ApiOperationMeterUrn = string;
 
 export type ApiOperationNamespace = string;
 
+export type ApiOperationRequestId = string;
+
 export type ApiOperationResourceUrn = string;
 
 export type ApiOperationRevision = string;
@@ -6692,13 +11891,19 @@ export type ApiOperationSemver = string;
 
 export type ApiOperationTenantId = string;
 
+export type ApiOperationThumbprint = string;
+
 export type ApiOperationTime = string;
+
+export type ApiOperationUri = string;
 
 export type ApprovalRequestOperationActionUrn = string;
 
 export type ApprovalRequestOperationCapabilityUrn = string;
 
 export type ApprovalRequestOperationDigest = string;
+
+export type ApprovalRequestOperationExtensions = Readonly<Record<string, ApprovalRequestOperationJson>>;
 
 export type ApprovalRequestOperationId = string;
 
@@ -6710,6 +11915,8 @@ export type ApprovalRequestOperationMeterUrn = string;
 
 export type ApprovalRequestOperationNamespace = string;
 
+export type ApprovalRequestOperationRequestId = string;
+
 export type ApprovalRequestOperationResourceUrn = string;
 
 export type ApprovalRequestOperationRevision = string;
@@ -6718,13 +11925,87 @@ export type ApprovalRequestOperationSemver = string;
 
 export type ApprovalRequestOperationTenantId = string;
 
+export type ApprovalRequestOperationThumbprint = string;
+
 export type ApprovalRequestOperationTime = string;
+
+export type ApprovalRequestOperationUri = string;
+
+export type AssertionActorContextActionUrn = string;
+
+export type AssertionActorContextCapabilityUrn = string;
+
+export type AssertionActorContextDigest = string;
+
+export type AssertionActorContextExtensions = Readonly<Record<string, AssertionActorContextJson>>;
+
+export type AssertionActorContextId = string;
+
+export type AssertionActorContextJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type AssertionActorContextJws = string;
+
+export type AssertionActorContextMeterUrn = string;
+
+export type AssertionActorContextNamespace = string;
+
+export type AssertionActorContextRequestId = string;
+
+export type AssertionActorContextResourceUrn = string;
+
+export type AssertionActorContextRevision = string;
+
+export type AssertionActorContextSemver = string;
+
+export type AssertionActorContextTenantId = string;
+
+export type AssertionActorContextThumbprint = string;
+
+export type AssertionActorContextTime = string;
+
+export type AssertionActorContextUri = string;
+
+export type AssertionExecutionFactsActionUrn = string;
+
+export type AssertionExecutionFactsCapabilityUrn = string;
+
+export type AssertionExecutionFactsDigest = string;
+
+export type AssertionExecutionFactsExtensions = Readonly<Record<string, AssertionExecutionFactsJson>>;
+
+export type AssertionExecutionFactsId = string;
+
+export type AssertionExecutionFactsJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type AssertionExecutionFactsJws = string;
+
+export type AssertionExecutionFactsMeterUrn = string;
+
+export type AssertionExecutionFactsNamespace = string;
+
+export type AssertionExecutionFactsRequestId = string;
+
+export type AssertionExecutionFactsResourceUrn = string;
+
+export type AssertionExecutionFactsRevision = string;
+
+export type AssertionExecutionFactsSemver = string;
+
+export type AssertionExecutionFactsTenantId = string;
+
+export type AssertionExecutionFactsThumbprint = string;
+
+export type AssertionExecutionFactsTime = string;
+
+export type AssertionExecutionFactsUri = string;
 
 export type CommonTypesActionUrn = string;
 
 export type CommonTypesCapabilityUrn = string;
 
 export type CommonTypesDigest = string;
+
+export type CommonTypesExtensions = Readonly<Record<string, CommonTypesJson>>;
 
 export type CommonTypesId = string;
 
@@ -6736,6 +12017,8 @@ export type CommonTypesMeterUrn = string;
 
 export type CommonTypesNamespace = string;
 
+export type CommonTypesRequestId = string;
+
 export type CommonTypesResourceUrn = string;
 
 export type CommonTypesRevision = string;
@@ -6744,7 +12027,11 @@ export type CommonTypesSemver = string;
 
 export type CommonTypesTenantId = string;
 
+export type CommonTypesThumbprint = string;
+
 export type CommonTypesTime = string;
+
+export type CommonTypesUri = string;
 
 export type DataSchemaSchemaNode = ({
   readonly "description"?: string;
@@ -6773,6 +12060,8 @@ export type DataSchemaCapabilityUrn = string;
 
 export type DataSchemaDigest = string;
 
+export type DataSchemaExtensions = Readonly<Record<string, DataSchemaJson>>;
+
 export type DataSchemaId = string;
 
 export type DataSchemaJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
@@ -6783,6 +12072,8 @@ export type DataSchemaMeterUrn = string;
 
 export type DataSchemaNamespace = string;
 
+export type DataSchemaRequestId = string;
+
 export type DataSchemaResourceUrn = string;
 
 export type DataSchemaRevision = string;
@@ -6791,13 +12082,53 @@ export type DataSchemaSemver = string;
 
 export type DataSchemaTenantId = string;
 
+export type DataSchemaThumbprint = string;
+
 export type DataSchemaTime = string;
+
+export type DataSchemaUri = string;
+
+export type DelegationGrantActionUrn = string;
+
+export type DelegationGrantCapabilityUrn = string;
+
+export type DelegationGrantDigest = string;
+
+export type DelegationGrantExtensions = Readonly<Record<string, DelegationGrantJson>>;
+
+export type DelegationGrantId = string;
+
+export type DelegationGrantJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type DelegationGrantJws = string;
+
+export type DelegationGrantMeterUrn = string;
+
+export type DelegationGrantNamespace = string;
+
+export type DelegationGrantRequestId = string;
+
+export type DelegationGrantResourceUrn = string;
+
+export type DelegationGrantRevision = string;
+
+export type DelegationGrantSemver = string;
+
+export type DelegationGrantTenantId = string;
+
+export type DelegationGrantThumbprint = string;
+
+export type DelegationGrantTime = string;
+
+export type DelegationGrantUri = string;
 
 export type EffectiveActionDescriptorActionUrn = string;
 
 export type EffectiveActionDescriptorCapabilityUrn = string;
 
 export type EffectiveActionDescriptorDigest = string;
+
+export type EffectiveActionDescriptorExtensions = Readonly<Record<string, EffectiveActionDescriptorJson>>;
 
 export type EffectiveActionDescriptorId = string;
 
@@ -6809,6 +12140,8 @@ export type EffectiveActionDescriptorMeterUrn = string;
 
 export type EffectiveActionDescriptorNamespace = string;
 
+export type EffectiveActionDescriptorRequestId = string;
+
 export type EffectiveActionDescriptorResourceUrn = string;
 
 export type EffectiveActionDescriptorRevision = string;
@@ -6817,13 +12150,19 @@ export type EffectiveActionDescriptorSemver = string;
 
 export type EffectiveActionDescriptorTenantId = string;
 
+export type EffectiveActionDescriptorThumbprint = string;
+
 export type EffectiveActionDescriptorTime = string;
+
+export type EffectiveActionDescriptorUri = string;
 
 export type EnvironmentBindingActionUrn = string;
 
 export type EnvironmentBindingCapabilityUrn = string;
 
 export type EnvironmentBindingDigest = string;
+
+export type EnvironmentBindingExtensions = Readonly<Record<string, EnvironmentBindingJson>>;
 
 export type EnvironmentBindingId = string;
 
@@ -6835,6 +12174,8 @@ export type EnvironmentBindingMeterUrn = string;
 
 export type EnvironmentBindingNamespace = string;
 
+export type EnvironmentBindingRequestId = string;
+
 export type EnvironmentBindingResourceUrn = string;
 
 export type EnvironmentBindingRevision = string;
@@ -6843,7 +12184,11 @@ export type EnvironmentBindingSemver = string;
 
 export type EnvironmentBindingTenantId = string;
 
+export type EnvironmentBindingThumbprint = string;
+
 export type EnvironmentBindingTime = string;
+
+export type EnvironmentBindingUri = string;
 
 export type EventDescriptorSchemaNode = ({
   readonly "description"?: string;
@@ -6872,6 +12217,8 @@ export type EventDescriptorCapabilityUrn = string;
 
 export type EventDescriptorDigest = string;
 
+export type EventDescriptorExtensions = Readonly<Record<string, EventDescriptorJson>>;
+
 export type EventDescriptorId = string;
 
 export type EventDescriptorJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
@@ -6882,6 +12229,8 @@ export type EventDescriptorMeterUrn = string;
 
 export type EventDescriptorNamespace = string;
 
+export type EventDescriptorRequestId = string;
+
 export type EventDescriptorResourceUrn = string;
 
 export type EventDescriptorRevision = string;
@@ -6890,7 +12239,11 @@ export type EventDescriptorSemver = string;
 
 export type EventDescriptorTenantId = string;
 
+export type EventDescriptorThumbprint = string;
+
 export type EventDescriptorTime = string;
+
+export type EventDescriptorUri = string;
 
 export type EventSchemaSchemaNode = ({
   readonly "description"?: string;
@@ -6913,11 +12266,81 @@ export type EventSchemaSchemaNode = ({
   readonly "type": "object";
 };
 
+export type ExecutionContextActionUrn = string;
+
+export type ExecutionContextCapabilityUrn = string;
+
+export type ExecutionContextDigest = string;
+
+export type ExecutionContextExtensions = Readonly<Record<string, ExecutionContextJson>>;
+
+export type ExecutionContextId = string;
+
+export type ExecutionContextJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type ExecutionContextJws = string;
+
+export type ExecutionContextMeterUrn = string;
+
+export type ExecutionContextNamespace = string;
+
+export type ExecutionContextRequestId = string;
+
+export type ExecutionContextResourceUrn = string;
+
+export type ExecutionContextRevision = string;
+
+export type ExecutionContextSemver = string;
+
+export type ExecutionContextTenantId = string;
+
+export type ExecutionContextThumbprint = string;
+
+export type ExecutionContextTime = string;
+
+export type ExecutionContextUri = string;
+
+export type ExternalSubjectActionUrn = string;
+
+export type ExternalSubjectCapabilityUrn = string;
+
+export type ExternalSubjectDigest = string;
+
+export type ExternalSubjectExtensions = Readonly<Record<string, ExternalSubjectJson>>;
+
+export type ExternalSubjectId = string;
+
+export type ExternalSubjectJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type ExternalSubjectJws = string;
+
+export type ExternalSubjectMeterUrn = string;
+
+export type ExternalSubjectNamespace = string;
+
+export type ExternalSubjectRequestId = string;
+
+export type ExternalSubjectResourceUrn = string;
+
+export type ExternalSubjectRevision = string;
+
+export type ExternalSubjectSemver = string;
+
+export type ExternalSubjectTenantId = string;
+
+export type ExternalSubjectThumbprint = string;
+
+export type ExternalSubjectTime = string;
+
+export type ExternalSubjectUri = string;
+
 export type HookDescriptorActionUrn = string;
 
 export type HookDescriptorCapabilityUrn = string;
 
 export type HookDescriptorDigest = string;
+
+export type HookDescriptorExtensions = Readonly<Record<string, HookDescriptorJson>>;
 
 export type HookDescriptorId = string;
 
@@ -6929,6 +12352,8 @@ export type HookDescriptorMeterUrn = string;
 
 export type HookDescriptorNamespace = string;
 
+export type HookDescriptorRequestId = string;
+
 export type HookDescriptorResourceUrn = string;
 
 export type HookDescriptorRevision = string;
@@ -6937,13 +12362,19 @@ export type HookDescriptorSemver = string;
 
 export type HookDescriptorTenantId = string;
 
+export type HookDescriptorThumbprint = string;
+
 export type HookDescriptorTime = string;
+
+export type HookDescriptorUri = string;
 
 export type ManifestSetActionUrn = string;
 
 export type ManifestSetCapabilityUrn = string;
 
 export type ManifestSetDigest = string;
+
+export type ManifestSetExtensions = Readonly<Record<string, ManifestSetJson>>;
 
 export type ManifestSetId = string;
 
@@ -6955,6 +12386,8 @@ export type ManifestSetMeterUrn = string;
 
 export type ManifestSetNamespace = string;
 
+export type ManifestSetRequestId = string;
+
 export type ManifestSetResourceUrn = string;
 
 export type ManifestSetRevision = string;
@@ -6963,7 +12396,11 @@ export type ManifestSetSemver = string;
 
 export type ManifestSetTenantId = string;
 
+export type ManifestSetThumbprint = string;
+
 export type ManifestSetTime = string;
+
+export type ManifestSetUri = string;
 
 export type ManifestSchemaNode = ({
   readonly "description"?: string;
@@ -6992,6 +12429,8 @@ export type ManifestCapabilityUrn = string;
 
 export type ManifestDigest = string;
 
+export type ManifestExtensions = Readonly<Record<string, ManifestJson>>;
+
 export type ManifestId = string;
 
 export type ManifestJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
@@ -7002,6 +12441,8 @@ export type ManifestMeterUrn = string;
 
 export type ManifestNamespace = string;
 
+export type ManifestRequestId = string;
+
 export type ManifestResourceUrn = string;
 
 export type ManifestRevision = string;
@@ -7010,13 +12451,19 @@ export type ManifestSemver = string;
 
 export type ManifestTenantId = string;
 
+export type ManifestThumbprint = string;
+
 export type ManifestTime = string;
+
+export type ManifestUri = string;
 
 export type MicrofrontendDescriptorActionUrn = string;
 
 export type MicrofrontendDescriptorCapabilityUrn = string;
 
 export type MicrofrontendDescriptorDigest = string;
+
+export type MicrofrontendDescriptorExtensions = Readonly<Record<string, MicrofrontendDescriptorJson>>;
 
 export type MicrofrontendDescriptorId = string;
 
@@ -7028,6 +12475,8 @@ export type MicrofrontendDescriptorMeterUrn = string;
 
 export type MicrofrontendDescriptorNamespace = string;
 
+export type MicrofrontendDescriptorRequestId = string;
+
 export type MicrofrontendDescriptorResourceUrn = string;
 
 export type MicrofrontendDescriptorRevision = string;
@@ -7036,13 +12485,19 @@ export type MicrofrontendDescriptorSemver = string;
 
 export type MicrofrontendDescriptorTenantId = string;
 
+export type MicrofrontendDescriptorThumbprint = string;
+
 export type MicrofrontendDescriptorTime = string;
+
+export type MicrofrontendDescriptorUri = string;
 
 export type NamespaceOwnershipActionUrn = string;
 
 export type NamespaceOwnershipCapabilityUrn = string;
 
 export type NamespaceOwnershipDigest = string;
+
+export type NamespaceOwnershipExtensions = Readonly<Record<string, NamespaceOwnershipJson>>;
 
 export type NamespaceOwnershipId = string;
 
@@ -7054,6 +12509,8 @@ export type NamespaceOwnershipMeterUrn = string;
 
 export type NamespaceOwnershipNamespace = string;
 
+export type NamespaceOwnershipRequestId = string;
+
 export type NamespaceOwnershipResourceUrn = string;
 
 export type NamespaceOwnershipRevision = string;
@@ -7062,13 +12519,53 @@ export type NamespaceOwnershipSemver = string;
 
 export type NamespaceOwnershipTenantId = string;
 
+export type NamespaceOwnershipThumbprint = string;
+
 export type NamespaceOwnershipTime = string;
+
+export type NamespaceOwnershipUri = string;
+
+export type PrincipalContextActionUrn = string;
+
+export type PrincipalContextCapabilityUrn = string;
+
+export type PrincipalContextDigest = string;
+
+export type PrincipalContextExtensions = Readonly<Record<string, PrincipalContextJson>>;
+
+export type PrincipalContextId = string;
+
+export type PrincipalContextJson = string | number | boolean | null | (ReadonlyArray<string | number | boolean | null>) | (Readonly<Record<string, string | number | boolean | null | ReadonlyArray<string> | (Readonly<Record<string, string | number | boolean | null>>)>>);
+
+export type PrincipalContextJws = string;
+
+export type PrincipalContextMeterUrn = string;
+
+export type PrincipalContextNamespace = string;
+
+export type PrincipalContextRequestId = string;
+
+export type PrincipalContextResourceUrn = string;
+
+export type PrincipalContextRevision = string;
+
+export type PrincipalContextSemver = string;
+
+export type PrincipalContextTenantId = string;
+
+export type PrincipalContextThumbprint = string;
+
+export type PrincipalContextTime = string;
+
+export type PrincipalContextUri = string;
 
 export type ResourceDescriptorActionUrn = string;
 
 export type ResourceDescriptorCapabilityUrn = string;
 
 export type ResourceDescriptorDigest = string;
+
+export type ResourceDescriptorExtensions = Readonly<Record<string, ResourceDescriptorJson>>;
 
 export type ResourceDescriptorId = string;
 
@@ -7080,6 +12577,8 @@ export type ResourceDescriptorMeterUrn = string;
 
 export type ResourceDescriptorNamespace = string;
 
+export type ResourceDescriptorRequestId = string;
+
 export type ResourceDescriptorResourceUrn = string;
 
 export type ResourceDescriptorRevision = string;
@@ -7088,13 +12587,19 @@ export type ResourceDescriptorSemver = string;
 
 export type ResourceDescriptorTenantId = string;
 
+export type ResourceDescriptorThumbprint = string;
+
 export type ResourceDescriptorTime = string;
+
+export type ResourceDescriptorUri = string;
 
 export type UsageMeterDescriptorActionUrn = string;
 
 export type UsageMeterDescriptorCapabilityUrn = string;
 
 export type UsageMeterDescriptorDigest = string;
+
+export type UsageMeterDescriptorExtensions = Readonly<Record<string, UsageMeterDescriptorJson>>;
 
 export type UsageMeterDescriptorId = string;
 
@@ -7106,6 +12611,8 @@ export type UsageMeterDescriptorMeterUrn = string;
 
 export type UsageMeterDescriptorNamespace = string;
 
+export type UsageMeterDescriptorRequestId = string;
+
 export type UsageMeterDescriptorResourceUrn = string;
 
 export type UsageMeterDescriptorRevision = string;
@@ -7114,13 +12621,19 @@ export type UsageMeterDescriptorSemver = string;
 
 export type UsageMeterDescriptorTenantId = string;
 
+export type UsageMeterDescriptorThumbprint = string;
+
 export type UsageMeterDescriptorTime = string;
+
+export type UsageMeterDescriptorUri = string;
 
 export type WorkloadDescriptorActionUrn = string;
 
 export type WorkloadDescriptorCapabilityUrn = string;
 
 export type WorkloadDescriptorDigest = string;
+
+export type WorkloadDescriptorExtensions = Readonly<Record<string, WorkloadDescriptorJson>>;
 
 export type WorkloadDescriptorId = string;
 
@@ -7132,6 +12645,8 @@ export type WorkloadDescriptorMeterUrn = string;
 
 export type WorkloadDescriptorNamespace = string;
 
+export type WorkloadDescriptorRequestId = string;
+
 export type WorkloadDescriptorResourceUrn = string;
 
 export type WorkloadDescriptorRevision = string;
@@ -7140,7 +12655,11 @@ export type WorkloadDescriptorSemver = string;
 
 export type WorkloadDescriptorTenantId = string;
 
+export type WorkloadDescriptorThumbprint = string;
+
 export type WorkloadDescriptorTime = string;
+
+export type WorkloadDescriptorUri = string;
 
 export const descriptorPreimageSchema = workloadRegistrationDescriptorPreimageSchema;
 

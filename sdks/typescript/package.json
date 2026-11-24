@@ -20,6 +20,8 @@
     "dist/index.d.ts",
     "dist/errors.js",
     "dist/errors.d.ts",
+    "dist/identity-context.js",
+    "dist/identity-context.d.ts",
     "dist/json.js",
     "dist/json.d.ts",
     "dist/jws.js",

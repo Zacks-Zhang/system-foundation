@@ -23,7 +23,10 @@ def source_snapshot() -> str:
     paths = [REPOSITORY / "contract/generated", REPOSITORY / "sdks/python/src", REPOSITORY / "sdks/python/pyproject.toml", REPOSITORY / "sdks/typescript/src", REPOSITORY / "sdks/typescript/scripts", REPOSITORY / "sdks/typescript/package.json", REPOSITORY / "sdks/typescript/package-lock.json"]
     digest = hashlib.sha256()
     for root in paths:
-        files = sorted(p for p in root.rglob("*") if p.is_file()) if root.is_dir() else [root]
+        files = sorted(
+            p for p in root.rglob("*")
+            if p.is_file() and "__pycache__" not in p.parts and p.suffix not in {".pyc", ".pyo"}
+        ) if root.is_dir() else [root]
         for path in files:
             digest.update(path.relative_to(REPOSITORY).as_posix().encode() + b"\0" + sha256(path).encode() + b"\n")
     return digest.hexdigest()
@@ -103,7 +106,7 @@ def run_injection(artifacts, artifact: str, mutated: Path, tmp_path: Path, rule:
     assert completed.returncode == 1, completed.stderr
     report = json.loads(report_path.read_text())
     assert report["status"] == "FAIL"
-    assert report["kit"] == {"name": "S02-L0", "level": "S02/OP303 L0"}
+    assert report["kit"] == {"name": "S03-L0", "level": "S03/OP304 L0"}
     assert report["install_verification"] == []
     assert rule in {finding["rule"] for finding in report["findings"]}
     assert sha256(original) == before
@@ -117,6 +120,12 @@ def test_actual_production_sources_include_and_isolate_jws():
     assert "sdks/typescript/src/manifest.ts" in result["inventory"]["files"]
     assert "sdks/python/src/foundation_sdk/workload_jws.py" in result["inventory"]["files"]
     assert "sdks/typescript/src/jws.ts" in result["inventory"]["files"]
+    assert "sdks/python/src/foundation_sdk/identity_context.py" in result["inventory"]["files"]
+    assert "sdks/typescript/src/identity-context.ts" in result["inventory"]["files"]
+    assert not any(
+        "__pycache__" in name or Path(name).suffix in {".pyc", ".pyo"}
+        for name in result["inventory"]["files"]
+    )
     assert result["inventory"]["nonproduction_exclusions"] == [
         "sdks/python/src/foundation_sdk/conformance_probe.py",
         "sdks/typescript/src/conformance.ts",
@@ -133,6 +142,7 @@ def test_actual_archives_dependencies_exports_and_jws_are_isolated(artifacts):
         assert set(inventory["exports"]) == PYTHON_EXPORTS
         assert any(name.endswith("foundation_sdk/manifest.py") for name in inventory["entries"])
         assert any(name.endswith("foundation_sdk/workload_jws.py") for name in inventory["entries"])
+        assert any(name.endswith("foundation_sdk/identity_context.py") for name in inventory["entries"])
     node = result["inventory"]["typescript_tarball"]
     assert node["dependencies"]["@noble/curves"] == "2.0.1"
     assert set(node["exports"]) == NODE_EXPORTS
@@ -140,6 +150,8 @@ def test_actual_archives_dependencies_exports_and_jws_are_isolated(artifacts):
     assert "package/dist/manifest.d.ts" in node["entries"]
     assert "package/dist/jws.js" in node["entries"]
     assert "package/dist/jws.d.ts" in node["entries"]
+    assert "package/dist/identity-context.js" in node["entries"]
+    assert "package/dist/identity-context.d.ts" in node["entries"]
     assert not any("conformance" in name or "test-only" in name for name in node["entries"])
 
 
@@ -151,6 +163,19 @@ def test_manifest_consumer_inventory_is_exact(artifacts):
     document = json.loads((REPOSITORY / "contract/generated/vectors/manifest.json").read_text())
     accepted = sum(vector["expected"]["accepted"] for vector in document["vectors"])
     assert (len(document["vectors"]), accepted, len(document["vectors"]) - accepted) == (103, 27, 76)
+
+
+def test_identity_consumer_inventory_and_three_artifact_execution_are_exact(artifacts):
+    from isolation import verify_installations
+
+    document = json.loads((REPOSITORY / "contract/generated/vectors/identity-context.json").read_text())
+    accepted = sum(vector["expected"]["accepted"] for vector in document["vectors"])
+    assert (len(document["vectors"]), accepted, len(document["vectors"]) - accepted) == (64, 14, 50)
+    installations = verify_installations(artifacts)
+    assert len(installations) == 3
+    for installation in installations:
+        identity = installation["consumer"]["identity_context"]
+        assert identity == {"vectors": 64, "accepted": 14, "rejected": 50}
 
 
 def test_forbidden_production_samples_fail_without_mutating_original(artifacts, tmp_path, artifact, entry, content, rule):
@@ -189,8 +214,11 @@ test_forbidden_production_samples_fail_without_mutating_original = pytest.mark.p
     "artifact,suffix,old,new",
     [
         ("python_wheel", "foundation_sdk/workload_jws.py", b"public_key.verify(", b"public_key.not_called("),
+        ("python_wheel", "foundation_sdk/identity_context.py", b"_public_key(public_jwk).verify(", b"_public_key(public_jwk).not_called("),
         ("python_sdist", "src/foundation_sdk/workload_jws.py", b"public_key.verify(", b"public_key.not_called("),
+        ("python_sdist", "src/foundation_sdk/identity_context.py", b"_public_key(public_jwk).verify(", b"_public_key(public_jwk).not_called("),
         ("typescript_tarball", "package/dist/jws.js", b"ed25519.verify(", b"ed25519.notCalled("),
+        ("typescript_tarball", "package/dist/identity-context.js", b"ed25519.verify(", b"ed25519.notCalled("),
     ],
 )
 def test_signature_verification_bypass_fails(artifacts, tmp_path, artifact, suffix, old, new):
@@ -210,7 +238,9 @@ def test_signature_verification_bypass_fails(artifacts, tmp_path, artifact, suff
         ("sdks/python/src/foundation_sdk/generator/generate.py", b"# generator\n", "contract_generator", None),
         ("sdks/typescript/src/jws.test.ts", b"export {};\n", "tests_or_fixtures", None),
         ("sdks/python/src/foundation_sdk/workload_jws.py", b"", "signature_verification_required", (b"public_key.verify(", b"public_key.not_called(")),
+        ("sdks/python/src/foundation_sdk/identity_context.py", b"", "signature_verification_required", (b"_public_key(public_jwk).verify(", b"_public_key(public_jwk).not_called(")),
         ("sdks/typescript/src/jws.ts", b"", "signature_verification_required", (b"ed25519.verify(", b"ed25519.notCalled(")),
+        ("sdks/typescript/src/identity-context.ts", b"", "signature_verification_required", (b"ed25519.verify(", b"ed25519.notCalled(")),
     ],
 )
 def test_forbidden_production_source_samples_fail(tmp_path, relative, content, rule, replacement):
