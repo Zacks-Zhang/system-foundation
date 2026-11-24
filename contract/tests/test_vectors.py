@@ -57,6 +57,7 @@ from foundation_contract.policy import (
     validate_policy_expr,
     validate_policy_head,
     validate_policy_scope,
+    run_policy_operation,
 )
 from foundation_contract.manifest import (
     check_manifest_submission,
@@ -131,6 +132,9 @@ def from_context_request_binding_digest(value: dict) -> str:
 def _policy_vector(vector: dict) -> PolicyMaterial:
     operation = vector["operation"]
     value = vector["input"]["value"]
+    if operation in {"data_scope_compile", "policy_rbac_compile"} and not value:
+        result = run_policy_operation(operation, value)
+        raise ContractError(result["error_code"] or "invalid_request", "policy vector rejected")
     if operation == "policy_scope_validate":
         parsed = validate_policy_scope(value)
         return PolicyMaterial(parsed, canonicalize(parsed), "")

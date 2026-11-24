@@ -1664,14 +1664,14 @@ def inspect_catalog(repository: Path = REPOSITORY) -> dict[str, Any]:
 
 
 def check_policy_semantics(vectors: list[dict[str, Any]]) -> None:
-    if len(vectors) != 54:
-        raise ComparisonError(f"Policy expected 54 vectors, got {len(vectors)}")
+    if len(vectors) != 76:
+        raise ComparisonError(f"Policy expected 76 vectors, got {len(vectors)}")
     ids = [vector.get("vector_id") for vector in vectors]
     if any(not isinstance(value, str) or not value for value in ids) or len(ids) != len(set(ids)):
-        raise ComparisonError("Policy vector IDs must be 54 unique non-empty strings")
+        raise ComparisonError("Policy vector IDs must be 76 unique non-empty strings")
     accepted = sum(vector["expected"]["accepted"] for vector in vectors)
-    if (accepted, len(vectors) - accepted) != (21, 33):
-        raise ComparisonError("Policy inventory differs from 54=21/33")
+    if (accepted, len(vectors) - accepted) != (25, 51):
+        raise ComparisonError("Policy inventory differs from 76=25/51")
     required = {
         "policy.scope.accept.caller",
         "hook.accept.legacy-true",
@@ -1686,6 +1686,28 @@ def check_policy_semantics(vectors: list[dict[str, Any]]) -> None:
         "policy.decision.accept.error-deny",
         "policy.head.accept.transition",
         "policy.authorization.accept.data-scope",
+        "policy.bundle.reject-direct-source-zero",
+        "policy.bundle.reject-direct-revision",
+        "policy.rbac.reject-duplicate-role-element",
+        "policy.rbac.reject-conflict-role-identity",
+        "policy.rbac.reject-duplicate-binding-element",
+        "policy.rbac.reject-conflict-binding-identity",
+        "policy.rbac.accept.canonical-permission-order",
+        "policy.bundle.reject-rbac-input-scope",
+        "policy.bundle.reject-manifest-set-zero",
+        "policy.bundle.reject-manifest-map-extra",
+        "policy.bundle.reject-unknown-feature",
+        "policy.bundle.accept.unordered-features",
+        "policy.bundle.reject-missing-resource-types",
+        "policy.rbac.reject-missing-effective-now",
+        "policy.decision.accept.expired-rule-deny",
+        "policy.head.reject-scope-change",
+        "policy.head.reject-compiler-downgrade",
+        "policy.decision.reject-runtime-unsorted-and",
+        "policy.decision.reject-runtime-duplicate-or",
+        "policy.decision.accept.tenant-null-org-unit-deny",
+        "policy.ds.compile.reject-missing-input",
+        "policy.rbac.reject-missing-input",
     }
     if not required.issubset(ids):
         raise ComparisonError(f"Policy semantic vectors are missing: {sorted(required - set(ids))}")
@@ -1906,11 +1928,11 @@ def main() -> int:
         raise ComparisonError("RegistrationFacts inventory differs from 25=7/18")
     if (len(context_vectors), context_accepted, len(context_vectors) - context_accepted) != (58, 16, 42):
         raise ComparisonError("ContextEnvelope inventory differs from 58=16/42")
-    if (len(policy_vectors), policy_accepted, len(policy_vectors) - policy_accepted) != (54, 21, 33):
-        raise ComparisonError("Policy inventory differs from 54=21/33")
-    if (len(all_vectors), accepted_count, rejected_count) != (449, 119, 330):
+    if (len(policy_vectors), policy_accepted, len(policy_vectors) - policy_accepted) != (76, 25, 51):
+        raise ComparisonError("Policy inventory differs from 76=25/51")
+    if (len(all_vectors), accepted_count, rejected_count) != (471, 123, 348):
         raise ComparisonError(
-            f"catalog vector inventory differs from 449=119/330: {len(all_vectors)}={accepted_count}/{rejected_count}"
+            f"catalog vector inventory differs from 471=123/348: {len(all_vectors)}={accepted_count}/{rejected_count}"
         )
     if len(comparisons) != len(all_vectors):
         raise ComparisonError(f"expected {len(all_vectors)} executed comparisons, got {len(comparisons)}")
@@ -2081,7 +2103,7 @@ def main() -> int:
         "implementations": implementations,
         "git_head": run(["git", "rev-parse", "HEAD"], cwd=REPOSITORY).strip(),
         "test_profile": {
-            "name": "foundation-s05-policy-rbac-datascope-cross-language-l0-v6",
+            "name": "foundation-s05-policy-rbac-datascope-cross-language-l0-v7",
             "requirement": "S05/OP320",
             "level": "L0",
             "source_sha256": inspected["source"]["actual_sha256"],

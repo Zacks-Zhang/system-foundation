@@ -2,6 +2,8 @@
 
 本包从 `docs/design/foundation/wire-contract.md` 的 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量。当前交付是 Foundation FC/FS-00 的 S05 Policy/RBAC/AST/DataScope 领域纵切，并保留 S04 Context、S03 身份、S02 Manifest 与 T01 RegistrationFacts 全部行为；它不是真实 Policy 服务、Foundation Core、生产许可或 SDK GA。
 
+当前 source binding：Wire `sha256:eaba7aecfb38a65dc2e3dfcde54769fce636c737003a51dc3fa3cca598a26587`；catalog identity `sha256:79bba66fbabc1a5045e39344b030a2c06adac5f8c91f85c9270da8d52384d1fb`；catalog 文件 `sha256:b10b939c85b46e60ed89d2ef0b9a9aca876d05c5f6b1036493d7784247247052`；OpenAPI `sha256:e5a0efb0a4508585e8382487e7e9457ca22a3515fc739054ec4f9d42459bda1a`；Policy vectors `sha256:82ce3458bf49b70daf4d559742755c4e4e20f2e1640130583c9668fe1dfd563e`。
+
 ## 安装与生成
 
 在仓库根目录执行：
@@ -24,7 +26,7 @@ Wire Markdown 机器块是唯一机器输入。生成器维护 Wire 中 `BEGIN/E
 
 ## S05 对象与 schema
 
-生成 catalog 当前为 62 份 JSON Schema（60 个顶层 object）、10 个向量文件、73 个 artifacts（连同 catalog 共 74 个生成 JSON 文件）。S05 在 T01/S02/S03/S04 基线上新增：
+当前 catalog 为 62 份 JSON Schema（60 个顶层 object）、10 个向量文件、73 个 artifacts（连同 catalog 共 74 个生成 JSON 文件）。S05 在 T01/S02/S03/S04 基线上新增：
 
 - PolicyScope、PolicyBundle、PolicyDependency、PolicyFragment、PolicyRule、PolicyHead；
 - RoleDefinition、RolePermission、RoleBinding；
@@ -90,6 +92,8 @@ OpenAPI 继续包含既有最小路径：Manifest 提交、Manifest revision 读
 - `compile_policy_bundle` / `validate_policy_bundle` / `evaluate_policy_bundle` / `validate_policy_head`：按 GLOBAL→TENANT→CALLER 合成完整策略，检查依赖/composition/RBAC/ManifestSet/content digest、DENY 优先求值和 head 单调/恢复检查点。
 - `validate_delegation_constraints`：验证 DelegationGrant 的 PolicyExpr/DataScope 与摘要成对关系并执行父级收窄。
 
+第 1 轮独立审查后的 Policy 契约边界进一步固定为：DIRECT 规则 source digest 必须从完整 source preimage 重算并与 revision 一致；完整重复或 revision identity 冲突的 RoleDefinition/RoleBinding 拒绝；所有集合按 RFC 8785 canonical bytes 排序；bundle `rbac_inputs` 逐项绑定 dependency scope/per-source RBAC digest；`manifest_set_digest` 始终从 bundle 的 rules/effective actions 重算，显式 action map 必须精确相等；`required_features` 从 ROLE_BINDING、PolicyExpr 与 effective actions 推导，未知 feature 拒绝；PolicyHead previous/current 必须同 scope，compiler owner/version/revision 与恢复字段不得降级；RBAC 编译/dispatcher 要求显式 `effective_now`；运行期拒绝未排序、重复或额外的 AND/OR；null/缺失 tenant 的 principal selector 稳定按不匹配处理；无序 feature 先规范化且 public compile input 保持 fallback-free 闭合；dispatcher 的缺字段统一为 `invalid_request`。
+
 `foundation_contract.context_envelope` 提供 S04 上下文与传输绑定纯函数/测试 adapter：
 
 - `validate_resource_facts(value, resource_descriptor=...)` / `resource_facts_digest(...)`：按 ResourceDescriptor 校验 attribute 名称、required 与类型，返回完整 `{resource_id,version,attributes}` canonical bytes/digest；`STRING_SET` 摘要前排序，NUMBER 必须有限。
@@ -114,7 +118,7 @@ OpenAPI 继续包含既有最小路径：Manifest 提交、Manifest revision 读
 
 ## 向量与回归
 
-`contract/generated/vectors/` 当前执行 449 条向量（119 accepted / 330 rejected）：历史六文件 170 条（41/129）、Manifest 103 条（27/76）、S03 64 条（14/50）、S04 58 条（16/42），S05 新增 Policy 54 条（21 accepted / 33 rejected）。独立 Descriptor JWS 制品为 75 条（6/69）。S05 新增 `policy_scope_validate`、`policy_expr_validate`、`hook_expression_validate`、`data_scope_digest`、`data_scope_compile`、`delegation_constraints_validate`、`policy_source_digest`、`policy_composition_digest`、`policy_rbac_inputs_digest`、`policy_rbac_compile`、`policy_bundle_compile`、`policy_bundle_validate`、`policy_decision`、`policy_head_validate` 与 `authorization_data_scope_validate`。
+`contract/generated/vectors/` 当前执行 471 条向量（123 accepted / 348 rejected）：历史六文件 170 条（41/129）、Manifest 103 条（27/76）、S03 64 条（14/50）、S04 58 条（16/42），Policy 76 条（25 accepted / 51 rejected）。第 2 轮在 Policy 第 1 轮 54 条基础上新增 22 条，accepted +4、rejected +18。独立 Descriptor JWS 制品为 75 条（6/69）。S05 `policy_scope_validate`、`policy_expr_validate`、`hook_expression_validate`、`data_scope_digest`、`data_scope_compile`、`delegation_constraints_validate`、`policy_source_digest`、`policy_composition_digest`、`policy_rbac_inputs_digest`、`policy_rbac_compile`、`policy_bundle_compile`、`policy_bundle_validate`、`policy_decision`、`policy_head_validate` 与 `authorization_data_scope_validate` 继续执行同一语言的公共语义。
 
 下游 runner 的输入和输出形状固定如下；`value_ref` 已由生成器展开为 `value`，跨语言实现不需要读取 Wire 的引用语法：
 
@@ -162,7 +166,7 @@ OpenAPI 继续包含既有最小路径：Manifest 提交、Manifest revision 读
 
 `approval_request_derive` 的 `canonical_hex` 是固定三字段 `ApprovalRequestOperation` 的 JCS 字节；payload canonical bytes 由完整 ApprovalOperation 重算，向量用 `payload_digest` 给出答案。拒绝向量不得返回任何 canonical/digest/status 字段。`manifest.reject.event-schema-empty-node` 明确覆盖空 JSON Schema 节点 `{}`，Contract 要求每个事件 schema 节点声明 `type`。`HookDescriptor.expression` 在 S05 同时接受 legacy `{operator:"TRUE"}` 和完整 PolicyExpr；legacy 形态不得由 SDK 转换或扩展。
 
-每个 Machine vector 都带相同的 `forbidden_side_effects` 列表。Contract 测试直接调用上述实现并独立重算 accepted canonical bytes/digests；拒绝向量不得携带伪造派生输出。identity-context 向量制品显式标注 `test_only`，其 key/trust fixture 不构成生产 TrustBundle。S04 Envelope 与 Async record 向量使用真实 Ed25519 test-only key/trust fixture；生产 trust 明确为 `UNVERIFIED/UNCOVERED`。S05 Policy 向量由 Contract、Python、TypeScript 与 conformance 实际执行，三个隔离消费者分别运行 54 条 Policy 向量并必须得到 21 accepted / 33 rejected 后，S05 才可声明跨语言绿色。
+每个 Machine vector 都带相同的 `forbidden_side_effects` 列表。Contract 测试直接调用上述实现并独立重算 accepted canonical bytes/digests；拒绝向量不得携带伪造派生输出。identity-context 向量制品显式标注 `test_only`，其 key/trust fixture 不构成生产 TrustBundle。S04 Envelope 与 Async record 向量使用真实 Ed25519 test-only key/trust fixture；生产 trust 明确为 `UNVERIFIED/UNCOVERED`。S05 Policy 向量由 Contract、Python、TypeScript 与 conformance 实际执行，wheel、sdist、npm tarball 三个隔离消费者各运行 76 条 Policy 向量并必须得到 25 accepted / 51 rejected 后，S05 才可声明跨语言绿色。
 
 ## 未覆盖边界
 

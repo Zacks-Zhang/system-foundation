@@ -12,7 +12,7 @@ from typing import Any, Iterable, Mapping, Sequence
 
 from jsonschema import Draft202012Validator, FormatChecker
 
-from ._generated._constants import SCHEMA_PATHS
+from ._generated._constants import FEATURES, SCHEMA_PATHS
 from .contract import (
     ContractError,
     _catalog as _packaged_catalog,
@@ -77,6 +77,7 @@ DATA_SCOPE_SOURCES = {"TENANT", "CALLER", "RESOURCE_ATTRIBUTE", "RESOURCE_INSTAN
 DATA_SCOPE_REQUEST_FIELDS = {"operation_digest"}
 DATA_SCOPE_INSTANCE_FIELDS = {"digest"}
 LOWERCASE_FEATURE = re.compile(r"[a-z][a-z0-9._-]{0,127}", re.ASCII)
+IDENTIFIER = re.compile(r"[a-z][a-z0-9_-]{0,127}", re.ASCII)
 TIME_VALUE = re.compile(
     r"(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z",
     re.ASCII,
@@ -85,6 +86,9 @@ REVOCATION_CURSOR = re.compile(
     r"rev:(?:global|tenant:[a-z][a-z0-9-]{0,55}|caller:[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9_-]{0,127}):(0|[1-9][0-9]*)",
     re.ASCII,
 )
+POLICY_VALUE_TYPES = {"STRING", "NUMBER", "BOOLEAN", "TIME", "STRING_SET"}
+RESOURCE_ATTRIBUTE_NAME = re.compile(r"[a-z][a-z0-9_]{0,63}", re.ASCII)
+KNOWN_FEATURES = frozenset(FEATURES)
 
 
 def _invalid(message: str, code: str = "invalid_request") -> ContractError:
@@ -167,9 +171,28 @@ def _revision(value: str, label: str) -> int:
 
 
 def _feature(value: str) -> str:
-    if not isinstance(value, str) or not LOWERCASE_FEATURE.fullmatch(value):
+    if (
+        not isinstance(value, str)
+        or not LOWERCASE_FEATURE.fullmatch(value)
+        or value not in KNOWN_FEATURES
+    ):
         raise _invalid("required_features must contain lowercase canonical feature names")
     return value
+
+
+def _attribute_types(value: Mapping[str, str] | None) -> dict[str, str] | None:
+    if value is None:
+        return None
+    if not isinstance(value, Mapping):
+        raise _invalid("resource_attribute_types must be an object")
+    normalized: dict[str, str] = {}
+    for name, declared_type in value.items():
+        if not isinstance(name, str) or RESOURCE_ATTRIBUTE_NAME.fullmatch(name) is None:
+            raise _invalid("resource_attribute_types contains an invalid attribute name")
+        if declared_type not in POLICY_VALUE_TYPES:
+            raise _invalid("resource_attribute_types contains an unsupported type")
+        normalized[name] = declared_type
+    return {name: normalized[name] for name in sorted(normalized, key=canonicalize)}
 
 
 @dataclass(frozen=True)
@@ -372,7 +395,7 @@ def _normalize_expr(
             _literal_type(raw)
             normalized = copy.deepcopy(raw)
             if normalized["type"] == "STRING_SET":
-                normalized["value"] = sorted(normalized["value"])
+                normalized["value"] = sorted(normalized["value"], key=canonicalize)
             args.append(normalized)
         else:
             raise _invalid("Operand is not one of the closed forms")
@@ -453,10 +476,11 @@ def normalize_policy_expr(
     *,
     resource_attribute_types: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
-    normalized = _normalize_expr(value, resource_attribute_types, scope_mode=False)
+    attribute_types = _attribute_types(resource_attribute_types)
+    normalized = _normalize_expr(value, attribute_types, scope_mode=False)
     _walk_expr(
         normalized,
-        resource_attribute_types,
+        attribute_types,
         scope_mode=False,
         enforce_canonical=True,
     )
@@ -469,10 +493,11 @@ def validate_policy_expr(
     resource_attribute_types: Mapping[str, str] | None = None,
     enforce_canonical: bool = True,
 ) -> dict[str, Any]:
-    parsed = _normalize_expr(value, resource_attribute_types, scope_mode=False)
+    attribute_types = _attribute_types(resource_attribute_types)
+    parsed = _normalize_expr(value, attribute_types, scope_mode=False)
     _walk_expr(
         parsed,
-        resource_attribute_types,
+        attribute_types,
         scope_mode=False,
         enforce_canonical=enforce_canonical,
     )
@@ -512,7 +537,7 @@ def _literal_value(operand: dict[str, Any]) -> Any:
     kind = _literal_type(operand)
     value = copy.deepcopy(operand["value"])
     if kind == "STRING_SET":
-        value = tuple(sorted(value))
+        value = tuple(sorted(value, key=canonicalize))
     return value
 
 
@@ -536,7 +561,7 @@ def _value_type(value: Any, declared: str) -> str:
             or len(set(value)) != len(value)
         ):
             raise _invalid("attribute value does not match declared STRING_SET")
-        value = tuple(sorted(value))
+        value = tuple(sorted(value, key=canonicalize))
     else:
         raise _invalid("attribute declared type is unsupported")
     return declared
@@ -550,8 +575,9 @@ def evaluate_policy_expr(
     max_instructions: int = 4096,
     max_duration_ms: float = 10.0,
 ) -> bool:
+    attribute_types = _attribute_types(resource_attribute_types)
     expression = validate_policy_expr(
-        value, resource_attribute_types=resource_attribute_types, enforce_canonical=False
+        value, resource_attribute_types=attribute_types, enforce_canonical=True
     )
     if not isinstance(environment, Mapping):
         raise _invalid("PolicyExpr environment must be an object")
@@ -584,11 +610,11 @@ def evaluate_policy_expr(
             return result, "BOOLEAN"
         if operand.get("kind") == "ATTR":
             declared = _validate_attribute_reference(
-                operand["source"], operand["name"], resource_attribute_types, scope_mode=False
+                operand["source"], operand["name"], attribute_types, scope_mode=False
             )
             raw = _attribute_value(environment, operand)
             _value_type(raw, declared)
-            return (tuple(sorted(raw)) if isinstance(raw, list) else raw), declared
+            return (tuple(sorted(raw, key=canonicalize)) if isinstance(raw, list) else raw), declared
         raw = _literal_value(operand)
         return raw, operand["type"]
 
@@ -664,27 +690,34 @@ def _normalize_data_scope(
     *,
     resource_attribute_types: Mapping[str, str] | None,
 ) -> dict[str, Any]:
+    attribute_types = _attribute_types(resource_attribute_types)
     scope = _validate_schema(value, "DataScope", None)
     strict_expression = copy.deepcopy(scope["expression"])
     _walk_expr(
         strict_expression,
-        resource_attribute_types,
+        attribute_types,
         scope_mode=True,
         enforce_canonical=True,
     )
     expression = _normalize_expr(
-        scope["expression"], resource_attribute_types, scope_mode=True
+        scope["expression"], attribute_types, scope_mode=True
     )
     _walk_expr(
         expression,
-        resource_attribute_types,
+        attribute_types,
         scope_mode=True,
         enforce_canonical=True,
     )
     scope["expression"] = expression
-    scope["required_features"] = sorted(scope["required_features"])
+    scope["required_features"] = sorted(scope["required_features"], key=canonicalize)
     for feature in scope["required_features"]:
         _feature(feature)
+    expected_features = _features_in_expr(expression)
+    if set(scope["required_features"]) != expected_features:
+        raise _invalid(
+            "DataScope required_features do not match its actual expression semantics",
+            "integrity_error",
+        )
     body = {key: copy.deepcopy(item) for key, item in scope.items() if key != "scope_digest"}
     expected = _digest("omni.foundation.data-scope.v1", body)
     if scope["scope_digest"] != expected:
@@ -759,11 +792,16 @@ def compile_data_scope(
     expected_policy_revision: str,
     operations: Iterable[str],
 ) -> PolicyMaterial:
+    attribute_types = _attribute_types(resource_attribute_types)
+    if attribute_types is None:
+        raise _invalid("DataScope compiler requires resource_attribute_types")
     if not isinstance(field_mapping, Mapping) or set(field_mapping) != {"digest", "fields"}:
         raise _invalid("DataScope field_mapping must contain exactly digest and fields")
     if not isinstance(field_mapping["fields"], Mapping):
         raise _invalid("DataScope field_mapping.fields must be an object")
-    scope = validate_data_scope(value, resource_attribute_types=resource_attribute_types)
+    if set(field_mapping["fields"]) != set(attribute_types):
+        raise ContractError("integrity_error", "DataScope field mapping is not the exact declared attribute closure")
+    scope = validate_data_scope(value, resource_attribute_types=attribute_types)
     if scope["resource_type"] != expected_resource_type:
         raise _invalid("DataScope resource_type differs from the target action")
     if scope["policy_revision"] != expected_policy_revision:
@@ -772,10 +810,10 @@ def compile_data_scope(
         raise ContractError("integrity_error", "DataScope attribute_schema_digest differs from the deployed mapping")
     if not set(scope["required_features"]).issubset(set(available_features)):
         raise _invalid("DataScope requires an unavailable feature")
-    for name, declared_type in resource_attribute_types.items():
+    for name, declared_type in attribute_types.items():
         if name not in field_mapping["fields"] or field_mapping["fields"][name] != declared_type:
             raise ContractError("integrity_error", f"DataScope field mapping differs for {name}")
-    requested = sorted(set(operations))
+    requested = sorted(set(operations), key=canonicalize)
     allowed_operations = {"list", "count", "aggregate", "sort", "export", "get"}
     if not requested or not set(requested).issubset(allowed_operations):
         raise _invalid("DataScope operations are empty or unsupported")
@@ -841,22 +879,47 @@ def policy_source_material(
     if source_kind == "ROLE_BINDING":
         if role_definition is None or role_binding is None or permission is None or direct_rule is not None:
             raise _invalid("ROLE_BINDING source requires role_definition, role_binding and permission")
+        parsed_role = validate_role_definition(
+            role_definition, resource_attribute_types=resource_attribute_types
+        )
+        parsed_binding = validate_role_binding(role_binding)
+        parsed_permission = validate_role_permission(
+            permission, resource_attribute_types=resource_attribute_types
+        )
+        if parsed_role["scope"] != parsed_scope or parsed_binding["scope"] != parsed_scope:
+            raise _invalid("RBAC source objects do not match the declared scope", "integrity_error")
+        if (
+            parsed_binding["role_id"] != parsed_role["role_id"]
+            or parsed_binding["role_definition_revision"] != parsed_role["role_revision"]
+            or not any(
+                canonicalize(candidate) == canonicalize(parsed_permission)
+                for candidate in parsed_role["permissions"]
+            )
+        ):
+            raise _invalid("RBAC source role, binding and permission identities do not match", "integrity_error")
         body = {
             "scope": parsed_scope,
-            "role_definition": validate_role_definition(
-                role_definition, resource_attribute_types=resource_attribute_types
-            ),
-            "role_binding": validate_role_binding(role_binding),
-            "permission": validate_role_permission(
-                permission, resource_attribute_types=resource_attribute_types
-            ),
+            "role_definition": parsed_role,
+            "role_binding": parsed_binding,
+            "permission": parsed_permission,
         }
     elif source_kind == "DIRECT":
         if not isinstance(direct_rule, Mapping) or any(
             value is not None for value in (role_definition, role_binding, permission)
         ):
             raise _invalid("DIRECT source requires only a direct rule body")
-        body = {"scope": parsed_scope, "direct_rule": copy.deepcopy(dict(direct_rule))}
+        direct_body = copy.deepcopy(dict(direct_rule))
+        if direct_body.get("rule_origin") not in {None, "DIRECT"}:
+            raise _invalid("DIRECT source body has another rule_origin")
+        if "source_scope" in direct_body and validate_policy_scope(direct_body["source_scope"]) != parsed_scope:
+            raise _invalid("DIRECT rule source_scope differs from its source scope", "integrity_error")
+        if (
+            direct_body.get("rule_revision") is not None
+            and direct_body.get("source_revision") is not None
+            and direct_body["rule_revision"] != direct_body["source_revision"]
+        ):
+            raise _invalid("DIRECT rule revision fields differ")
+        body = {"scope": parsed_scope, "direct_rule": direct_body}
     else:
         raise _invalid("policy source_kind is not supported")
     return PolicyMaterial(
@@ -894,12 +957,16 @@ def policy_composition_material(
     rbac_compiler_revision: str,
     policy_dependencies: Sequence[Any],
 ) -> PolicyMaterial:
+    parsed_scope = validate_policy_scope(scope)
+    if not isinstance(rbac_compiler_owner, str) or IDENTIFIER.fullmatch(rbac_compiler_owner) is None:
+        raise _invalid("rbac_compiler_owner must be a canonical id")
+    dependencies = _validate_dependencies(parsed_scope, policy_dependencies)
     body = {
-        "scope": validate_policy_scope(scope),
+        "scope": parsed_scope,
         "rbac_compiler_owner": rbac_compiler_owner,
         "rbac_compiler_version": rbac_compiler_version,
         "rbac_compiler_revision": rbac_compiler_revision,
-        "policy_dependencies": copy.deepcopy(list(policy_dependencies)),
+        "policy_dependencies": dependencies,
     }
     if rbac_compiler_version != "rbac-to-policy.v1":
         raise _invalid("rbac_compiler_version must equal rbac-to-policy.v1")
@@ -933,24 +1000,27 @@ def validate_role_permission(
     catalog_path: Path | None = None,
     resource_attribute_types: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
+    attribute_types = _attribute_types(resource_attribute_types)
     permission = _validate_schema(value, "RolePermission", catalog_path)
-    permission["actions"] = sorted(permission["actions"])
-    permission["resource_types"] = sorted(permission["resource_types"])
+    permission["actions"] = sorted(permission["actions"], key=canonicalize)
+    permission["resource_types"] = sorted(permission["resource_types"], key=canonicalize)
     if permission["conditions"] is not None:
         validate_policy_expr(
             permission["conditions"],
-            resource_attribute_types=resource_attribute_types,
+            resource_attribute_types=attribute_types,
             enforce_canonical=True,
         )
         permission["conditions"] = normalize_policy_expr(
-            permission["conditions"], resource_attribute_types=resource_attribute_types
+            permission["conditions"], resource_attribute_types=attribute_types
         )
     if permission["data_scope"] is not None:
         permission["data_scope"] = validate_data_scope(
-            permission["data_scope"], resource_attribute_types=resource_attribute_types
+            permission["data_scope"], resource_attribute_types=attribute_types
         )
     if permission["field_projection"] is not None:
-        permission["field_projection"]["fields"] = sorted(permission["field_projection"]["fields"])
+        permission["field_projection"]["fields"] = sorted(
+            permission["field_projection"]["fields"], key=canonicalize
+        )
     return permission
 
 
@@ -960,6 +1030,7 @@ def validate_role_definition(
     catalog_path: Path | None = None,
     resource_attribute_types: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
+    attribute_types = _attribute_types(resource_attribute_types)
     role = _validate_schema(value, "RoleDefinition", catalog_path)
     role["scope"] = validate_policy_scope(role["scope"], catalog_path=catalog_path)
     _revision(role["role_revision"], "role_revision")
@@ -968,11 +1039,11 @@ def validate_role_definition(
             validate_role_permission(
                 item,
                 catalog_path=catalog_path,
-                resource_attribute_types=resource_attribute_types,
+                resource_attribute_types=attribute_types,
             )
             for item in role["permissions"]
         ),
-        key=lambda item: item["permission_id"],
+        key=canonicalize,
     )
     permission_ids = [item["permission_id"] for item in role["permissions"]]
     if len(permission_ids) != len(set(permission_ids)):
@@ -1008,6 +1079,39 @@ def validate_role_binding(value: Any, *, catalog_path: Path | None = None) -> di
     return binding
 
 
+def _unique_versioned_objects(
+    values: Iterable[dict[str, Any]],
+    id_fields: tuple[str, ...],
+    label: str,
+) -> list[dict[str, Any]]:
+    ordered = sorted(values, key=canonicalize)
+    seen: set[tuple[Any, ...]] = set()
+    for value in ordered:
+        identity = tuple(value[field] for field in id_fields)
+        if identity in seen:
+            raise _invalid(f"{label} identity is duplicated or conflicting")
+        seen.add(identity)
+    return ordered
+
+
+def _validate_rbac_graph(
+    scope: dict[str, Any],
+    roles: list[dict[str, Any]],
+    bindings: list[dict[str, Any]],
+) -> None:
+    if any(canonicalize(item["scope"]) != canonicalize(scope) for item in [*roles, *bindings]):
+        raise _invalid("RBAC input contains a role or binding outside its source scope", "integrity_error")
+    revisions = {
+        (role["role_id"], role["role_revision"])
+        for role in roles
+    }
+    for binding in bindings:
+        if (binding["role_id"], binding["role_definition_revision"]) not in revisions:
+            raise _invalid(
+                "RoleBinding does not reference one exact RoleDefinition revision"
+            )
+
+
 def rbac_input_digest(
     *,
     scope: Any,
@@ -1015,22 +1119,24 @@ def rbac_input_digest(
     role_bindings: Sequence[Any],
     resource_attribute_types: Mapping[str, str] | None = None,
 ) -> str:
+    attribute_types = _attribute_types(resource_attribute_types)
     parsed_scope = validate_policy_scope(scope)
-    roles = sorted(
+    roles = _unique_versioned_objects(
         (
             validate_role_definition(
-                item, resource_attribute_types=resource_attribute_types
+                item, resource_attribute_types=attribute_types
             )
             for item in role_definitions
         ),
-        key=lambda item: (item["role_id"], int(item["role_revision"])),
+        ("role_id", "role_revision"),
+        "RoleDefinition",
     )
-    bindings = sorted(
+    bindings = _unique_versioned_objects(
         (validate_role_binding(item) for item in role_bindings),
-        key=lambda item: (item["role_binding_id"], int(item["role_binding_revision"])),
+        ("role_binding_id", "role_binding_revision"),
+        "RoleBinding",
     )
-    if any(item["scope"] != parsed_scope for item in [*roles, *bindings]):
-        raise _invalid("RBAC input contains a role or binding outside its source scope")
+    _validate_rbac_graph(parsed_scope, roles, bindings)
     body = {"role_definitions": roles, "role_bindings": bindings}
     return _digest("omni.foundation.rbac-input.v1", body)
 
@@ -1040,37 +1146,42 @@ def policy_rbac_inputs_material(
     *,
     resource_attribute_types: Mapping[str, str] | None = None,
 ) -> PolicyMaterial:
+    attribute_types = _attribute_types(resource_attribute_types)
     if not isinstance(inputs, (list, tuple)) or not 1 <= len(inputs) <= 3:
         raise _invalid("PolicyRBACInputs must contain 1..3 scoped inputs")
     parsed: list[dict[str, Any]] = []
     for item in inputs:
         value = _validate_schema(item, "PolicyRBACInput", None)
         scope = validate_policy_scope(value["scope"])
-        roles = [
+        roles = _unique_versioned_objects(
+            (
             validate_role_definition(
-                role, resource_attribute_types=resource_attribute_types
+                role, resource_attribute_types=attribute_types
             )
             for role in value["role_definitions"]
-        ]
-        bindings = [validate_role_binding(binding) for binding in value["role_bindings"]]
-        if any(role["scope"] != scope for role in roles) or any(binding["scope"] != scope for binding in bindings):
-            raise _invalid("PolicyRBACInput contains a role or binding from another scope", "integrity_error")
+            ),
+            ("role_id", "role_revision"),
+            "RoleDefinition",
+        )
+        bindings = _unique_versioned_objects(
+            (validate_role_binding(binding) for binding in value["role_bindings"]),
+            ("role_binding_id", "role_binding_revision"),
+            "RoleBinding",
+        )
+        _validate_rbac_graph(scope, roles, bindings)
         parsed.append(
             {
                 "scope": scope,
-                "role_definitions": sorted(
-                    roles,
-                    key=lambda role: (role["role_id"], int(role["role_revision"])),
-                ),
-                "role_bindings": sorted(
-                    bindings,
-                    key=lambda binding: (binding["role_binding_id"], int(binding["role_binding_revision"])),
-                ),
+                "role_definitions": roles,
+                "role_bindings": bindings,
             }
         )
     parsed.sort(key=lambda item: SCOPE_RANK[item["scope"]["scope_type"]])
     if len({item["scope"]["scope_key"] for item in parsed}) != len(parsed):
         raise _invalid("PolicyRBACInputs contains duplicate scopes")
+    scope_types = tuple(item["scope"]["scope_type"] for item in parsed)
+    if scope_types != ("GLOBAL", "TENANT", "CALLER")[: len(scope_types)]:
+        raise _invalid("PolicyRBACInputs scopes are not a complete scope prefix")
     return PolicyMaterial(
         {"inputs": parsed},
         canonicalize(parsed),
@@ -1101,15 +1212,6 @@ def _iana_valid(binding: dict[str, Any], role: dict[str, Any]) -> bool:
     return True
 
 
-def _features_in_expr(expr: dict[str, Any] | None) -> set[str]:
-    if expr is None:
-        return set()
-    features: set[str] = set()
-    if any(node.get("source") == "RESOURCE_ATTRIBUTE" for node in _expr_nodes(expr)):
-        features.add("resource-attributes-v1")
-    return features
-
-
 def _expr_nodes(value: Any) -> Iterable[dict[str, Any]]:
     if isinstance(value, dict):
         if value.get("kind") == "ATTR":
@@ -1123,6 +1225,36 @@ def _expr_nodes(value: Any) -> Iterable[dict[str, Any]]:
             yield from _expr_nodes(child)
 
 
+def _features_in_expr(expr: dict[str, Any] | None) -> set[str]:
+    if expr is None:
+        return set()
+    features: set[str] = set()
+    for node in _expr_nodes(expr):
+        if node.get("source") == "RESOURCE_ATTRIBUTE":
+            features.add("resource-attributes-v1")
+        elif node.get("source") == "RESOURCE_INSTANCE":
+            features.add("resource-instance-digest-v1")
+    return features
+
+
+def _required_features_for_rule(rule: Mapping[str, Any]) -> set[str]:
+    features = _features_in_expr(rule.get("conditions"))
+    data_scope = rule.get("data_scope")
+    if rule.get("conditions") is not None or data_scope is not None:
+        features.add("policy-ast-v1")
+    if isinstance(data_scope, Mapping):
+        expression = data_scope.get("expression")
+        features.update(_features_in_expr(expression if isinstance(expression, dict) else None))
+        required = data_scope.get("required_features", [])
+        if isinstance(required, list):
+            features.update(required)
+    if rule.get("rule_origin") == "ROLE_BINDING":
+        features.add("policy-rbac-v1")
+    if rule.get("effect") == "APPROVAL_REQUIRED":
+        features.add("approval-grant-v1")
+    return features
+
+
 def compile_policy_fragment(
     *,
     scope: Any,
@@ -1130,26 +1262,32 @@ def compile_policy_fragment(
     role_definitions: Sequence[Any],
     role_bindings: Sequence[Any],
     effective_actions: Sequence[Any] = (),
-    effective_now: str | None = None,
+    effective_now: str,
     resource_attribute_types: Mapping[str, str] | None = None,
 ) -> PolicyMaterial:
+    attribute_types = _attribute_types(resource_attribute_types)
     parsed_scope = validate_policy_scope(scope)
     _revision(policy_revision, "policy_revision")
-    now = _time(effective_now, "effective_now") if effective_now is not None else None
-    roles = [
-        validate_role_definition(
-            item, resource_attribute_types=resource_attribute_types
-        )
-        for item in role_definitions
-    ]
-    bindings = [validate_role_binding(item) for item in role_bindings]
-    if any(item["scope"] != parsed_scope for item in [*roles, *bindings]):
-        raise _invalid("RBAC compiler input contains a role or binding outside its scope")
+    now = _time(effective_now, "effective_now")
+    roles = _unique_versioned_objects(
+        (
+            validate_role_definition(item, resource_attribute_types=attribute_types)
+            for item in role_definitions
+        ),
+        ("role_id", "role_revision"),
+        "RoleDefinition",
+    )
+    bindings = _unique_versioned_objects(
+        (validate_role_binding(item) for item in role_bindings),
+        ("role_binding_id", "role_binding_revision"),
+        "RoleBinding",
+    )
+    _validate_rbac_graph(parsed_scope, roles, bindings)
     roles_by_id: dict[str, list[dict[str, Any]]] = {}
     for role in roles:
         roles_by_id.setdefault(role["role_id"], []).append(role)
     rules: list[dict[str, Any]] = []
-    for binding in sorted(bindings, key=lambda item: item["role_binding_id"]):
+    for binding in bindings:
         candidates = roles_by_id.get(binding["role_id"], [])
         role = next(
             (item for item in candidates if item["role_revision"] == binding["role_definition_revision"]),
@@ -1161,15 +1299,14 @@ def compile_policy_fragment(
             continue
         if not _iana_valid(binding, role):
             continue
-        if now is not None:
-            if role["not_before"] and now < _time(role["not_before"], "role.not_before"):
-                continue
-            if role["expires_at"] and now >= _time(role["expires_at"], "role.expires_at"):
-                continue
-            if binding["not_before"] and now < _time(binding["not_before"], "binding.not_before"):
-                continue
-            if binding["expires_at"] and now >= _time(binding["expires_at"], "binding.expires_at"):
-                continue
+        if role["not_before"] and now < _time(role["not_before"], "role.not_before"):
+            continue
+        if role["expires_at"] and now >= _time(role["expires_at"], "role.expires_at"):
+            continue
+        if binding["not_before"] and now < _time(binding["not_before"], "binding.not_before"):
+            continue
+        if binding["expires_at"] and now >= _time(binding["expires_at"], "binding.expires_at"):
+            continue
         for permission in role["permissions"]:
             identity = {
                 "scope_key": parsed_scope["scope_key"],
@@ -1186,16 +1323,18 @@ def compile_policy_fragment(
                 role_definition=role,
                 role_binding=binding,
                 permission=permission,
-                resource_attribute_types=resource_attribute_types,
+                resource_attribute_types=attribute_types,
             )
             start_candidates = [binding["not_before"], role["not_before"]]
             end_candidates = [binding["expires_at"], role["expires_at"]]
             not_before = max((value for value in start_candidates if value is not None), default=None)
             expires_at = min((value for value in end_candidates if value is not None), default=None)
-            required_features = set(permission.get("required_features", []))
+            required_features = {"policy-rbac-v1"}
+            if permission["conditions"] is not None or permission["data_scope"] is not None:
+                required_features.add("policy-ast-v1")
             required_features.update(_features_in_expr(permission["conditions"]))
             if permission["data_scope"] is not None:
-                required_features.update(permission["data_scope"]["required_features"])
+                required_features.update(_features_in_expr(permission["data_scope"]["expression"]))
             rules.append(
                 {
                     "rule_id": rule_id,
@@ -1220,17 +1359,16 @@ def compile_policy_fragment(
                     "source_digest": source_digest,
                     "not_before": not_before,
                     "expires_at": expires_at,
-                    "required_features": sorted(required_features),
+                    "required_features": sorted(required_features, key=canonicalize),
                 }
             )
-    rules.sort(key=lambda item: (item["source_scope"]["scope_key"], item["rule_id"]))
+    rules.sort(key=canonicalize)
     fragment = {
         "scope": parsed_scope,
         "policy_revision": policy_revision,
         "rules": rules,
         "effective_actions": sorted(
-            [copy.deepcopy(item) for item in effective_actions],
-            key=lambda item: item["action"],
+            [copy.deepcopy(item) for item in effective_actions], key=canonicalize
         ),
     }
     return PolicyMaterial(
@@ -1274,7 +1412,7 @@ def _merge_effective_actions(values: Sequence[dict[str, Any]]) -> list[dict[str,
             existing["effective_max_stale_ms"], descriptor["effective_max_stale_ms"]
         )
         by_action[action] = selected
-    result = [by_action[action] for action in sorted(by_action)]
+    result = sorted(by_action.values(), key=canonicalize)
     for descriptor in result:
         if descriptor["effective_category"] == "CRITICAL_APPROVAL":
             required = (
@@ -1293,14 +1431,29 @@ def _merge_effective_actions(values: Sequence[dict[str, Any]]) -> list[dict[str,
     return result
 
 
-def _manifest_set_digest(rules: Sequence[dict[str, Any]], effective_actions: Sequence[dict[str, Any]], manifest_actions: Mapping[str, str]) -> str:
+def _manifest_set_digest(
+    rules: Sequence[dict[str, Any]],
+    effective_actions: Sequence[dict[str, Any]],
+    manifest_actions: Mapping[str, str] | None = None,
+) -> str:
     mapped = {item["action"]: item["manifest_digest"] for item in effective_actions}
     referenced = {action for rule in rules for action in rule["actions"]}
     for action in referenced:
-        if action not in mapped or action not in manifest_actions or manifest_actions[action] != mapped[action]:
+        if action not in mapped:
             raise _invalid("rule action does not have one matching EffectiveActionDescriptor and Manifest")
-    entries = sorted({(mapped[action], action) for action in (referenced | set(mapped))})
-    body = [{"manifest_digest": digest, "action": action} for digest, action in entries]
+    if manifest_actions is not None:
+        if not isinstance(manifest_actions, Mapping) or set(manifest_actions) != set(mapped):
+            raise _invalid(
+                "manifest_actions must exactly match the PolicyBundle action set",
+                "integrity_error",
+            )
+        if any(manifest_actions[action] != digest for action, digest in mapped.items()):
+            raise _invalid("manifest_actions does not match PolicyBundle descriptors", "integrity_error")
+    body = [
+        {"manifest_digest": mapped[action], "action": action}
+        for action in mapped
+    ]
+    body.sort(key=canonicalize)
     return _digest("omni.foundation.manifest-set.v1", body)
 
 
@@ -1352,6 +1505,9 @@ def compile_policy_bundle(payload: Any) -> PolicyMaterial:
         raise _invalid("PolicyBundle compile input is not closed")
     if payload["schema"] != "omni.foundation.policy-compile-input.v1" or payload["contract_version"] != "1.0":
         raise _invalid("PolicyBundle compile input schema or contract_version is invalid")
+    attribute_types = _attribute_types(payload["resource_attribute_types"])
+    if attribute_types is None:
+        raise _invalid("PolicyBundle compilation requires resource_attribute_types")
     scope = validate_policy_scope(payload["scope"])
     dependencies = _validate_dependencies(scope, payload["policy_dependencies"])
     fragments = [_validate_schema(item, "PolicyFragment", None) for item in payload["fragments"]]
@@ -1372,15 +1528,21 @@ def compile_policy_bundle(payload: Any) -> PolicyMaterial:
     for raw_input in rbac_inputs:
         parsed_input = _validate_schema(raw_input, "PolicyRBACInput", None)
         parsed_input["scope"] = validate_policy_scope(parsed_input["scope"])
-        parsed_input["role_definitions"] = [
+        parsed_input["role_definitions"] = _unique_versioned_objects(
+            [
             validate_role_definition(
-                role, resource_attribute_types=payload["resource_attribute_types"]
+                role, resource_attribute_types=attribute_types
             )
             for role in parsed_input["role_definitions"]
-        ]
-        parsed_input["role_bindings"] = [
-            validate_role_binding(binding) for binding in parsed_input["role_bindings"]
-        ]
+            ],
+            ("role_id", "role_revision"),
+            "RoleDefinition",
+        )
+        parsed_input["role_bindings"] = _unique_versioned_objects(
+            [validate_role_binding(binding) for binding in parsed_input["role_bindings"]],
+            ("role_binding_id", "role_binding_revision"),
+            "RoleBinding",
+        )
         source_scope = parsed_input["scope"]
         if any(item["scope"] != source_scope for item in parsed_input["role_definitions"]):
             raise _invalid("RoleDefinition leaks another tenant/caller scope", "integrity_error")
@@ -1395,7 +1557,7 @@ def compile_policy_bundle(payload: Any) -> PolicyMaterial:
             scope=item["scope"],
             role_definitions=item["role_definitions"],
             role_bindings=item["role_bindings"],
-            resource_attribute_types=payload["resource_attribute_types"],
+            resource_attribute_types=attribute_types,
         )
         if digest != dependency["rbac_input_digest"]:
             raise _invalid("PolicyDependency rbac_input_digest does not match its source inputs", "integrity_error")
@@ -1424,7 +1586,7 @@ def compile_policy_bundle(payload: Any) -> PolicyMaterial:
         raise _invalid("PolicyBundle time/staleness window is not the input intersection")
     rules = sorted(
         (copy.deepcopy(rule) for item in fragments for rule in item["rules"]),
-        key=lambda item: (validate_policy_scope(item["source_scope"])["scope_key"], item["rule_id"]),
+        key=canonicalize,
     )
     if len(rules) > 4096 or len({(rule["source_scope"]["scope_key"], rule["rule_id"]) for rule in rules}) != len(rules):
         raise _invalid("PolicyBundle rules exceed the limit or contain duplicate source-scope identities")
@@ -1436,10 +1598,20 @@ def compile_policy_bundle(payload: Any) -> PolicyMaterial:
     manifest_actions = payload["manifest_actions"]
     if not isinstance(manifest_actions, Mapping) or not all(isinstance(k, str) and isinstance(v, str) for k, v in manifest_actions.items()):
         raise _invalid("manifest_actions must map action URNs to Manifest digests")
-    required_features = sorted({feature for rule in rules for feature in rule["required_features"]})
+    required_feature_set = {
+        feature for rule in rules for feature in rule["required_features"]
+    }
+    if any(
+        item["effective_category"] == "CRITICAL_APPROVAL"
+        for item in effective_actions
+    ):
+        required_feature_set.add("approval-grant-v1")
+    required_features = sorted(required_feature_set, key=canonicalize)
     for feature in required_features:
         _feature(feature)
-    rbac_inputs_digest = policy_rbac_inputs_digest(parsed_inputs)
+    rbac_inputs_digest = policy_rbac_inputs_digest(
+        parsed_inputs, resource_attribute_types=attribute_types
+    )
     bundle: dict[str, Any] = {
         "schema": "omni.foundation.policy-bundle.v1",
         "contract_version": "1.0",
@@ -1476,7 +1648,7 @@ def compile_policy_bundle(payload: Any) -> PolicyMaterial:
         fragments=fragments,
         rbac_inputs=parsed_inputs,
         manifest_actions=manifest_actions,
-        resource_attribute_types=payload["resource_attribute_types"],
+        resource_attribute_types=attribute_types,
     )
 
 
@@ -1488,6 +1660,7 @@ def validate_policy_bundle(
     manifest_actions: Mapping[str, str] | None = None,
     resource_attribute_types: Mapping[str, str] | None = None,
 ) -> PolicyMaterial:
+    attribute_types = _attribute_types(resource_attribute_types)
     bundle = _validate_schema(value, "PolicyBundle", None)
     scope = validate_policy_scope(bundle["scope"])
     dependencies = _validate_dependencies(scope, bundle["policy_dependencies"])
@@ -1535,6 +1708,8 @@ def validate_policy_bundle(
                 )
             ):
                 raise _invalid("DIRECT rule cannot carry RoleBinding source identities")
+            if rule["rule_revision"] != rule["source_revision"]:
+                raise _invalid("DIRECT rule revision fields differ")
         else:
             raise _invalid("PolicyRule origin is unsupported")
         if rule["effect"] == "APPROVAL_REQUIRED":
@@ -1544,28 +1719,48 @@ def validate_policy_bundle(
             raise _invalid("non-approval PolicyRule cannot bind an approval template")
         if rule["conditions"] is not None:
             rule["conditions"] = validate_policy_expr(
-                rule["conditions"], resource_attribute_types=resource_attribute_types
+                rule["conditions"], resource_attribute_types=attribute_types
             )
         if rule["data_scope"] is not None:
             rule["data_scope"] = validate_data_scope(
-                rule["data_scope"], resource_attribute_types=resource_attribute_types
+                rule["data_scope"], resource_attribute_types=attribute_types
             )
             if rule["data_scope"]["policy_revision"] != dependency["revision"]:
                 raise _invalid("PolicyRule DataScope policy_revision differs from its source fragment")
         if rule["field_projection"] is not None:
-            rule["field_projection"]["fields"] = sorted(rule["field_projection"]["fields"])
+            rule["field_projection"]["fields"] = sorted(
+                rule["field_projection"]["fields"], key=canonicalize
+            )
         if rule["not_before"] is not None and _time(rule["not_before"], "rule.not_before") < _time(bundle["not_before"], "bundle.not_before"):
             raise _invalid("PolicyRule starts before its PolicyBundle")
         if rule["expires_at"] is not None and _time(bundle["valid_until"], "bundle.valid_until") < _time(rule["expires_at"], "rule.expires_at"):
             raise _invalid("PolicyRule expires after its PolicyBundle")
-        rule["actions"] = sorted(rule["actions"])
-        rule["resource_types"] = sorted(rule["resource_types"])
-        rule["module_ids"] = sorted(rule["module_ids"])
-        rule["required_features"] = sorted(rule["required_features"])
-        for feature in rule["required_features"]:
-            _feature(feature)
+        rule["actions"] = sorted(rule["actions"], key=canonicalize)
+        rule["resource_types"] = sorted(rule["resource_types"], key=canonicalize)
+        rule["module_ids"] = sorted(rule["module_ids"], key=canonicalize)
+        expected_rule_features = _required_features_for_rule(rule)
+        if set(rule["required_features"]) != expected_rule_features:
+            raise _invalid(
+                "PolicyRule required_features do not match its actual semantics",
+                "integrity_error",
+            )
+        rule["required_features"] = sorted(rule["required_features"], key=canonicalize)
+        if rule["rule_origin"] == "DIRECT":
+            direct_body = {
+                key: copy.deepcopy(item)
+                for key, item in rule.items()
+                if key != "source_digest"
+            }
+            expected_source = policy_source_digest(
+                scope=rule_scope,
+                source_kind="DIRECT",
+                direct_rule=direct_body,
+                resource_attribute_types=attribute_types,
+            )
+            if rule["source_digest"] != expected_source:
+                raise _invalid("DIRECT PolicyRule source_digest mismatch", "integrity_error")
         normalized_rules.append(rule)
-    normalized_rules.sort(key=lambda rule: (rule["source_scope"]["scope_key"], rule["rule_id"]))
+    normalized_rules.sort(key=canonicalize)
     identities = [(rule["source_scope"]["scope_key"], rule["rule_id"]) for rule in normalized_rules]
     if len(identities) != len(set(identities)):
         raise _invalid("PolicyBundle rule identities are duplicated")
@@ -1587,7 +1782,7 @@ def validate_policy_bundle(
             )
         ):
             raise _invalid("CRITICAL_APPROVAL descriptor lacks an approval binding")
-    normalized_actions.sort(key=lambda item: item["action"])
+    normalized_actions.sort(key=canonicalize)
     action_identities = [item["action"] for item in normalized_actions]
     if len(action_identities) != len(set(action_identities)):
         raise _invalid("PolicyBundle effective_actions contain duplicate actions")
@@ -1596,9 +1791,19 @@ def validate_policy_bundle(
         for action in rule["actions"]:
             if action not in descriptors:
                 raise _invalid("PolicyRule action has no EffectiveActionDescriptor")
-    expected_features = sorted({feature for rule in normalized_rules for feature in rule["required_features"]})
-    if bundle["required_features"] != expected_features:
+    expected_feature_set = {
+        feature for rule in normalized_rules for feature in rule["required_features"]
+    }
+    if any(
+        descriptor["effective_category"] == "CRITICAL_APPROVAL"
+        for descriptor in normalized_actions
+    ):
+        expected_feature_set.add("approval-grant-v1")
+    for feature in bundle["required_features"]:
+        _feature(feature)
+    if set(bundle["required_features"]) != expected_feature_set:
         raise _invalid("PolicyBundle required_features differs from the rule union", "integrity_error")
+    expected_features = sorted(expected_feature_set, key=canonicalize)
     bundle["rules"] = normalized_rules
     bundle["effective_actions"] = normalized_actions
     bundle["required_features"] = expected_features
@@ -1624,19 +1829,21 @@ def validate_policy_bundle(
             if parsed["rules"] != [item for item in bundle["rules"] if item["source_scope"] == dependency["scope"]]:
                 raise _invalid("PolicyBundle rules differ from their PolicyFragment", "integrity_error")
     if rbac_inputs is not None:
+        normalized_inputs = policy_rbac_inputs_material(
+            rbac_inputs, resource_attribute_types=attribute_types
+        ).value["inputs"]
         if bundle["rbac_input_digest"] != policy_rbac_inputs_digest(
-            rbac_inputs, resource_attribute_types=resource_attribute_types
+            normalized_inputs, resource_attribute_types=attribute_types
         ):
             raise _invalid("PolicyBundle rbac_input_digest mismatch", "integrity_error")
-        parsed_inputs = [_validate_schema(item, "PolicyRBACInput", None) for item in rbac_inputs]
-        if [validate_policy_scope(item["scope"]) for item in parsed_inputs] != [item["scope"] for item in dependencies]:
+        if [item["scope"] for item in normalized_inputs] != [item["scope"] for item in dependencies]:
             raise _invalid("RBAC inputs do not exactly match PolicyBundle dependencies", "integrity_error")
-        for dependency, rbac_input in zip(dependencies, parsed_inputs, strict=True):
+        for dependency, rbac_input in zip(dependencies, normalized_inputs, strict=True):
             if rbac_input_digest(
                 scope=rbac_input["scope"],
                 role_definitions=rbac_input["role_definitions"],
                 role_bindings=rbac_input["role_bindings"],
-                resource_attribute_types=resource_attribute_types,
+                resource_attribute_types=attribute_types,
             ) != dependency["rbac_input_digest"]:
                 raise _invalid("PolicyDependency rbac_input_digest mismatch", "integrity_error")
             if fragments is not None:
@@ -1648,14 +1855,18 @@ def validate_policy_bundle(
                     role_bindings=rbac_input["role_bindings"],
                     effective_actions=fragment["effective_actions"],
                     effective_now=bundle["created_at"],
-                    resource_attribute_types=resource_attribute_types,
+                    resource_attribute_types=attribute_types,
                 ).value
                 actual_role_rules = [rule for rule in fragment["rules"] if rule["rule_origin"] == "ROLE_BINDING"]
                 if actual_role_rules != compiled["rules"]:
                     raise _invalid("PolicyBundle RBAC rules do not match a deterministic recompile", "integrity_error")
+    expected_manifest_set_digest = _manifest_set_digest(
+        bundle["rules"], bundle["effective_actions"]
+    )
     if manifest_actions is not None:
-        if bundle["manifest_set_digest"] != _manifest_set_digest(bundle["rules"], bundle["effective_actions"], manifest_actions):
-            raise _invalid("PolicyBundle manifest_set_digest mismatch", "integrity_error")
+        _manifest_set_digest(bundle["rules"], bundle["effective_actions"], manifest_actions)
+    if bundle["manifest_set_digest"] != expected_manifest_set_digest:
+        raise _invalid("PolicyBundle manifest_set_digest mismatch", "integrity_error")
     return PolicyMaterial(bundle, canonicalize(bundle), bundle["content_digest"])
 
 
@@ -1677,6 +1888,12 @@ def _selector_matches(selector: dict[str, Any] | None, environment: Mapping[str,
     if kind == "ORG_UNIT_ID":
         units = actor.get("org_unit_ids")
         org_unit = environment.get("org_unit")
+        tenant = environment.get("tenant")
+        if not isinstance(tenant, Mapping):
+            return False
+        tenant_id = tenant.get("tenant_id")
+        if not isinstance(tenant_id, str) or not tenant_id:
+            return False
         return (
             actor.get("membership_active") is True
             and isinstance(units, list)
@@ -1684,7 +1901,7 @@ def _selector_matches(selector: dict[str, Any] | None, environment: Mapping[str,
             and isinstance(org_unit, Mapping)
             and org_unit.get("org_unit_id") == value
             and org_unit.get("state") == "ACTIVE"
-            and org_unit.get("tenant_id") == environment.get("tenant", {}).get("tenant_id")
+            and org_unit.get("tenant_id") == tenant_id
             and isinstance(org_unit.get("not_before"), str)
             and isinstance(org_unit.get("expires_at"), str)
             and _time(org_unit["not_before"], "org_unit.not_before") <= _time(environment.get("effective_now"), "effective_now") < _time(org_unit["expires_at"], "org_unit.expires_at")
@@ -1697,7 +1914,7 @@ def _intersect_projections(rules: Sequence[dict[str, Any]]) -> dict[str, Any] | 
     if not restricted:
         return None
     fields = set.intersection(*restricted)
-    return {"fields": sorted(fields)}
+    return {"fields": sorted(fields, key=canonicalize)}
 
 
 def evaluate_policy_bundle(
@@ -1709,8 +1926,9 @@ def evaluate_policy_bundle(
     max_instructions: int = 4096,
     max_duration_ms: float = 10.0,
 ) -> PolicyDecision:
+    attribute_types = _attribute_types(resource_attribute_types)
     material = validate_policy_bundle(
-        value, resource_attribute_types=resource_attribute_types
+        value, resource_attribute_types=attribute_types
     )
     bundle = material.value
     now = _time(effective_now, "effective_now")
@@ -1731,25 +1949,31 @@ def evaluate_policy_bundle(
             raise _invalid("policy request resource_type differs from EffectiveActionDescriptor")
         scoped_environment = dict(environment)
         scoped_environment["effective_now"] = effective_now
+        if not isinstance(environment, Mapping):
+            raise _invalid("policy environment must be an object")
         matches: list[dict[str, Any]] = []
+        error: str | None = None
         for rule in bundle["rules"]:
             if request["action"] not in rule["actions"] or request["resource_type"] not in rule["resource_types"]:
                 continue
-            if not _selector_matches(rule["principal_selector"], scoped_environment):
-                continue
-            if rule["not_before"] and now < _time(rule["not_before"], "rule.not_before"):
-                continue
-            if rule["expires_at"] and now >= _time(rule["expires_at"], "rule.expires_at"):
-                continue
-            matches.append(rule)
-        error: str | None = None
+            try:
+                if not _selector_matches(rule["principal_selector"], scoped_environment):
+                    continue
+                if rule["not_before"] and now < _time(rule["not_before"], "rule.not_before"):
+                    continue
+                if rule["expires_at"] and now >= _time(rule["expires_at"], "rule.expires_at"):
+                    continue
+                matches.append(rule)
+            except ContractError as caught:
+                error = str(caught)
+                break
         applicable = []
         for rule in matches:
             try:
                 if rule["conditions"] is not None and not evaluate_policy_expr(
                     rule["conditions"],
                     scoped_environment,
-                    resource_attribute_types=resource_attribute_types,
+                    resource_attribute_types=attribute_types,
                     max_instructions=max_instructions,
                     max_duration_ms=max_duration_ms,
                 ):
@@ -1769,7 +1993,7 @@ def evaluate_policy_bundle(
             decision = "ALLOW"
         else:
             decision = "DENY"
-    matched_ids = tuple(sorted(rule["rule_id"] for rule in applicable))
+    matched_ids = tuple(sorted((rule["rule_id"] for rule in applicable), key=canonicalize))
     output = {
         "decision": decision,
         "policy_revision": bundle["policy_revision"],
@@ -1798,6 +2022,8 @@ def validate_policy_head(
     checkpoint: Mapping[str, Any] | None = None,
     previous: Any | None = None,
 ) -> PolicyMaterial:
+    if checkpoint is not None and not isinstance(checkpoint, Mapping):
+        raise _invalid("PolicyHead recovery checkpoint must be an object")
     head = _validate_schema(value, "PolicyHead", None)
     scope = validate_policy_scope(head["scope"])
     dependencies = _validate_dependencies(scope, head["policy_dependencies"])
@@ -1852,8 +2078,32 @@ def validate_policy_head(
         current_head = int(head["head_revision"])
         if current_head != previous_head + 1:
             raise _invalid("PolicyHead revision must advance by exactly one", "revision_conflict")
+        if scope != validate_policy_scope(prior["scope"]):
+            raise _invalid("PolicyHead scope changed", "revision_conflict")
         if int(head["policy_revision"]) < int(prior["policy_revision"]):
             raise _invalid("PolicyHead policy_revision moved backwards", "revision_conflict")
+        if head["rbac_compiler_owner"] != prior["rbac_compiler_owner"]:
+            raise _invalid("PolicyHead rbac_compiler_owner changed", "revision_conflict")
+        if head["rbac_compiler_version"] != prior["rbac_compiler_version"]:
+            raise _invalid("PolicyHead rbac_compiler_version changed", "revision_conflict")
+        if int(head["rbac_compiler_revision"]) < int(prior["rbac_compiler_revision"]):
+            raise _invalid("PolicyHead rbac_compiler_revision moved backwards", "revision_conflict")
+        prior_dependencies = {
+            dependency["scope"]["scope_key"]: dependency
+            for dependency in prior["policy_dependencies"]
+        }
+        for dependency in dependencies:
+            previous_dependency = prior_dependencies.get(dependency["scope"]["scope_key"])
+            if (
+                previous_dependency is None
+                or int(dependency["revision"]) < int(previous_dependency["revision"])
+            ):
+                raise _invalid(
+                    "PolicyHead dependency scope set or revision moved backwards",
+                    "revision_conflict",
+                )
+        if _time(head["updated_at"], "updated_at") < _time(prior["updated_at"], "prior.updated_at"):
+            raise _invalid("PolicyHead updated_at moved backwards", "revision_conflict")
         if head["policy_revision"] == prior["policy_revision"]:
             for field in (
                 "content_digest",
@@ -1926,16 +2176,38 @@ def run_policy_operation(operation: str, value: dict[str, Any]) -> dict[str, Any
         if operation == "policy_scope_validate":
             material = PolicyMaterial(parsed := validate_policy_scope(value), canonicalize(parsed), "")
         elif operation == "policy_expr_validate":
-            material = PolicyMaterial(parsed := validate_policy_expr(value), canonicalize(parsed), "")
+            material = PolicyMaterial(
+                parsed := validate_policy_expr(
+                    value, resource_attribute_types=value.get("resource_attribute_types")
+                ),
+                canonicalize(parsed),
+                "",
+            )
         elif operation == "hook_expression_validate":
-            material = PolicyMaterial(parsed := validate_hook_expression(value), canonicalize(parsed), "")
+            material = PolicyMaterial(
+                parsed := validate_hook_expression(
+                    value, resource_attribute_types=value.get("resource_attribute_types")
+                ),
+                canonicalize(parsed),
+                "",
+            )
         elif operation == "data_scope_validate":
             material = PolicyMaterial(
-                parsed := validate_data_scope(value), canonicalize(parsed), parsed["scope_digest"]
+                parsed := validate_data_scope(
+                    value, resource_attribute_types=value.get("resource_attribute_types")
+                ),
+                canonicalize(parsed),
+                parsed["scope_digest"],
             )
         elif operation == "data_scope_digest":
             material = PolicyMaterial(
-                parsed := validate_data_scope(value), canonicalize(parsed), data_scope_digest(value)
+                parsed := validate_data_scope(
+                    value, resource_attribute_types=value.get("resource_attribute_types")
+                ),
+                canonicalize(parsed),
+                data_scope_digest(
+                    value, resource_attribute_types=value.get("resource_attribute_types")
+                ),
             )
         elif operation == "data_scope_compile":
             material = compile_data_scope(**value)
@@ -1970,8 +2242,14 @@ def run_policy_operation(operation: str, value: dict[str, Any]) -> dict[str, Any
         result["digest"] = material.digest or None
         result["accepted"] = True
     except ContractError as error:
+        result["canonical_hex"] = None
+        result["digest"] = None
+        result["accepted"] = False
         result["error_code"] = error.error_code
-    except (KeyError, TypeError, ValueError):
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+        result["canonical_hex"] = None
+        result["digest"] = None
+        result["accepted"] = False
         result["error_code"] = "invalid_request"
     return result
 

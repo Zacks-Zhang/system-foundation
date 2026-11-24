@@ -6,21 +6,30 @@ import hashlib
 import json
 from pathlib import Path
 
+import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from foundation_sdk import (
     ContractError,
     DATA_SCOPE_DIGEST_DOMAIN,
+    POLICY_BUNDLE_DIGEST_DOMAIN,
+    POLICY_HEAD_DIGEST_DOMAIN,
     attenuate_data_scope,
     canonicalize,
     delegation_grant_digest,
     manifest_digest,
+    evaluate_policy_bundle,
+    evaluate_policy_expr,
+    normalize_policy_expr,
+    policy_composition_material,
     policy_expr_digest,
     resolve_data_scope,
     run_policy_operation,
     sign_delegation_grant,
     validate_manifest,
+    validate_policy_bundle,
+    validate_policy_head,
 )
 
 
@@ -51,6 +60,42 @@ def _policy_vectors(repository_root: Path) -> list[dict]:
     return document["vectors"]
 
 
+def _vector(repository_root: Path, vector_id: str) -> dict:
+    return next(
+        vector for vector in _policy_vectors(repository_root)
+        if vector["vector_id"] == vector_id
+    )
+
+
+def _rehash_bundle(bundle: dict) -> None:
+    body = {
+        key: copy.deepcopy(value)
+        for key, value in bundle.items()
+        if key not in {"content_digest", "content_signatures"}
+    }
+    bundle["content_digest"] = "sha256:" + hashlib.sha256(
+        POLICY_BUNDLE_DIGEST_DOMAIN.encode("ascii") + b"\x00" + canonicalize(body)
+    ).hexdigest()
+
+
+def _rehash_head(head: dict) -> None:
+    head["composition_digest"] = policy_composition_material(
+        scope=head["scope"],
+        rbac_compiler_owner=head["rbac_compiler_owner"],
+        rbac_compiler_version=head["rbac_compiler_version"],
+        rbac_compiler_revision=head["rbac_compiler_revision"],
+        policy_dependencies=head["policy_dependencies"],
+    ).digest
+    body = {
+        key: copy.deepcopy(value)
+        for key, value in head.items()
+        if key not in {"head_digest", "head_signatures"}
+    }
+    head["head_digest"] = "sha256:" + hashlib.sha256(
+        POLICY_HEAD_DIGEST_DOMAIN.encode("ascii") + b"\x00" + canonicalize(body)
+    ).hexdigest()
+
+
 def _private_jwk() -> dict[str, str]:
     private = Ed25519PrivateKey.generate()
     public = private.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
@@ -64,10 +109,10 @@ def _private_jwk() -> dict[str, str]:
 
 def test_policy_vectors_execute_through_the_public_dispatcher(repository_root: Path) -> None:
     vectors = _policy_vectors(repository_root)
-    assert len(vectors) == 54
-    assert sum(vector["expected"]["accepted"] for vector in vectors) == 21
+    assert len(vectors) == 76
+    assert sum(vector["expected"]["accepted"] for vector in vectors) == 25
     assert {vector["operation"] for vector in vectors} == POLICY_OPERATIONS
-    assert len({vector["vector_id"] for vector in vectors}) == 54
+    assert len({vector["vector_id"] for vector in vectors}) == 76
 
     for vector in vectors:
         result = run_policy_operation(vector["operation"], vector["input"]["value"])
@@ -104,8 +149,12 @@ def test_hook_expression_preserves_legacy_true_and_accepts_full_ast() -> None:
     }
 
 
-def test_manifest_accepts_legacy_true_and_full_hook_expression(vectors: dict[str, dict]) -> None:
-    base = copy.deepcopy(vectors["manifest.accept.base"]["input"]["value"])
+def test_manifest_accepts_legacy_true_and_full_hook_expression(repository_root: Path) -> None:
+    manifest_vectors = json.loads(
+        (repository_root / "contract/generated/vectors/manifest.json").read_text(encoding="utf-8")
+    )["vectors"]
+    by_id = {vector["vector_id"]: vector for vector in manifest_vectors}
+    base = copy.deepcopy(by_id["manifest.accept.base"]["input"]["value"])
     action = base["actions"][0]["action"]
     hook = {
         "hook_id": "policy-hook",
@@ -204,6 +253,7 @@ def test_data_scope_attenuation_requires_direct_and_parent_member(repository_roo
         "op": "AND",
         "args": sorted([copy.deepcopy(parent["expression"]), extra], key=canonicalize),
     }
+    child["required_features"] = ["resource-attributes-v1"]
     body = {key: value for key, value in child.items() if key != "scope_digest"}
     child["scope_digest"] = "sha256:" + hashlib.sha256(
         DATA_SCOPE_DIGEST_DOMAIN.encode("ascii") + b"\x00" + canonicalize(body)
@@ -261,3 +311,178 @@ def test_sdk_policy_implementation_does_not_import_the_contract_package() -> Non
     result = run_policy_operation("not_a_policy_operation", {})
     assert result["accepted"] is False
     assert result["error_code"] == "invalid_request"
+
+
+def test_rbac_duplicate_identity_and_scope_binding_are_closed(repository_root: Path) -> None:
+    accepted = _vector(repository_root, "policy.rbac.compile.accept")["input"]["value"]
+    bundle_input = copy.deepcopy(_vector(repository_root, "policy.bundle.accept.compile")["input"]["value"])
+    reordered = copy.deepcopy(bundle_input)
+    reordered["rbac_inputs"].reverse()
+    for rbac_input in reordered["rbac_inputs"]:
+        rbac_input["role_definitions"].reverse()
+        rbac_input["role_bindings"].reverse()
+        for role in rbac_input["role_definitions"]:
+            role["permissions"].reverse()
+            for permission in role["permissions"]:
+                permission["actions"].reverse()
+                permission["resource_types"].reverse()
+    assert run_policy_operation("policy_bundle_compile", reordered) == run_policy_operation(
+        "policy_bundle_compile", bundle_input
+    )
+
+    duplicate_role = copy.deepcopy(accepted)
+    duplicate_role["role_definitions"].append(copy.deepcopy(duplicate_role["role_definitions"][0]))
+    assert run_policy_operation("policy_rbac_compile", duplicate_role) == {
+        "canonical_hex": None,
+        "digest": None,
+        "accepted": False,
+        "error_code": "invalid_request",
+    }
+
+    conflicting_role = copy.deepcopy(accepted)
+    conflict = copy.deepcopy(conflicting_role["role_definitions"][0])
+    conflict["state"] = "DISABLED"
+    conflicting_role["role_definitions"].append(conflict)
+    assert run_policy_operation("policy_rbac_compile", conflicting_role)["error_code"] == "invalid_request"
+
+    duplicate_binding = copy.deepcopy(accepted)
+    duplicate_binding["role_bindings"].append(copy.deepcopy(duplicate_binding["role_bindings"][0]))
+    assert run_policy_operation("policy_rbac_compile", duplicate_binding)["error_code"] == "invalid_request"
+
+    cross_scope = copy.deepcopy(accepted)
+    cross_scope["role_bindings"][0]["scope"] = {
+        "scope_type": "GLOBAL",
+        "tenant_id": None,
+        "caller_id": None,
+        "scope_key": "global",
+    }
+    assert run_policy_operation("policy_rbac_compile", cross_scope)["error_code"] == "integrity_error"
+
+
+def test_jcs_order_and_runtime_expression_canonicality(repository_root: Path) -> None:
+    expression = {
+        "op": "EQ",
+        "args": [
+            {"kind": "LITERAL", "type": "STRING_SET", "value": ["\n", "Z"]},
+            {"kind": "LITERAL", "type": "STRING_SET", "value": ["Z"]},
+        ],
+    }
+    normalized = normalize_policy_expr(expression)
+    assert normalized["args"][0]["value"] == ["Z", "\n"]
+
+    unsorted = {
+        "op": "AND",
+        "args": [
+            {"op": "EQ", "args": [
+                {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+                {"kind": "LITERAL", "type": "STRING", "value": "acme"},
+            ]},
+            {"op": "EQ", "args": [
+                {"kind": "ATTR", "source": "CALLER", "name": "caller_id"},
+                {"kind": "LITERAL", "type": "STRING", "value": "portal"},
+            ]},
+        ],
+    }
+    assert run_policy_operation("policy_expr_validate", unsorted)["error_code"] == "invalid_request"
+    with pytest.raises(ContractError) as caught:
+        evaluate_policy_expr(
+            unsorted,
+            {"tenant": {"tenant_id": "acme"}, "caller": {"caller_id": "portal"}},
+        )
+    assert caught.value.error_code == "invalid_request"
+
+
+def test_manifest_set_digest_is_recomputed_and_external_map_is_exact(repository_root: Path) -> None:
+    accepted = copy.deepcopy(_vector(repository_root, "policy.bundle.validate.accept")["input"]["value"])
+    bundle = copy.deepcopy(accepted["value"])
+    bundle["manifest_set_digest"] = "sha256:" + "0" * 64
+    _rehash_bundle(bundle)
+    with pytest.raises(ContractError) as caught:
+        validate_policy_bundle(bundle)
+    assert caught.value.error_code == "integrity_error"
+
+    extra_map = copy.deepcopy(accepted["manifest_actions"])
+    extra_map["urn:omni:action:acme.report:delete"] = "sha256:" + "5" * 64
+    with pytest.raises(ContractError) as caught:
+        validate_policy_bundle(**{**accepted, "manifest_actions": extra_map})
+    assert caught.value.error_code == "integrity_error"
+
+
+def test_runtime_org_unit_selector_requires_explicit_tenant_and_errors_deny(
+    repository_root: Path,
+) -> None:
+    inputs = copy.deepcopy(
+        _vector(repository_root, "policy.decision.accept.tenant-null-org-unit-deny")["input"]["value"]
+    )
+    decision = evaluate_policy_bundle(**inputs)
+    assert decision.decision == "DENY"
+    org_rule = next(
+        rule for rule in inputs["value"]["rules"]
+        if rule["principal_selector"]["kind"] == "ORG_UNIT_ID"
+    )
+    assert org_rule["rule_id"] not in decision.matched_rule_ids
+
+    malformed = copy.deepcopy(inputs)
+    malformed["environment"]["tenant"] = {"tenant_id": "acme"}
+    malformed["environment"]["org_unit"]["not_before"] = "not-a-time"
+    decision = evaluate_policy_bundle(**malformed)
+    assert decision.decision == "DENY"
+    assert decision.error is not None
+
+
+def test_policy_head_dependency_and_update_time_cannot_regress(repository_root: Path) -> None:
+    inputs = copy.deepcopy(_vector(repository_root, "policy.head.accept.transition")["input"]["value"])
+
+    dependency_regression = copy.deepcopy(inputs)
+    dependency_regression.pop("bundle", None)
+    dependency_regression.pop("checkpoint", None)
+    dependency_regression["value"]["policy_dependencies"][1]["revision"] = "0"
+    _rehash_head(dependency_regression["value"])
+    with pytest.raises(ContractError) as caught:
+        validate_policy_head(**dependency_regression)
+    assert caught.value.error_code == "revision_conflict"
+
+    time_regression = copy.deepcopy(inputs)
+    time_regression.pop("bundle", None)
+    time_regression.pop("checkpoint", None)
+    time_regression["value"]["updated_at"] = "2026-11-23T23:00:00.000Z"
+    _rehash_head(time_regression["value"])
+    with pytest.raises(ContractError) as caught:
+        validate_policy_head(**time_regression)
+    assert caught.value.error_code == "revision_conflict"
+
+
+def test_data_scope_unknown_feature_is_rejected_independently(repository_root: Path) -> None:
+    scope = copy.deepcopy(_vector(repository_root, "policy.ds.accept.digest")["input"]["value"])
+    scope["required_features"] = ["unknown-policy-feature"]
+    body = {key: value for key, value in scope.items() if key != "scope_digest"}
+    scope["scope_digest"] = "sha256:" + hashlib.sha256(
+        DATA_SCOPE_DIGEST_DOMAIN.encode("ascii") + b"\x00" + canonicalize(body)
+    ).hexdigest()
+    result = run_policy_operation("data_scope_digest", scope)
+    assert result == {
+        "canonical_hex": None,
+        "digest": None,
+        "accepted": False,
+        "error_code": "invalid_request",
+    }
+
+
+def test_dispatcher_missing_fields_and_type_errors_have_no_partial_output(
+    repository_root: Path,
+) -> None:
+    rbac = copy.deepcopy(_vector(repository_root, "policy.rbac.compile.accept")["input"]["value"])
+    del rbac["effective_now"]
+    for operation, value in (
+        ("policy_rbac_compile", rbac),
+        ("policy_rbac_compile", {**rbac, "effective_now": "2026-11-25T00:00:00.000Z", "role_definitions": None}),
+        ("policy_head_validate", {"value": {}, "checkpoint": []}),
+        ("policy_bundle_compile", {}),
+        ("unknown", {}),
+    ):
+        assert run_policy_operation(operation, value) == {
+            "canonical_hex": None,
+            "digest": None,
+            "accepted": False,
+            "error_code": "invalid_request",
+        }

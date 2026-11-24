@@ -12,7 +12,7 @@ EXPECTED_VECTOR_COUNTS = {
     "identity-context.json": 64,
     "jcs.json": 16,
     "manifest.json": 103,
-    "policy.json": 54,
+    "policy.json": 76,
     "problem.json": 15,
     "registration-facts.json": 25,
     "workload-registration-jws.json": 75,
@@ -33,8 +33,8 @@ def vector_documents(repository_root: Path) -> dict[str, dict]:
     for name, count in EXPECTED_VECTOR_COUNTS.items():
         assert len(documents[name]["vectors"]) == count
     vectors = [vector for document in documents.values() for vector in document["vectors"]]
-    assert len(vectors) == 449
-    assert len({vector["vector_id"] for vector in vectors}) == 449
+    assert len(vectors) == 471
+    assert len({vector["vector_id"] for vector in vectors}) == 471
     catalog = json.loads((repository_root / "contract/generated/catalog.json").read_bytes())
     catalog_vectors = [
         artifact["path"].removeprefix("vectors/")

@@ -21,7 +21,7 @@ export FC04A_TS_TARBALL=/path/foundation-sdk-core-0.1.0.tgz
 
 ## Catalog、schema 与路由
 
-当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:d919d2f3a6ca5f3025fcda23739c39181899d2ce38af41d653b2212c5e8d7f2e`、catalog 文件 SHA-256 `sha256:68bceb7d4ec0d216c033f2d53175c1df7e7c3f36ec66bcd830e9e3acc739a7f9`、Wire SHA-256 `sha256:0e6df026f63e1c6b2ebf6636070d88404f7fa3b4bb7b803ff38974acc0d50511`、OpenAPI SHA-256 `sha256:b4c66ede0912b44eb22088f60278966b1ec9b982542767a27399a5463574edbc`、Policy 向量 SHA-256 `sha256:aa7e5c32833d643657406845c2318bdd9ed82fe21cacf80263a63cd52a6ea776`。当前 catalog 为 62 份 JSON Schema（60 个顶层 object）、10 个向量文件、73 个 artifacts（连同 catalog 共 74 个生成 JSON 文件）；62 个 schema 均有唯一 title。
+当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:79bba66fbabc1a5045e39344b030a2c06adac5f8c91f85c9270da8d52384d1fb`、catalog 文件 SHA-256 `sha256:b10b939c85b46e60ed89d2ef0b9a9aca876d05c5f6b1036493d7784247247052`、Wire SHA-256 `sha256:eaba7aecfb38a65dc2e3dfcde54769fce636c737003a51dc3fa3cca598a26587`、OpenAPI SHA-256 `sha256:e5a0efb0a4508585e8382487e7e9457ca22a3515fc739054ec4f9d42459bda1a`、Policy 向量 SHA-256 `sha256:82ce3458bf49b70daf4d559742755c4e4e20f2e1640130583c9668fe1dfd563e`。Catalog 为 62 份 JSON Schema（60 个顶层 object）、10 个向量文件、73 个 artifacts（连同 catalog 共 74 个生成 JSON 文件）；62 个 schema 均有唯一 title。
 
 Runner 会独立校验：
 
@@ -47,7 +47,7 @@ Runner 会独立校验：
 
 ## 实际计数
 
-当前 10 个文件共执行 449 条唯一向量，其中 119 accepted / 330 rejected；Policy 54 条（21 accepted / 33 rejected），其余为历史回归、Manifest、身份和 Context 域。
+当前 10 个文件共执行 471 条唯一向量（123 accepted / 348 rejected）；其中 Policy 76 条（25 accepted / 51 rejected），其余为历史回归、Manifest、身份和 Context 域。第 2 轮相对 Policy 第 1 轮新增 22 条，accepted +4、rejected +18。
 
 | 域 | 向量 | accepted | rejected |
 | --- | ---: | ---: | ---: |
@@ -56,19 +56,21 @@ Runner 会独立校验：
 | S02 Manifest/Resource/Action/URN | 103 | 27 | 76 |
 | S03 Principal/Execution/Assertion/Delegation | 64 | 14 | 50 |
 | S04 ContextEnvelope/Scope/Invocation/RequestBinding/Replay-Nonce/Async | 58 | 16 | 42 |
-| S05 Policy/RBAC/AST/DataScope | 54 | 21 | 33 |
+| S05 Policy/RBAC/AST/DataScope | 76 | 25 | 51 |
 
 历史回归继续覆盖 JCS、兼容性、Problem、RegistrationFacts 和 Descriptor JWS。S02 保留 Manifest、effective category、审批提升、URN/namespace 和 submission 行为；S03 保留 UTC 毫秒、registered crit/base64、四种 RegistrationFacts 状态、identity trust 三元事实、逐 proof workload 绑定、Principal/Execution/ActorContext、ActorAssertion、ExternalSubject、FieldProjection 与 Delegation 的既有验证。`registration_revision` 首值、并发和恢复分配规则仍未选择。
 
 S04 的 58 条覆盖：规范化 method/path/query/header/body 字节与 content-type 绑定；重复、敏感、认证 token alias 或 structural credential header name、重复 query、body/header 篡改、1026-byte contentType、缺失 content-type 和 canonicalization 错配拒绝；ResourceFacts、collection/instance、最小字段投影和 scope attenuation；ActionInvocation 只接受已验签 Envelope 产生的 `VerifiedAuthorizationScope` seal，拒绝裸 scope/self-reported write；封闭 ContextEnvelope、真实 Ed25519 验签、camelCase private-key alias、extension 内 structural credential key、NumericDate overflow、无身份复制/凭证/自摘要；LOCAL_READ 的 jti 消费、重复或错绑拒绝、store unavailable；nonce 与 jti owner 字段分离；`async_context_validate` 保持纯记录验签，`async_context_restore` 必须提供当前 Actor/non-null current actor，并拒绝 delegation/assertion 从 null 变为 non-null、session revision 漂移、delegation remaining depth 漂移、派生 `scope_digest`、凭证、过期 continuation 和错 owner/key。所有 context trust inputs 明确 `test_only=true` 且 `production_trust_bundle=UNCOVERED`；context golden marker 摘要为 `sha256:3a1bf58e82a2100f2df39f8dd2dd6f98501a39ff21ccf4296323929ff12674b9`。
 
-S05 的 54 条覆盖 PolicyScope 三态、未知/额外字段、PolicyExpr 白名单/类型/AND 规范化/深度和运行预算、DataScope digest/字段/mapping/feature/查询前编译、DelegationGrant 约束与摘要成对、PolicySource/Composition/RBACInputs re-preimage、RBAC role/binding revision 与非 ACTIVE 过滤、GLOBAL→TENANT→CALLER 合成/跨 scope 泄漏/DENY 优先、PolicyBundle 的依赖/composition/RBAC digest、PolicyDecision 的 approval-not-allow/no-rules/error-deny、PolicyHead 同 revision 冲突/回退/检查点，以及 AuthorizationScope DataScope digest/单边 null。
+Policy 向量覆盖 PolicyScope 三态、未知/额外字段、PolicyExpr 白名单/类型/AND 规范化/深度和运行预算、DataScope digest/字段/mapping/feature/查询前编译、DelegationGrant 约束与摘要成对、PolicySource/Composition/RBACInputs re-preimage、RBAC role/binding revision 与非 ACTIVE 过滤、GLOBAL→TENANT→CALLER 合成/跨 scope 泄漏/DENY 优先、PolicyBundle 的依赖/composition/RBAC digest、PolicyDecision 的 approval-not-allow/no-rules/error-deny、PolicyHead 同 revision 冲突/回退/检查点，以及 AuthorizationScope DataScope digest/单边 null。第 2 轮新增负例覆盖 DIRECT source digest、冲突 RBAC、canonical ordering、dependency scope、manifest-set、feature closure、scope/compiler head 单调、显式发布时间、运行期非规范 AST、null tenant selector、unordered feature/input closure 与 dispatcher 缺字段。
 
 报告写入 `conformance/reports/l0-report.json`，包含 catalog/source/artifact digest、schema inventory、OpenAPI 摘要、各域计数、context test profile、逐 operation 三向结果和 UNCOVERED。报告文件由 `report.schema.json` 校验。报告目录被忽略，不提交本机路径或临时结果。
 
 ## 制品隔离
 
-`check-isolation.sh` 检查源码与三种归档中的生产依赖、文件名、公开导出、schema title、验签调用和内容边界。wheel、sdist、npm tarball 三个隔离消费者分别执行完整 S05 的 54 条 Policy 向量，每端必须得到 21 accepted / 33 rejected；同时保留历史、T01、S02、S03 和 S04 向量回归及独立 test-only Descriptor JWS golden。三个消费者都从安装制品的公共入口执行 Policy/RBAC/DataScope，不能从源码模块或 conformance 进程借用实现。
+`check-isolation.sh` 检查源码与三种归档中的生产依赖、文件名、公开导出、schema title、验签调用和内容边界。wheel、sdist、npm tarball 三个隔离消费者分别执行 76 条 Policy 向量，每端必须得到 25 accepted / 51 rejected；同时保留历史、T01、S02、S03 和 S04 向量回归及独立 test-only Descriptor JWS golden。三个消费者都从安装制品的公共入口执行 Policy/RBAC/DataScope，不能从源码模块或 conformance 进程借用实现。
+
+TypeScript 的 `scripts/check-package.mjs` 只负责 npm tarball 文件集、公共导出和 Manifest/身份/Context consumer；它不执行 Policy 向量。Policy 的三制品覆盖只以本目录的 `check-isolation.sh` 输出为准。
 
 归档不得含 conformance runner、测试向量、测试私钥、test-only trust root、远程取钥、contract generator、关闭验签开关、AllowAll PEP 或 fake Foundation 生产组件。Python wheel/sdist 必须含 `policy.py`、context 模块和对应生成 schema；npm tarball 必须含 `dist/policy.js`、`dist/policy.d.ts`、context 产物及生成模块中的 S05/S04 schema。Python 与 TypeScript context 模块必须保留真实 Ed25519 验签调用，Policy 归档不得包含 AllowAll 或跳过预算/摘要的旁路。隔离报告写入 `conformance/reports/isolation-report.json`。
 

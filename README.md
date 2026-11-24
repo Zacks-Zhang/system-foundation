@@ -16,11 +16,13 @@ system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权�
 - [L0 conformance](conformance/README.md)：按 catalog source/operation 路由，比较 Python、TypeScript 与 source expected 三方结果，并验证 wheel、sdist 和 npm tarball 的内容及隔离安装。
 - [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts、S02–S05 初始全集补齐、无数据迁移的前提和未覆盖边界。
 
-当前 Wire source SHA-256 为 `sha256:0e6df026f63e1c6b2ebf6636070d88404f7fa3b4bb7b803ff38974acc0d50511`，catalog identity 为 `sha256:d919d2f3a6ca5f3025fcda23739c39181899d2ce38af41d653b2212c5e8d7f2e`，catalog 文件 SHA-256 为 `sha256:68bceb7d4ec0d216c033f2d53175c1df7e7c3f36ec66bcd830e9e3acc739a7f9`，OpenAPI SHA-256 为 `sha256:b4c66ede0912b44eb22088f60278966b1ec9b982542767a27399a5463574edbc`，Policy 向量文件 SHA-256 为 `sha256:aa7e5c32833d643657406845c2318bdd9ed82fe21cacf80263a63cd52a6ea776`。
+当前 Wire source SHA-256 为 `sha256:eaba7aecfb38a65dc2e3dfcde54769fce636c737003a51dc3fa3cca598a26587`，catalog identity 为 `sha256:79bba66fbabc1a5045e39344b030a2c06adac5f8c91f85c9270da8d52384d1fb`，catalog 文件 SHA-256 为 `sha256:b10b939c85b46e60ed89d2ef0b9a9aca876d05c5f6b1036493d7784247247052`，OpenAPI SHA-256 为 `sha256:e5a0efb0a4508585e8382487e7e9457ca22a3515fc739054ec4f9d42459bda1a`，Policy 向量文件 SHA-256 为 `sha256:82ce3458bf49b70daf4d559742755c4e4e20f2e1640130583c9668fe1dfd563e`。
 
-当前 catalog 为 62 份 JSON Schema（60 个顶层 object）、10 个向量文件、73 个 artifacts（连同 catalog 共 74 个生成 JSON 文件）；向量为 449 条（119 accepted / 330 rejected），其中 Policy 54 条（21 accepted / 33 rejected）、历史六文件 170 条（41/129）、Manifest 103 条（27/76）、身份上下文 64 条（14/50）、S04 调用绑定 58 条（16/42）、独立 Descriptor JWS 75 条（6/69）。
+当前 catalog 为 62 份 JSON Schema（60 个顶层 object）、10 个向量文件、73 个 artifacts（连同 catalog 共 74 个生成 JSON 文件）；向量为 471 条（123 accepted / 348 rejected），其中 Policy 76 条（25 accepted / 51 rejected）、历史六文件 170 条（41/129）、Manifest 103 条（27/76）、身份上下文 64 条（14/50）、S04 调用绑定 58 条（16/42）、独立 Descriptor JWS 75 条（6/69）。第 2 轮新增 22 条 Policy 向量，accepted +4、rejected +18。
 
 S05 新增 `PolicyScope`、`PolicyBundle`、`PolicyDependency`、`PolicyFragment`、`PolicyRule`、`RoleDefinition`、`RolePermission`、`RoleBinding`、`PolicyHead`、`PolicyExpr`、`DataScope` 及摘要 preimage 语义。双语言公共入口支持确定性 RBAC 编译、GLOBAL→TENANT→CALLER 合成、DENY 优先、PolicyHead 恢复检查、受限 AST 求值、DataScope 在业务查询前编译，以及 Hook legacy `{operator:"TRUE"}`/完整 PolicyExpr、DelegationGrant 非空约束和 AuthorizationScope 非空 DataScope 的成对摘要校验。
+
+第 1 轮独立审查后的硬化语义要求双语言在 SDK 内重算 DIRECT `source_digest` 并核对 revision；拒绝重复或冲突的 RBAC role/binding；所有集合按 RFC 8785 canonical bytes 排序；逐项绑定 RBAC dependency scope/digest；常规 validate/decision 也从 bundle 重算 `manifest_set_digest` 并拒绝额外 action；从实际内容推导 `required_features` 且拒绝未知 feature；PolicyHead 保持同 scope 与非降级 compiler provenance；编译要求显式有效时间；运行期拒绝非规范 AND/OR；selector 对 null/缺失 tenant 稳定 DENY；无序 feature 先规范化且 compile input 闭合；dispatcher 将缺字段统一映射为 `invalid_request`。文件系统与测试只证明这些本地语义，不代表生产 Policy 服务。
 
 S04 继续提供 `ContextEnvelope`、`AuthorizationScope`、`ResourceFacts`、`ActionInvocation`、`RequestBinding`、`SemanticHeaders`、`HTTPBody`、`ReplayRecord`、`NonceRecord` 与 `AsyncContextRecord` 的已实现契约和双语言 L0 行为；S03 身份、S02 Manifest/Resource/Action/URN 与 T01 四态保持回归。
 
@@ -120,7 +122,7 @@ bash conformance/run-l0.sh
 bash conformance/check-isolation.sh
 ```
 
-两个入口默认在操作系统临时目录重新构建三种制品。L0 执行当前 449 条向量（119/330），其中历史六文件 170 条、Manifest 103 条、身份 64 条、S04 Context 58 条和 S05 Policy 54 条；三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并执行双语言公共入口可运行的当前 catalog 向量。最终制品级计数、逐向量结果和报告哈希以本 PR 的实际 conformance 证据为准。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；详细路由、报告和显式制品参数见 [conformance/README.md](conformance/README.md)。
+两个入口默认在操作系统临时目录重新构建三种制品。L0 执行当前 471 条向量（123/348），其中历史六文件 170 条、Manifest 103 条、身份 64 条、S04 Context 58 条和 S05 Policy 76 条；三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并分别执行 76 条 Policy 向量（25/51）。`sdks/typescript/scripts/check-package.mjs` 只负责 npm tarball 的 Manifest、身份和 Context consumer，Policy 三制品执行责任属于 `conformance/check-isolation.sh`。最终制品级计数、逐向量结果和报告哈希以本 PR 的实际 conformance 证据为准。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；详细路由、报告和显式制品参数见 [conformance/README.md](conformance/README.md)。
 
 CI 对上述 docs、contract、Python、TypeScript 和 conformance 五类检查分别提供真实信号。五类检查全绿和非作者独立审查是项目合并约定，不代表 GitHub branch protection 已配置，平台边界见 [docs/governance.md](docs/governance.md)。
 

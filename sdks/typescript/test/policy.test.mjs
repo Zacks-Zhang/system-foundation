@@ -132,7 +132,7 @@ function dataScope(expressionValue = tenantExpression(), scopeId = "scope-tenant
 }
 
 function directRule(effect, sourceScope) {
-  return {
+  const body = {
     rule_id: "rule-" + sourceScope.scope_type.toLowerCase() + "-" + effect.toLowerCase(),
     rule_revision: "7",
     rule_origin: "DIRECT",
@@ -152,10 +152,17 @@ function directRule(effect, sourceScope) {
     source_permission_id: null,
     source_scope: sourceScope,
     source_revision: "7",
-    source_digest: ZERO_DIGEST,
     not_before: null,
     expires_at: null,
-    required_features: [],
+    required_features: effect === "APPROVAL_REQUIRED" ? ["approval-grant-v1"] : [],
+  };
+  return {
+    ...body,
+    source_digest: policySourceMaterial({
+      scope: sourceScope,
+      sourceKind: "DIRECT",
+      directRule: body,
+    }).digest,
   };
 }
 
@@ -207,8 +214,46 @@ function policyBundle(effects) {
     manifest_actions: {
       [ACTION]: authorizationVector.input.effective_action.manifest_digest,
     },
+    resource_attribute_types: {},
     content_signatures: [DUMMY_SIGNATURE],
   }).value;
+}
+
+function refreshBundleContentDigest(bundle) {
+  const value = structuredClone(bundle);
+  delete value.content_digest;
+  value.content_digest = domainDigest(
+    generatedCatalog.policy_bundle_digest_domain,
+    Object.fromEntries(Object.entries(value).filter(([key]) => key !== "content_signatures")),
+  );
+  return value;
+}
+
+function policyHead(bundle, overrides = {}) {
+  const base = {
+    schema: "omni.foundation.policy-head.v1",
+    contract_version: "1.0",
+    scope: bundle.scope,
+    head_revision: "1",
+    policy_revision: bundle.policy_revision,
+    content_digest: bundle.content_digest,
+    rbac_compiler_owner: bundle.rbac_compiler_owner,
+    rbac_compiler_version: bundle.rbac_compiler_version,
+    rbac_compiler_revision: bundle.rbac_compiler_revision,
+    composition_digest: bundle.composition_digest,
+    policy_dependencies: bundle.policy_dependencies,
+    revocation_cursor: "rev:caller:tenant-doc:caller-doc:1",
+    updated_at: NOW,
+    head_signatures: [DUMMY_SIGNATURE],
+    ...overrides,
+  };
+  return {
+    ...base,
+    head_digest: domainDigest(
+      generatedCatalog.policy_head_digest_domain,
+      Object.fromEntries(Object.entries(base).filter(([key]) => key !== "head_signatures")),
+    ),
+  };
 }
 
 function policyEnvironment() {
@@ -275,10 +320,23 @@ test("PolicyScope and PolicyExpr enforce exact variants and fail closed", () => 
     }),
     (error) => error.error_code === "invalid_request",
   );
+  const [first, last] = [callerExpression(), tenantExpression()].sort((left, right) =>
+    canonicalHex(left) < canonicalHex(right) ? -1 : 1
+  );
+  const canonicalAnd = { op: "AND", args: [first, last] };
+  assert.equal(evaluatePolicyExpr(canonicalAnd, policyEnvironment()), true);
+  assert.throws(
+    () => evaluatePolicyExpr({ op: "AND", args: [last, first] }, policyEnvironment()),
+    (error) => error.error_code === "invalid_request",
+  );
+  assert.throws(
+    () => validateDelegationConstraints({ op: "AND", args: [last, first] }, null, null),
+    (error) => error.error_code === "invalid_request",
+  );
 });
 
 test("all language-neutral Policy vectors execute through the public API", () => {
-  assert.equal(policyVectors.vectors.length, 54);
+  assert.equal(policyVectors.vectors.length, 76);
   for (const vector of policyVectors.vectors) {
     const result = runPolicyOperation(vector.operation, vector.input.value);
     assert.deepEqual(Object.keys(result).sort(), ["accepted", "canonical_hex", "digest", "error_code"]);
@@ -292,8 +350,102 @@ test("all language-neutral Policy vectors execute through the public API", () =>
   }
 });
 
+test("PolicyBundle recomputes source, feature, manifest, and RBAC provenance", () => {
+  const bundle = policyBundle(["ALLOW", "ALLOW", "ALLOW"]);
+  validatePolicyBundle(bundle);
+
+  const sourceTampered = structuredClone(bundle);
+  sourceTampered.rules.find((rule) => rule.rule_origin === "DIRECT").source_digest = ZERO_DIGEST;
+  assert.throws(
+    () => validatePolicyBundle(refreshBundleContentDigest(sourceTampered)),
+    (error) => error.error_code === "integrity_error",
+  );
+
+  const revisionTampered = structuredClone(bundle);
+  revisionTampered.rules.find((rule) => rule.rule_origin === "DIRECT").source_revision = "8";
+  assert.throws(
+    () => validatePolicyBundle(refreshBundleContentDigest(revisionTampered)),
+    (error) => error.error_code === "invalid_request",
+  );
+
+  const approvalBundle = policyBundle(["ALLOW", "ALLOW", "APPROVAL_REQUIRED"]);
+  const missingRuleFeature = structuredClone(approvalBundle);
+  missingRuleFeature.rules.find((rule) => rule.effect === "APPROVAL_REQUIRED").required_features = [];
+  assert.throws(
+    () => validatePolicyBundle(refreshBundleContentDigest(missingRuleFeature)),
+    (error) => error.error_code === "integrity_error",
+  );
+  const missingBundleFeature = structuredClone(approvalBundle);
+  missingBundleFeature.required_features = missingBundleFeature.required_features
+    .filter((feature) => feature !== "approval-grant-v1");
+  assert.throws(
+    () => validatePolicyBundle(refreshBundleContentDigest(missingBundleFeature)),
+    (error) => error.error_code === "integrity_error",
+  );
+
+  const manifestTampered = structuredClone(bundle);
+  manifestTampered.manifest_set_digest = ZERO_DIGEST;
+  assert.throws(
+    () => validatePolicyBundle(refreshBundleContentDigest(manifestTampered)),
+    (error) => error.error_code === "integrity_error",
+  );
+  for (const manifestActions of [
+    {},
+    { [ACTION]: authorizationVector.input.effective_action.manifest_digest, [ACTION + ".extra"]: ZERO_DIGEST },
+    { [ACTION]: ZERO_DIGEST },
+  ]) {
+    assert.throws(
+      () => validatePolicyBundle(bundle, { manifestActions }),
+      (error) => error.error_code === "integrity_error",
+    );
+  }
+
+  const rbacInputs = bundle.policy_dependencies.map((dependency) => ({
+    scope: dependency.scope,
+    role_definitions: [],
+    role_bindings: [],
+  }));
+  assert.doesNotThrow(() => validatePolicyBundle(bundle, { rbacInputs }));
+  assert.doesNotThrow(() => validatePolicyBundle(bundle, { rbacInputs: [...rbacInputs].reverse() }));
+  assert.throws(
+    () => validatePolicyBundle(bundle, { rbacInputs: rbacInputs.slice(0, -1) }),
+    (error) => error.error_code === "integrity_error",
+  );
+});
+
+test("Policy operation dispatch is closed and returns no partial success", () => {
+  const rejected = { accepted: false, error_code: "invalid_request", canonical_hex: null, digest: null };
+  assert.deepEqual(runPolicyOperation("unknown_policy_operation", {}), rejected);
+  assert.deepEqual(runPolicyOperation("policy_composition_digest", {}), rejected);
+  assert.deepEqual(runPolicyOperation("policy_scope_validate", { ...scope("GLOBAL"), extra: true }), rejected);
+  assert.deepEqual(runPolicyOperation("policy_decision", {
+    value: policyBundle(["ALLOW", "ALLOW", "ALLOW"]),
+    environment: null,
+    effective_now: NOW,
+  }), rejected);
+  assert.deepEqual(runPolicyOperation("policy_bundle_validate", {
+    value: policyBundle(["ALLOW", "ALLOW", "ALLOW"]),
+    manifest_actions: "not-an-object",
+  }), rejected);
+  const authorizationInput = policyVectors.vectors.find(
+    (vector) => vector.operation === "authorization_data_scope_validate" && vector.expected.accepted,
+  ).input.value;
+  assert.deepEqual(runPolicyOperation("authorization_data_scope_validate", {
+    ...authorizationInput,
+    expected_resource_instance_digest: 1,
+  }), rejected);
+});
+
 test("DataScope compiles before any executor can run", () => {
   const value = dataScope();
+  const unknownFeature = structuredClone(value);
+  unknownFeature.required_features = ["not-in-catalog-v1"];
+  delete unknownFeature.scope_digest;
+  unknownFeature.scope_digest = domainDigest(generatedCatalog.data_scope_digest_domain, unknownFeature);
+  assert.deepEqual(
+    runPolicyOperation("data_scope_digest", unknownFeature),
+    { accepted: false, error_code: "invalid_request", canonical_hex: null, digest: null },
+  );
   const options = {
     fieldMapping: { digest: ZERO_DIGEST, fields: {} },
     resourceAttributeTypes: {},
@@ -328,6 +480,30 @@ test("DataScope compiles before any executor can run", () => {
       operations: ["list"],
     }),
     (error) => error.error_code === "invalid_request",
+  );
+  assert.throws(
+    () => compileDataScope(value, {
+      ...options,
+      fieldMapping: { digest: ZERO_DIGEST, fields: { owner_id: "STRING" } },
+      operations: ["list"],
+    }),
+    (error) => error.error_code === "integrity_error",
+  );
+  assert.deepEqual(
+    compileDataScope(value, { ...options, operations: ["sort", "list"] }).value.operations,
+    ["list", "sort"],
+  );
+  assert.deepEqual(
+    runPolicyOperation("data_scope_compile", {
+      value,
+      field_mapping: { digest: ZERO_DIGEST, fields: {} },
+      resource_attribute_types: { BadName: "STRING" },
+      available_features: [],
+      expected_resource_type: RESOURCE_TYPE,
+      expected_policy_revision: "7",
+      operations: ["list"],
+    }),
+    { accepted: false, error_code: "invalid_request", canonical_hex: null, digest: null },
   );
 });
 
@@ -386,6 +562,47 @@ test("RBAC compilation is deterministic and filters inactive bindings", () => {
   assert.equal(first.value.rules[0].rule_origin, "ROLE_BINDING");
   assert.equal(first.value.rules[0].effect, "ALLOW");
   assert.match(first.value.rules[0].rule_id, /^rb-[0-9a-f]{64}$/);
+
+  const expiredBinding = {
+    ...activeBinding,
+    role_binding_id: "binding-expired",
+    expires_at: "2024-01-01T00:00:20.000Z",
+  };
+  const expired = compilePolicyFragment({
+    scope: scope("TENANT"),
+    policyRevision: "7",
+    roleDefinitions: [role],
+    roleBindings: [expiredBinding],
+    effectiveActions: [authorizationVector.input.effective_action],
+    effectiveNow: NOW,
+  });
+  assert.equal(expired.value.rules.length, 0);
+  assert.throws(
+    () => compilePolicyFragment({
+      scope: scope("TENANT"),
+      policyRevision: "7",
+      roleDefinitions: [role],
+      roleBindings: [activeBinding],
+    }),
+    (error) => error.error_code === "invalid_request",
+  );
+
+  const otherRole = structuredClone(role);
+  otherRole.role_id = "a-z-reader";
+  const thirdRole = structuredClone(role);
+  thirdRole.role_id = "a_z-reader";
+  const roles = [otherRole, role, thirdRole];
+  const firstDigest = rbacInputDigest({
+    scope: scope("TENANT"),
+    roleDefinitions: roles,
+    roleBindings: [],
+  });
+  const secondDigest = rbacInputDigest({
+    scope: scope("TENANT"),
+    roleDefinitions: [thirdRole, otherRole, role],
+    roleBindings: [],
+  });
+  assert.equal(firstDigest, secondDigest);
 });
 
 test("PolicyBundle applies DENY precedence and approval is not ALLOW", () => {
@@ -455,6 +672,42 @@ test("PolicyHead accepts monotonic advance and rejects rollback", () => {
   );
   assert.throws(
     () => validatePolicyHead(rollback, { previous: second }),
+    (error) => error.error_code === "revision_conflict",
+  );
+
+  const ownerChangedComposition = policyCompositionMaterial({
+    scope: bundle.scope,
+    rbacCompilerOwner: "replacement",
+    rbacCompilerVersion: bundle.rbac_compiler_version,
+    rbacCompilerRevision: bundle.rbac_compiler_revision,
+    policyDependencies: bundle.policy_dependencies,
+  }).digest;
+  const ownerChanged = policyHead(bundle, {
+    head_revision: "2",
+    revocation_cursor: "rev:caller:tenant-doc:caller-doc:2",
+    rbac_compiler_owner: "replacement",
+    composition_digest: ownerChangedComposition,
+  });
+  assert.throws(
+    () => validatePolicyHead(ownerChanged, { previous: first }),
+    (error) => error.error_code === "revision_conflict",
+  );
+
+  const downgradedComposition = policyCompositionMaterial({
+    scope: bundle.scope,
+    rbacCompilerOwner: bundle.rbac_compiler_owner,
+    rbacCompilerVersion: bundle.rbac_compiler_version,
+    rbacCompilerRevision: "8",
+    policyDependencies: bundle.policy_dependencies,
+  }).digest;
+  const downgraded = policyHead(bundle, {
+    head_revision: "2",
+    revocation_cursor: "rev:caller:tenant-doc:caller-doc:2",
+    rbac_compiler_revision: "8",
+    composition_digest: downgradedComposition,
+  });
+  assert.throws(
+    () => validatePolicyHead(downgraded, { previous: first }),
     (error) => error.error_code === "revision_conflict",
   );
 });

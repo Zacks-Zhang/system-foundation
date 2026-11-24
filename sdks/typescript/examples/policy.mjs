@@ -36,8 +36,8 @@ if (probeMode) {
     vector_id: vector.vector_id,
     ...runPolicyOperation(vector.operation, vector.input.value),
   }))));
-  process.exit(0);
 }
+if (!probeMode) {
 const byId = new Map(vectorDocument.vectors.map((vector) => [vector.vector_id, vector]));
 const compileVector = byId.get("policy.bundle.accept.compile");
 const allowVector = byId.get("policy.decision.accept.allow");
@@ -69,3 +69,4 @@ console.log(JSON.stringify({
   data_scope_digest: dataScopePlan.digest,
   probe_allow: runPolicyOperation("policy_decision", allowVector.input.value),
 }, null, 2));
+}

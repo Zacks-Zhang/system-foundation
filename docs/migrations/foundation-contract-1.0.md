@@ -69,8 +69,9 @@ S05 的语义边界是：
 - PolicyHead 绑定 content、compiler、dependencies 与 composition；同 scope/revision 不同 digest、回退、缺口和恢复检查点不一致均 fail-closed。
 - PolicyExpr 只接受闭合白名单算子/来源，执行类型、null、规范 AND/OR、节点、深度、fanout、字符串、序列化、属性和指令预算；DataScope 是其更小预算的子集。业务必须在分页、计数、聚合、排序、导出和逐条读取前编译并校验 mapping digest/字段/类型/feature，失败不得先查询后过滤。
 - HookDescriptor 同时接受 legacy `{operator:"TRUE"}` 和完整 PolicyExpr。DelegationGrant 的 `resource_constraints`、`data_scope`/`data_scope_digest` 与 AuthorizationScope 的 `data_scope`/`data_scope_digest` 支持 null/null 或同时非空；非空摘要必须精确匹配，跨 hop 只允许父级等值或 `AND[parent,extra]`。
+- 第 1 轮审查后的补强要求 DIRECT source digest、manifest-set、RBAC dependency/input 和 feature closure 在双 SDK validate/decision 内重算；canonical 集合排序不依赖 locale；冲突 RBAC 输入拒绝；Head 保持同 scope 且 compiler provenance 不降级；编译要求显式有效时间；运行期 AST 必须已规范；selector 与 dispatcher 的缺字段/null 错误稳定映射。
 
-当前 Wire source SHA-256 为 `sha256:0e6df026f63e1c6b2ebf6636070d88404f7fa3b4bb7b803ff38974acc0d50511`，catalog identity 为 `sha256:d919d2f3a6ca5f3025fcda23739c39181899d2ce38af41d653b2212c5e8d7f2e`，catalog 文件 SHA-256 为 `sha256:68bceb7d4ec0d216c033f2d53175c1df7e7c3f36ec66bcd830e9e3acc739a7f9`，OpenAPI SHA-256 为 `sha256:b4c66ede0912b44eb22088f60278966b1ec9b982542767a27399a5463574edbc`，Policy 向量文件 SHA-256 为 `sha256:aa7e5c32833d643657406845c2318bdd9ed82fe21cacf80263a63cd52a6ea776`。当前 catalog 为 62 份 JSON Schema（60 个顶层 object）、10 个向量文件、73 个 artifacts（连同 catalog 共 74 个生成 JSON 文件）；向量为 449 条（119 accepted / 330 rejected），其中历史六文件保持 170 条（41/129）、Manifest 103 条（27/76）、身份 64 条（14/50）、S04 58 条（16/42），S05 新增 54 条（21/33）。Python wheel、sdist 与 npm tarball 三个隔离消费者必须实际分别执行全部 54 条 Policy 向量。
+当前 Wire source SHA-256 为 `sha256:eaba7aecfb38a65dc2e3dfcde54769fce636c737003a51dc3fa3cca598a26587`，catalog identity 为 `sha256:79bba66fbabc1a5045e39344b030a2c06adac5f8c91f85c9270da8d52384d1fb`，catalog 文件 SHA-256 为 `sha256:b10b939c85b46e60ed89d2ef0b9a9aca876d05c5f6b1036493d7784247247052`，OpenAPI SHA-256 为 `sha256:e5a0efb0a4508585e8382487e7e9457ca22a3515fc739054ec4f9d42459bda1a`，Policy 向量文件 SHA-256 为 `sha256:82ce3458bf49b70daf4d559742755c4e4e20f2e1640130583c9668fe1dfd563e`。当前 catalog 为 62 份 JSON Schema（60 个顶层 object）、10 个向量文件、73 个 artifacts（连同 catalog 共 74 个生成 JSON 文件）、471 条向量（123 accepted / 348 rejected），其中历史六文件 170 条（41/129）、Manifest 103 条（27/76）、身份 64 条（14/50）、S04 58 条（16/42）、S05 Policy 76 条（25/51）。第 2 轮相对 Policy 第 1 轮新增 22 条，accepted +4、rejected +18；Python wheel、sdist 与 npm tarball 三个隔离消费者必须分别执行 76 条 Policy 向量并各得到 25 accepted / 51 rejected。
 
 ## 线与执行语义
 
@@ -101,7 +102,7 @@ RegistrationFacts 是只含 `{manifest,workload}` 的闭合对象，不含 `micr
 - 完整 Contract 1.0 读者从初始全集起即必须支持 Manifest 四态；其他对象和 workload 状态语义不变。
 - 新 schema、OpenAPI components、catalog、双语言类型和语言中立向量必须由同一 Wire 机器块及各自固定生成器产生，不得手改生成物。
 
-RegistrationFacts 切片保持 25 条（7 accepted / 18 rejected），并包含在历史回归中。Python wheel、Python sdist 和 npm tarball 的三个隔离消费者分别执行当前 catalog 的全部可运行向量，包括 S05 的 54 条 Policy 公共 API 向量；每端必须得到 21 accepted / 33 rejected。制品级失败明细和报告哈希以 conformance 日志为准。
+RegistrationFacts 切片保持 25 条（7 accepted / 18 rejected），并包含在历史回归中。Python wheel、Python sdist 和 npm tarball 的三个隔离消费者分别执行当前 catalog 的全部可运行向量，包括 S05 的 76 条 Policy 公共 API 向量；每端必须得到 25 accepted / 51 rejected。制品级失败明细和报告哈希以 conformance 日志为准。
 
 ## 验证与回退
 

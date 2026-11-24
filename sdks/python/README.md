@@ -2,13 +2,15 @@
 
 本包提供 Python 3.12 的生成类型、JCS/摘要、PolicyBundle/RBAC/PolicyExpr/DataScope、Manifest/Resource/Action/URN、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation，以及 ContextEnvelope、AuthorizationScope、ActionInvocation、RequestBinding、Replay/Nonce 与 AsyncContextRecord 语义。当前不是完整 SDK GA，不包含真实 Policy 服务、真实 IdP/Fence/Core、生产 TrustBundle、持久 replay 或完整本地 PEP。
 
-当前 catalog 为 62 份 JSON Schema（60 个顶层 object）、10 个向量文件、73 个 artifacts（连同 catalog 共 74 个生成 JSON 文件）；向量为 449 条（119 accepted / 330 rejected），其中 Policy 54 条（21 accepted / 33 rejected）、身份领域 64 条（14 accepted / 50 rejected）、上下文领域 58 条（16 accepted / 42 rejected）。
+当前 catalog 为 62 份 JSON Schema（60 个顶层 object）、10 个向量文件、73 个 artifacts（连同 catalog 共 74 个生成 JSON 文件）；向量为 471 条（123 accepted / 348 rejected），其中 Policy 76 条（25 accepted / 51 rejected）、历史六文件 170 条（41 accepted / 129 rejected）、Manifest 103 条（27 accepted / 76 rejected）、身份领域 64 条（14 accepted / 50 rejected）、上下文领域 58 条（16 accepted / 42 rejected）、Descriptor JWS 75 条（6 accepted / 69 rejected）。第 2 轮相对 Policy 第 1 轮新增 22 条，accepted +4、rejected +18。
 
-- Catalog digest：`sha256:d919d2f3a6ca5f3025fcda23739c39181899d2ce38af41d653b2212c5e8d7f2e`
-- Catalog file SHA-256：`68bceb7d4ec0d216c033f2d53175c1df7e7c3f36ec66bcd830e9e3acc739a7f9`
-- Identity vector SHA-256：`462e83cb0426511f209cce8e13f39d0a1f97a497728bdcce65958c017630adc6`
-- Context vector SHA-256：`6a67b6fd6bb7e7874e6b4edc4d158ae79a9d53731d02ceee81642669f6fe5239`
-- Policy vector SHA-256：`aa7e5c32833d643657406845c2318bdd9ed82fe21cacf80263a63cd52a6ea776`
+- Catalog digest：`sha256:79bba66fbabc1a5045e39344b030a2c06adac5f8c91f85c9270da8d52384d1fb`
+- Catalog file SHA-256：`b10b939c85b46e60ed89d2ef0b9a9aca876d05c5f6b1036493d7784247247052`
+- Wire source SHA-256：`eaba7aecfb38a65dc2e3dfcde54769fce636c737003a51dc3fa3cca598a26587`
+- OpenAPI SHA-256：`e5a0efb0a4508585e8382487e7e9457ca22a3515fc739054ec4f9d42459bda1a`
+- Identity vector SHA-256：`2c848f35a7517576720a07b74aabb73ad7195d6993ce8cca798154cd070eea0c`
+- Context vector SHA-256：`183e614460c283c50dc35796a65db05baccc74cfcba5dd99d67faed122ba3484`
+- Policy vector SHA-256：`82ce3458bf49b70daf4d559742755c4e4e20f2e1640130583c9668fe1dfd563e`
 
 ## 安装与生成
 
@@ -181,6 +183,7 @@ validate_delegation_constraints / validate_authorization_data_scope
 - `DataScope` 是 PolicyExpr 的受限子集。业务必须先校验 mapping digest、字段/类型/feature、预算与 digest，再在分页、计数、聚合、排序、导出或逐条读取前编译；编译失败时不得发查询或降级为不过滤。
 - `PolicyDecision` 固定 DENY 优先，`APPROVAL_REQUIRED` 不算 ALLOW，求值错误和无规则均为 DENY。`PolicyHead` 绑定 compiler provenance、依赖、composition 与内容摘要，同 revision 不同 digest、回退、缺口和检查点不一致均拒绝。
 - `HookDescriptor.expression` 同时接受 legacy `{operator:"TRUE"}` 和完整 PolicyExpr。DelegationGrant/AuthorizationScope 的 DataScope 与 digest 必须 null/null 或同时非空且摘要一致。
+- 第 1 轮独立审查后的附加门禁：validate/decision 重算 DIRECT source digest；拒绝冲突 RBAC input；集合按 RFC 8785 canonical bytes 排序；`rbac_inputs` 逐项绑定 dependency scope/digest；常规验证重算 manifest set；从内容推导并拒绝未知 feature；PolicyHead 保持同 scope 与非降级 compiler provenance；RBAC 编译要求显式有效时间；运行期拒绝非规范 AST；selector 对 null tenant 稳定 DENY；无序 feature 先规范化且 compile input 保持闭合；dispatcher 缺字段稳定映射 `invalid_request`。
 
 ## Descriptor 公共 API
 
@@ -252,7 +255,7 @@ Policy 示例展示 RBAC 合成、DENY 优先、Evaluation ERROR→DENY、DataSc
 uv run --project sdks/python --frozen python sdks/python/examples/policy.py
 ```
 
-同一示例可以执行全部 54 条 Policy 向量：
+同一示例可以执行全部 76 条 Policy 向量：
 
 ```bash
 uv run --project sdks/python --frozen python sdks/python/examples/policy.py \

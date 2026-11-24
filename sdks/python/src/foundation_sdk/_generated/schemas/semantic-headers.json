@@ -19,7 +19,7 @@
   "title": "SemanticHeaders",
   "type": "object",
   "x-bounded-map": true,
-  "x-catalog-digest": "sha256:d919d2f3a6ca5f3025fcda23739c39181899d2ce38af41d653b2212c5e8d7f2e",
+  "x-catalog-digest": "sha256:79bba66fbabc1a5045e39344b030a2c06adac5f8c91f85c9270da8d52384d1fb",
   "x-contract-version": "1.0",
   "x-source-id": "schema.semantic-headers.v1"
 }

@@ -94,7 +94,7 @@ test("generated CommonTypes time schema rejects year zero and requires milliseco
 test("OpenAPI components are self-contained without root $id fields", async () => {
   assert.equal(
     sourceDigests.catalog.sha256,
-    "sha256:68bceb7d4ec0d216c033f2d53175c1df7e7c3f36ec66bcd830e9e3acc739a7f9",
+    "sha256:b10b939c85b46e60ed89d2ef0b9a9aca876d05c5f6b1036493d7784247247052",
   );
   const artifact = generatedCatalog.artifacts.find((candidate) => candidate.kind === "openapi");
   const identityArtifact = generatedCatalog.artifacts.find(
@@ -102,8 +102,8 @@ test("OpenAPI components are self-contained without root $id fields", async () =
   );
   assert.ok(artifact);
   assert.ok(identityArtifact);
-  assert.equal(artifact.sha256, "sha256:b4c66ede0912b44eb22088f60278966b1ec9b982542767a27399a5463574edbc");
-  assert.equal(identityArtifact.sha256, "sha256:462e83cb0426511f209cce8e13f39d0a1f97a497728bdcce65958c017630adc6");
+  assert.equal(artifact.sha256, "sha256:e5a0efb0a4508585e8382487e7e9457ca22a3515fc739054ec4f9d42459bda1a");
+  assert.equal(identityArtifact.sha256, "sha256:2c848f35a7517576720a07b74aabb73ad7195d6993ce8cca798154cd070eea0c");
   const document = JSON.parse(await readFile(
     path.join(repositoryRoot, "contract/generated", artifact.path),
     "utf8",

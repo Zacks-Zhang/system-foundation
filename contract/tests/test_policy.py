@@ -247,13 +247,21 @@ def test_data_scope_attenuation_requires_direct_parent_member() -> None:
         attenuate_data_scope(parent, widened)
 
 
-def test_rbac_digest_includes_inactive_entries_and_rejects_cross_scope() -> None:
+def test_rbac_digest_includes_inactive_revisions_and_rejects_identity_conflicts() -> None:
     active_role = role(SCOPE)
     inactive_role = role(SCOPE, state="DISABLED")
+    inactive_role["role_revision"] = "2"
     active_binding = binding(SCOPE)
     digest_active = rbac_input_digest(scope=SCOPE, role_definitions=[active_role], role_bindings=[active_binding])
     digest_inactive = rbac_input_digest(scope=SCOPE, role_definitions=[active_role, inactive_role], role_bindings=[active_binding])
     assert digest_active != digest_inactive
+    conflicting_inactive = role(SCOPE, state="DISABLED")
+    with pytest.raises(ContractError):
+        rbac_input_digest(
+            scope=SCOPE,
+            role_definitions=[active_role, conflicting_inactive],
+            role_bindings=[active_binding],
+        )
     foreign = role(OTHER_SCOPE)
     with pytest.raises(ContractError):
         rbac_input_digest(scope=SCOPE, role_definitions=[foreign], role_bindings=[active_binding])
@@ -338,6 +346,6 @@ def test_generated_policy_schema_and_vector_inventory() -> None:
     }
     assert names <= titles
     policy_document = json.loads((GENERATED / "vectors/policy.json").read_bytes())
-    assert len(policy_document["vectors"]) == 54
-    assert sum(vector["expected"]["accepted"] for vector in policy_document["vectors"]) == 21
-    assert sum(not vector["expected"]["accepted"] for vector in policy_document["vectors"]) == 33
+    assert len(policy_document["vectors"]) == 76
+    assert sum(vector["expected"]["accepted"] for vector in policy_document["vectors"]) == 25
+    assert sum(not vector["expected"]["accepted"] for vector in policy_document["vectors"]) == 51
