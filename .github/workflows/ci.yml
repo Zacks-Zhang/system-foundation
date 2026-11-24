@@ -65,6 +65,8 @@ jobs:
         run: uv run --project sdks/python --frozen foundation-sdk-generate --catalog contract/generated/catalog.json --check
       - name: Test Python SDK and archives
         run: uv run --project sdks/python --frozen pytest sdks/python/tests
+      - name: Run Python policy example
+        run: uv run --project sdks/python --frozen python sdks/python/examples/policy.py
       - name: Build wheel and sdist
         run: uv build --project sdks/python --out-dir "${RUNNER_TEMP}/python-dist"
 
@@ -91,6 +93,8 @@ jobs:
         run: npm test --prefix sdks/typescript
       - name: Build TypeScript SDK
         run: npm run build --prefix sdks/typescript
+      - name: Run TypeScript policy example
+        run: node sdks/typescript/examples/policy.mjs
       - name: Verify package and isolated consumer
         run: node sdks/typescript/scripts/check-package.mjs
 

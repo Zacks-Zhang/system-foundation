@@ -41,7 +41,11 @@ PYTHON_EXPORTS = {
     "APPROVAL_OPERATION_DIGEST_DOMAIN",
     "APPROVAL_REQUEST_OPERATION_DIGEST_DOMAIN",
     "APPROVAL_REQUEST_PAYLOAD_DIGEST_DOMAIN",
+    "ASYNC_CONTEXT_RECORD_DIGEST_DOMAIN",
+    "AUTHORIZATION_SCOPE_DIGEST_DOMAIN",
     "ActionDescriptor",
+    "ActionInvocation",
+    "ActionInvocationValidation",
     "ActorAssertion",
     "ActorAssertionReference",
     "ActorAssertionTrustView",
@@ -54,11 +58,22 @@ PYTHON_EXPORTS = {
     "ApprovalRequestOperation",
     "AssertionActorContext",
     "AssertionExecutionFacts",
+    "AsyncContextRecord",
+    "AsyncContextRecordTrustView",
+    "AsyncContextValidation",
+    "AuthorizationScope",
+    "CONTEXT_ENVELOPE_DIGEST_DOMAIN",
     "CompatibilityResult",
+    "ContextEnvelope",
+    "ContextEnvelopeTrustView",
+    "ContextMaterial",
     "ContractError",
-    "DataSchema",
+    "DATA_SCOPE_DIGEST_DOMAIN",
+    "DATA_SCOPE_PLAN_DIGEST_DOMAIN",
     "DELEGATION_CHAIN_DIGEST_DOMAIN",
     "DELEGATION_GRANT_DIGEST_DOMAIN",
+    "DataSchema",
+    "DataScope",
     "DelegationChainValidation",
     "DelegationGrant",
     "DelegationProofTrustView",
@@ -75,11 +90,14 @@ PYTHON_EXPORTS = {
     "ExternalSubject",
     "FIELD_PROJECTION_DIGEST_DOMAIN",
     "FieldProjection",
+    "HTTPBody",
+    "HTTP_BODY_DIGEST_DOMAIN",
     "HookDescriptor",
     "IdentityMaterial",
+    "InMemoryNonceStore",
+    "InMemoryReplayStore",
     "MANIFEST_DIGEST_DOMAIN",
     "MANIFEST_SET_DIGEST_DOMAIN",
-    "PRINCIPAL_CONTEXT_DIGEST_DOMAIN",
     "Manifest",
     "ManifestSet",
     "ManifestSetValidation",
@@ -89,116 +107,170 @@ PYTHON_EXPORTS = {
     "MicrofrontendDescriptor",
     "NamespaceOwnership",
     "NamespaceOwnershipValidation",
+    "NonceRecord",
+    "POLICY_BUNDLE_DIGEST_DOMAIN",
+    "POLICY_COMPOSITION_DIGEST_DOMAIN",
+    "POLICY_DECISION_DIGEST_DOMAIN",
+    "POLICY_EXPR_DIGEST_DOMAIN",
+    "POLICY_FRAGMENT_DIGEST_DOMAIN",
+    "POLICY_HEAD_DIGEST_DOMAIN",
+    "POLICY_RBAC_INPUTS_DIGEST_DOMAIN",
+    "POLICY_SOURCE_DIGEST_DOMAIN",
+    "PRINCIPAL_CONTEXT_DIGEST_DOMAIN",
+    "PolicyBundle",
+    "PolicyComposition",
+    "PolicyDecision",
+    "PolicyDependency",
+    "PolicyExpr",
+    "PolicyFragment",
+    "PolicyHead",
+    "PolicyMaterial",
+    "PolicyRBACInput",
+    "PolicyRBACInputs",
+    "PolicyRule",
+    "PolicyScope",
+    "PolicySource",
     "PrincipalContext",
-    "RegistrationFacts",
+    "RBAC_INPUT_DIGEST_DOMAIN",
+    "REQUEST_BINDING_DIGEST_DOMAIN",
+    "RESOURCE_FACTS_DIGEST_DOMAIN",
     "ReconciliationDescriptor",
+    "RegistrationFacts",
+    "ReplayGuard",
+    "ReplayRecord",
+    "RequestBinding",
     "ResourceAttribute",
     "ResourceDescriptor",
+    "ResourceFacts",
+    "RoleBinding",
+    "RoleDefinition",
+    "RolePermission",
+    "SEMANTIC_HEADERS_DIGEST_DOMAIN",
     "SdkRequirement",
+    "SemanticHeaders",
     "UsageMeterDescriptor",
+    "VerifiedAuthorizationScope",
+    "VerifiedContext",
     "WorkloadDescriptor",
     "WorkloadRegistrationDescriptor",
     "WorkloadRegistrationDescriptorPreimage",
     "WorkloadRegistrationTrustView",
     "WorkloadRegistrationVerification",
     "actor_assertion_digest",
+    "async_context_record_digest",
+    "attenuate_authorization_scope",
+    "attenuate_data_scope",
+    "authorization_scope_digest",
+    "build_request_binding",
     "canonicalize",
     "canonicalize_json",
     "check_compatibility",
     "check_manifest_submission",
+    "compile_data_scope",
+    "compile_policy_bundle",
+    "compile_policy_fragment",
+    "context_envelope_digest",
+    "data_scope_digest",
     "delegation_chain_digest",
     "delegation_grant_digest",
     "derive_approval_request",
     "descriptor_digest",
     "effective_action_digest",
+    "evaluate_policy_bundle",
+    "evaluate_policy_expr",
     "event_schema_digest",
     "execution_context_digest",
     "external_subject_digest",
     "field_projection_digest",
+    "http_body_digest",
     "manifest_digest",
     "map_error",
+    "normalize_policy_expr",
+    "normalize_request_uri",
+    "normalize_semantic_headers",
     "parse_json",
     "parse_time",
+    "policy_composition_digest",
+    "policy_composition_material",
+    "policy_expr_digest",
+    "policy_fragment_digest",
+    "policy_rbac_inputs_digest",
+    "policy_rbac_inputs_material",
+    "policy_scope_rank",
+    "policy_source_digest",
+    "policy_source_material",
     "principal_context_digest",
-    "required_effective_category",
+    "raw_envelope_digest",
+    "rbac_input_digest",
     "registration_facts_digest",
+    "request_binding_digest",
+    "required_effective_category",
+    "resolve_data_scope",
+    "resource_facts_digest",
+    "restore_async_context_record",
+    "run_policy_operation",
+    "semantic_headers_digest",
     "sign_actor_assertion",
+    "sign_async_context_record",
+    "sign_context_envelope",
     "sign_delegation_grant",
     "sign_workload_registration_descriptor",
+    "validate_action_invocation",
     "validate_actor_context",
-    "validate_descriptor",
+    "validate_authorization_scope",
+    "validate_data_scope",
     "validate_delegation_chain",
+    "validate_delegation_constraints",
+    "validate_descriptor",
     "validate_effective_action",
+    "validate_hook_expression",
     "validate_manifest",
     "validate_manifest_set",
     "validate_namespace_ownership",
+    "validate_policy_bundle",
+    "validate_policy_expr",
+    "validate_policy_head",
+    "validate_policy_scope",
     "validate_registration_facts",
+    "validate_resource_facts",
+    "validate_role_binding",
+    "validate_role_definition",
+    "validate_role_permission",
     "validate_urn",
     "verify_actor_assertion",
-    "verify_workload_registration_descriptor",
-}
-PYTHON_EXPORTS |= {
-    "ASYNC_CONTEXT_RECORD_DIGEST_DOMAIN",
-    "AUTHORIZATION_SCOPE_DIGEST_DOMAIN",
-    "CONTEXT_ENVELOPE_DIGEST_DOMAIN",
-    "ActionInvocation",
-    "ActionInvocationValidation",
-    "AsyncContextRecord",
-    "AsyncContextRecordTrustView",
-    "AsyncContextValidation",
-    "AuthorizationScope",
-    "ContextEnvelope",
-    "ContextEnvelopeTrustView",
-    "ContextMaterial",
-    "HTTPBody",
-    "HTTP_BODY_DIGEST_DOMAIN",
-    "InMemoryNonceStore",
-    "InMemoryReplayStore",
-    "NonceRecord",
-    "REQUEST_BINDING_DIGEST_DOMAIN",
-    "RESOURCE_FACTS_DIGEST_DOMAIN",
-    "ReplayGuard",
-    "ReplayRecord",
-    "RequestBinding",
-    "ResourceFacts",
-    "SEMANTIC_HEADERS_DIGEST_DOMAIN",
-    "SemanticHeaders",
-    "VerifiedContext",
-    "VerifiedAuthorizationScope",
-    "async_context_record_digest",
-    "attenuate_authorization_scope",
-    "authorization_scope_digest",
-    "build_request_binding",
-    "context_envelope_digest",
-    "http_body_digest",
-    "normalize_request_uri",
-    "normalize_semantic_headers",
-    "raw_envelope_digest",
-    "request_binding_digest",
-    "restore_async_context_record",
-    "resource_facts_digest",
-    "semantic_headers_digest",
-    "sign_async_context_record",
-    "sign_context_envelope",
-    "validate_action_invocation",
-    "validate_authorization_scope",
-    "validate_resource_facts",
     "verify_async_context_record",
     "verify_context_envelope",
     "verify_request_binding",
+    "verify_workload_registration_descriptor",
 }
 NODE_EXPORTS = {
     "ContractError",
+    "HttpBody",
+    "InMemoryNonceStore",
+    "InMemoryReplayStore",
+    "ReplayGuard",
     "actorAssertionDigest",
     "actorAssertionMaterial",
+    "asyncContextRecordDigest",
+    "attenuateAuthorizationScope",
+    "attenuateDataScope",
+    "authorizationScopeDigest",
+    "buildRequestBinding",
     "canonicalize",
     "checkCompatibility",
     "checkManifestSubmission",
+    "compileDataScope",
+    "compilePolicyBundle",
+    "compilePolicyFragment",
+    "contextEnvelopeDigest",
+    "dataScopeDigest",
     "delegationBodyDigest",
     "delegationChainDigest",
     "deriveApprovalRequest",
     "descriptorDigest",
     "effectiveActionDigest",
+    "evaluatePolicyBundle",
+    "evaluatePolicyExpr",
     "eventSchemaDigest",
     "executionContextDigest",
     "executionContextMaterial",
@@ -206,58 +278,71 @@ NODE_EXPORTS = {
     "externalSubjectMaterial",
     "fieldProjectionDigest",
     "fieldProjectionMaterial",
+    "httpBodyDigest",
     "manifestDigest",
     "mapError",
+    "normalizeContentType",
+    "normalizePolicyExpr",
+    "normalizeRequestUri",
+    "normalizeSemanticHeaders",
     "parseUrn",
+    "policyCompositionDigest",
+    "policyCompositionMaterial",
+    "policyExprDigest",
+    "policyFragmentDigest",
+    "policyRbacInputsDigest",
+    "policyRbacInputsMaterial",
+    "policyScopeRank",
+    "policySourceDigest",
+    "policySourceMaterial",
     "principalContextDigest",
     "principalContextMaterial",
+    "rawEnvelopeDigest",
+    "rbacInputDigest",
     "registrationFactsDigest",
+    "requestBindingDigest",
     "requiredEffectiveCategory",
+    "resourceFactsDigest",
+    "restoreAsyncContextRecord",
+    "runDataScopedQuery",
+    "runPolicyOperation",
+    "semanticHeadersDigest",
     "signActorAssertion",
+    "signAsyncContextRecord",
+    "signContextEnvelope",
     "signDelegation",
     "signWorkloadRegistrationDescriptor",
+    "validateActionInvocation",
     "validateActorContext",
+    "validateAuthorizationDataScope",
+    "validateAuthorizationScope",
     "validateCompactShape",
+    "validateDataScope",
     "validateDelegationChain",
+    "validateDelegationConstraints",
     "validateDescriptor",
     "validateEffectiveAction",
     "validateEventType",
     "validateFieldProjection",
+    "validateHookExpression",
     "validateManifest",
     "validateManifestSet",
     "validateNamespaceOwnership",
+    "validatePolicyBundle",
+    "validatePolicyExpr",
+    "validatePolicyHead",
+    "validatePolicyScope",
     "validateRegistrationFacts",
+    "validateResourceFacts",
+    "validateRoleBinding",
+    "validateRoleDefinition",
+    "validateRolePermission",
     "validateUrn",
     "verifyActorAssertion",
-    "verifyWorkloadRegistrationDescriptor",
-}
-NODE_EXPORTS |= {
-    "HttpBody",
-    "InMemoryNonceStore",
-    "InMemoryReplayStore",
-    "ReplayGuard",
-    "asyncContextRecordDigest",
-    "attenuateAuthorizationScope",
-    "authorizationScopeDigest",
-    "buildRequestBinding",
-    "contextEnvelopeDigest",
-    "httpBodyDigest",
-    "normalizeContentType",
-    "normalizeRequestUri",
-    "normalizeSemanticHeaders",
-    "rawEnvelopeDigest",
-    "requestBindingDigest",
-    "restoreAsyncContextRecord",
-    "resourceFactsDigest",
-    "semanticHeadersDigest",
-    "signAsyncContextRecord",
-    "signContextEnvelope",
-    "validateActionInvocation",
-    "validateAuthorizationScope",
-    "validateResourceFacts",
     "verifyAsyncContextRecord",
     "verifyContextEnvelope",
     "verifyRequestBinding",
+    "verifyWorkloadRegistrationDescriptor",
 }
 NONPRODUCTION_SOURCES = {
     "sdks/python/src/foundation_sdk/conformance_probe.py",
@@ -277,6 +362,20 @@ CONTEXT_SCHEMA_FILES = {
     "request-binding.json",
     "resource-facts.json",
     "semantic-headers.json",
+}
+POLICY_SCHEMA_FILES = {
+    "data-scope.json", "policy-bundle.json", "policy-composition.json",
+    "policy-dependency.json", "policy-expr.json", "policy-fragment.json",
+    "policy-head.json", "policy-rbac-input.json", "policy-rbac-inputs.json",
+    "policy-rule.json", "policy-scope.json", "policy-source.json",
+    "role-binding.json", "role-definition.json", "role-permission.json",
+}
+POLICY_TS_SCHEMA_MARKERS = {
+    b'"title": "DataScope"', b'"title": "PolicyBundle"', b'"title": "PolicyComposition"',
+    b'"title": "PolicyDependency"', b'"title": "PolicyExpr"', b'"title": "PolicyFragment"',
+    b'"title": "PolicyHead"', b'"title": "PolicyRBACInput"', b'"title": "PolicyRBACInputs"',
+    b'"title": "PolicyRule"', b'"title": "PolicyScope"', b'"title": "PolicySource"',
+    b'"title": "RoleBinding"', b'"title": "RoleDefinition"', b'"title": "RolePermission"',
 }
 CONTEXT_TS_SCHEMA_MARKERS = {
     b'"title": "ActionInvocation"',
@@ -633,6 +732,27 @@ def inspect_artifacts(paths: dict[str, object]) -> dict[str, Any]:
             missing_schemas = sorted(CONTEXT_SCHEMA_FILES - schema_names)
             if missing_schemas:
                 findings.append(_finding(artifact, "missing_context_schema", "archive", f"expected context schemas, missing {missing_schemas}"))
+        policy_names = [
+            name for name in entries
+            if name.endswith("foundation_sdk/policy.py") or name.endswith("/dist/policy.js")
+        ]
+        if len(policy_names) != 1:
+            findings.append(_finding(artifact, "missing_policy_artifact", "archive", f"expected one policy runtime module, got {policy_names}"))
+        if artifact == "typescript_tarball":
+            policy_declarations = [name for name in entries if name.endswith("/dist/policy.d.ts")]
+            if len(policy_declarations) != 1:
+                findings.append(_finding(artifact, "missing_policy_artifact", "archive", f"expected one policy declaration file, got {policy_declarations}"))
+            generated = [name for name in entries if name.endswith("/dist/_generated/index.js")]
+            if len(generated) == 1 and any(marker not in entries[generated[0]] for marker in POLICY_TS_SCHEMA_MARKERS):
+                findings.append(_finding(artifact, "missing_policy_schema", generated[0], "policy schema titles are absent from the generated runtime"))
+        else:
+            schema_names = {
+                PurePosixPath(name).name for name in entries
+                if "/_generated/schemas/" in f"/{name}"
+            }
+            missing_policy_schemas = sorted(POLICY_SCHEMA_FILES - schema_names)
+            if missing_policy_schemas:
+                findings.append(_finding(artifact, "missing_policy_schema", "archive", f"expected policy schemas, missing {missing_policy_schemas}"))
     for name, values in checks.items():
         inventory[name].update(values)
     return {"findings": findings, "inventory": inventory}
@@ -701,6 +821,7 @@ from foundation_sdk import (
     request_binding_digest,
     restore_async_context_record,
     resource_facts_digest,
+    run_policy_operation,
     semantic_headers_digest,
     sign_workload_registration_descriptor,
     validate_action_invocation,
@@ -1071,7 +1192,21 @@ assert len(context_results) == 58
 assert len({item["vector_id"] for item in context_results}) == 58
 context_accepted = sum(item["accepted"] for item in context_results)
 assert (context_accepted, len(context_results) - context_accepted) == (16, 42)
-print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "registration_facts": {"vectors": 25, "accepted": registration_accepted, "rejected": 25 - registration_accepted}, "manifest": {"vectors": 103, "accepted": manifest_accepted, "rejected": 103 - manifest_accepted}, "identity_context": {"vectors": 64, "accepted": identity_accepted, "rejected": 64 - identity_accepted}, "context_envelope": {"vectors": 58, "accepted": context_accepted, "rejected": 58 - context_accepted}}))
+policy_document = json.load(open(sys.argv[6], encoding="utf-8"))
+policy_results = []
+for vector in policy_document["vectors"]:
+    result = {"vector_id": vector["vector_id"], **run_policy_operation(vector["operation"], vector["input"]["value"])}
+    for field, value in vector["expected"].items():
+        assert result[field] == value, (vector["vector_id"], field, result[field], value)
+    if not result["accepted"]:
+        assert result["canonical_hex"] is None and result["digest"] is None, vector["vector_id"]
+    assert vector["forbidden_side_effects"] == ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]
+    policy_results.append(result)
+assert len(policy_results) == 54
+assert len({item["vector_id"] for item in policy_results}) == 54
+policy_accepted = sum(item["accepted"] for item in policy_results)
+assert (policy_accepted, len(policy_results) - policy_accepted) == (21, 33)
+print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "registration_facts": {"vectors": 25, "accepted": registration_accepted, "rejected": 25 - registration_accepted}, "manifest": {"vectors": 103, "accepted": manifest_accepted, "rejected": 103 - manifest_accepted}, "identity_context": {"vectors": 64, "accepted": identity_accepted, "rejected": 64 - identity_accepted}, "context_envelope": {"vectors": 58, "accepted": context_accepted, "rejected": 58 - context_accepted}, "policy": {"vectors": 54, "accepted": policy_accepted, "rejected": 54 - policy_accepted}}))
 '''
 
 NODE_CONSUMER = r'''
@@ -1104,6 +1239,7 @@ import {
   requestBindingDigest,
   restoreAsyncContextRecord,
   resourceFactsDigest,
+  runPolicyOperation,
   semanticHeadersDigest,
   signWorkloadRegistrationDescriptor,
   validateActionInvocation,
@@ -1536,13 +1672,29 @@ assert.equal(contextResults.length, 58);
 assert.equal(new Set(contextResults.map((item) => item.vector_id)).size, 58);
 const contextAccepted = contextResults.filter((item) => item.accepted).length;
 assert.equal(contextAccepted, 16);
-console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, registration_facts: { vectors: 25, accepted: registrationAccepted, rejected: 25 - registrationAccepted }, manifest: { vectors: 103, accepted: manifestAccepted, rejected: 103 - manifestAccepted }, identity_context: { vectors: 64, accepted: identityAccepted, rejected: 64 - identityAccepted }, context_envelope: { vectors: 58, accepted: contextAccepted, rejected: 58 - contextAccepted } }));
+const policyDocument = JSON.parse(await readFile(process.argv[7], "utf8"));
+const policyResults = [];
+for (const vector of policyDocument.vectors) {
+  const result = { vector_id: vector.vector_id, ...runPolicyOperation(vector.operation, vector.input.value) };
+  for (const [field, value] of Object.entries(vector.expected)) {
+    assert.deepEqual(result[field], value, `${vector.vector_id}:${field}`);
+  }
+  if (!result.accepted) assert.equal(result.canonical_hex, null);
+  if (!result.accepted) assert.equal(result.digest, null);
+  assert.deepEqual(vector.forbidden_side_effects, ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]);
+  policyResults.push(result);
+}
+assert.equal(policyResults.length, 54);
+assert.equal(new Set(policyResults.map((item) => item.vector_id)).size, 54);
+const policyAccepted = policyResults.filter((item) => item.accepted).length;
+assert.equal(policyAccepted, 21);
+console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, registration_facts: { vectors: 25, accepted: registrationAccepted, rejected: 25 - registrationAccepted }, manifest: { vectors: 103, accepted: manifestAccepted, rejected: 103 - manifestAccepted }, identity_context: { vectors: 64, accepted: identityAccepted, rejected: 64 - identityAccepted }, context_envelope: { vectors: 58, accepted: contextAccepted, rejected: 58 - contextAccepted }, policy: { vectors: 54, accepted: policyAccepted, rejected: 54 - policyAccepted } }));
 '''
 
 
 def _python_install(
     artifact: str, path: Path, golden: Path, manifest: Path, identity: Path, context: Path,
-    temporary: Path,
+    policy: Path, temporary: Path,
 ) -> dict[str, Any]:
     directory = temporary / artifact
     directory.mkdir()
@@ -1555,7 +1707,7 @@ def _python_install(
     consumer.write_text(PYTHON_CONSUMER, encoding="utf-8")
     registration = golden.with_name("registration-facts.json")
     output = run(
-        [str(python), "-I", str(consumer), str(golden), str(registration), str(manifest), str(identity), str(context)],
+        [str(python), "-I", str(consumer), str(golden), str(registration), str(manifest), str(identity), str(context), str(policy)],
         cwd=directory,
         env=environment,
     )
@@ -1563,7 +1715,7 @@ def _python_install(
 
 
 def _node_install(
-    path: Path, golden: Path, manifest: Path, identity: Path, context: Path, temporary: Path
+    path: Path, golden: Path, manifest: Path, identity: Path, context: Path, policy: Path, temporary: Path
 ) -> dict[str, Any]:
     directory = temporary / "typescript_tarball"
     directory.mkdir()
@@ -1575,7 +1727,7 @@ def _node_install(
     consumer.write_text(NODE_CONSUMER, encoding="utf-8")
     registration = golden.with_name("registration-facts.json")
     output = run(
-        ["node", str(consumer), str(golden), str(registration), str(manifest), str(identity), str(context)],
+        ["node", str(consumer), str(golden), str(registration), str(manifest), str(identity), str(context), str(policy)],
         cwd=directory,
         env=environment,
     )
@@ -1587,12 +1739,13 @@ def verify_installations(artifacts: dict[str, object]) -> list[dict[str, Any]]:
     manifest = REPOSITORY / "contract/generated/vectors/manifest.json"
     identity = REPOSITORY / "contract/generated/vectors/identity-context.json"
     context = REPOSITORY / "contract/generated/vectors/context-envelope.json"
+    policy = REPOSITORY / "contract/generated/vectors/policy.json"
     with tempfile.TemporaryDirectory(prefix="fc04b-isolated-consumers-") as directory:
         temporary = Path(directory)
         return [
-            _python_install("python_wheel", Path(artifacts["python_wheel"]), golden, manifest, identity, context, temporary),
-            _python_install("python_sdist", Path(artifacts["python_sdist"]), golden, manifest, identity, context, temporary),
-            _node_install(Path(artifacts["typescript_tarball"]), golden, manifest, identity, context, temporary),
+            _python_install("python_wheel", Path(artifacts["python_wheel"]), golden, manifest, identity, context, policy, temporary),
+            _python_install("python_sdist", Path(artifacts["python_sdist"]), golden, manifest, identity, context, policy, temporary),
+            _node_install(Path(artifacts["typescript_tarball"]), golden, manifest, identity, context, policy, temporary),
         ]
 
 
@@ -1629,11 +1782,14 @@ def main() -> int:
     context_path = REPOSITORY / "contract/generated/vectors/context-envelope.json"
     context_document = json.loads(context_path.read_text(encoding="utf-8"))
     context_accepted = sum(vector["expected"]["accepted"] for vector in context_document["vectors"])
+    policy_path = REPOSITORY / "contract/generated/vectors/policy.json"
+    policy_document = json.loads(policy_path.read_text(encoding="utf-8"))
+    policy_accepted = sum(vector["expected"]["accepted"] for vector in policy_document["vectors"])
     # Isolation has a different report structure and deliberately declares no L0 report schema.
     report = {
         "status": "FAIL" if failed else "PASS",
-        "kit": {"name": "S04-L0", "level": "S04/OP305 L0"},
-        "scope": "Python/TypeScript ContextEnvelope/AuthorizationScope/ActionInvocation/RequestBinding/Replay-Nonce/AsyncContext plus retained identity, Manifest and T01 regression production sources, wheel/sdist/npm archives, dependencies, exports, forbidden material and isolated public-API consumers; no production admission",
+        "kit": {"name": "S05-L0", "level": "S05/OP320 L0"},
+        "scope": "Python/TypeScript PolicyScope/PolicyBundle/RBAC/PolicyExpr/DataScope plus retained context, identity, Manifest and T01 regression production sources, wheel/sdist/npm archives, dependencies, exports, forbidden material and isolated public-API consumers; no production admission",
         "git_head": run(["git", "rev-parse", "HEAD"], cwd=REPOSITORY).strip(),
         "catalog": {"path": str(catalog_path), "sha256": sha256(catalog_path), "catalog_version": catalog["catalog_version"], "catalog_digest": catalog["catalog_digest"]},
         "schemas": _schema_metadata(catalog),
@@ -1662,6 +1818,16 @@ def main() -> int:
             "rejected_count": len(context_document["vectors"]) - context_accepted,
             "executed_by_isolated_consumers": 3,
         },
+        "policy": {
+            "path": str(policy_path),
+            "sha256": sha256(policy_path),
+            "source_id": policy_document["source_id"],
+            "catalog_digest": policy_document["catalog_digest"],
+            "vector_count": len(policy_document["vectors"]),
+            "accepted_count": policy_accepted,
+            "rejected_count": len(policy_document["vectors"]) - policy_accepted,
+            "executed_by_isolated_consumers": 3,
+        },
         "implementations": {
             "python": _source_digest([REPOSITORY / "sdks/python/src", REPOSITORY / "sdks/python/pyproject.toml", REPOSITORY / "sdks/python/uv.lock"]),
             "typescript": _source_digest([REPOSITORY / "sdks/typescript/src", REPOSITORY / "sdks/typescript/package.json", REPOSITORY / "sdks/typescript/package-lock.json", REPOSITORY / "sdks/typescript/tsconfig.json"]),
@@ -1679,7 +1845,7 @@ def main() -> int:
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"status": report["status"], "findings": len(findings), "isolated_consumers": len(installations), "context": {"vectors": len(context_document["vectors"]), "accepted": context_accepted, "rejected": len(context_document["vectors"]) - context_accepted}, "report": str(args.output), "sha256": sha256(args.output)}, ensure_ascii=False))
+    print(json.dumps({"status": report["status"], "findings": len(findings), "isolated_consumers": len(installations), "context": {"vectors": len(context_document["vectors"]), "accepted": context_accepted, "rejected": len(context_document["vectors"]) - context_accepted}, "policy": {"vectors": len(policy_document["vectors"]), "accepted": policy_accepted, "rejected": len(policy_document["vectors"]) - policy_accepted}, "report": str(args.output), "sha256": sha256(args.output)}, ensure_ascii=False))
     return 1 if failed else 0
 
 
@@ -1687,5 +1853,5 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except (RuntimeError, OSError, zipfile.BadZipFile, tarfile.TarError, json.JSONDecodeError) as error:
-        print(f"S04 isolation FAIL: {error}", file=sys.stderr)
+        print(f"S05 isolation FAIL: {error}", file=sys.stderr)
         raise SystemExit(1)

@@ -13,6 +13,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 from .errors import ContractError
 from .jsonio import canonicalize, parse_json
+from .policy import validate_delegation_constraints
 from .semantics import domain_separated_digest
 from .workload_jws import (
     JWS_REGISTRY,
@@ -487,6 +488,11 @@ def delegation_grant_digest(value: Any, *, catalog_path: Path | None = None) -> 
     grant = _validate_schema(value, "DelegationGrant", catalog_path)
     _check_revision(grant["identity_revision"])
     _check_revision(grant["policy_revision"])
+    validate_delegation_constraints(
+        grant["resource_constraints"],
+        grant["data_scope"],
+        grant["data_scope_digest"],
+    )
     projection = grant["field_projection"]
     if projection is None:
         if grant["field_projection_digest"] is not None:
@@ -523,8 +529,9 @@ def sign_delegation_grant(
     schema = _schema_without_fields("DelegationGrant", {"grant_digest", "proofs"}, catalog_path)
     if next(Draft202012Validator(schema, format_checker=FormatChecker()).iter_errors(body), None) is not None:
         raise _invalid("DelegationGrant body is not closed")
-    if body["resource_constraints"] is not None or body["data_scope"] is not None:
-        raise _invalid("PolicyExpr and DataScope stay UNCOVERED outside S05; S03 requires null")
+    validate_delegation_constraints(
+        body["resource_constraints"], body["data_scope"], body["data_scope_digest"]
+    )
     domain = _catalog(catalog_path)["delegation_grant_digest_domain"]
     header = {"alg": "EdDSA", "contract_version": "1.0", "digest_domain": domain, "kid": kid, "typ": typ}
     payload = canonicalize(_normalize(body))
@@ -632,10 +639,14 @@ def validate_delegation_chain(
             raise _invalid("DelegationGrant is outside its validity window")
         if not isinstance(grant["max_remaining_depth"], int) or isinstance(grant["max_remaining_depth"], bool):
             raise _invalid("DelegationGrant max_remaining_depth must be an integer")
-        if grant["resource_constraints"] is not None or grant["data_scope"] is not None:
-            raise _invalid("PolicyExpr and DataScope stay UNCOVERED outside S05; S03 requires null")
-        if grant["data_scope_digest"] is not None:
-            raise _invalid("S03 data_scope_digest must be null with null data_scope")
+        parent_grant = parsed[-1] if index > 0 else None
+        validate_delegation_constraints(
+            grant["resource_constraints"],
+            grant["data_scope"],
+            grant["data_scope_digest"],
+            parent_resource_constraints=None if parent_grant is None else parent_grant["resource_constraints"],
+            parent_data_scope=None if parent_grant is None else parent_grant["data_scope"],
+        )
         def principal_binding(principal_digest: str) -> Mapping[str, Any]:
             candidate = principal_bindings.get(principal_digest)
             if not isinstance(candidate, Mapping) or set(candidate) != {"actor_kind", "end_user_binding_digest"}:

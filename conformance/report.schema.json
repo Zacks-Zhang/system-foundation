@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Foundation S04 context-binding catalog-driven cross-language L0 report",
+  "title": "Foundation S05 policy/rbac/datascope catalog-driven cross-language L0 report",
   "type": "object",
   "additionalProperties": false,
-  "required": ["report_schema_version", "status", "scope", "kit", "contract_version", "schema_version", "vector_version", "catalog", "report_schema", "schema_inventory", "openapi", "openapi_summary", "vector_artifacts", "vector_counts", "operation_counts", "domain_summaries", "historical_regression", "registration_facts", "manifest", "identity_context", "context_envelope", "jws_golden", "generator", "packages", "implementations", "git_head", "test_profile", "vectors", "samples", "problem", "environment", "time", "UNCOVERED"],
+  "required": ["report_schema_version", "status", "scope", "kit", "contract_version", "schema_version", "vector_version", "catalog", "report_schema", "schema_inventory", "openapi", "openapi_summary", "vector_artifacts", "vector_counts", "operation_counts", "domain_summaries", "historical_regression", "registration_facts", "manifest", "identity_context", "context_envelope", "policy", "jws_golden", "generator", "packages", "implementations", "git_head", "test_profile", "vectors", "samples", "problem", "environment", "time", "UNCOVERED"],
   "properties": {
-    "report_schema_version": {"const": "5.2.0"},
+    "report_schema_version": {"const": "5.3.0"},
     "status": {"const": "PASS"},
-    "scope": {"type": "string", "pattern": "S04 ContextEnvelope/AuthorizationScope/ActionInvocation/RequestBinding/Replay-Nonce/AsyncContext"},
-    "kit": {"allOf": [{"$ref": "#/$defs/versionedImplementation"}, {"properties": {"name": {"const": "S04-L0"}}}]},
+    "scope": {"type": "string", "pattern": "S05 PolicyScope/PolicyBundle/RBAC/PolicyExpr/DataScope"},
+    "kit": {"allOf": [{"$ref": "#/$defs/versionedImplementation"}, {"properties": {"name": {"const": "S05-L0"}}}]},
     "contract_version": {"type": "string", "minLength": 1},
     "schema_version": {"type": "string", "minLength": 1},
     "vector_version": {"type": "string", "minLength": 1},
@@ -71,7 +71,7 @@
         "type": "object", "additionalProperties": false,
         "required": ["source_id", "adapter", "vector_count", "accepted_count", "rejected_count", "operations"],
         "properties": {
-          "source_id": {"type": "string", "minLength": 1}, "adapter": {"enum": ["standard", "problem", "registration", "manifest", "identity", "context"]},
+          "source_id": {"type": "string", "minLength": 1}, "adapter": {"enum": ["standard", "problem", "registration", "manifest", "identity", "context", "policy"]},
           "vector_count": {"type": "integer", "minimum": 1}, "accepted_count": {"type": "integer", "minimum": 0},
           "rejected_count": {"type": "integer", "minimum": 0}, "operations": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}}
         }
@@ -100,6 +100,16 @@
         "test_only": {"const": true}, "production_trust_bundle": {"const": "UNCOVERED"},
         "golden_marker_sha256": {"$ref": "#/$defs/hash"},
         "vector_count": {"const": 58}, "accepted_count": {"const": 16}, "rejected_count": {"const": 42},
+        "operation_counts": {"$ref": "#/$defs/operationCounts"}
+      }
+    },
+    "policy": {
+      "type": "object", "additionalProperties": false,
+      "required": ["path", "sha256", "source_id", "catalog_digest", "vector_count", "accepted_count", "rejected_count", "operation_counts"],
+      "properties": {
+        "path": {"type": "string", "minLength": 1}, "sha256": {"$ref": "#/$defs/hash"},
+        "source_id": {"const": "vectors.policy.v1"}, "catalog_digest": {"$ref": "#/$defs/prefixedHash"},
+        "vector_count": {"const": 54}, "accepted_count": {"const": 21}, "rejected_count": {"const": 33},
         "operation_counts": {"$ref": "#/$defs/operationCounts"}
       }
     },
@@ -141,12 +151,13 @@
     "git_head": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
     "test_profile": {
       "type": "object", "additionalProperties": false,
-      "required": ["name", "requirement", "level", "source_sha256", "vector_count", "accepted_count", "rejected_count", "context_vector_count", "context_accepted_count", "context_rejected_count", "closed_projections"],
+      "required": ["name", "requirement", "level", "source_sha256", "vector_count", "accepted_count", "rejected_count", "context_vector_count", "context_accepted_count", "context_rejected_count", "policy_vector_count", "policy_accepted_count", "policy_rejected_count", "closed_projections"],
       "properties": {
-        "name": {"const": "foundation-s04-context-binding-cross-language-l0-v5"}, "requirement": {"const": "S04/OP305"}, "level": {"const": "L0"},
+        "name": {"const": "foundation-s05-policy-rbac-datascope-cross-language-l0-v6"}, "requirement": {"const": "S05/OP320"}, "level": {"const": "L0"},
         "source_sha256": {"$ref": "#/$defs/hash"}, "vector_count": {"type": "integer", "minimum": 1},
         "accepted_count": {"type": "integer", "minimum": 0}, "rejected_count": {"type": "integer", "minimum": 0},
         "context_vector_count": {"const": 58}, "context_accepted_count": {"const": 16}, "context_rejected_count": {"const": 42},
+        "policy_vector_count": {"const": 54}, "policy_accepted_count": {"const": 21}, "policy_rejected_count": {"const": 33},
         "closed_projections": {
           "type": "object", "additionalProperties": false,
           "required": ["standard", "jws", "approval_request_derive", "actor_context_validate", "actor_assertion_verify", "delegation_validate", "manifest_submission", "context_envelope_validate", "replay_consume", "async_context_validate", "async_context_restore", "problem"],
@@ -215,7 +226,7 @@
         {
           "type": "object", "required": ["adapter", "vector_count", "accepted_count", "rejected_count", "operation_counts"],
           "properties": {
-            "adapter": {"enum": ["standard", "problem", "registration", "manifest", "identity", "context"]},
+            "adapter": {"enum": ["standard", "problem", "registration", "manifest", "identity", "context", "policy"]},
             "vector_count": {"type": "integer", "minimum": 1}, "accepted_count": {"type": "integer", "minimum": 0},
             "rejected_count": {"type": "integer", "minimum": 0}, "operation_counts": {"$ref": "#/$defs/operationCounts"}
           }

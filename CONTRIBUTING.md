@@ -8,7 +8,7 @@
 
 ## 本地开发
 
-仓库当前包含 S04 Context Envelope/Scope/RequestBinding/Replay/Async 局部契约切片，以及 S03 身份上下文、S02 Manifest/Resource/Action/URN、T01 RegistrationFacts 回归、Python/TypeScript 公共消费者和 catalog 驱动跨语言 conformance。验证工具链固定为 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8；所有命令均从仓库根目录执行。文档检查器依赖 `requirements-docs.txt` 中固定版本的 PyYAML：
+仓库当前包含 S05 PolicyBundle/RBAC/PolicyExpr/DataScope 局部契约切片，以及 S04 Context Envelope/Scope/RequestBinding/Replay/Async、S03 身份上下文、S02 Manifest/Resource/Action/URN、T01 RegistrationFacts 回归、Python/TypeScript 公共消费者和 catalog 驱动跨语言 conformance。验证工具链固定为 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8；所有命令均从仓库根目录执行。文档检查器依赖 `requirements-docs.txt` 中固定版本的 PyYAML：
 
 ```bash
 uv venv --python 3.12.12 --seed --clear .venv
@@ -40,6 +40,7 @@ uv run --project sdks/python --frozen python sdks/python/examples/registration-f
 uv run --project sdks/python --frozen python sdks/python/examples/manifest.py
 uv run --project sdks/python --frozen python sdks/python/examples/identity-context.py
 uv run --project sdks/python --frozen python sdks/python/examples/context-envelope.py
+uv run --project sdks/python --frozen python sdks/python/examples/policy.py
 uv build --project sdks/python --out-dir "$(mktemp -d)"
 ```
 
@@ -55,6 +56,7 @@ node sdks/typescript/examples/registration-facts.mjs
 node sdks/typescript/examples/manifest.mjs
 node sdks/typescript/examples/identity-context.mjs
 node sdks/typescript/examples/context-envelope.mjs
+node sdks/typescript/examples/policy.mjs
 node sdks/typescript/scripts/check-package.mjs
 ```
 
@@ -69,7 +71,7 @@ bash conformance/check-isolation.sh
 
 契约和 SDK 生成物只能由对应生成器维护，不得手改 `contract/generated`、Wire 生成片段或 `_generated`。catalog identity 或 Wire source 变化会更新 catalog digest，并合法传递到既有 schema/向量制品；审查时必须核对完整生成 diff，不能只保留新增文件或还旧摘要。新增 catalog 对象或向量时，同一 PR 必须同步 Contract、Python、TypeScript、conformance、公共入口、可执行示例和实际文档，并由双语言与三个隔离消费者真正执行每个新向量。新增依赖必须评估 RFC/格式能力、license、精确版本和锁文件 hash；生产语义代码不得引入测试密钥、conformance fixture 或第二套 JCS/digest 实现。`conformance/reports/` 是临时输出，不得提交。
 
-上述命令对应 CI 的 docs、contract、Python、TypeScript 和 conformance 五类检查。当前 catalog 应有 47 个 schema、9 个向量文件和 57 个 artifact（连同 catalog 共 58 个生成文件），L0 应有 395 条唯一向量（98 accepted / 297 rejected）；历史六文件保持 337 条（82/255），Manifest 为 103 条（27/76），身份上下文为 64 条（14/50），S04 调用绑定为 58 条（16/42）。新增 S04 向量必须由 Python、TypeScript 和 conformance 运行，并由 wheel、sdist、npm tarball 三个隔离安装制品实际执行。提交 PR 前必须在本地执行并记录退出码；PR 上还必须核对五类真实 check 全部成功并保存运行 URL。S04 L0 通过不证明生产 TrustBundle/bootstrap、当前 workload key/registration 状态、持久 Replay/Nonce、真实传输、真实组件、生产互操作或 GA。
+上述命令对应 CI 的 docs、contract、Python、TypeScript 和 conformance 五类检查。当前 catalog 为 62 份 JSON Schema（60 个顶层 object）、10 个向量文件、73 个 artifacts（连同 catalog 共 74 个生成 JSON 文件）；L0 应有 449 条唯一向量（119 accepted / 330 rejected），其中 Policy 54 条（21 accepted / 33 rejected）、历史六文件 170 条（41/129）、Manifest 103 条（27/76）、身份上下文 64 条（14/50）、S04 调用绑定 58 条（16/42）。新增 S05 向量必须由 Python、TypeScript 和 conformance 运行，并由 wheel、sdist、npm tarball 三个隔离安装制品实际执行。提交 PR 前必须在本地执行并记录退出码；PR 上还必须核对五类真实 check 全部成功并保存运行 URL。S05 L0 通过不证明真实 Policy 服务、持久策略 DB/cache、生产 TrustBundle/bootstrap、当前 workload key/registration 状态、持久 Replay/Nonce、真实传输、真实组件、生产互操作或 GA。
 
 ## 提交变更
 
@@ -115,6 +117,6 @@ PR 必须列出更新的文档；无文档变化时明确写出“无文档变�
 - 不得新增 standalone 生产模式、可选 SDK、生产本地 Foundation Adapter、运行时模式切换、影子 IAM 或双事实源。
 - 修改 Wire Contract 时，必须同步更新相关平台、SDK、golden vectors、兼容性说明和验证命令。设计通过不等于实现或实测通过。
 - RegistrationFacts 的 Manifest 四态均可读取，只有 Manifest/workload 双方 ACTIVE 可执行；workload 不得增加 ACCEPTED。`DISABLED` 是未冻结 Contract 1.0 初始全集修正，保持 `min_reader_minor=0`，不新增 feature/minor、状态映射或兼容层。若发现真实已发布 RegistrationFacts/GA 消费者，必须停止该前提并重新进行兼容决策；`registration_revision` 首值、并发与恢复分配不得由实现或 golden 私选。
-- Manifest/Resource/Action/URN 必须保持闭合对象、domain-separated digest、declared/effective category 边界和强制审批提升。Principal 必须与 session/delegation/角色变化解耦；Execution 摘要必须覆盖 schema/contract_version、principal、session、delegation、assertion reference、identity revision/epoch 和 extensions。ActorAssertion body 只能含顶层 issuer 与 `AssertionActorContext`，不得预置 assertion digest/reference、重复身份副本或原始凭证；验签后才能由实际 key、issuer 和完整 body digest 生成 reference 与 ExecutionContext。DelegationGrant 必须验证 issuer/audience/proof、当前状态引用和 root→leaf digests，任何扩权、断链、替换 end user、延长窗口或失效父节点都拒绝。`module_namespace` 必须约束本 Manifest 的事件名域，并且必须由同一 `publisher_id` 的 ownership 显式覆盖；`namespace_validate` 也支持直接校验委托的 module namespace。EventSchema `properties` 的每个值必须是 schema 对象；完整 `event_type` 逐段按 `(?:[a-z][a-z0-9-]{0,62}\\.)+[a-z][a-z0-9-]{0,62}`、每段不超过 63 字节校验。时间进入线值必须是 `YYYY-MM-DDTHH:mm:ss.sssZ` 的严格 UTC；submission 必须拒绝 revision 回退、超过当前 reader minor 或未知 feature；Foundation action 必须满足 create/update、delete、manage、execute 的最低风险，重复签名 `kid` 和重复 key thumbprint 必须拒绝。JWS header 仅支持已注册 `crit:["b64"]` 与 `b64:true`，拒绝 `b64:false` 和未知 crit。Policy/Hook 目前只验证声明形状和冲突，不实现策略引擎或 Hook 执行。拒绝不得保留 canonical bytes、submission status、Approval 派生 digest 或副作用；URN/namespace 不得做 Unicode、大小写、punycode 或越权“修正”。Policy/Trust/Fence/Approval 实装及 HTTP/Event/Audit/Usage 全量能力、真实 IdP/TrustBundle 和真实组件仍为 **UNCOVERED**。
+- Manifest/Resource/Action/URN 必须保持闭合对象、domain-separated digest、declared/effective category 边界和强制审批提升。Principal 必须与 session/delegation/角色变化解耦；Execution 摘要必须覆盖 schema/contract_version、principal、session、delegation、assertion reference、identity revision/epoch 和 extensions。ActorAssertion body 只能含顶层 issuer 与 `AssertionActorContext`，不得预置 assertion digest/reference、重复身份副本或原始凭证；验签后才能由实际 key、issuer 和完整 body digest 生成 reference 与 ExecutionContext。DelegationGrant 必须验证 issuer/audience/proof、当前状态引用和 root→leaf digests，任何扩权、断链、替换 end user、延长窗口或失效父节点都拒绝；非空 `resource_constraints`/DataScope 必须校验摘要并只允许父级等值或 `AND[parent,extra]` 缩窄。`module_namespace` 必须约束本 Manifest 的事件名域，并且必须由同一 `publisher_id` 的 ownership 显式覆盖；`namespace_validate` 也支持直接校验委托的 module namespace。EventSchema `properties` 的每个值必须是 schema 对象；完整 `event_type` 逐段按 `(?:[a-z][a-z0-9-]{0,62}\\.)+[a-z][a-z0-9-]{0,62}`、每段不超过 63 字节校验。时间进入线值必须是 `YYYY-MM-DDTHH:mm:ss.sssZ` 的严格 UTC；submission 必须拒绝 revision 回退、超过当前 reader minor 或未知 feature；Foundation action 必须满足 create/update、delete、manage、execute 的最低风险，重复签名 `kid` 和重复 key thumbprint 必须拒绝。JWS header 仅支持已注册 `crit:["b64"]` 与 `b64:true`，拒绝 `b64:false` 和未知 crit。S05 的 Hook 同时接受 legacy `{operator:"TRUE"}` 和完整 PolicyExpr；Policy/RBAC/AST/DataScope 必须保持确定性摘要、跨 scope 零泄漏、DENY 优先和发布/运行双预算。拒绝不得保留 canonical bytes、submission status、Approval 派生 digest 或副作用；URN/namespace 不得做 Unicode、大小写、punycode 或越权“修正”。Trust/Fence/Approval 实装、真实 Policy 服务、HTTP/Event/Audit/Usage 全量能力、真实 IdP/TrustBundle 和真实组件仍为 **UNCOVERED**。
 - S04 的 ContextEnvelope 与 AsyncContextRecord 必须使用独立 JWS typ/用途和注入 trust view 的真实 Ed25519 验签；生产 TrustBundle/bootstrap、当前 workload key/registration 状态仍不得伪装为已实现。Envelope/Async 不得复制身份、携带原始 token/cookie/bearer/API Key 或持久化派生 `scope_digest`。ActionInvocation 的比较基准只能是由验签 Envelope 或受信派生器生成的不透明 `VerifiedAuthorizationScope` provenance seal；裸 dict、普通对象、序列化 scope/digest 和业务自报 expected scope 都必须拒绝。Async 纯验证不得暗含 current actor 恢复；restore/admission 必须强制 current actor，并对 session/delegation/assertion reference 做双向 presence 比较；非 null session/delegation 必须按完整 canonical 对象相等，不能做字段子集比较。凭证扫描必须按结构路径做精确豁免，仅允许明确的 `authorization_scope` 与 `token_id_digest` 结构位置通过；不得因为 extension 或 semantic header 使用同名键而放行，其他键仍按 camel/kebab/snake 边界规范化后拒绝 auth/token/secret/credential 语义。共享 audience 的多 tenant/caller mapping 仍为 UNCOVERED 注册事实源，tenant 不能由 audience 推导。HTTPBody raw bytes 必须保持私有，不得进入线对象、日志、`repr`、异常、审计、trace 或公共 getter，content type 限 1..256 字符；Python 仅用模块私有 WeakKeyDictionary 按对象身份登记 verified registry，registry 只存私有 bytes；实例不保存 security snapshot，反射、替换公开字段或 re-copy 不能伪造 provenance；NumericDate 在 schema 范围内但语言时间转换溢出时统一返回 `invalid_request`。Scope/action/resource selector/operation/payload/完整 ResourceFacts 必须精确绑定，机械衰减不得改变 action/resource/operation/payload/facts、混用 collection/instance、放松字段/freshness/approval 或延长 deadline。RequestBinding 必须使用原始 body bytes 和同一 semantic headers 对象，拒绝 body/header/path/query 篡改、content-type 错配、重复 query/header 歧义和 unsafe body 降级。Replay owner `(iss,aud,jti)` 与 Nonce owner `(purpose,nonce)` 必须分离，`LOCAL_READ` 必须消费 jti；`InMemoryReplayStore`/`InMemoryNonceStore` 仅可为 test adapter，不能作为生产、跨实例、重启或灾备证据。
 - OpenAPI components 必须逐个作为 Draft 2020-12 schema 校验；component 副本只能使用文档根可解析的 `#/components/schemas/<name>/$defs/...` 引用，不得保留 `$id`。含非空 fragment 的 `$id`、残留 `$id` 或非法 component schema 的回归必须失败。

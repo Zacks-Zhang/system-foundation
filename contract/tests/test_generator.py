@@ -147,7 +147,7 @@ def test_output_root_symlink_is_rejected(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "replacement",
     [
-        ('  "source_id": "catalog.s04.v1"', '  "source_id": "schema.problem.v1"'),
+        ('  "source_id": "catalog.s05.v1"', '  "source_id": "schema.problem.v1"'),
         ('  "kind": "catalog",', '  "kind": "unknown",'),
         ('  "kind": "catalog",', '  "kind": "catalog",\n  "unknown_key": true,'),
         ('  "contract_version": "1.0",\n  "kind": "catalog",', '  "kind": "catalog",'),
@@ -162,7 +162,7 @@ def test_output_root_symlink_is_rejected(tmp_path: Path) -> None:
             '"items": {"type": "string", "maxLength": 16384, "pattern": "^(?!.*[\\\\r\\\\n])[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+$"}',
             '"prefixItems": [{"type": "string", "maxLength": 16384, "pattern": "^(?!.*[\\\\r\\\\n])[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+$"}],\n          "unevaluatedItems": true',
         ),
-        ('  "source_id": "catalog.s04.v1",', '  "source_id": "catalog.s04.v1",\n  "source_id": "duplicate",'),
+        ('  "source_id": "catalog.s05.v1",', '  "source_id": "catalog.s05.v1",\n  "source_id": "duplicate",'),
         ('"artifact": "json-schema/problem.json"', '"artifact": "../problem.json"'),
         ('"artifact": "json-schema/problem.json"', '"artifact": "/tmp/problem.json"'),
         ('"artifact": "vectors/jcs.json"', '"artifact": "vectors/workload-registration.json"'),
@@ -187,7 +187,7 @@ def test_final_catalog_validates(monkeypatch: pytest.MonkeyPatch) -> None:
     assert catalog["catalog_digest"].startswith("sha256:")
     assert "artifact content hashes are excluded" in catalog["digest_scope"]
     assert len(catalog["problem_errors"]) == 22
-    assert len(catalog["artifacts"]) == 57
+    assert len(catalog["artifacts"]) == 73
     assert catalog["manifest_digest_domain"] == "omni.foundation.manifest.v1"
     assert catalog["approval_request_operation_digest_domain"] == "omni.foundation.approval-request-operation.v1"
     assert all(path.is_file() for path in GENERATED.rglob("*.json"))
@@ -316,6 +316,9 @@ def test_registration_facts_machine_slice_preserves_contract_compatibility() -> 
     assert specification.catalog["reader_minor"] == 0
     assert specification.catalog["features"] == [
         "approval-grant-v1",
+        "policy-ast-v1",
+        "policy-rbac-v1",
+        "resource-attributes-v1",
         "resource-instance-digest-v1",
     ]
     assert specification.catalog["registration_facts_digest_domain"] == "omni.foundation.registration-facts.v1"
@@ -379,8 +382,14 @@ def test_identity_schema_and_vector_slice_is_closed_and_complete() -> None:
     } <= set(openapi["components"]["schemas"])
     delegation = next(schema.schema for schema in specification.schemas if schema.name == "DelegationGrant")
     assert delegation["properties"]["audience"]["minItems"] == 1
-    assert delegation["properties"]["resource_constraints"]["type"] == "null"
-    assert delegation["properties"]["data_scope"]["type"] == "null"
+    assert delegation["properties"]["resource_constraints"]["anyOf"] == [
+        {"$ref": "schema://PolicyExpr"},
+        {"type": "null"},
+    ]
+    assert delegation["properties"]["data_scope"]["anyOf"] == [
+        {"$ref": "schema://DataScope"},
+        {"type": "null"},
+    ]
     projection = next(schema.schema for schema in specification.schemas if schema.name == "FieldProjection")
     assert "minItems" not in projection["properties"]["fields"]
     assert projection["properties"]["fields"]["maxItems"] == 256

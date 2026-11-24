@@ -106,7 +106,7 @@ def run_injection(artifacts, artifact: str, mutated: Path, tmp_path: Path, rule:
     assert completed.returncode == 1, completed.stderr
     report = json.loads(report_path.read_text())
     assert report["status"] == "FAIL"
-    assert report["kit"] == {"name": "S04-L0", "level": "S04/OP305 L0"}
+    assert report["kit"] == {"name": "S05-L0", "level": "S05/OP320 L0"}
     assert report["install_verification"] == []
     assert rule in {finding["rule"] for finding in report["findings"]}
     assert sha256(original) == before
@@ -148,10 +148,16 @@ def test_actual_archives_dependencies_exports_and_jws_are_isolated(artifacts):
         assert any(name.endswith("foundation_sdk/workload_jws.py") for name in inventory["entries"])
         assert any(name.endswith("foundation_sdk/identity_context.py") for name in inventory["entries"])
         assert any(name.endswith("foundation_sdk/context_envelope.py") for name in inventory["entries"])
+        assert any(name.endswith("foundation_sdk/policy.py") for name in inventory["entries"])
         for name in (
             "action-invocation.json", "async-context-record.json", "authorization-scope.json",
             "context-envelope.json", "http-body.json", "nonce-record.json", "replay-record.json",
             "request-binding.json", "resource-facts.json", "semantic-headers.json",
+            "data-scope.json", "policy-bundle.json", "policy-composition.json",
+            "policy-dependency.json", "policy-expr.json", "policy-fragment.json",
+            "policy-head.json", "policy-rbac-input.json", "policy-rbac-inputs.json",
+            "policy-rule.json", "policy-scope.json", "policy-source.json",
+            "role-binding.json", "role-definition.json", "role-permission.json",
         ):
             assert any(path.endswith(f"_generated/schemas/{name}") for path in inventory["entries"])
     node = result["inventory"]["typescript_tarball"]
@@ -165,6 +171,8 @@ def test_actual_archives_dependencies_exports_and_jws_are_isolated(artifacts):
     assert "package/dist/identity-context.d.ts" in node["entries"]
     assert "package/dist/context-envelope.js" in node["entries"]
     assert "package/dist/context-envelope.d.ts" in node["entries"]
+    assert "package/dist/policy.js" in node["entries"]
+    assert "package/dist/policy.d.ts" in node["entries"]
     assert not any("conformance" in name or "test-only" in name for name in node["entries"])
 
 
@@ -178,7 +186,7 @@ def test_manifest_consumer_inventory_is_exact(artifacts):
     assert (len(document["vectors"]), accepted, len(document["vectors"]) - accepted) == (103, 27, 76)
 
 
-def test_identity_and_context_three_artifact_execution_are_exact(artifacts):
+def test_policy_identity_and_context_three_artifact_execution_are_exact(artifacts):
     from isolation import verify_installations
 
     document = json.loads((REPOSITORY / "contract/generated/vectors/identity-context.json").read_text())
@@ -187,6 +195,9 @@ def test_identity_and_context_three_artifact_execution_are_exact(artifacts):
     context_document = json.loads((REPOSITORY / "contract/generated/vectors/context-envelope.json").read_text())
     context_accepted = sum(vector["expected"]["accepted"] for vector in context_document["vectors"])
     assert (len(context_document["vectors"]), context_accepted, len(context_document["vectors"]) - context_accepted) == (58, 16, 42)
+    policy_document = json.loads((REPOSITORY / "contract/generated/vectors/policy.json").read_text())
+    policy_accepted = sum(vector["expected"]["accepted"] for vector in policy_document["vectors"])
+    assert (len(policy_document["vectors"]), policy_accepted, len(policy_document["vectors"]) - policy_accepted) == (54, 21, 33)
     installations = verify_installations(artifacts)
     assert len(installations) == 3
     for installation in installations:
@@ -194,6 +205,8 @@ def test_identity_and_context_three_artifact_execution_are_exact(artifacts):
         assert identity == {"vectors": 64, "accepted": 14, "rejected": 50}
         context = installation["consumer"]["context_envelope"]
         assert context == {"vectors": 58, "accepted": 16, "rejected": 42}
+        policy = installation["consumer"]["policy"]
+        assert policy == {"vectors": 54, "accepted": 21, "rejected": 33}
 
 
 def test_forbidden_production_samples_fail_without_mutating_original(artifacts, tmp_path, artifact, entry, content, rule):
@@ -213,7 +226,7 @@ test_forbidden_production_samples_fail_without_mutating_original = pytest.mark.p
         ("typescript_tarball", "package/dist/test-only-trust.js", b"export {};\n", "test_only_material"),
         ("typescript_tarball", "package/dist/runtime.js", b'import "../../conformance/run-l0.js";\n', "conformance_import"),
         ("python_sdist", "foundation_sdk-0.1.0/src/foundation_sdk/fake.py", b"class FakeFoundation: pass\n", "fake_foundation"),
-        ("python_wheel", "foundation_sdk/policy.py", b"class AllowAllPEP: pass\n", "allow_all_pep"),
+        ("python_wheel", "foundation_sdk/unsafe_policy.py", b"class AllowAllPEP: pass\n", "allow_all_pep"),
         ("typescript_tarball", "package/dist/tenant.js", b"export class FixedTenantProvider {}\n", "fixed_tenant_provider"),
         ("python_sdist", "foundation_sdk-0.1.0/src/foundation_sdk/config.py", b"disable_signature_verification = True\n", "signature_verification_switch"),
         ("typescript_tarball", "package/dist/jws-options.js", b'export const header = "{\\"jku\\":\\"https://keys.invalid/root.jwks\\"}";\n', "remote_key_fetch"),

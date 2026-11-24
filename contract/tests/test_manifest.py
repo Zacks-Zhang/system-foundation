@@ -676,15 +676,35 @@ def test_event_type_is_a_strict_63_byte_segment_suffix(vectors: dict) -> None:
         assert caught.value.error_code == "invalid_request"
 
 
-def test_hook_expression_is_explicitly_s02_literal_true_only() -> None:
+def test_hook_expression_accepts_legacy_true_and_full_policy_expr() -> None:
     hook_schema = json.loads((GENERATED / "json-schema/hook-descriptor.json").read_bytes())
-    expression_schema = hook_schema["properties"]["expression"]
-    validator = Draft202012Validator(expression_schema)
-    validator.validate({"operator": "TRUE"})
-    for unsupported in ({}, {"operator": "EQ"}, {"operator": True}):
+    validator = Draft202012Validator(hook_schema)
+    base = {
+        "hook_id": "hook-read",
+        "point": "PRE_DECISION",
+        "actions": ["urn:omni:action:acme.docs:read"],
+        "approval_template_id": None,
+        "approval_template_revision": None,
+        "output_schema": {"fields": []},
+    }
+    validator.validate({**base, "expression": {"operator": "TRUE"}})
+    validator.validate({
+        **base,
+        "expression": {
+            "op": "EQ",
+            "args": [
+                {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+                {"kind": "LITERAL", "type": "STRING", "value": "acme"},
+            ],
+        },
+    })
+    for unsupported in (
+        {"operator": "EQ"},
+        {"operator": "TRUE", "op": "EQ", "args": []},
+        {"op": "ALL", "args": []},
+    ):
         with pytest.raises(ValidationError):
-            validator.validate(unsupported)
-    assert "UNCOVERED until S05" in expression_schema["description"]
+            validator.validate({**base, "expression": unsupported})
 
 
 def test_approval_requirements_are_declared_in_manifest_features_and_capabilities(vectors: dict) -> None:
@@ -867,4 +887,10 @@ def test_catalog_names_all_fixed_digest_domains() -> None:
     assert catalog["approval_request_operation_digest_domain"] == "omni.foundation.approval-request-operation.v1"
     assert catalog["approval_request_payload_digest_domain"] == "omni.foundation.approval-request-payload.v1"
     assert catalog["reader_minor"] == 0
-    assert catalog["features"] == ["approval-grant-v1", "resource-instance-digest-v1"]
+    assert catalog["features"] == [
+        "approval-grant-v1",
+        "policy-ast-v1",
+        "policy-rbac-v1",
+        "resource-attributes-v1",
+        "resource-instance-digest-v1",
+    ]

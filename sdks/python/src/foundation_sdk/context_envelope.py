@@ -20,6 +20,7 @@ from ._generated._constants import SCHEMA_PATHS
 from .contract import ContractError, _catalog as _packaged_catalog, _resource, canonicalize, parse_json
 from .identity_context import field_projection_digest, parse_time, validate_actor_context
 from .manifest import effective_action_digest
+from .policy import attenuate_data_scope, validate_data_scope
 from .workload_jws import (
     _decode_base64url,
     _encode_base64url,
@@ -902,8 +903,22 @@ def validate_authorization_scope(
         resource_descriptor=descriptor,
         expected_resource_instance_digest=expected_resource_instance_digest,
     )
-    if parsed["data_scope"] is not None or parsed["data_scope_digest"] is not None:
-        raise _invalid("DataScope is uncovered until S05 and must remain null")
+    if parsed["data_scope"] is None:
+        if parsed["data_scope_digest"] is not None:
+            raise _invalid("null DataScope requires a null data_scope_digest", "integrity_error")
+    else:
+        data_scope = validate_data_scope(
+            parsed["data_scope"],
+            resource_attribute_types={
+                attribute["name"]: attribute["type"] for attribute in descriptor["attributes"]
+            },
+            catalog_path=catalog_path,
+        )
+        if data_scope["resource_type"] != parsed["resource"]["resource_type"]:
+            raise _invalid("AuthorizationScope DataScope targets another resource type")
+        if parsed["data_scope_digest"] != data_scope["scope_digest"]:
+            raise _invalid("AuthorizationScope data_scope_digest mismatch", "integrity_error")
+        parsed["data_scope"] = data_scope
     _validate_projection_fields(parsed["field_projection"], declared_fields)
     if parsed["field_projection"] is None:
         if parsed["field_projection_digest"] is not None:
@@ -979,14 +994,26 @@ def attenuate_authorization_scope(
     for field in (
         "action",
         "resource",
-        "data_scope",
-        "data_scope_digest",
         "operation_digest",
         "request_payload_digest",
         "resource_attribute_digest",
     ):
         if child_material.value[field] != parent_material.value[field]:
             raise _invalid(f"child scope changes {field}")
+    child_data_scope = attenuate_data_scope(
+        parent_material.value["data_scope"],
+        child_material.value["data_scope"],
+        resource_attribute_types={
+            attribute["name"]: attribute["type"] for attribute in resource_descriptor["attributes"]
+        },
+    )
+    if child_material.value["data_scope"] is None:
+        child_digest = None
+    else:
+        assert child_data_scope is not None
+        child_digest = child_data_scope["scope_digest"]
+    if child_material.value["data_scope_digest"] != child_digest:
+        raise _invalid("child DataScope digest differs from the narrowed scope", "integrity_error")
     parent_fields = parent_material.value["field_projection"]
     child_fields = child_material.value["field_projection"]
     if parent_fields is not None and (

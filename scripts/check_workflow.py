@@ -34,6 +34,7 @@ PYTHON_COMMANDS = [
     "uv sync --project sdks/python --frozen",
     "uv run --project sdks/python --frozen foundation-sdk-generate --catalog contract/generated/catalog.json --check",
     "uv run --project sdks/python --frozen pytest sdks/python/tests",
+    "uv run --project sdks/python --frozen python sdks/python/examples/policy.py",
     'uv build --project sdks/python --out-dir "${RUNNER_TEMP}/python-dist"',
 ]
 TYPESCRIPT_COMMANDS = [
@@ -42,6 +43,7 @@ TYPESCRIPT_COMMANDS = [
     "npm run typecheck --prefix sdks/typescript",
     "npm test --prefix sdks/typescript",
     "npm run build --prefix sdks/typescript",
+    "node sdks/typescript/examples/policy.mjs",
     "node sdks/typescript/scripts/check-package.mjs",
 ]
 CONFORMANCE_COMMANDS = [

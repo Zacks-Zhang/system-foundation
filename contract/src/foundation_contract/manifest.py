@@ -13,6 +13,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 from .errors import ContractError
 from .jsonio import canonicalize, parse_json
+from .policy import validate_hook_expression
 from .semantics import domain_separated_digest
 
 DEFAULT_CATALOG = Path("contract/generated/catalog.json")
@@ -501,6 +502,7 @@ def _validate_manifest_semantics(
         _validate_uri(audience)
     resources = manifest["resources"]
     resource_types: set[str] = set()
+    resource_attribute_types: dict[str, str] = {}
     for resource in resources:
         resource_type = resource["resource_type"]
         _split_namespace_and_name(resource_type, "resource")
@@ -510,6 +512,11 @@ def _validate_manifest_semantics(
         names = [attribute["name"] for attribute in resource["attributes"]]
         if len(names) != len(set(names)):
             raise _invalid("resource attribute names must be unique within a resource type")
+        for attribute in resource["attributes"]:
+            previous_type = resource_attribute_types.get(attribute["name"])
+            if previous_type is not None and previous_type != attribute["type"]:
+                raise _invalid("one Manifest attribute name has conflicting declared types")
+            resource_attribute_types[attribute["name"]] = attribute["type"]
         if len(resource["data_scope_features"]) != len(set(resource["data_scope_features"])):
             raise _invalid("resource data_scope_features must be unique")
         allowed_features = {EMBEDDED_DATA_SCOPE_FEATURE, *names}
@@ -557,6 +564,9 @@ def _validate_manifest_semantics(
         if hook["hook_id"] in hook_ids:
             raise _invalid("hook_id values must be unique")
         hook_ids.add(hook["hook_id"])
+        validate_hook_expression(
+            hook["expression"], resource_attribute_types=resource_attribute_types
+        )
         for action in hook["actions"]:
             if action not in action_urns:
                 raise _invalid("Hook references an unknown action")

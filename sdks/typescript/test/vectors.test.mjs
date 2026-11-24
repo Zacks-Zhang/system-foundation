@@ -10,7 +10,7 @@ import {
   inputValue,
   vectorById,
   vectors,
-  vectorSets,
+  allVectorSets,
 } from "./helpers.mjs";
 import { runVector } from "./vector-runner.mjs";
 
@@ -67,16 +67,16 @@ test("RegistrationFacts binding grammar precedes integrity comparisons", () => {
   }
 });
 
-test("catalog supplies all 395 vectors and preserves the T01 regression subset", (context) => {
-  assert.equal(vectors.length, 395);
-  assert.equal(vectorById.size, 395);
-  assert.equal(catalog.catalog_digest, "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817");
+test("catalog supplies all 449 vectors and preserves the T01 regression subset", (context) => {
+  assert.equal(vectors.length, 449);
+  assert.equal(vectorById.size, 449);
+  assert.equal(catalog.catalog_digest, "sha256:d919d2f3a6ca5f3025fcda23739c39181899d2ce38af41d653b2212c5e8d7f2e");
   const jws = vectors.filter((vector) => vector.operation.startsWith("workload_jws_"));
   assert.equal(jws.length, 75);
   assert.equal(jws.filter((vector) => vector.expected.accepted).length, 6);
   assert.equal(jws.filter((vector) => !vector.expected.accepted).length, 69);
-  assert.equal(vectors.filter((vector) => vector.expected.accepted).length, 98);
-  assert.equal(vectors.filter((vector) => !vector.expected.accepted).length, 297);
+  assert.equal(vectors.filter((vector) => vector.expected.accepted).length, 119);
+  assert.equal(vectors.filter((vector) => !vector.expected.accepted).length, 330);
   assert.deepEqual(
     Object.fromEntries(["invalid_request", "unauthenticated", "integrity_error"].map((code) => [
       code,
@@ -84,8 +84,8 @@ test("catalog supplies all 395 vectors and preserves the T01 regression subset",
     ])),
     { invalid_request: 49, unauthenticated: 11, integrity_error: 9 },
   );
-  assert.equal(vectors.length - jws.length, 320);
-  assert.deepEqual(Object.fromEntries(vectorSets.map(({ document }) => [
+  assert.equal(vectors.length - jws.length, 374);
+  assert.deepEqual(Object.fromEntries(allVectorSets.map(({ document }) => [
     document.source_id,
     {
       count: document.vectors.length,
@@ -98,6 +98,7 @@ test("catalog supplies all 395 vectors and preserves the T01 regression subset",
     "vectors.identity-context.v1": { count: 64, accepted: 14, rejected: 50 },
     "vectors.jcs.v1": { count: 16, accepted: 9, rejected: 7 },
     "vectors.manifest.v1": { count: 103, accepted: 27, rejected: 76 },
+    "vectors.policy.v1": { count: 54, accepted: 21, rejected: 33 },
     "vectors.problem.v1": { count: 15, accepted: 5, rejected: 10 },
     "vectors.registration-facts.v1": { count: 25, accepted: 7, rejected: 18 },
     "vectors.workload-registration-jws.v1": { count: 75, accepted: 6, rejected: 69 },
@@ -111,39 +112,46 @@ test("catalog supplies all 395 vectors and preserves the T01 regression subset",
     "vectors.workload-registration-jws.v1": true,
     "vectors.workload-registration.v1": true,
   }));
-  const legacy = vectorSets
+  const legacy = allVectorSets
     .filter(({ document }) => legacySourceIds.has(document.source_id))
     .flatMap(({ document }) => document.vectors);
   assert.equal(legacy.length, 170);
   assert.equal(legacy.filter((vector) => vector.expected.accepted).length, 41);
   assert.equal(legacy.filter((vector) => !vector.expected.accepted).length, 129);
-  const registrationFacts = vectorSets.find(
+  const registrationFacts = allVectorSets.find(
     ({ document }) => document.source_id === "vectors.registration-facts.v1",
   ).document.vectors;
   assert.equal(registrationFacts.length, 25);
   assert.equal(registrationFacts.filter((vector) => vector.expected.accepted).length, 7);
   assert.equal(registrationFacts.filter((vector) => !vector.expected.accepted).length, 18);
-  const manifest = vectorSets.find(({ document }) => document.source_id === "vectors.manifest.v1").document.vectors;
+  const manifest = allVectorSets.find(({ document }) => document.source_id === "vectors.manifest.v1").document.vectors;
   assert.equal(manifest.length, 103);
   assert.equal(manifest.filter((vector) => vector.expected.accepted).length, 27);
   assert.equal(manifest.filter((vector) => !vector.expected.accepted).length, 76);
-  const identity = vectorSets.find(
+  const identity = allVectorSets.find(
     ({ document }) => document.source_id === "vectors.identity-context.v1",
   ).document.vectors;
   assert.equal(identity.length, 64);
   assert.equal(identity.filter((vector) => vector.expected.accepted).length, 14);
   assert.equal(identity.filter((vector) => !vector.expected.accepted).length, 50);
-  const contextVectors = vectorSets.find(
+  const contextVectors = allVectorSets.find(
     ({ document }) => document.source_id === "vectors.context-envelope.v1",
   ).document.vectors;
   assert.equal(contextVectors.length, 58);
   assert.equal(contextVectors.filter((vector) => vector.expected.accepted).length, 16);
   assert.equal(contextVectors.filter((vector) => !vector.expected.accepted).length, 42);
+  const policyOperations = [
+    "authorization_data_scope_validate", "data_scope_compile", "data_scope_digest",
+    "delegation_constraints_validate", "hook_expression_validate", "policy_bundle_compile",
+    "policy_bundle_validate", "policy_composition_digest", "policy_decision",
+    "policy_expr_validate", "policy_head_validate", "policy_rbac_compile",
+    "policy_rbac_inputs_digest", "policy_scope_validate", "policy_source_digest",
+  ];
   assert.deepEqual(
     [...new Set(vectors.map((vector) => vector.operation))].sort(),
-    Object.keys(VECTOR_OPERATIONS).sort(),
+    [...Object.keys(VECTOR_OPERATIONS), ...policyOperations].sort(),
   );
-  context.diagnostic("catalog loaded: 395 vectors (98 accepted, 297 rejected); legacy 170 (41 accepted, 129 rejected); Manifest 103 (27 accepted, 76 rejected); context 58 (16 accepted, 42 rejected); identity 64 (14 accepted, 50 rejected); JWS 75 (6 accepted, 69 rejected); RegistrationFacts 25 (7 accepted, 18 rejected)");
+  context.diagnostic("catalog loaded: 449 vectors (119 accepted, 330 rejected); legacy 170 (41 accepted, 129 rejected); Manifest 103 (27 accepted, 76 rejected); context 58 (16 accepted, 42 rejected); identity 64 (14 accepted, 50 rejected); JWS 75 (6 accepted, 69 rejected); RegistrationFacts 25 (7 accepted, 18 rejected)");
   for (const vector of vectors) {
     assert.deepEqual(vector.forbidden_side_effects, forbiddenSideEffects, vector.vector_id);
     assert.equal(Object.hasOwn(vector.expected, "accepted"), true, vector.vector_id);

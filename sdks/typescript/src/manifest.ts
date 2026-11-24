@@ -19,6 +19,7 @@ import type {
 } from "./_generated/index.js";
 import { ContractError, invalidRequest } from "./errors.js";
 import { canonicalize, canonicalHex } from "./json.js";
+import { validateHookExpression } from "./policy.js";
 import { parseJson } from "./raw.js";
 import { validateCompactShape } from "./semantics.js";
 
@@ -749,12 +750,20 @@ function validateManifestSemantics(
   }
 
   const resourceTypes = new Set<string>();
+  const resourceAttributeTypes: Record<string, "STRING" | "NUMBER" | "BOOLEAN" | "TIME" | "STRING_SET"> = {};
   for (const resource of manifest.resources) {
     splitUrn("resource", resource.resource_type);
     if (resourceTypes.has(resource.resource_type)) throw invalidRequest("resource_type values must be unique");
     resourceTypes.add(resource.resource_type);
     const names = resource.attributes.map((attribute) => attribute.name);
     if (new Set(names).size !== names.length) throw invalidRequest("resource attribute names must be unique within a resource type");
+    for (const attribute of resource.attributes) {
+      const previous = resourceAttributeTypes[attribute.name];
+      if (previous !== undefined && previous !== attribute.type) {
+        throw invalidRequest("one Manifest attribute name has conflicting declared types");
+      }
+      resourceAttributeTypes[attribute.name] = attribute.type;
+    }
     if (new Set(resource.data_scope_features).size !== resource.data_scope_features.length) {
       throw invalidRequest("resource data_scope_features must be unique");
     }
@@ -799,6 +808,7 @@ function validateManifestSemantics(
   for (const hook of manifest.hooks) {
     if (hookIds.has(hook.hook_id)) throw invalidRequest("hook_id values must be unique");
     hookIds.add(hook.hook_id);
+    validateHookExpression(hook.expression, resourceAttributeTypes);
     for (const action of hook.actions) {
       if (!actionUrns.has(action)) throw invalidRequest("Hook references an unknown action");
     }

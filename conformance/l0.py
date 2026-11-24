@@ -63,6 +63,23 @@ IDENTITY_OPERATIONS = (
     | ACTOR_ASSERTION_OPERATIONS
     | DELEGATION_OPERATIONS
 )
+POLICY_OPERATIONS = {
+    "authorization_data_scope_validate",
+    "data_scope_compile",
+    "data_scope_digest",
+    "delegation_constraints_validate",
+    "hook_expression_validate",
+    "policy_bundle_compile",
+    "policy_bundle_validate",
+    "policy_composition_digest",
+    "policy_decision",
+    "policy_expr_validate",
+    "policy_head_validate",
+    "policy_rbac_compile",
+    "policy_rbac_inputs_digest",
+    "policy_scope_validate",
+    "policy_source_digest",
+}
 CONTEXT_ENVELOPE_OPERATIONS = {
     "action_invocation_validate",
     "async_context_restore",
@@ -119,6 +136,7 @@ REGISTRATION_SOURCE_ID = "vectors.registration-facts.v1"
 MANIFEST_SOURCE_ID = "vectors.manifest.v1"
 IDENTITY_SOURCE_ID = "vectors.identity-context.v1"
 CONTEXT_ENVELOPE_SOURCE_ID = "vectors.context-envelope.v1"
+POLICY_SOURCE_ID = "vectors.policy.v1"
 HISTORICAL_SOURCE_IDS = {
     "vectors.compatibility.v1",
     "vectors.jcs.v1",
@@ -164,6 +182,10 @@ SOURCE_ROUTES: dict[str, dict[str, Any]] = {
         "adapter": "context",
         "operations": CONTEXT_ENVELOPE_OPERATIONS,
     },
+    POLICY_SOURCE_ID: {
+        "adapter": "policy",
+        "operations": POLICY_OPERATIONS,
+    },
     "vectors.workload-registration-jws.v1": {
         "adapter": "standard",
         "operations": {"workload_jws_sign", "workload_jws_verify"},
@@ -174,7 +196,6 @@ SOURCE_ROUTES: dict[str, dict[str, Any]] = {
     },
 }
 UNCOVERED = [
-    "PolicyExpr/DataScope 全量与 S05 后续语义",
     "TrustBundle、Fence、Approval 与 HTTP 实装",
     "真实 IdP、当前身份/撤销持久化和生产密钥管理",
     "extensions/evidence_extensions 的外部 namespace 注册权威校验",
@@ -262,6 +283,7 @@ def _projection_fields(operation: str) -> tuple[str, ...]:
     supported.update(SOURCE_ROUTES["vectors.registration-facts.v1"]["operations"])
     supported.update(IDENTITY_OPERATIONS)
     supported.update(CONTEXT_ENVELOPE_OPERATIONS)
+    supported.update(POLICY_OPERATIONS)
     if operation not in supported:
         raise ComparisonError(f"unsupported probe operation: {operation}")
     return FIELDS
@@ -1641,6 +1663,46 @@ def inspect_catalog(repository: Path = REPOSITORY) -> dict[str, Any]:
     }
 
 
+def check_policy_semantics(vectors: list[dict[str, Any]]) -> None:
+    if len(vectors) != 54:
+        raise ComparisonError(f"Policy expected 54 vectors, got {len(vectors)}")
+    ids = [vector.get("vector_id") for vector in vectors]
+    if any(not isinstance(value, str) or not value for value in ids) or len(ids) != len(set(ids)):
+        raise ComparisonError("Policy vector IDs must be 54 unique non-empty strings")
+    accepted = sum(vector["expected"]["accepted"] for vector in vectors)
+    if (accepted, len(vectors) - accepted) != (21, 33):
+        raise ComparisonError("Policy inventory differs from 54=21/33")
+    required = {
+        "policy.scope.accept.caller",
+        "hook.accept.legacy-true",
+        "hook.accept.full-expr",
+        "policy.ds.compile.accept",
+        "policy.rbac.compile.accept",
+        "policy.bundle.accept.compile",
+        "policy.decision.accept.allow",
+        "policy.decision.accept.deny",
+        "policy.decision.accept.approval-not-allow",
+        "policy.decision.accept.no-rules-deny",
+        "policy.decision.accept.error-deny",
+        "policy.head.accept.transition",
+        "policy.authorization.accept.data-scope",
+    }
+    if not required.issubset(ids):
+        raise ComparisonError(f"Policy semantic vectors are missing: {sorted(required - set(ids))}")
+    by_id = {vector["vector_id"]: vector for vector in vectors}
+    if by_id["policy.decision.accept.deny"]["expected"]["digest"] == by_id["policy.decision.accept.allow"]["expected"]["digest"]:
+        raise ComparisonError("Policy DENY and ALLOW decisions have identical digests")
+    for vector in vectors:
+        if vector.get("forbidden_side_effects") != [
+            "business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"
+        ]:
+            raise ComparisonError(f"Policy forbidden side effects differ: {vector['vector_id']}")
+        if set(vector["expected"]) - set(_projection_fields(vector["operation"])):
+            raise ComparisonError(f"Policy expected projection is not closed: {vector['vector_id']}")
+        if not vector["expected"]["accepted"] and set(vector["expected"]) != {"accepted", "error_code"}:
+            raise ComparisonError(f"Policy rejection retains a partial answer: {vector['vector_id']}")
+
+
 def _load_vectors(catalog_path: Path, artifact: dict[str, Any], catalog: dict[str, Any]) -> list[dict[str, Any]]:
     document = json.loads((catalog_path.parent / artifact["path"]).read_text(encoding="utf-8"))
     for field, expected in (
@@ -1697,6 +1759,9 @@ def _commands(
     elif route == "context":
         python = [sys.executable, str(REPOSITORY / "sdks/python/examples/context-envelope.py"), *common]
         typescript = ["node", str(artifacts["typescript_probe"]), *common]
+    elif route == "policy":
+        python = [sys.executable, str(REPOSITORY / "sdks/python/examples/policy.py"), *common]
+        typescript = ["node", str(REPOSITORY / "sdks/typescript/examples/policy.mjs"), *common]
     elif route == "problem":
         python = [sys.executable, str(HERE / "problem_probe.py"), "--vector", str(vector_path)]
         typescript = [
@@ -1736,7 +1801,7 @@ def _operation_summary(vectors: list[dict[str, Any]]) -> dict[str, dict[str, int
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="S04 context binding and catalog-driven cross-language L0")
+    parser = argparse.ArgumentParser(description="S05 policy, RBAC, AST and DataScope catalog-driven cross-language L0")
     parser.add_argument("--output", type=Path, default=HERE / "reports/l0-report.json")
     args = parser.parse_args()
     started = datetime.now(timezone.utc)
@@ -1755,6 +1820,8 @@ def main() -> int:
             check_identity_context_semantics(vectors)
         if artifact["source_id"] == CONTEXT_ENVELOPE_SOURCE_ID:
             check_context_envelope_semantics(vectors, catalog)
+        if artifact["source_id"] == POLICY_SOURCE_ID:
+            check_policy_semantics(vectors)
     artifacts = prepare_artifacts(REPOSITORY)
     python_env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=str(REPOSITORY / "sdks/python/src"))
     comparisons: list[dict[str, Any]] = []
@@ -1831,15 +1898,19 @@ def main() -> int:
     identity_accepted = sum(vector["expected"]["accepted"] for vector in identity_vectors)
     context_vectors = vector_documents[CONTEXT_ENVELOPE_SOURCE_ID][1]
     context_accepted = sum(vector["expected"]["accepted"] for vector in context_vectors)
+    policy_vectors = vector_documents[POLICY_SOURCE_ID][1]
+    policy_accepted = sum(vector["expected"]["accepted"] for vector in policy_vectors)
     if (len(manifest_vectors), manifest_accepted, len(manifest_vectors) - manifest_accepted) != (103, 27, 76):
         raise ComparisonError("Manifest inventory differs from 103=27/76")
     if (len(registration_vectors), registration_accepted, len(registration_vectors) - registration_accepted) != (25, 7, 18):
         raise ComparisonError("RegistrationFacts inventory differs from 25=7/18")
     if (len(context_vectors), context_accepted, len(context_vectors) - context_accepted) != (58, 16, 42):
         raise ComparisonError("ContextEnvelope inventory differs from 58=16/42")
-    if (len(all_vectors), accepted_count, rejected_count) != (395, 98, 297):
+    if (len(policy_vectors), policy_accepted, len(policy_vectors) - policy_accepted) != (54, 21, 33):
+        raise ComparisonError("Policy inventory differs from 54=21/33")
+    if (len(all_vectors), accepted_count, rejected_count) != (449, 119, 330):
         raise ComparisonError(
-            f"catalog vector inventory differs from 395=98/297: {len(all_vectors)}={accepted_count}/{rejected_count}"
+            f"catalog vector inventory differs from 449=119/330: {len(all_vectors)}={accepted_count}/{rejected_count}"
         )
     if len(comparisons) != len(all_vectors):
         raise ComparisonError(f"expected {len(all_vectors)} executed comparisons, got {len(comparisons)}")
@@ -1883,12 +1954,12 @@ def main() -> int:
         })
     report_schema_path = HERE / "report.schema.json"
     report = {
-        "report_schema_version": "5.2.0",
+        "report_schema_version": "5.3.0",
         "status": "PASS",
-        "scope": "S04 ContextEnvelope/AuthorizationScope/ActionInvocation/RequestBinding/Replay-Nonce/AsyncContext catalog-driven Python and TypeScript L0 on recorded artifacts",
+        "scope": "S05 PolicyScope/PolicyBundle/RBAC/PolicyExpr/DataScope catalog-driven Python and TypeScript L0 on recorded artifacts",
         "kit": {
-            "name": "S04-L0",
-            "version": "0.4.0",
+            "name": "S05-L0",
+            "version": "0.5.0",
             "implementation": _source_digest([
                 HERE / "l0.py",
                 HERE / "common.py",
@@ -1900,6 +1971,9 @@ def main() -> int:
                 REPOSITORY / "sdks/python/examples/identity-context.py",
                 REPOSITORY / "sdks/typescript/examples/identity-context.mjs",
                 REPOSITORY / "sdks/python/examples/context-envelope.py",
+                REPOSITORY / "sdks/typescript/examples/context-envelope.mjs",
+                REPOSITORY / "sdks/python/examples/policy.py",
+                REPOSITORY / "sdks/typescript/examples/policy.mjs",
                 report_schema_path,
             ]),
         },
@@ -1971,6 +2045,16 @@ def main() -> int:
             "rejected_count": len(context_vectors) - context_accepted,
             "operation_counts": _operation_summary(context_vectors),
         },
+        "policy": {
+            "path": str(catalog_path.parent / vector_documents[POLICY_SOURCE_ID][0]["path"]),
+            "sha256": sha256(catalog_path.parent / vector_documents[POLICY_SOURCE_ID][0]["path"]),
+            "source_id": POLICY_SOURCE_ID,
+            "catalog_digest": catalog["catalog_digest"],
+            "vector_count": len(policy_vectors),
+            "accepted_count": policy_accepted,
+            "rejected_count": len(policy_vectors) - policy_accepted,
+            "operation_counts": _operation_summary(policy_vectors),
+        },
         "jws_golden": {
             "path": str(jws_path),
             "sha256": sha256(jws_path),
@@ -1997,8 +2081,8 @@ def main() -> int:
         "implementations": implementations,
         "git_head": run(["git", "rev-parse", "HEAD"], cwd=REPOSITORY).strip(),
         "test_profile": {
-            "name": "foundation-s04-context-binding-cross-language-l0-v5",
-            "requirement": "S04/OP305",
+            "name": "foundation-s05-policy-rbac-datascope-cross-language-l0-v6",
+            "requirement": "S05/OP320",
             "level": "L0",
             "source_sha256": inspected["source"]["actual_sha256"],
             "vector_count": len(all_vectors),
@@ -2007,6 +2091,9 @@ def main() -> int:
             "context_vector_count": len(context_vectors),
             "context_accepted_count": context_accepted,
             "context_rejected_count": len(context_vectors) - context_accepted,
+            "policy_vector_count": len(policy_vectors),
+            "policy_accepted_count": policy_accepted,
+            "policy_rejected_count": len(policy_vectors) - policy_accepted,
             "closed_projections": {
                 "standard": list(FIELDS),
                 "jws": list(FIELDS + JWS_FIELDS),
@@ -2038,7 +2125,7 @@ def main() -> int:
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({
         "status": "PASS",
-        "scope": "S04/OP305-L0",
+        "scope": "S05/OP320-L0",
         "catalog_digest": catalog["catalog_digest"],
         "catalog": {
             "schemas": inspected["schema_count"],
@@ -2055,6 +2142,7 @@ def main() -> int:
         "manifest": {"vectors": len(manifest_vectors), "accepted": manifest_accepted, "rejected": len(manifest_vectors) - manifest_accepted},
         "identity_context": {"vectors": len(identity_vectors), "accepted": identity_accepted, "rejected": len(identity_vectors) - identity_accepted},
         "context_envelope": {"vectors": len(context_vectors), "accepted": context_accepted, "rejected": len(context_vectors) - context_accepted},
+        "policy": {"vectors": len(policy_vectors), "accepted": policy_accepted, "rejected": len(policy_vectors) - policy_accepted},
         "problem": {"positives": problem["positive_count"], "negatives": problem["negative_invalid_request_count"]},
         "report": str(args.output),
         "sha256": sha256(args.output),
@@ -2066,5 +2154,5 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except (ComparisonError, RuntimeError, OSError, subprocess.SubprocessError, json.JSONDecodeError) as error:
-        print(f"S04-L0 FAIL: {error}", file=sys.stderr)
+        print(f"S05-L0 FAIL: {error}", file=sys.stderr)
         raise SystemExit(1)

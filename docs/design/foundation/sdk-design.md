@@ -878,7 +878,11 @@ Wire Contract 第 9 章已冻结 Case、Grant、回调、操作摘要和错误�
 
 本章全部是待实测目标和验收方法，不表示任何性能、安全、互操作或灾备已经通过。未完成真实测试前，SDK 只能标记为候选，不得对外宣称“兼容”“生产就绪”“安全通过”或“高可用”。
 
-S04 当前局部 L0 支持面是：使用注入 trust view 验证 ContextEnvelope/AsyncContextRecord 的 Ed25519 JWS；用 `VerifiedAuthorizationScope` provenance seal 绑定 ActionInvocation；分离 Async 纯验证与 current actor restore，并双向检查 session/delegation/assertion presence；按结构路径精确豁免 `authorization_scope`/`token_id_digest` 并拒绝 extension/同名 header 绕过；保持 HTTPBody raw 私有、Python 仅用模块私有 WeakKeyDictionary 按对象身份登记 verified registry，registry 只存私有 bytes，实例不保存 security snapshot，反射、替换公开字段或 re-copy 不能伪造 provenance，并把 content type 限制为 256 字符；把 NumericDate 转换溢出稳定映射为 `invalid_request`。同时验证 actor/execution、ResourceFacts、原始 body 与 semantic headers 的请求绑定、机械缩权、Replay/Nonce owner 分离及 `LOCAL_READ` 消费 jti。共享 audience 的 multi-tenant/caller mapping 仍为 UNCOVERED。内存 store、test-only trust 与示例只用于 test/conformance，不表示生产 TrustBundle、当前 workload key/registration 状态、HTTP/MCP/WS 适配、持久 Replay/Nonce、Policy、Trust、Fence、Grant/Permit 或真实 Core 互操作已交付。
+S05 当前局部 L0 支持面是：PolicyScope 三态规范化、RBAC 确定性编译、GLOBAL→TENANT→CALLER 完整合成、跨 scope 泄漏拒绝、PolicyHead 单调/恢复检查、PolicyExpr 白名单与预算、DENY 优先求值、DataScope 摘要/编译与 `AND[parent,extra]` 缩权；HookDescriptor 同时接受 legacy `{operator:"TRUE"}` 和完整 PolicyExpr，DelegationGrant 与 AuthorizationScope 接受非空约束/DataScope 并校验 digest 成对关系。当前 catalog 为 62 份 JSON Schema（60 个顶层 object）、10 个向量文件、73 个 artifacts（连同 catalog 共 74 个生成 JSON 文件），向量为 449 条（119 accepted / 330 rejected），其中 Policy 54 条（21 accepted / 33 rejected）。
+
+S04 当前局部 L0 支持面继续包括：使用注入 trust view 验证 ContextEnvelope/AsyncContextRecord 的 Ed25519 JWS；用 `VerifiedAuthorizationScope` provenance seal 绑定 ActionInvocation；分离 Async 纯验证与 current actor restore，并双向检查 session/delegation/assertion presence；验证 ResourceFacts、原始 body 与 semantic headers 的请求绑定、机械缩权、Replay/Nonce owner 分离及 `LOCAL_READ` 消费 jti。共享 audience 的 multi-tenant/caller mapping 仍为 UNCOVERED。
+
+上述结果只证明纯语义、双语言公共入口和隔离制品 L0。真实 Policy 服务、持久策略 DB/cache、真实业务 DataScope 数据源与 SQL/查询执行器、内存 store、test-only trust、HTTP/MCP/WS 适配、持久 Replay/Nonce、Trust、Fence、Grant/Permit 或真实 Core 互操作仍未交付。
 
 | 类别 | 待实测内容 | 目标/通过条件 | 失败判据 |
 |---|---|---|---|

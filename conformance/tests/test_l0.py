@@ -382,7 +382,7 @@ def test_invalid_catalog_openapi_json_fails_cli(tmp_path):
     output = tmp_path / "l0-report.json"
     completed = _run_temporary_l0(temporary_repository, output)
     assert completed.returncode == 1
-    assert "S04-L0 FAIL" in completed.stderr
+    assert "S05-L0 FAIL" in completed.stderr
     assert "Expecting value" in completed.stderr
     assert "artifact digest mismatch" not in completed.stderr
     assert not output.exists()
@@ -447,19 +447,19 @@ def test_catalog_identity_digest_matches_the_frozen_source_and_artifacts():
 
 def test_actual_catalog_inventory_and_source_bindings_are_derived():
     inspected = inspect_catalog()
-    assert inspected["schema_count"] == 47
-    assert inspected["object_schema_count"] == 46
-    assert inspected["title_count"] == 47
-    assert inspected["vector_file_count"] == 9
-    assert inspected["artifact_count"] == 57
+    assert inspected["schema_count"] == 62
+    assert inspected["object_schema_count"] == 60
+    assert inspected["title_count"] == 62
+    assert inspected["vector_file_count"] == 10
+    assert inspected["artifact_count"] == 73
     assert len(inspected["artifact_digests"]) == inspected["artifact_count"]
     assert inspected["source"]["sha256"] == inspected["source"]["actual_sha256"]
     assert inspected["catalog_digest"] == inspected["catalog"]["catalog_digest"]
     assert inspected["openapi_summary"] == {
-        "component_count": 47,
-        "component_defs_count": 37,
+        "component_count": 62,
+        "component_defs_count": 52,
         "component_id_count": 0,
-        "component_ref_count": 438,
+        "component_ref_count": 876,
         "draft_2020_12_validated": True,
         "document_root_refs_validated": True,
     }

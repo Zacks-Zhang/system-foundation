@@ -1,13 +1,14 @@
-# Foundation Python SDK（Contract 1.0 S04 上下文绑定纵切）
+# Foundation Python SDK（Contract 1.0 S05 Policy/RBAC/DataScope 纵切）
 
-本包提供 Python 3.12 的生成类型、JCS/摘要、Manifest/Resource/Action/URN、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation，以及 ContextEnvelope、AuthorizationScope、ActionInvocation、RequestBinding、Replay/Nonce 与 AsyncContextRecord 语义。当前不是完整 SDK GA，不包含真实 IdP/Fence/Core、生产 TrustBundle、持久 replay 或本地 PEP。
+本包提供 Python 3.12 的生成类型、JCS/摘要、PolicyBundle/RBAC/PolicyExpr/DataScope、Manifest/Resource/Action/URN、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation，以及 ContextEnvelope、AuthorizationScope、ActionInvocation、RequestBinding、Replay/Nonce 与 AsyncContextRecord 语义。当前不是完整 SDK GA，不包含真实 Policy 服务、真实 IdP/Fence/Core、生产 TrustBundle、持久 replay 或完整本地 PEP。
 
-当前冻结 S04 catalog 包含 47 份 JSON Schema、57 个 artifacts 和 395 条向量（98 accepted / 297 rejected），其中身份领域 64 条（14 accepted / 50 rejected），上下文领域 58 条（16 accepted / 42 rejected）。
+当前 catalog 为 62 份 JSON Schema（60 个顶层 object）、10 个向量文件、73 个 artifacts（连同 catalog 共 74 个生成 JSON 文件）；向量为 449 条（119 accepted / 330 rejected），其中 Policy 54 条（21 accepted / 33 rejected）、身份领域 64 条（14 accepted / 50 rejected）、上下文领域 58 条（16 accepted / 42 rejected）。
 
-- Catalog digest：`sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817`
-- Catalog file SHA-256：`434fa7c6c841b3bd73b6356857b93f01611a544c1df4ccbea9ce08061c77c394`
-- Identity vector SHA-256：`e9869d087fa2661ca775f84f1b2da721e45785ccaa947cf3659dfcbe0538bc52`
-- Context vector SHA-256：`d61626f6ab5212291c4dae327f64a1d1c53cb845dea67314c2258026d185fa24`
+- Catalog digest：`sha256:d919d2f3a6ca5f3025fcda23739c39181899d2ce38af41d653b2212c5e8d7f2e`
+- Catalog file SHA-256：`68bceb7d4ec0d216c033f2d53175c1df7e7c3f36ec66bcd830e9e3acc739a7f9`
+- Identity vector SHA-256：`462e83cb0426511f209cce8e13f39d0a1f97a497728bdcce65958c017630adc6`
+- Context vector SHA-256：`6a67b6fd6bb7e7874e6b4edc4d158ae79a9d53731d02ceee81642669f6fe5239`
+- Policy vector SHA-256：`aa7e5c32833d643657406845c2318bdd9ed82fe21cacf80263a63cd52a6ea776`
 
 ## 安装与生成
 
@@ -21,7 +22,7 @@ uv run --project sdks/python --frozen foundation-sdk-generate \
   --catalog contract/generated/catalog.json --check
 ```
 
-线类型只能从上述 catalog 及其 digest 绑定的 47 份 JSON Schema 生成。生成器支持当前 Contract 使用的 `$ref`、`$defs`、`oneOf`、`anyOf`、`allOf`、nullable/type 数组、`Literal` 和有界 map；未知或无法准确表达的结构直接失败，不用 `Any` 掩盖。若独立 schema 与同一闭合内联结构生成相同 Python 类型名，生成器只复用完全一致的字段与必填集合，其它碰撞仍失败。不要手改 `src/foundation_sdk/_generated`，也不要在业务代码中另建线对象默认值。
+线类型只能从上述 catalog 及其 digest 绑定的 62 份 JSON Schema 生成。生成器支持当前 Contract 使用的 `$ref`、`$defs`、`oneOf`、`anyOf`、`allOf`、nullable/type 数组、`Literal` 和有界 map；未知或无法准确表达的结构直接失败，不用 `Any` 掩盖。若独立 schema 与同一闭合内联结构生成相同 Python 类型名，生成器只复用完全一致的字段与必填集合，其它碰撞仍失败。不要手改 `src/foundation_sdk/_generated`，也不要在业务代码中另建线对象默认值。
 
 ## Manifest、Resource、Action 与 URN
 
@@ -129,7 +130,7 @@ delegation_grant_digest / delegation_chain_digest / validate_delegation_chain
 - `ActorAssertion` 只携带 `issuer` 与一份 `AssertionActorContext{principal,execution_facts}`；不携带 assertion reference/digest、execution digest、顶层 session/delegation 副本或原始 token/cookie/bearer。
 - `CALLER_ONLY` 使用 null assertion reference，因此 `sign_actor_assertion`、`actor_assertion_digest` 和 `verify_actor_assertion` 均拒绝把 CALLER_ONLY 包装成 ActorAssertion。
 - extensions/evidence_extensions 内数组保持原序；只有规范声明的外部无序集合才排序去重。`ExternalSubject` 拒绝 bearer、JWT 或私钥等原始凭证；空 `FieldProjection{fields:[]}` 是合法 deny-all 值。
-- `validate_delegation_chain` 验证 proof 签名与 issuer、root→leaf 顺序、chain digest、当前外部 states、grantor/delegate 成对 binding、tenant/caller、end-user、audience、时间窗口、深度、action/resource/字段投影和撤销。根节点的 grantor 与 delegate binding 必须同时存在，且 actor kind 与 end-user binding digest 一致。S03 结构化表达可验证的缩权；完整 PolicyExpr/DataScope 缩权留给 S05，当前为 null-only。
+- `validate_delegation_chain` 验证 proof 签名与 issuer、root→leaf 顺序、chain digest、当前外部 states、grantor/delegate 成对 binding、tenant/caller、end-user、audience、时间窗口、深度、action/resource/字段投影、PolicyExpr resource constraints、DataScope/digest 和撤销。根节点的 grantor 与 delegate binding 必须同时存在，且 actor kind 与 end-user binding digest 一致；null/null 继续合法，非空约束只能是父级等值或 `AND[parent,extra]`。
 - 每个非根 grant 的全部 proofs 还必须由 parent `delegate_workload_id` 对应的 workload 签发；同一 signer principal 更换 workload、issuer 或 key 不能绕过该绑定。
 - 所有拒绝路径不返回部分 canonical/digest 派生结果，也不产生业务写入、Grant/Permit、成功审计或外部发送。
 
@@ -155,6 +156,31 @@ sign_async_context_record / verify_async_context_record / restore_async_context_
 - Replay owner 精确为 `(iss,aud,jti)`，record 绑定 request binding digest。`LOCAL_READ` 必须消费 jti；调用方不能声明豁免。只有完整已验证的 `PUBLIC_NONSECURITY` action/scope 且身份无 session/delegation/assertion 事实时可从权威 facts 派生免重放。Nonce owner 独立为 `(purpose,nonce)`，不与 jti 混用。
 - AsyncContextRecord 是可验签的完整 actor/scope/request digest 事实，不含 `scope_digest` 或原始凭证。`verify_async_context_record` 只验证记录本身；需要 worker 准入时必须调用强制 `current_actor` 的 `restore_async_context_record`。恢复对 session/delegation/assertion 做双向 presence 比较：记录为 null 时当前值也必须 null，非 null 时完整字段必须相等。
 - `InMemoryReplayStore` 与 `InMemoryNonceStore` 是单进程 test adapters。测试和示例的 key view 不是生产 TrustBundle；跨进程原子性、故障恢复和持久化属于 UNCOVERED。
+
+## Policy、RBAC、AST 与 DataScope
+
+公共入口从 `foundation_sdk` 导出 S05 类型与以下纯函数：
+
+```text
+validate_policy_scope / policy_scope_rank
+normalize_policy_expr / validate_policy_expr / evaluate_policy_expr / policy_expr_digest
+validate_hook_expression
+validate_data_scope / data_scope_digest / compile_data_scope / resolve_data_scope / attenuate_data_scope
+policy_source_material / policy_source_digest
+policy_composition_material / policy_composition_digest
+rbac_input_digest / policy_rbac_inputs_material / policy_rbac_inputs_digest
+validate_role_permission / validate_role_definition / validate_role_binding
+compile_policy_fragment / policy_fragment_digest / compile_policy_bundle
+validate_policy_bundle / evaluate_policy_bundle / validate_policy_head
+validate_delegation_constraints / validate_authorization_data_scope
+```
+
+- `PolicyScope` 只允许 GLOBAL/TENANT/CALLER 条件组，`scope_key` 必须由 Foundation 规范生成；bundle 只合成目标 scope 适用的 GLOBAL、tenant、caller 输入，依赖、role/binding/permission/source 元数据跨 scope 即拒绝。
+- RBAC 编译固定 compiler owner/version/revision，包含未生效输入的完整 input digest，过滤非 ACTIVE/时间窗外 role/binding，并为每个有效 `RoleBinding × RolePermission` 生成稳定规则。合成顺序固定为 `GLOBAL→TENANT→CALLER`。
+- `PolicyExpr` 使用闭合白名单和类型规则；`AND`/`OR` 参数在发布和求值前按 JCS 规范化。发布和运行都执行节点、深度、fanout、字符串、序列化、属性和指令预算；未知算子/字段、`ALL`、额外 normalization、null 比较或超限均 fail-closed。
+- `DataScope` 是 PolicyExpr 的受限子集。业务必须先校验 mapping digest、字段/类型/feature、预算与 digest，再在分页、计数、聚合、排序、导出或逐条读取前编译；编译失败时不得发查询或降级为不过滤。
+- `PolicyDecision` 固定 DENY 优先，`APPROVAL_REQUIRED` 不算 ALLOW，求值错误和无规则均为 DENY。`PolicyHead` 绑定 compiler provenance、依赖、composition 与内容摘要，同 revision 不同 digest、回退、缺口和检查点不一致均拒绝。
+- `HookDescriptor.expression` 同时接受 legacy `{operator:"TRUE"}` 和完整 PolicyExpr。DelegationGrant/AuthorizationScope 的 DataScope 与 digest 必须 null/null 或同时非空且摘要一致。
 
 ## Descriptor 公共 API
 
@@ -220,10 +246,24 @@ uv run --project sdks/python --frozen python sdks/python/examples/context-envelo
   --vector contract/generated/vectors/context-envelope.json
 ```
 
+Policy 示例展示 RBAC 合成、DENY 优先、Evaluation ERROR→DENY、DataScope query plan、legacy TRUE 与完整 PolicyExpr 的共存：
+
+```bash
+uv run --project sdks/python --frozen python sdks/python/examples/policy.py
+```
+
+同一示例可以执行全部 54 条 Policy 向量：
+
+```bash
+uv run --project sdks/python --frozen python sdks/python/examples/policy.py \
+  --catalog contract/generated/catalog.json \
+  --vector contract/generated/vectors/policy.json
+```
+
 ## 验证与未覆盖边界
 
 ```bash
 uv run --project sdks/python --frozen pytest sdks/python/tests
 ```
 
-真实 IdP/Keycloak、Manifest 接受/激活服务、RegistrationFacts 服务、Fence/Core、生产信任材料、注册 revision 分配、PEP、完整 Policy/DataScope、Trust、Fence、Approval/Permit、HTTP/MCP/WebSocket 生产服务与真实传输、持久 Replay/Nonce、Async worker 调度、真实 Event/Audit/Usage、L2/L3 互操作和生产准入仍为 UNCOVERED。S04 只证明当前 Context Envelope/Scope/RequestBinding/Replay/Async 契约、Python 行为、制品与 L0 向量。
+真实 Policy 服务、持久策略 DB/cache、在线发布接口、真实业务 DataScope 数据源/SQL 执行器、真实 IdP/Keycloak、Manifest 接受/激活服务、RegistrationFacts 服务、Fence/Core、生产 Trust/Snapshot 材料、注册 revision 分配、完整本地 PEP、Fence、Approval/Permit、HTTP/MCP/WebSocket 生产服务与真实传输、持久 Replay/Nonce、Async worker 调度、真实 Postgres/Collector、Event/Audit/Usage、L2/L3 互操作和生产准入仍为 UNCOVERED。S05 只证明 Policy/RBAC/AST/DataScope 与既有 Context 契约的 Python 行为、制品和 L0 向量。

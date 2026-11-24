@@ -17,7 +17,7 @@ test("real npm tarball is isolated and passes an empty-directory consumer golden
   });
   assert.equal(stderr, "");
   const summary = JSON.parse(stdout);
-  assert.equal(summary.fileCount, 22);
+  assert.equal(summary.fileCount, 24);
   assert.ok(summary.files.includes("dist/jws.js"));
   assert.ok(summary.files.includes("dist/jws.d.ts"));
   assert.ok(summary.files.includes("dist/identity-context.js"));
@@ -26,6 +26,8 @@ test("real npm tarball is isolated and passes an empty-directory consumer golden
   assert.ok(summary.files.includes("dist/context-envelope.d.ts"));
   assert.ok(summary.files.includes("dist/manifest.js"));
   assert.ok(summary.files.includes("dist/manifest.d.ts"));
+  assert.ok(summary.files.includes("dist/policy.js"));
+  assert.ok(summary.files.includes("dist/policy.d.ts"));
   assert.ok(!summary.files.some((file) => /conformance|test-only|fixture|scripts|contract/.test(file)));
   assert.match(summary.integrity, /^sha512-/);
   assert.match(summary.sha256, /^[0-9a-f]{64}$/);

@@ -39,6 +39,25 @@ from foundation_contract.identity_context import (
     verify_actor_assertion,
 )
 from foundation_contract.jsonio import canonicalize, canonicalize_json
+from foundation_contract.policy import (
+    PolicyMaterial,
+    compile_data_scope,
+    compile_policy_bundle,
+    compile_policy_fragment,
+    data_scope_digest,
+    evaluate_policy_bundle,
+    normalize_policy_expr,
+    policy_composition_material,
+    policy_rbac_inputs_material,
+    policy_source_material,
+    validate_data_scope,
+    validate_delegation_constraints,
+    validate_hook_expression,
+    validate_policy_bundle,
+    validate_policy_expr,
+    validate_policy_head,
+    validate_policy_scope,
+)
 from foundation_contract.manifest import (
     check_manifest_submission,
     derive_approval_request,
@@ -109,10 +128,69 @@ def from_context_request_binding_digest(value: dict) -> str:
     return request_binding_digest(value)
 
 
+def _policy_vector(vector: dict) -> PolicyMaterial:
+    operation = vector["operation"]
+    value = vector["input"]["value"]
+    if operation == "policy_scope_validate":
+        parsed = validate_policy_scope(value)
+        return PolicyMaterial(parsed, canonicalize(parsed), "")
+    if operation == "policy_expr_validate":
+        parsed = validate_policy_expr(value)
+        return PolicyMaterial(parsed, canonicalize(parsed), "")
+    if operation == "hook_expression_validate":
+        parsed = validate_hook_expression(value)
+        return PolicyMaterial(parsed, canonicalize(parsed), "")
+    if operation == "data_scope_validate":
+        parsed = validate_data_scope(value)
+        return PolicyMaterial(parsed, canonicalize(parsed), parsed["scope_digest"])
+    if operation == "data_scope_digest":
+        parsed = validate_data_scope(value)
+        return PolicyMaterial(parsed, canonicalize(parsed), data_scope_digest(value))
+    if operation == "data_scope_compile":
+        return compile_data_scope(**value)
+    if operation == "policy_source_digest":
+        return policy_source_material(**value)
+    if operation == "policy_composition_digest":
+        return policy_composition_material(**value)
+    if operation == "policy_rbac_inputs_digest":
+        return policy_rbac_inputs_material(**value)
+    if operation == "policy_rbac_compile":
+        return compile_policy_fragment(**value)
+    if operation == "policy_bundle_compile":
+        return compile_policy_bundle(value)
+    if operation == "policy_bundle_validate":
+        return validate_policy_bundle(**value)
+    if operation == "policy_decision":
+        decision = evaluate_policy_bundle(**value)
+        return PolicyMaterial(decision.output, decision.canonical, decision.digest)
+    if operation == "policy_head_validate":
+        return validate_policy_head(**value)
+    if operation == "delegation_constraints_validate":
+        constraints, scope = validate_delegation_constraints(**value)
+        parsed = {"resource_constraints": constraints, "data_scope": scope}
+        return PolicyMaterial(parsed, canonicalize(parsed), "")
+    if operation == "authorization_data_scope_validate":
+        from foundation_contract.context_envelope import validate_authorization_scope
+
+        material = validate_authorization_scope(**value)
+        return PolicyMaterial(material.value, material.canonical, material.digest)
+    raise AssertionError(f"unsupported policy vector operation: {operation}")
+
+
 def _run_vector(vector: dict, vectors: dict) -> None:
     assert vector["forbidden_side_effects"] == FORBIDDEN_SIDE_EFFECTS
     operation = vector["operation"]
     expected = vector["expected"]
+    if operation.startswith(("policy_", "data_scope_", "hook_expression_", "delegation_constraints_", "authorization_data_scope_")):
+        run = lambda: _policy_vector(vector)
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        material = run()
+        assert material.canonical.hex() == expected["canonical_hex"]
+        if "digest" in expected:
+            assert material.digest == expected["digest"]
+        return
     identity_materials = {
         "principal_context_digest": (principal_context_material, "PrincipalContext"),
         "execution_context_digest": (execution_context_material, "ExecutionContext"),
@@ -657,6 +735,8 @@ def test_legacy_70_vectors_retain_exact_canonical_bytes(vectors: dict) -> None:
                 "namespace.",
                 "identity.",
                 "context.",
+                "policy.",
+                "hook.",
             )
         )
     }
@@ -698,6 +778,8 @@ def test_t01_170_vectors_are_preserved(vectors: dict) -> None:
                 "namespace.",
                 "identity.",
                 "context.",
+                "policy.",
+                "hook.",
             )
         )
     }

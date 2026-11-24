@@ -63,8 +63,8 @@ def test_checked_in_generated_files_cover_complete_catalog(repository_root: Path
         if artifact["kind"] == "json-schema"
     }
     assert HISTORICAL <= generated_titles
-    assert len(generated["schemas"]) == 47
-    assert len(catalog_titles) == 47
+    assert len(generated["schemas"]) == 62
+    assert len(catalog_titles) == 62
     schema_titles = {
         json.loads((catalog_path.parent / artifact["path"]).read_bytes())["title"]
         for artifact in catalog["artifacts"]
@@ -154,6 +154,27 @@ def test_generation_is_reproducible_and_detects_drift(repository_root: Path, tmp
         "original_workload_id", "original_not_after", "approval_ref", "permit_ref",
         "policy_revision", "trust_revision", "extensions", "record_digest",
         "record_signatures",
+    })
+    assert namespace["PolicyScope"].__required_keys__ == frozenset({
+        "scope_type", "tenant_id", "caller_id", "scope_key",
+    })
+    assert namespace["PolicyBundle"].__required_keys__ == frozenset({
+        "schema", "contract_version", "bundle_id", "scope", "policy_revision", "created_at",
+        "not_before", "valid_until", "max_stale_ms", "default_effect",
+        "rbac_compiler_owner", "rbac_compiler_version", "rbac_compiler_revision",
+        "rbac_input_digest", "policy_dependencies", "composition_digest", "rules",
+        "effective_actions", "required_features", "manifest_set_digest", "content_digest",
+        "content_signatures",
+    })
+    assert namespace["PolicyHead"].__required_keys__ == frozenset({
+        "schema", "contract_version", "scope", "head_revision", "policy_revision",
+        "content_digest", "rbac_compiler_owner", "rbac_compiler_version",
+        "rbac_compiler_revision", "composition_digest", "policy_dependencies",
+        "revocation_cursor", "updated_at", "head_digest", "head_signatures",
+    })
+    assert namespace["DataScope"].__required_keys__ == frozenset({
+        "scope_id", "resource_type", "expression", "required_features",
+        "attribute_schema_digest", "policy_revision", "scope_digest",
     })
     assert CONTEXT_ENVELOPE_DIGEST_DOMAIN == "omni.foundation.context-envelope.v1"
     event_node = namespace["EventSchemaSchemaNode"]

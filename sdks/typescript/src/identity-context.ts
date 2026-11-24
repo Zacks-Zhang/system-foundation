@@ -9,6 +9,10 @@ import { generatedCatalog, schemasByTitle } from "./_generated/index.js";
 import { ContractError, invalidRequest } from "./errors.js";
 import { canonicalize } from "./json.js";
 import type { PrivateKeyJwk, PublicKeyJwk } from "./jws.js";
+import {
+  validateDelegationConstraints,
+} from "./policy.js";
+import type { PolicyValueType } from "./policy.js";
 import { parseJson } from "./raw.js";
 import { validateCompactShape } from "./semantics.js";
 
@@ -96,6 +100,7 @@ export interface SignDelegationOptions {
   readonly privateKeyJwk: PrivateKeyJwk;
   readonly kid: string;
   readonly typ: string;
+  readonly resourceAttributeTypes?: Readonly<Record<string, PolicyValueType>> | undefined;
 }
 
 export interface ValidateDelegationChainOptions {
@@ -105,6 +110,7 @@ export interface ValidateDelegationChainOptions {
   readonly principalBindings: Readonly<Record<string, RecordValue>>;
   readonly effectiveNow: Date;
   readonly revokedDelegationIds?: readonly string[];
+  readonly resourceAttributeTypes?: Readonly<Record<string, PolicyValueType>> | undefined;
 }
 
 const UTC_TIME = /^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/;
@@ -757,8 +763,19 @@ export function verifyActorAssertion(
   };
 }
 
-export function delegationBodyDigest(value: unknown): string {
+export function delegationBodyDigest(
+  value: unknown,
+  options: { readonly resourceAttributeTypes?: Readonly<Record<string, PolicyValueType>> | undefined } = {},
+): string {
   const grant = validateSchema(value, "DelegationGrant");
+  const [resourceConstraints, dataScope] = validateDelegationConstraints(
+    grant.resource_constraints,
+    grant.data_scope,
+    grant.data_scope_digest,
+    { resourceAttributeTypes: options.resourceAttributeTypes },
+  );
+  grant.resource_constraints = resourceConstraints;
+  grant.data_scope = dataScope;
   const projection = grant.field_projection;
   if (projection === null) {
     if (grant.field_projection_digest !== null) {
@@ -798,9 +815,14 @@ export function signDelegation(body: unknown, options: SignDelegationOptions): R
     throw invalidRequest("DelegationGrant signing input cannot contain grant_digest or proofs");
   }
   validateBody(value, "DelegationGrant", new Set(["grant_digest", "proofs"]));
-  if (value.resource_constraints !== null || value.data_scope !== null) {
-    throw invalidRequest("PolicyExpr and DataScope stay UNCOVERED outside S05; S03 requires null");
-  }
+  const [resourceConstraints, dataScope] = validateDelegationConstraints(
+    value.resource_constraints,
+    value.data_scope,
+    value.data_scope_digest,
+    { resourceAttributeTypes: options.resourceAttributeTypes },
+  );
+  value.resource_constraints = resourceConstraints;
+  value.data_scope = dataScope;
   const grantDigest = domainDigest(generatedCatalog.delegation_grant_digest_domain, value);
   const proof = signCompact(
     value,
@@ -810,7 +832,7 @@ export function signDelegation(body: unknown, options: SignDelegationOptions): R
     generatedCatalog.delegation_grant_digest_domain,
   );
   const grant = { ...structuredClone(value), grant_digest: grantDigest, proofs: [proof] };
-  delegationBodyDigest(grant);
+  delegationBodyDigest(grant, { resourceAttributeTypes: options.resourceAttributeTypes });
   return grant;
 }
 
@@ -897,7 +919,9 @@ export function validateDelegationChain(
   const ids = new Set<string>();
   for (let index = 0; index < value.length; index += 1) {
     const grant = validateSchema(value[index], "DelegationGrant");
-    const digest = delegationBodyDigest(grant);
+    const digest = delegationBodyDigest(grant, {
+      resourceAttributeTypes: options.resourceAttributeTypes,
+    });
     verifyGrantProofs(
       grant,
       options.trustView,
@@ -939,10 +963,19 @@ export function validateDelegationChain(
     ) {
       throw invalidRequest("DelegationGrant max_remaining_depth must be an integer");
     }
-    if (grant.resource_constraints !== null || grant.data_scope !== null) {
-      throw invalidRequest("PolicyExpr and DataScope stay UNCOVERED outside S05; S03 requires null");
-    }
-    if (grant.data_scope_digest !== null) throw invalidRequest("S03 data_scope_digest must be null");
+    const parentGrant = index === 0 ? null : parsed[index - 1]!;
+    const [resourceConstraints, dataScope] = validateDelegationConstraints(
+      grant.resource_constraints,
+      grant.data_scope,
+      grant.data_scope_digest,
+      {
+        parentResourceConstraints: parentGrant?.resource_constraints,
+        parentDataScope: parentGrant?.data_scope,
+        resourceAttributeTypes: options.resourceAttributeTypes,
+      },
+    );
+    grant.resource_constraints = resourceConstraints;
+    grant.data_scope = dataScope;
     const principalBinding = (principalDigest: string): RecordValue => {
       const candidate = options.principalBindings[principalDigest];
       if (

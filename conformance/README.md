@@ -1,4 +1,4 @@
-# S04 catalog-driven context-binding cross-language L0
+# S05 catalog-driven Policy/RBAC/DataScope cross-language L0
 
 从仓库根目录执行：
 
@@ -21,15 +21,15 @@ export FC04A_TS_TARBALL=/path/foundation-sdk-core-0.1.0.tgz
 
 ## Catalog、schema 与路由
 
-当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817`、catalog 文件 SHA-256 `sha256:434fa7c6c841b3bd73b6356857b93f01611a544c1df4ccbea9ce08061c77c394`、Wire SHA-256 `sha256:8e69cad0a841c12e9a1047057b9ee6ab78d2b5679d0e7dd5bd816108b26d440a`、OpenAPI SHA-256 `sha256:620335b3fa460c07eac29a35ab56695768d7965288051bee2eb59a730f3c16e9`、S04 context 向量 SHA-256 `sha256:d61626f6ab5212291c4dae327f64a1d1c53cb845dea67314c2258026d185fa24`。Catalog 包含 47 个 JSON Schema、9 个向量文件和 1 个 OpenAPI，共 57 个制品；47 个 schema 均有唯一 title，其中 46 个是顶层 object。
+当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:d919d2f3a6ca5f3025fcda23739c39181899d2ce38af41d653b2212c5e8d7f2e`、catalog 文件 SHA-256 `sha256:68bceb7d4ec0d216c033f2d53175c1df7e7c3f36ec66bcd830e9e3acc739a7f9`、Wire SHA-256 `sha256:0e6df026f63e1c6b2ebf6636070d88404f7fa3b4bb7b803ff38974acc0d50511`、OpenAPI SHA-256 `sha256:b4c66ede0912b44eb22088f60278966b1ec9b982542767a27399a5463574edbc`、Policy 向量 SHA-256 `sha256:aa7e5c32833d643657406845c2318bdd9ed82fe21cacf80263a63cd52a6ea776`。当前 catalog 为 62 份 JSON Schema（60 个顶层 object）、10 个向量文件、73 个 artifacts（连同 catalog 共 74 个生成 JSON 文件）；62 个 schema 均有唯一 title。
 
 Runner 会独立校验：
 
 - Wire source 的实际 SHA-256 与 catalog `source.sha256` 一致。
 - catalog artifact identities 经 RFC 8785 JCS 和 SHA-256 重算后等于声明的 catalog digest。
-- 57 个制品的实际摘要、唯一 path/source ID、47 个 schema 的 catalog binding、OpenAPI `info` 与全部 component binding。
-- OpenAPI 的 47 个 components 逐个通过 `Draft202012Validator.check_schema`；其中 37 个包含非空本地 `$defs`，所有 components 均不得保留 `$id`，全部根 `$ref` 必须可解析，component 数量为 438 个引用。
-- 9 个向量文件 envelope 的 catalog/contract/vector version 与 `source_id`，以及跨文件全局唯一 vector ID。
+- 73 个制品的实际摘要、唯一 path/source ID、62 个 schema 的 catalog binding、OpenAPI `info` 与全部 component binding。
+- OpenAPI 的 62 个 components 逐个通过 `Draft202012Validator.check_schema`；所有 components 均不得保留 `$id`，全部根 `$ref` 必须可解析。
+- 10 个向量文件 envelope 的 catalog/contract/vector version 与 `source_id`，以及跨文件全局唯一 vector ID。
 
 路由只按 catalog `source_id` 和 operation capability 选择，未知 source、operation 或错配组合立即失败：
 
@@ -40,13 +40,14 @@ Runner 会独立校验：
 | `vectors.manifest.v1` | `examples/manifest` 公共入口，Python/Node 双探针 |
 | `vectors.identity-context.v1` | `examples/identity-context` 公共入口，Python/Node 双探针 |
 | `vectors.context-envelope.v1` | Python `examples/context-envelope` 公共入口；Node `dist/conformance.js` |
+| `vectors.policy.v1` | Python `examples/policy.py` 与 TypeScript `examples/policy.mjs` 公共入口 |
 | 其余四个已知历史 source | `foundation_sdk.conformance_probe` / `dist/conformance.js` |
 
-输出按 operation 闭合：普通 operation 为五字段；JWS 为七字段；`manifest_submission` 增加 `status`；`approval_request_derive` 增加 operation/payload 双 digest；`actor_context_validate`、`actor_assertion_verify` 和 `delegation_validate` 使用各自身份投影；`context_envelope_validate` 增加 `jti`、raw envelope digest、request binding digest、scope digest 和实际 `kid`；`replay_consume` 增加 `jti`；`async_context_validate` 与 `async_context_restore` 增加 record digest 和实际 `kid`；Problem 使用独立四字段响应投影。拒绝结果不得保留 canonical bytes、digest、派生 digest、scope、jti 或验签投影。
+输出按 operation 闭合：普通 operation 为五字段；JWS 为七字段；`manifest_submission` 增加 `status`；`approval_request_derive` 增加 operation/payload 双 digest；身份 operation 使用各自投影；`context_envelope_validate` 增加 `jti`、raw envelope digest、request binding digest、scope digest 和实际 `kid`；Policy operation 分别输出 scope rank、canonical bytes/digest、fragment/bundle material、Decision/matched rule/constraints 或 head digest；Problem 使用独立四字段响应投影。拒绝结果不得保留 canonical bytes、digest、派生 digest、scope、jti、Decision 或验签投影。
 
 ## 实际计数
 
-当前 9 个文件共执行 395 条唯一向量，其中 98 accepted、297 rejected。
+当前 10 个文件共执行 449 条唯一向量，其中 119 accepted / 330 rejected；Policy 54 条（21 accepted / 33 rejected），其余为历史回归、Manifest、身份和 Context 域。
 
 | 域 | 向量 | accepted | rejected |
 | --- | ---: | ---: | ---: |
@@ -55,19 +56,22 @@ Runner 会独立校验：
 | S02 Manifest/Resource/Action/URN | 103 | 27 | 76 |
 | S03 Principal/Execution/Assertion/Delegation | 64 | 14 | 50 |
 | S04 ContextEnvelope/Scope/Invocation/RequestBinding/Replay-Nonce/Async | 58 | 16 | 42 |
+| S05 Policy/RBAC/AST/DataScope | 54 | 21 | 33 |
 
 历史回归继续覆盖 JCS、兼容性、Problem、RegistrationFacts 和 Descriptor JWS。S02 保留 Manifest、effective category、审批提升、URN/namespace 和 submission 行为；S03 保留 UTC 毫秒、registered crit/base64、四种 RegistrationFacts 状态、identity trust 三元事实、逐 proof workload 绑定、Principal/Execution/ActorContext、ActorAssertion、ExternalSubject、FieldProjection 与 Delegation 的既有验证。`registration_revision` 首值、并发和恢复分配规则仍未选择。
 
 S04 的 58 条覆盖：规范化 method/path/query/header/body 字节与 content-type 绑定；重复、敏感、认证 token alias 或 structural credential header name、重复 query、body/header 篡改、1026-byte contentType、缺失 content-type 和 canonicalization 错配拒绝；ResourceFacts、collection/instance、最小字段投影和 scope attenuation；ActionInvocation 只接受已验签 Envelope 产生的 `VerifiedAuthorizationScope` seal，拒绝裸 scope/self-reported write；封闭 ContextEnvelope、真实 Ed25519 验签、camelCase private-key alias、extension 内 structural credential key、NumericDate overflow、无身份复制/凭证/自摘要；LOCAL_READ 的 jti 消费、重复或错绑拒绝、store unavailable；nonce 与 jti owner 字段分离；`async_context_validate` 保持纯记录验签，`async_context_restore` 必须提供当前 Actor/non-null current actor，并拒绝 delegation/assertion 从 null 变为 non-null、session revision 漂移、delegation remaining depth 漂移、派生 `scope_digest`、凭证、过期 continuation 和错 owner/key。所有 context trust inputs 明确 `test_only=true` 且 `production_trust_bundle=UNCOVERED`；context golden marker 摘要为 `sha256:3a1bf58e82a2100f2df39f8dd2dd6f98501a39ff21ccf4296323929ff12674b9`。
 
+S05 的 54 条覆盖 PolicyScope 三态、未知/额外字段、PolicyExpr 白名单/类型/AND 规范化/深度和运行预算、DataScope digest/字段/mapping/feature/查询前编译、DelegationGrant 约束与摘要成对、PolicySource/Composition/RBACInputs re-preimage、RBAC role/binding revision 与非 ACTIVE 过滤、GLOBAL→TENANT→CALLER 合成/跨 scope 泄漏/DENY 优先、PolicyBundle 的依赖/composition/RBAC digest、PolicyDecision 的 approval-not-allow/no-rules/error-deny、PolicyHead 同 revision 冲突/回退/检查点，以及 AuthorizationScope DataScope digest/单边 null。
+
 报告写入 `conformance/reports/l0-report.json`，包含 catalog/source/artifact digest、schema inventory、OpenAPI 摘要、各域计数、context test profile、逐 operation 三向结果和 UNCOVERED。报告文件由 `report.schema.json` 校验。报告目录被忽略，不提交本机路径或临时结果。
 
 ## 制品隔离
 
-`check-isolation.sh` 检查源码与三种归档中的生产依赖、文件名、公开导出、schema title、验签调用和内容边界。wheel、sdist、npm tarball 三个隔离消费者分别执行完整 S04 的 58 条 context 向量，每端必须得到 16 accepted / 42 rejected；同时保留历史、T01、S02 和 S03 向量回归及独立 test-only Descriptor JWS golden。三个消费者都使用隔离环境中的 `VerifiedAuthorizationScope`/`restoreAsyncContextRecord` 路径，不能从源码模块或 conformance 进程借用 seal。
+`check-isolation.sh` 检查源码与三种归档中的生产依赖、文件名、公开导出、schema title、验签调用和内容边界。wheel、sdist、npm tarball 三个隔离消费者分别执行完整 S05 的 54 条 Policy 向量，每端必须得到 21 accepted / 33 rejected；同时保留历史、T01、S02、S03 和 S04 向量回归及独立 test-only Descriptor JWS golden。三个消费者都从安装制品的公共入口执行 Policy/RBAC/DataScope，不能从源码模块或 conformance 进程借用实现。
 
-归档不得含 conformance runner、测试向量、测试私钥、test-only trust root、远程取钥、contract generator、关闭验签开关或 fake Foundation 生产组件。Python wheel/sdist 必须含 `context_envelope.py` 及 context schema 文件；npm tarball 必须含 `dist/context-envelope.js`、对应 `.d.ts` 和生成模块中的 ContextEnvelope/AsyncContextRecord/RequestBinding 等 schema。Python 与 TypeScript context 模块必须保留真实 Ed25519 验签调用，绕过验签负例必须使隔离检查失败。隔离报告写入 `conformance/reports/isolation-report.json`。
+归档不得含 conformance runner、测试向量、测试私钥、test-only trust root、远程取钥、contract generator、关闭验签开关、AllowAll PEP 或 fake Foundation 生产组件。Python wheel/sdist 必须含 `policy.py`、context 模块和对应生成 schema；npm tarball 必须含 `dist/policy.js`、`dist/policy.d.ts`、context 产物及生成模块中的 S05/S04 schema。Python 与 TypeScript context 模块必须保留真实 Ed25519 验签调用，Policy 归档不得包含 AllowAll 或跳过预算/摘要的旁路。隔离报告写入 `conformance/reports/isolation-report.json`。
 
 ## 覆盖边界
 
-通过只说明当前记录制品上的公共 SDK L0 行为。Policy/Trust/Fence/Approval 全量生产语义、HTTP 生产服务、真实传输、真实 IdP/TrustBundle、持久 Replay/Nonce、Postgres、Collector、完整 L2/L3、部署、安全与性能验证、供应链准入、生产准入和 GA 均未完成。本结果不得外推为 FC-ALL、FS-00、FP-00、Core/SDK GA 或 OP261 完成。
+通过只说明当前记录制品上的公共 SDK L0 行为。真实 Policy 服务、持久策略 DB/cache、真实业务 DataScope 数据源/SQL 执行器、Trust/Snapshot/Fence/Approval 生产语义、HTTP 生产服务、真实传输、真实 IdP/TrustBundle、持久 Replay/Nonce、Postgres、Collector、完整 L2/L3、部署、安全与性能验证、供应链准入、生产准入和 GA 均未完成。本结果不得外推为 FC-ALL、FS-00、FP-00、Core/SDK GA 或 OP261 完成。

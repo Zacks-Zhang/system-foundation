@@ -35,9 +35,9 @@ test("generated schemas cover the complete catalog and preserve RegistrationFact
     .filter((artifact) => artifact.kind === "json-schema")
     .map((artifact) => artifact.path)
     .sort();
-  assert.equal(schemaPaths.length, 47);
+  assert.equal(schemaPaths.length, 62);
   assert.deepEqual(Object.keys(schemasByPath).sort(), schemaPaths);
-  assert.equal(Object.keys(schemasByTitle).length, 47);
+  assert.equal(Object.keys(schemasByTitle).length, 62);
   assert.equal(schemasByTitle.Manifest.title, "Manifest");
   assert.equal(schemasByTitle.ManifestSet.title, "ManifestSet");
   assert.equal(schemasByTitle.EffectiveActionDescriptor.title, "EffectiveActionDescriptor");
@@ -52,7 +52,7 @@ test("generated schemas cover the complete catalog and preserve RegistrationFact
   assert.equal(schemasByTitle.AsyncContextRecord.title, "AsyncContextRecord");
   assert.equal(generatedCatalog.contract_version, "1.0");
   assert.equal(generatedCatalog.reader_minor, 0);
-  assert.deepEqual(generatedCatalog.features, ["approval-grant-v1", "resource-instance-digest-v1"]);
+  assert.deepEqual(generatedCatalog.features, ["approval-grant-v1", "policy-ast-v1", "policy-rbac-v1", "resource-attributes-v1", "resource-instance-digest-v1"]);
   assert.equal(generatedCatalog.registration_facts_digest_domain, "omni.foundation.registration-facts.v1");
   assert.equal(generatedCatalog.principal_context_digest_domain, "omni.foundation.principal-context.v1");
   assert.equal(generatedCatalog.execution_context_digest_domain, "omni.foundation.execution-context.v1");
@@ -94,7 +94,7 @@ test("generated CommonTypes time schema rejects year zero and requires milliseco
 test("OpenAPI components are self-contained without root $id fields", async () => {
   assert.equal(
     sourceDigests.catalog.sha256,
-    "sha256:434fa7c6c841b3bd73b6356857b93f01611a544c1df4ccbea9ce08061c77c394",
+    "sha256:68bceb7d4ec0d216c033f2d53175c1df7e7c3f36ec66bcd830e9e3acc739a7f9",
   );
   const artifact = generatedCatalog.artifacts.find((candidate) => candidate.kind === "openapi");
   const identityArtifact = generatedCatalog.artifacts.find(
@@ -102,15 +102,15 @@ test("OpenAPI components are self-contained without root $id fields", async () =
   );
   assert.ok(artifact);
   assert.ok(identityArtifact);
-  assert.equal(artifact.sha256, "sha256:620335b3fa460c07eac29a35ab56695768d7965288051bee2eb59a730f3c16e9");
-  assert.equal(identityArtifact.sha256, "sha256:e9869d087fa2661ca775f84f1b2da721e45785ccaa947cf3659dfcbe0538bc52");
+  assert.equal(artifact.sha256, "sha256:b4c66ede0912b44eb22088f60278966b1ec9b982542767a27399a5463574edbc");
+  assert.equal(identityArtifact.sha256, "sha256:462e83cb0426511f209cce8e13f39d0a1f97a497728bdcce65958c017630adc6");
   const document = JSON.parse(await readFile(
     path.join(repositoryRoot, "contract/generated", artifact.path),
     "utf8",
   ));
   const components = document.components.schemas;
-  assert.equal(Object.keys(components).length, 47);
-  assert.equal(Object.values(components).filter((schema) => Object.hasOwn(schema, "$defs")).length, 37);
+  assert.equal(Object.keys(components).length, 62);
+  assert.equal(Object.values(components).filter((schema) => Object.hasOwn(schema, "$defs")).length, 52);
   assert.equal(Object.values(components).filter((schema) => Object.hasOwn(schema, "$id")).length, 0);
 });
 

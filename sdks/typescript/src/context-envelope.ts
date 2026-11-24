@@ -16,6 +16,11 @@ import type { IdentityMaterial } from "./identity-context.js";
 import { canonicalize } from "./json.js";
 import type { PrivateKeyJwk, PublicKeyJwk } from "./jws.js";
 import { effectiveActionDigest } from "./manifest.js";
+import {
+  attenuateDataScope,
+  validateDataScope,
+} from "./policy.js";
+import type { PolicyValueType } from "./policy.js";
 import { parseJson } from "./raw.js";
 import { validateCompactShape } from "./semantics.js";
 
@@ -123,6 +128,7 @@ export interface ScopeValidationOptions {
   readonly resourceDescriptor: unknown;
   readonly declaredFields: readonly string[];
   readonly expectedResourceInstanceDigest?: string | null;
+  readonly policyRevision?: string | undefined;
 }
 
 export interface ValidateActionInvocationOptions {
@@ -939,6 +945,24 @@ function resourceDescriptorEntries(value: unknown): readonly RecordValue[] {
   return descriptor.attributes as readonly RecordValue[];
 }
 
+function resourceAttributeTypes(value: unknown): Record<string, PolicyValueType> {
+  const result: Record<string, PolicyValueType> = {};
+  for (const attribute of resourceDescriptorEntries(value)) {
+    if (typeof attribute.name !== "string" || typeof attribute.type !== "string") {
+      throw invalidRequest("ResourceDescriptor attribute is incomplete");
+    }
+    const type = attribute.type as PolicyValueType;
+    if (!["STRING", "NUMBER", "BOOLEAN", "TIME", "STRING_SET"].includes(type)) {
+      throw invalidRequest("resource attribute has an unsupported declared type");
+    }
+    if (result[attribute.name] !== undefined && result[attribute.name] !== type) {
+      throw invalidRequest("resource attribute is declared with conflicting types");
+    }
+    result[attribute.name] = type;
+  }
+  return result;
+}
+
 export function validateResourceFacts(
   value: unknown,
   options: { readonly resourceDescriptor: unknown },
@@ -1018,8 +1042,24 @@ export function validateAuthorizationScope(value: unknown, options: ScopeValidat
       throw invalidRequest("INSTANCE selector requires resource-instance-digest-v1");
     }
   }
-  if (scope.data_scope !== null || scope.data_scope_digest !== null) {
-    throw invalidRequest("DataScope is uncovered until S05 and must remain null");
+  if (scope.data_scope === null) {
+    if (scope.data_scope_digest !== null) {
+      throw new ContractError("integrity_error", "null DataScope requires a null data_scope_digest");
+    }
+  } else {
+    const dataScope = validateDataScope(scope.data_scope, {
+      resourceAttributeTypes: resourceAttributeTypes(descriptor),
+    });
+    if (dataScope.resource_type !== scope.resource.resource_type) {
+      throw invalidRequest("AuthorizationScope DataScope targets another resource type");
+    }
+    if (scope.data_scope_digest !== dataScope.scope_digest) {
+      throw new ContractError("integrity_error", "AuthorizationScope data_scope_digest mismatch");
+    }
+    if (options.policyRevision !== undefined && dataScope.policy_revision !== options.policyRevision) {
+      throw invalidRequest("AuthorizationScope DataScope policy_revision mismatch");
+    }
+    scope.data_scope = dataScope;
   }
   const declaredFields = options.declaredFields;
   if (!Array.isArray(declaredFields) || declaredFields.some((field) => typeof field !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(field))) {
@@ -1080,8 +1120,6 @@ export function attenuateAuthorizationScope(
   for (const field of [
     "action",
     "resource",
-    "data_scope",
-    "data_scope_digest",
     "operation_digest",
     "request_payload_digest",
     "resource_attribute_digest",
@@ -1089,6 +1127,15 @@ export function attenuateAuthorizationScope(
     if (!canonicalEqual(childMaterial.value[field], parentMaterial.value[field])) {
       throw invalidRequest(`child scope changes ${field}`);
     }
+  }
+  const narrowedDataScope = attenuateDataScope(
+    parentMaterial.value.data_scope,
+    childMaterial.value.data_scope,
+    resourceAttributeTypes(options.resourceDescriptor),
+  );
+  const narrowedDigest = narrowedDataScope === null ? null : narrowedDataScope.scope_digest;
+  if (childMaterial.value.data_scope_digest !== narrowedDigest) {
+    throw new ContractError("integrity_error", "child DataScope digest differs from the narrowed scope");
   }
   const parentProjection = parentMaterial.value.field_projection;
   const childProjection = childMaterial.value.field_projection;

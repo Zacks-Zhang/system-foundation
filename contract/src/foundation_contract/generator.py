@@ -17,7 +17,7 @@ from openapi_spec_validator import validate as validate_openapi
 from .errors import ContractError
 from .jsonio import canonicalize, parse_json
 
-GENERATOR_VERSION = "0.4.0"
+GENERATOR_VERSION = "0.5.0"
 CONTRACT_VERSION = "1.0"
 BEGIN_MARKER = "<!-- BEGIN GENERATED: foundation-contract -->"
 END_MARKER = "<!-- END GENERATED: foundation-contract -->"
@@ -72,13 +72,49 @@ CONTEXT_DIGEST_DOMAINS = {
     "async_context_record_digest_domain",
     "context_envelope_digest_domain",
 }
-GENERATED_DIGEST_DOMAINS = IDENTITY_DIGEST_DOMAINS | CONTEXT_DIGEST_DOMAINS
+POLICY_DIGEST_DOMAINS = {
+    "data_scope_digest_domain",
+    "data_scope_plan_digest_domain",
+    "policy_bundle_digest_domain",
+    "policy_composition_digest_domain",
+    "policy_decision_digest_domain",
+    "policy_expr_digest_domain",
+    "policy_fragment_digest_domain",
+    "policy_head_digest_domain",
+    "policy_rbac_inputs_digest_domain",
+    "policy_source_digest_domain",
+    "rbac_input_digest_domain",
+}
+GENERATED_DIGEST_DOMAINS = IDENTITY_DIGEST_DOMAINS | CONTEXT_DIGEST_DOMAINS | POLICY_DIGEST_DOMAINS
 IDENTITY_DIGEST_OPERATIONS = {
     "principal_context_digest",
     "execution_context_digest",
     "external_subject_digest",
     "field_projection_digest",
     "actor_assertion_digest",
+}
+POLICY_CANONICAL_ONLY_OPERATIONS = {
+    "delegation_constraints_validate",
+    "hook_expression_validate",
+    "policy_expr_validate",
+    "policy_scope_validate",
+}
+POLICY_OPERATIONS = {
+    "authorization_data_scope_validate",
+    "data_scope_compile",
+    "data_scope_digest",
+    "delegation_constraints_validate",
+    "hook_expression_validate",
+    "policy_bundle_compile",
+    "policy_bundle_validate",
+    "policy_composition_digest",
+    "policy_decision",
+    "policy_expr_validate",
+    "policy_head_validate",
+    "policy_rbac_compile",
+    "policy_rbac_inputs_digest",
+    "policy_scope_validate",
+    "policy_source_digest",
 }
 
 
@@ -284,6 +320,16 @@ def _inline_schema_references(
                 _fail("fragment schema references require a containing schema")
             _merge_root_definitions(root, referenced.get("$defs"))
             return {"$ref": "#/" + fragment.lstrip("#/")}
+        if (
+            isinstance(resolved, dict)
+            and isinstance(resolved.get("$ref"), str)
+            and isinstance(resolved.get("$defs"), dict)
+            and set(resolved) <= {"$schema", "$id", "title", "$ref", "$defs", "description"}
+        ):
+            if root is None:
+                _fail("recursive root schema references require a containing schema")
+            _merge_root_definitions(root, resolved["$defs"])
+            return {"$ref": resolved["$ref"]}
         return _inline_schema_references(_strip_generated_metadata(resolved), schemas_by_name, root=root)
     # Common references can add `$defs` to the root while this object is being
     # traversed. Snapshot items so insertion cannot invalidate the iteration.
@@ -541,6 +587,12 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
         answers = {"canonical_hex", "digest"}
         if answers - expected.keys() or not all(isinstance(expected[key], str) and expected[key] for key in answers):
             _fail(f"{operation} accepted vector requires independent canonical bytes and digest answers")
+    if operation in POLICY_OPERATIONS and expected["accepted"]:
+        answers = {"canonical_hex"}
+        if operation not in POLICY_CANONICAL_ONLY_OPERATIONS:
+            answers.add("digest")
+        if answers - expected.keys() or not all(isinstance(expected[key], str) and expected[key] for key in answers):
+            _fail(f"{operation} accepted vector requires independent canonical/digest answers")
     if operation == "approval_request_derive" and expected["accepted"]:
         for key in ("operation_digest", "payload_digest"):
             if not isinstance(expected.get(key), str) or not expected[key]:
@@ -656,6 +708,25 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
                 "issuer": source_input["issuer"],
                 "effective_now": source_input["effective_now"],
             }
+    elif operation in POLICY_OPERATIONS:
+        _require_keys(source_input, set(), {"value", "value_ref", "mutations"})
+        choices = [key for key in ("value", "value_ref") if key in source_input]
+        if len(choices) != 1:
+            _fail(f"{operation} requires exactly one inline value or reference")
+        if choices[0] == "value_ref":
+            reference = source_input["value_ref"]
+            if reference not in values or not isinstance(values[reference], dict):
+                _fail(f"unknown {operation} value reference: {reference}")
+            value = copy.deepcopy(values[reference])
+            for mutation in source_input.get("mutations", []):
+                _apply_mutation(value, mutation)
+        else:
+            if "mutations" in source_input:
+                _fail(f"{operation} mutations require value_ref")
+            value = copy.deepcopy(source_input["value"])
+        if not isinstance(value, dict):
+            _fail(f"{operation} value must be an object")
+        resolved["input"] = {"value": value}
     elif operation in {"manifest_validate", "manifest_set_validate"}:
         common = {"value", "value_ref", "mutations"}
         extras = {"effective_now", "registered_extension_namespaces", "namespace_ownerships"}
@@ -1106,6 +1177,7 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
         "replay_consume",
         "nonce_consume",
         "async_context_restore",
+        *POLICY_OPERATIONS,
     } and not expected["accepted"]:
         forbidden = {
             "canonical_hex",
@@ -1265,7 +1337,7 @@ def _render_fragment(spec: Specification) -> str:
         "| --- | --- |",
         *(f"| `{path}` | `{source_id}` / Contract `{CONTRACT_VERSION}` |" for path, source_id in sorted(rows)),
         "",
-        f"catalog/schema/vector/generator SemVer：`{spec.catalog['catalog_version']}` / `{spec.catalog['schema_version']}` / `{spec.catalog['vector_version']}` / `{GENERATOR_VERSION}`。OpenAPI 覆盖本片 Manifest 提交/读取、revision 与 Workload registration 路径及共享 components；S04 Context/Scope/RequestBinding 只生成语言中立对象，不声明生产 HTTP 服务。第 10 章其余路径仍为 UNCOVERED。",
+        f"catalog/schema/vector/generator SemVer：`{spec.catalog['catalog_version']}` / `{spec.catalog['schema_version']}` / `{spec.catalog['vector_version']}` / `{GENERATOR_VERSION}`。OpenAPI 覆盖本片 Manifest 提交/读取、revision 与 Workload registration 路径及共享 components；S05 Policy/RBAC/AST/DataScope 只生成语言中立对象与纯语义实现，不声明生产 Policy 服务。第 10 章其余路径仍为 UNCOVERED。",
         "",
         "本纵切不覆盖：" + "；".join(spec.catalog["uncovered"]) + "。",
         "",
@@ -1348,7 +1420,7 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
     openapi = {
         "openapi": "3.1.0",
         "info": {
-            "title": "Foundation Contract 1.0 contextual request binding slice",
+            "title": "Foundation Contract 1.0 policy, RBAC, AST and DataScope slice",
             "version": catalog["catalog_version"],
             "x-source-id": spec.catalog_id,
             "x-contract-version": CONTRACT_VERSION,

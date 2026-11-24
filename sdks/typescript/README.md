@@ -1,6 +1,6 @@
 # @foundation/sdk-core
 
-FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其 catalog 指定的全部 JSON Schema 动态生成；不维护第二套手写字段模型。当前 S02/S03/S04 使用 catalog identity `sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817`、catalog file SHA-256 `sha256:434fa7c6c841b3bd73b6356857b93f01611a544c1df4ccbea9ce08061c77c394` 和 OpenAPI SHA-256 `sha256:620335b3fa460c07eac29a35ab56695768d7965288051bee2eb59a730f3c16e9`，生成 47 个 schema/57 个 artifacts，并提供 RFC 8785、Manifest/ManifestSet、EffectiveAction、审批请求摘要、URN/namespace、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation、Descriptor digest、Context Envelope/RequestBinding/Replay/Async Context 与 Ed25519 Compact JWS 语义。
+FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其 catalog 指定的全部 JSON Schema 动态生成；不维护第二套手写字段模型。当前 S02–S05 使用 catalog identity `sha256:d919d2f3a6ca5f3025fcda23739c39181899d2ce38af41d653b2212c5e8d7f2e`、catalog file SHA-256 `sha256:68bceb7d4ec0d216c033f2d53175c1df7e7c3f36ec66bcd830e9e3acc739a7f9` 和 OpenAPI SHA-256 `sha256:b4c66ede0912b44eb22088f60278966b1ec9b982542767a27399a5463574edbc`，生成 62 个 schema/73 个 artifacts，并提供 Policy/RBAC/AST/DataScope、RFC 8785、Manifest/ManifestSet、EffectiveAction、审批请求摘要、URN/namespace、RegistrationFacts、身份、Descriptor digest、Context Envelope/RequestBinding/Replay/Async Context 与 Ed25519 Compact JWS 语义。
 
 ## 安装与配置
 
@@ -47,7 +47,7 @@ npm run build
 node scripts/check-package.mjs
 ```
 
-测试逐一执行 catalog 指定的九份向量，共 395 条（98 条接受、297 条拒绝）。其中 Manifest 为 103 条（27 条接受、76 条拒绝），身份领域为 64 条（14 条接受、50 条拒绝），S04 Context 为 58 条（16 条接受、42 条拒绝），Descriptor JWS 为 75 条，RegistrationFacts 为 25 条（7 条接受、18 条拒绝）。历史 T01 子集仍固定为 170 条（41 条接受、129 条拒绝）。`dist/conformance.js` 是本地 probe：
+测试逐一执行 catalog 指定的 10 份向量，共 449 条（119 条接受、330 条拒绝）。其中 Policy 为 54 条（21 条接受、33 条拒绝），Manifest 为 103 条（27 条接受、76 条拒绝），身份领域为 64 条（14 条接受、50 条拒绝），S04 Context 为 58 条（16 条接受、42 条拒绝），Descriptor JWS 为 75 条（6 条接受、69 条拒绝），RegistrationFacts 为 25 条（7 条接受、18 条拒绝）。历史 T01 子集仍固定为 170 条（41 条接受、129 条拒绝）。`dist/conformance.js` 是本地 probe：
 
 ```sh
 node dist/conformance.js \
@@ -55,7 +55,7 @@ node dist/conformance.js \
   --vector ../../contract/generated/vectors/registration-facts.json
 ```
 
-TypeScript 使用 NodeNext ESM 和 `tsc`，构建输出 `dist`，包含声明文件且不包含 source map。npm 生产 tarball 固定为 22 个文件，包含 `dist/manifest.js`、`dist/manifest.d.ts`、`dist/identity-context.js`、`dist/identity-context.d.ts`、`dist/context-envelope.js` 与 `dist/context-envelope.d.ts`，不包含 probe、test-only trust 适配器、生成器、测试、向量、fixture 或上游 contract 文件，也不暴露 conformance bin 或 export。`scripts/check-package.mjs` 使用真实 tarball 在空目录安装，保留 Descriptor/JWS 消费验证，并从安装包公共 API 实际执行全部 103 条 Manifest、64 条身份与 58 条 Context 向量。
+TypeScript 使用 NodeNext ESM 和 `tsc`，构建输出 `dist`，包含声明文件且不包含 source map。npm 生产 tarball 固定为 22 个文件，包含 `dist/policy.js`、`dist/policy.d.ts`、`dist/manifest.js`、`dist/manifest.d.ts`、`dist/identity-context.js`、`dist/identity-context.d.ts`、`dist/context-envelope.js` 与 `dist/context-envelope.d.ts`，不包含 probe、test-only trust 适配器、生成器、测试、向量、fixture 或上游 contract 文件，也不暴露 conformance bin 或 export。`scripts/check-package.mjs` 使用真实 tarball 在空目录安装，并从安装包公共 API 实际执行全部 54 条 Policy、103 条 Manifest、64 条身份与 58 条 Context 向量。
 
 ## Principal / Execution / ActorAssertion / Delegation API
 
@@ -64,7 +64,7 @@ TypeScript 使用 NodeNext ESM 和 `tsc`，构建输出 `dist`，包含声明文
 - `principalContextMaterial` / `executionContextMaterial` / `externalSubjectMaterial` / `fieldProjectionMaterial` 返回规范字节和域分隔摘要；`principalContextDigest` 等短入口只返回摘要。
 - `validateActorContext` 重算完整 principal 与 execution 两类摘要，并要求外层的两条摘要、嵌套事实和 principal 投影一致。
 - `signActorAssertion` 只签名去除 `signatures` 的 assertion body；`verifyActorAssertion` 先按调用方实际 issuer 与 Compact JWS `kid` 取 key、验签和核对原始 canonical payload，再从实际结果生成唯一 assertion reference 和完整 ExecutionContext/ActorContext。
-- `delegationBodyDigest` / `delegationChainDigest` 分别计算完整 grant body 与 root-to-leaf digest 链；`signDelegation` 生成单跳测试可验签结构；`validateDelegationChain` 校验无环连续链、audience、时间窗口、严格递减深度、当前状态引用、action/resource/field 子集和 signer principal。`DelegationProofTrustView` 必须同时返回 public key、canonical signer principal digest 和精确 signer workload ID；每条 child proof 的 workload 都必须等于父 grant 的 delegate workload。
+- `delegationBodyDigest` / `delegationChainDigest` 分别计算完整 grant body 与 root-to-leaf digest 链；`signDelegation` 生成单跳测试可验签结构；`validateDelegationChain` 校验无环连续链、audience、时间窗口、严格递减深度、当前状态引用、action/resource/field 子集、PolicyExpr resource constraints、DataScope/digest 和 signer principal。非空 DataScope 必须是父级等值或 `AND[parent,extra]`；null/null 继续合法。`DelegationProofTrustView` 必须同时返回 public key、canonical signer principal digest 和 exact signer workload ID。
 - `CALLER_ONLY` 在 S03 仍合法用于 ActorContext 的 null assertion reference，但不作为 ActorAssertion 的主体；S03 自身不实现 Envelope，S04 已实现 ContextEnvelope，Fence 与生产 TrustBundle/IdP 仍为 UNCOVERED。
 
 构建后可运行独立示例：
@@ -177,7 +177,34 @@ node examples/context-envelope.mjs \
   --vector ../../contract/generated/vectors/context-envelope.json
 ```
 
-本片没有复制身份事实或以 `scope_digest` 代替 scope。credential/auth 字段按 kebab-case、snake_case 和 camelCase 归一后，按秘密与认证语义拒绝；`privateKey`、`token`、`raw_token`、`opaque_token`、`authorizationScope`、`x-auth-token`、`x-access-token`、`x-api-token`、`authorization-scope`、`token-id-digest` 等别名不能进入线对象、extension、semantic headers、JWS payload 或摘要输入。NumericDate 超出可解析的四位 UTC 年历时稳定抛 `ContractError("invalid_request")`。DataScope、Policy、TrustBundle/Fence、真实 HTTP 服务、共享 audience 的多 tenant 生产映射、真实 IdP、持久 ReplayStore/NonceStore、真实传输和生产准入仍为 UNCOVERED。原始 token、cookie、bearer/API key 和 JWT 不得进入 Context/Actor/Async 线对象。
+本片没有复制身份事实或以 `scope_digest` 代替 scope。credential/auth 字段按 kebab-case、snake_case 和 camelCase 归一后，按秘密与认证语义拒绝；`privateKey`、`token`、`raw_token`、`opaque_token`、`authorizationScope`、`x-auth-token`、`x-access-token`、`x-api-token`、`authorization-scope`、`token-id-digest` 等别名不能进入线对象、extension、semantic headers、JWS payload 或摘要输入。NumericDate 超出可解析的四位 UTC 年历时稳定抛 `ContractError("invalid_request")`。真实 Policy 服务、持久策略 DB/cache、真实业务 DataScope 数据源/SQL 执行器、TrustBundle/Snapshot/Fence、真实 HTTP 服务、共享 audience 的多 tenant 生产映射、真实 IdP/Postgres/Collector、持久 ReplayStore/NonceStore、真实传输和生产准入仍为 UNCOVERED。原始 token、cookie、bearer/API key 和 JWT 不得进入 Context/Actor/Async 线对象。
+
+## Policy / RBAC / AST / DataScope API
+
+`src/policy.ts` 复用 catalog 生成的闭合 schema、canonical JCS、domain-separated digest 和 `ContractError`，从包公共入口导出：
+
+- `validatePolicyScope` / `policyScopeRank`：验证 GLOBAL/TENANT/CALLER 条件组和固定合成顺序。
+- `normalizePolicyExpr` / `validatePolicyExpr` / `evaluatePolicyExpr` / `policyExprDigest` / `validateHookExpression`：校验算子、来源、字段和预算；Hook 同时接受 legacy `{operator:"TRUE"}` 与完整 PolicyExpr。
+- `validateDataScope` / `dataScopeDigest` / `compileDataScope` / `runDataScopedQuery` / `attenuateDataScope`：先校验 mapping/feature/类型/digest，再生成语言无关 plan；查询动作只能消费该 plan，跨 hop 只允许父级等值或 `AND[parent,extra]`。
+- `policySourceDigest` / `policyCompositionDigest` / `policyRbacInputsDigest` 与对应 material 入口返回可独立复算的 preimage 和摘要。
+- `validateRolePermission` / `validateRoleDefinition` / `validateRoleBinding` / `compilePolicyFragment` / `policyFragmentDigest` / `compilePolicyBundle` 执行 RBAC 过滤、逐 binding×permission 规则生成和 GLOBAL→TENANT→CALLER 完整合成。
+- `validatePolicyBundle` / `evaluatePolicyBundle` / `validatePolicyHead` 校验 source/composition/RBAC/ManifestSet/content digest、DENY 优先、恢复检查点和单调性。
+- `validateDelegationConstraints` 校验 DelegationGrant 的 PolicyExpr/DataScope 摘要成对关系；`validateAuthorizationDataScope` 校验 AuthorizationScope 非空 DataScope 与 `scope_digest`。
+
+构建后运行 policy 示例，展示 RBAC 合成、DENY 优先、错误映射 DENY、DataScope plan、legacy TRUE 和完整表达式：
+
+```sh
+npm run build
+node examples/policy.mjs
+```
+
+从仓库根目录执行全部 54 条 Policy 向量的公共入口探针：
+
+```sh
+node sdks/typescript/examples/policy.mjs \
+  --catalog contract/generated/catalog.json \
+  --vector contract/generated/vectors/policy.json
+```
 
 ## Descriptor JWS 边界
 

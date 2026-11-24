@@ -16,7 +16,7 @@ export async function readJson(pathname) {
 
 export const catalog = await readJson(catalogPath);
 
-export const vectorSets = await Promise.all(
+export const allVectorSets = await Promise.all(
   catalog.artifacts
     .filter((artifact) => artifact.kind === "vectors")
     .map(async (artifact) => ({
@@ -25,7 +25,13 @@ export const vectorSets = await Promise.all(
     })),
 );
 
-export const vectors = vectorSets.flatMap(({ document }) => document.vectors);
+// The standalone conformance CLI retains its pre-S05 operation registry.
+// Policy vectors are executed through the public SDK API in policy.test.mjs.
+export const vectorSets = allVectorSets.filter(
+  ({ document }) => document.source_id !== "vectors.policy.v1",
+);
+
+export const vectors = allVectorSets.flatMap(({ document }) => document.vectors);
 export const vectorById = new Map(vectors.map((vector) => [vector.vector_id, vector]));
 
 export const forbiddenSideEffects = [
