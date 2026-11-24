@@ -243,7 +243,7 @@
   ],
   "title": "UsageMeterDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:24f68fd533bfd784b8b04b50ed2a179cd8a4e1fc7418c4ee26d2132f61c0ffa2",
+  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "x-contract-version": "1.0",
   "x-source-id": "schema.usage-meter-descriptor.v1"
 }

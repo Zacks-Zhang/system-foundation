@@ -23,7 +23,10 @@ def source_snapshot() -> str:
     paths = [REPOSITORY / "contract/generated", REPOSITORY / "sdks/python/src", REPOSITORY / "sdks/python/pyproject.toml", REPOSITORY / "sdks/typescript/src", REPOSITORY / "sdks/typescript/scripts", REPOSITORY / "sdks/typescript/package.json", REPOSITORY / "sdks/typescript/package-lock.json"]
     digest = hashlib.sha256()
     for root in paths:
-        files = sorted(p for p in root.rglob("*") if p.is_file()) if root.is_dir() else [root]
+        files = sorted(
+            p for p in root.rglob("*")
+            if p.is_file() and "__pycache__" not in p.parts and p.suffix not in {".pyc", ".pyo"}
+        ) if root.is_dir() else [root]
         for path in files:
             digest.update(path.relative_to(REPOSITORY).as_posix().encode() + b"\0" + sha256(path).encode() + b"\n")
     return digest.hexdigest()
@@ -119,6 +122,10 @@ def test_actual_production_sources_include_and_isolate_jws():
     assert "sdks/typescript/src/jws.ts" in result["inventory"]["files"]
     assert "sdks/python/src/foundation_sdk/identity_context.py" in result["inventory"]["files"]
     assert "sdks/typescript/src/identity-context.ts" in result["inventory"]["files"]
+    assert not any(
+        "__pycache__" in name or Path(name).suffix in {".pyc", ".pyo"}
+        for name in result["inventory"]["files"]
+    )
     assert result["inventory"]["nonproduction_exclusions"] == [
         "sdks/python/src/foundation_sdk/conformance_probe.py",
         "sdks/typescript/src/conformance.ts",
@@ -163,12 +170,12 @@ def test_identity_consumer_inventory_and_three_artifact_execution_are_exact(arti
 
     document = json.loads((REPOSITORY / "contract/generated/vectors/identity-context.json").read_text())
     accepted = sum(vector["expected"]["accepted"] for vector in document["vectors"])
-    assert (len(document["vectors"]), accepted, len(document["vectors"]) - accepted) == (62, 13, 49)
+    assert (len(document["vectors"]), accepted, len(document["vectors"]) - accepted) == (64, 14, 50)
     installations = verify_installations(artifacts)
     assert len(installations) == 3
     for installation in installations:
         identity = installation["consumer"]["identity_context"]
-        assert identity == {"vectors": 62, "accepted": 13, "rejected": 49}
+        assert identity == {"vectors": 64, "accepted": 14, "rejected": 50}
 
 
 def test_forbidden_production_samples_fail_without_mutating_original(artifacts, tmp_path, artifact, entry, content, rule):

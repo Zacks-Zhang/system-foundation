@@ -350,8 +350,19 @@ def test_identity_schema_and_vector_slice_is_closed_and_complete() -> None:
         block for block in specification.vector_blocks
         if block.source_id == "vectors.identity-context.v1"
     )
-    assert len(identity_vectors.vectors) == 62
-    assert sum(vector["expected"]["accepted"] for vector in identity_vectors.vectors) == 13
+    assert len(identity_vectors.vectors) == 64
+    assert sum(vector["expected"]["accepted"] for vector in identity_vectors.vectors) == 14
+    identity_by_id = {vector["vector_id"]: vector for vector in identity_vectors.vectors}
+    assert identity_by_id["identity.delegation.accept.same-workload-new-key"]["expected"]["accepted"] is True
+    assert identity_by_id["identity.delegation.reject.signer-workload-mismatch"]["expected"] == {
+        "accepted": False,
+        "error_code": "integrity_error",
+    }
+    for vector in identity_vectors.vectors:
+        if vector["operation"] != "delegation_validate":
+            continue
+        for entry in vector["input"]["test_only_proof_trust"]["keys"].values():
+            assert isinstance(entry["signer_workload_id"], str) and entry["signer_workload_id"]
     assert {
         vector["expected"]["error_code"]
         for vector in identity_vectors.vectors

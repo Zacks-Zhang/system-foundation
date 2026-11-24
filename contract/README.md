@@ -71,7 +71,7 @@ OpenAPI 继续包含既有最小路径：Manifest 提交、Manifest revision 读
 - `field_projection_material(value)` / `field_projection_digest(value)`：对无序唯一 `{fields}` 计算；空数组表示 no fields。字段名限制为 `^(?!.*[\r\n])[a-z][a-z0-9_]{0,63}$`，最多 256 项，DelegationGrant 必须与投影同时绑定 digest。
 - `sign_actor_assertion(...)` / `actor_assertion_material(...)` / `verify_actor_assertion(...)`：测试签名与验签入口；JWS 只复用通用 JCS/Ed25519 helper。验签先闭合 schema、精确 audience/时间窗与单签名约束，再绑定原始 canonical body，并由实际验签 key 生成 RFC 7638 thumbprint 与唯一 ActorAssertionReference；随后构造完整 ExecutionContext/ActorContext。
 - `validate_actor_context(value)`：重算 principal/execution digest，并拒绝 END_USER 缺 session、CALLER_ONLY 携带 user/session/delegation 等条件组错误。
-- `sign_delegation_grant(...)` / `delegation_grant_digest(value)` / `delegation_chain_digest(digests)` / `validate_delegation_chain(...)`：校验 proof、audience、tenant/caller、current state 引用、root→leaf 链、时间、深度、action/resource/field projection 衰减和撤销；不创建运行时第二授权事实源。
+- `sign_delegation_grant(...)` / `delegation_grant_digest(value)` / `delegation_chain_digest(digests)` / `validate_delegation_chain(...)`：proof trust lookup 返回经权威材料验证的 key、signer principal 与实际 signer workload；非根 grant 的每个 proof signer workload 必须等于父 `delegate_workload_id`。同时校验 audience、tenant/caller、current state 引用、root→leaf 链、时间、深度、action/resource/field projection 衰减和撤销；不创建运行时第二授权事实源。
 
 稳定错误分类：非法结构、非法 URI、非 UTC time、reader/feature 不兼容、categories/freshness、协议混填、CSP、EventSchema、未知扩展、签名 header/重复 kid 和字段投影越界为 `invalid_request`；URN 构造为 `invalid_urn`；digest 绑定失败为 `integrity_error`；同 revision 冲突、revision 回退为 `revision_conflict`；namespace 越权、跨 tenant 或过期事实为 `forbidden`。纯验证不执行写、发消息、签 Grant/Permit 或产生成功审计。
 
@@ -85,7 +85,7 @@ OpenAPI 继续包含既有最小路径：Manifest 提交、Manifest revision 读
 
 ## 向量与回归
 
-`contract/generated/vectors/` 当前执行 335 条向量：T01 历史 170 条保持 41 accepted / 129 rejected；原 RegistrationFacts 25 条保持 7/18 和四态 A；S02 的 103 条保持 27/76；S03 新增 62 条为 13 accepted / 49 rejected。S02 向量操作名保持不变，S03 新增 `principal_context_digest`、`execution_context_digest`、`external_subject_digest`、`field_projection_digest`、`actor_context_validate`、`actor_assertion_digest`、`actor_assertion_verify`、`delegation_validate`。
+`contract/generated/vectors/` 当前执行 337 条向量：T01 历史 170 条保持 41 accepted / 129 rejected；原 RegistrationFacts 25 条保持 7/18 和四态 A；S02 的 103 条保持 27/76；S03 新增 64 条为 14 accepted / 50 rejected。S02 向量操作名保持不变，S03 新增 `principal_context_digest`、`execution_context_digest`、`external_subject_digest`、`field_projection_digest`、`actor_context_validate`、`actor_assertion_digest`、`actor_assertion_verify`、`delegation_validate`。
 
 下游 runner 的输入和输出形状固定如下；`value_ref` 已由生成器展开为 `value`，跨语言实现不需要读取 Wire 的引用语法：
 

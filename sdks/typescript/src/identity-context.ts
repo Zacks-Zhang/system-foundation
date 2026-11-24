@@ -76,7 +76,7 @@ export interface DelegationProofTrustView {
   getDelegationProofKey(
     kid: string,
     context: { readonly issuer: string; readonly effectiveNow: Date },
-  ): readonly [PublicKeyJwk, string];
+  ): readonly [PublicKeyJwk, string, string];
 }
 
 export interface SignActorAssertionOptions {
@@ -818,6 +818,7 @@ function verifyGrantProofs(
   grant: RecordValue,
   trustView: DelegationProofTrustView,
   effectiveNow: Date,
+  expectedSignerWorkloadId: string | undefined,
 ): void {
   if (!Array.isArray(grant.proofs) || grant.proofs.length < 1 || grant.proofs.length > 8) {
     throw invalidRequest("DelegationGrant requires 1..8 proofs");
@@ -833,10 +834,26 @@ function verifyGrantProofs(
     const kid = decoded.header.kid;
     if (typeof kid !== "string" || kids.has(kid)) throw invalidRequest("DelegationGrant proof kids must be unique");
     kids.add(kid);
-    const [publicJwk, signerPrincipal] = trustView.getDelegationProofKey(kid, {
+    const [publicJwk, signerPrincipal, signerWorkloadId] = trustView.getDelegationProofKey(kid, {
       issuer: stringField(grant, "issuer"),
       effectiveNow,
     });
+    if (
+      typeof signerPrincipal !== "string"
+      || !DIGEST.test(signerPrincipal)
+      || typeof signerWorkloadId !== "string"
+      || !ID.test(signerWorkloadId)
+    ) {
+      throw invalidRequest(
+        "Delegation proof trust must return a canonical principal digest and exact workload ID",
+      );
+    }
+    if (expectedSignerWorkloadId !== undefined && signerWorkloadId !== expectedSignerWorkloadId) {
+      throw new ContractError(
+        "integrity_error",
+        "DelegationGrant proof signer workload does not match the parent delegate",
+      );
+    }
     verifyCompact(decoded, publicJwk);
     if (Buffer.compare(Buffer.from(decoded.payload), expectedPayload) !== 0) {
       throw new ContractError("integrity_error", "DelegationGrant proof does not cover the exact grant body");
@@ -881,7 +898,12 @@ export function validateDelegationChain(
   for (let index = 0; index < value.length; index += 1) {
     const grant = validateSchema(value[index], "DelegationGrant");
     const digest = delegationBodyDigest(grant);
-    verifyGrantProofs(grant, options.trustView, options.effectiveNow);
+    verifyGrantProofs(
+      grant,
+      options.trustView,
+      options.effectiveNow,
+      index === 0 ? undefined : stringField(parsed[index - 1]!, "delegate_workload_id"),
+    );
     const delegationId = stringField(grant, "delegation_id");
     if (ids.has(delegationId)) throw invalidRequest("DelegationChain contains a cycle or duplicate delegation id");
     ids.add(delegationId);

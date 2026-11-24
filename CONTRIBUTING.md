@@ -67,7 +67,7 @@ bash conformance/check-isolation.sh
 
 契约和 SDK 生成物只能由对应生成器维护，不得手改 `contract/generated`、Wire 生成片段或 `_generated`。catalog identity 或 Wire source 变化会更新 catalog digest，并合法传递到既有 schema/向量制品；审查时必须核对完整生成 diff，不能只保留新增文件或还旧摘要。新增 catalog 对象或向量时，同一 PR 必须同步 Contract、Python、TypeScript、conformance、公共入口、可执行示例和实际文档，并由双语言与三个隔离消费者真正执行每个新向量。新增依赖必须评估 RFC/格式能力、license、精确版本和锁文件 hash；生产语义代码不得引入测试密钥、conformance fixture 或第二套 JCS/digest 实现。`conformance/reports/` 是临时输出，不得提交。
 
-上述命令对应 CI 的 docs、contract、Python、TypeScript 和 conformance 五类检查。当前 catalog 应有 37 个 schema、8 个向量文件和 46 个 artifact，L0 应有 335 条唯一向量（81 accepted / 254 rejected）；历史六文件保持 170 条（41/129），Manifest 为 103 条（27/76），身份上下文为 62 条（13/49）。提交 PR 前必须在本地实际执行并记录退出码；PR 上还必须核对五类真实 check 全部成功并保存运行 URL。S03 L0 通过不证明真实 IdP/TrustBundle、真实组件、生产互操作或 GA。
+上述命令对应 CI 的 docs、contract、Python、TypeScript 和 conformance 五类检查。当前 catalog 应有 37 个 schema、8 个向量文件和 46 个 artifact，L0 应有 337 条唯一向量（82 accepted / 255 rejected）；历史六文件保持 170 条（41/129），Manifest 为 103 条（27/76），身份上下文为 64 条（14/50）。提交 PR 前必须在本地实际执行并记录退出码；PR 上还必须核对五类真实 check 全部成功并保存运行 URL。S03 L0 通过不证明真实 IdP/TrustBundle、真实组件、生产互操作或 GA。
 
 ## 提交变更
 

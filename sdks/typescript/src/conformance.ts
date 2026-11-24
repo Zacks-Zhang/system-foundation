@@ -455,12 +455,14 @@ class TestOnlyDelegationTrust implements DelegationProofTrustView {
     const entry = activeTestKey(this.#keys, kid, context.effectiveNow, context.issuer);
     const key = entry.public_key_jwk;
     const signer = entry.signer_principal_digest ?? entry.grantor_principal_digest;
-    if (!isRecord(key) || typeof signer !== "string") {
-      throw invalidRequest("test-only delegation key is missing its key or independently registered principal");
+    const signerWorkload = entry.signer_workload_id;
+    if (!isRecord(key) || typeof signer !== "string" || typeof signerWorkload !== "string") {
+      throw invalidRequest("test-only delegation key is missing its key, principal or workload");
     }
     return [
       key as { readonly kty: "OKP"; readonly crv: "Ed25519"; readonly x: string },
       signer,
+      signerWorkload,
     ] as const;
   }
 }

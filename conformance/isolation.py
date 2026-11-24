@@ -187,6 +187,7 @@ NONPRODUCTION_SOURCES = {
     "sdks/typescript/src/test-only-trust.ts",
 }
 CODE_SUFFIXES = {".py", ".js", ".ts", ".json", ".jwk", ".key", ".pem"}
+PYTHON_CACHE_SUFFIXES = {".pyc", ".pyo"}
 CONTENT_RULES = [
     ("private_key", re.compile(rb"-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----")),
     ("private_jwk", re.compile(rb"[\"']d[\"']\s*:\s*[\"'][A-Za-z0-9_-]{43}[\"']")),
@@ -318,11 +319,18 @@ def _signature_verification_findings(artifact: str, entries: dict[str, bytes]) -
     return findings
 
 
+def _is_python_bytecode_cache(path: Path) -> bool:
+    return "__pycache__" in path.parts or path.suffix in PYTHON_CACHE_SUFFIXES
+
+
 def inspect_sources(repository: Path = REPOSITORY) -> dict[str, Any]:
     roots = [repository / "sdks/python/src", repository / "sdks/typescript/src"]
     entries = {}
     for root in roots:
-        for path in sorted(item for item in root.rglob("*") if item.is_file()):
+        for path in sorted(
+            item for item in root.rglob("*")
+            if item.is_file() and not _is_python_bytecode_cache(item)
+        ):
             relative = path.relative_to(repository).as_posix()
             if relative in NONPRODUCTION_SOURCES:
                 continue
@@ -447,7 +455,10 @@ def _source_digest(paths: list[Path]) -> dict[str, Any]:
     files = []
     for path in paths:
         if path.is_dir():
-            files.extend(item for item in path.rglob("*") if item.is_file())
+            files.extend(
+                item for item in path.rglob("*")
+                if item.is_file() and not _is_python_bytecode_cache(item)
+            )
         else:
             files.append(path)
     entries = []
@@ -637,7 +648,7 @@ class DelegationTrust:
             raise ContractError("integrity_error", "delegation trust fixture mismatch")
         if item["issuer"] != issuer:
             raise ContractError("unauthenticated", "delegation issuer is not registered")
-        return item["public_key_jwk"], item["signer_principal_digest"]
+        return item["public_key_jwk"], item["signer_principal_digest"], item["signer_workload_id"]
 
 def identity_projection(vector):
     result = {"vector_id": vector["vector_id"], "canonical_hex": None, "digest": None, "accepted": False, "error_code": None}
@@ -695,11 +706,11 @@ for vector in identity_document["vectors"]:
         assert result[field] == value, (vector["vector_id"], field, result[field], value)
     assert vector["forbidden_side_effects"] == ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]
     identity_results.append(result)
-assert len(identity_results) == 62
-assert len({item["vector_id"] for item in identity_results}) == 62
+assert len(identity_results) == 64
+assert len({item["vector_id"] for item in identity_results}) == 64
 identity_accepted = sum(item["accepted"] for item in identity_results)
-assert (identity_accepted, len(identity_results) - identity_accepted) == (13, 49)
-print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "registration_facts": {"vectors": 25, "accepted": registration_accepted, "rejected": 25 - registration_accepted}, "manifest": {"vectors": 103, "accepted": manifest_accepted, "rejected": 103 - manifest_accepted}, "identity_context": {"vectors": 62, "accepted": identity_accepted, "rejected": 62 - identity_accepted}}))
+assert (identity_accepted, len(identity_results) - identity_accepted) == (14, 50)
+print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "registration_facts": {"vectors": 25, "accepted": registration_accepted, "rejected": 25 - registration_accepted}, "manifest": {"vectors": 103, "accepted": manifest_accepted, "rejected": 103 - manifest_accepted}, "identity_context": {"vectors": 64, "accepted": identity_accepted, "rejected": 64 - identity_accepted}}))
 '''
 
 NODE_CONSUMER = r'''
@@ -882,7 +893,7 @@ class DelegationTrust {
     const value = this.keys[kid];
     if (value === undefined) throw new ContractError("integrity_error", "delegation trust fixture mismatch");
     if (context.issuer !== value.issuer) throw new ContractError("unauthenticated", "delegation issuer is not registered");
-    return [structuredClone(value.public_key_jwk), value.signer_principal_digest];
+    return [structuredClone(value.public_key_jwk), value.signer_principal_digest, value.signer_workload_id];
   }
 }
 function identityProjection(vector) {
@@ -952,11 +963,11 @@ for (const vector of identityDocument.vectors) {
   assert.deepEqual(vector.forbidden_side_effects, ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]);
   identityResults.push(result);
 }
-assert.equal(identityResults.length, 62);
-assert.equal(new Set(identityResults.map((item) => item.vector_id)).size, 62);
+assert.equal(identityResults.length, 64);
+assert.equal(new Set(identityResults.map((item) => item.vector_id)).size, 64);
 const identityAccepted = identityResults.filter((item) => item.accepted).length;
-assert.equal(identityAccepted, 13);
-console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, registration_facts: { vectors: 25, accepted: registrationAccepted, rejected: 25 - registrationAccepted }, manifest: { vectors: 103, accepted: manifestAccepted, rejected: 103 - manifestAccepted }, identity_context: { vectors: 62, accepted: identityAccepted, rejected: 62 - identityAccepted } }));
+assert.equal(identityAccepted, 14);
+console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, registration_facts: { vectors: 25, accepted: registrationAccepted, rejected: 25 - registrationAccepted }, manifest: { vectors: 103, accepted: manifestAccepted, rejected: 103 - manifestAccepted }, identity_context: { vectors: 64, accepted: identityAccepted, rejected: 64 - identityAccepted } }));
 '''
 
 

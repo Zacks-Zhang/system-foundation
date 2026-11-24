@@ -69,7 +69,7 @@ export async function checkPackage() {
       path.resolve(packageRoot, "../../contract/generated/vectors/identity-context.json"),
       "utf8",
     ));
-    assert.equal(identityDocument.vectors.length, 62);
+    assert.equal(identityDocument.vectors.length, 64);
     const packDirectory = path.join(temporary, "pack");
     const extractDirectory = path.join(temporary, "extract");
     const installDirectory = path.join(temporary, "install");
@@ -300,7 +300,11 @@ export async function checkPackage() {
           if (context.issuer !== key.issuer) {
             throw new ContractError("unauthenticated", "unregistered delegation proof issuer");
           }
-          return [key.public_key_jwk, key.signer_principal_digest];
+          return [
+            key.public_key_jwk,
+            key.signer_principal_digest,
+            key.signer_workload_id,
+          ];
         }
       }
       const identityResults = [];
@@ -412,12 +416,12 @@ export async function checkPackage() {
         }
         identityResults.push(result);
       }
-      assert.equal(identityResults.length, 62);
-      assert.equal(new Set(identityResults.map((item) => item.vector_id)).size, 62);
+      assert.equal(identityResults.length, 64);
+      assert.equal(new Set(identityResults.map((item) => item.vector_id)).size, 64);
       const identityAccepted = identityResults.filter((item) => item.accepted).length;
       const identityRejected = identityResults.length - identityAccepted;
-      assert.equal(identityAccepted, 13);
-      assert.equal(identityRejected, 49);
+      assert.equal(identityAccepted, 14);
+      assert.equal(identityRejected, 50);
       const delegationVector = identityDocument.vectors.find(
         (vector) => vector.vector_id === "identity.delegation.accept.two-hop",
       );

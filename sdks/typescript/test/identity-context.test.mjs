@@ -43,7 +43,9 @@ class DelegationTrust {
 
   getDelegationProofKey(kid, context) {
     assert.equal(context.effectiveNow.getTime(), NOW.getTime());
-    return [structuredClone(PUBLIC_JWK), this.signers[kid]];
+    const signer = this.signers[kid];
+    assert.ok(signer);
+    return [structuredClone(PUBLIC_JWK), signer.principal, signer.workload];
   }
 }
 
@@ -234,8 +236,14 @@ function delegationChain() {
       { delegation_id: "delegation-leaf", delegation_revision: "5", state: "ACTIVE" },
     ],
     trust: new DelegationTrust({
-      "delegation-root-test1": rootPrincipal,
-      "delegation-child-test1": firstDelegate,
+      "delegation-root-test1": {
+        principal: rootPrincipal,
+        workload: "workload-root-authority",
+      },
+      "delegation-child-test1": {
+        principal: firstDelegate,
+        workload: "workload-audit",
+      },
     }),
   };
 }
@@ -432,4 +440,67 @@ test("current delegation state distinguishes malformed revisions and enum values
     principalBindings: bindings,
     effectiveNow: NOW,
   }));
+});
+
+test("root trust identities require canonical principal and workload formats", () => {
+  const { grants, bindings, states, trust } = delegationChain();
+  for (const [field, value] of [
+    ["principal", "not-a-sha256-digest"],
+    ["workload", "Bad.Workload"],
+  ]) {
+    const signers = structuredClone(trust.signers);
+    signers["delegation-root-test1"][field] = value;
+    assertContractError(() => validateDelegationChain(grants, {
+      trustView: new DelegationTrust(signers),
+      expectedAudiences: [AUDIENCE],
+      currentStates: states,
+      principalBindings: bindings,
+      effectiveNow: NOW,
+    }));
+  }
+});
+
+test("every child proof binds the parent delegate workload", () => {
+  const { grants, bindings, states } = delegationChain();
+  const childBody = Object.fromEntries(
+    Object.entries(grants[1]).filter(([key]) => key !== "grant_digest" && key !== "proofs"),
+  );
+  const alternate = signDelegation(childBody, {
+    privateKeyJwk: PRIVATE_JWK,
+    kid: "delegation-child-second-test1",
+    typ: "omni-foundation-delegation-grant+jws",
+  });
+  const multiple = {
+    ...grants[1],
+    proofs: [grants[1].proofs[0], alternate.proofs[0]],
+  };
+  const trust = (secondWorkload) => new DelegationTrust({
+    "delegation-root-test1": {
+      principal: principalContextDigest(principal()),
+      workload: "workload-root-authority",
+    },
+    "delegation-child-test1": {
+      principal: `sha256:${"2".repeat(64)}`,
+      workload: "workload-audit",
+    },
+    "delegation-child-second-test1": {
+      principal: `sha256:${"2".repeat(64)}`,
+      workload: secondWorkload,
+    },
+  });
+  const options = (trustView) => ({
+    trustView,
+    expectedAudiences: [AUDIENCE],
+    currentStates: states,
+    principalBindings: bindings,
+    effectiveNow: NOW,
+  });
+  assert.equal(
+    validateDelegationChain([grants[0], multiple], options(trust("workload-audit"))).projection.remaining_depth,
+    1,
+  );
+  assertContractError(
+    () => validateDelegationChain([grants[0], multiple], options(trust("workload-other"))),
+    "integrity_error",
+  );
 });

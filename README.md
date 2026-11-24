@@ -16,9 +16,9 @@ system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权�
 - [L0 conformance](conformance/README.md)：按 catalog source/operation 路由，比较 Python、TypeScript 与 source expected 三方结果，并验证 wheel、sdist 和 npm tarball 的内容及隔离安装。
 - [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts、S02 初始全集与 S03 身份上下文补齐、无数据迁移的前提和未覆盖边界。
 
-当前 catalog identity 为 `sha256:24f68fd533bfd784b8b04b50ed2a179cd8a4e1fc7418c4ee26d2132f61c0ffa2`，catalog 文件 SHA-256 为 `sha256:723f85777a1000458a71384c9a0998f367a5824c3823b3b8a137ee0b86a036f8`，OpenAPI SHA-256 为 `sha256:a1adaccb6946eae0f2c480c58c145a57349e602bb006ac9ca17467b13fc02a90`。
+当前 catalog identity 为 `sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5`，catalog 文件 SHA-256 为 `sha256:1ddbe938a7a4c109c3bf66cf3827aea906af09ef07ed4124fac7e65a86686277`，OpenAPI SHA-256 为 `sha256:b25f55c62e5e9db8f3be98cf7163c89b2c55eed35dfa2ed267b69f66b590812c`。
 
-按当前机器源复算，八份向量合计 335 条，包含 81 accepted 和 254 rejected。历史六文件保持 170 条（41/129），其中 RegistrationFacts 为 25 条（7/18）；S02 Manifest/Resource/Action/URN 为 103 条（27/76）；S03 身份上下文为 62 条（13/49）。S03 覆盖稳定 `principal_digest`、完整 `execution_context_digest`、Principal/Execution/ActorContext 闭合投影、ActorAssertion body-only 签名与验签后 reference 单向合成、ExternalSubject、DelegationGrant proof 与 root→leaf 结构衰减/撤销。session、delegation 和角色变化不能改变 principal；issuer、实际 key thumbprint、assertion digest/reference 任一错绑、原始凭证或重复身份副本、委托扩权、断链和 digest 错配均拒绝。Manifest 校验继续固定 module namespace 与事件同域、EventSchema 属性位置和 full-segment 文法、严格三位毫秒 UTC、reader minor/feature 兼容、Foundation action 最低风险、重复签名 `kid`、可选/重复 key thumbprint 和 Hook 冲突；JWS header 仅接受已注册 `crit:["b64"]` 与 `b64:true`，拒绝 `b64:false` 和未知 crit。RegistrationFacts 的 Manifest 四态均可读取，只有 Manifest/workload 双方 ACTIVE 可执行；workload 三态不变。三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并执行历史回归、全部 103 条 Manifest 与全部 62 条身份向量。以上范围只证明所记录契约与制品的 L0 行为，不构成真实服务、生产互操作或准入证明。
+按当前机器源复算，八份向量合计 337 条，包含 82 accepted 和 255 rejected。历史六文件保持 170 条（41/129），其中 RegistrationFacts 为 25 条（7/18）；S02 Manifest/Resource/Action/URN 为 103 条（27/76）；S03 身份上下文为 64 条（14/50）。S03 覆盖稳定 `principal_digest`、完整 `execution_context_digest`、Principal/Execution/ActorContext 闭合投影、ActorAssertion body-only 签名与验签后 reference 单向合成、ExternalSubject、DelegationGrant proof（public key、signer principal、实际 signer workload）与 root→leaf 结构衰减/撤销；非根 child 的每个 proof workload 必须等于父 grant 的 delegate_workload_id。session、delegation 和角色变化不能改变 principal；issuer、实际 key thumbprint、assertion digest/reference 任一错绑、原始凭证或重复身份副本、委托扩权、断链和 digest 错配均拒绝。Manifest 校验继续固定 module namespace 与事件同域、EventSchema 属性位置和 full-segment 文法、严格三位毫秒 UTC、reader minor/feature 兼容、Foundation action 最低风险、重复签名 `kid`、可选/重复 key thumbprint 和 Hook 冲突；JWS header 仅接受已注册 `crit:["b64"]` 与 `b64:true`，拒绝 `b64:false` 和未知 crit。RegistrationFacts 的 Manifest 四态均可读取，只有 Manifest/workload 双方 ACTIVE 可执行；workload 三态不变。三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并执行历史回归、全部 103 条 Manifest 与全部 64 条身份向量。以上范围只证明所记录契约与制品的 L0 行为，不构成真实服务、生产互操作或准入证明。
 
 当前未发布正式版本。Python 和 TypeScript 命令构建的是本地产物，TypeScript 包仍标记为 `private`。Envelope/AuthorizationScope/Policy/Trust/Fence/HTTP 实装、真实 IdP/Foundation/RegistrationFacts/Fence/Core、生产 TrustBundle/bootstrap 与真实密钥管理、当前身份/委托撤销存储、`registration_revision` 首次分配值及并发/恢复分配规则、生产消费者、完整 L2/L3、生产部署、安全、性能、灾备、供应链发布、生产准入和 GA 均为 **UNCOVERED**。S03 的 `PolicyExpr`/`DataScope` 约束只接受 null，完整缩权语义留给 S05；独立 `SERVER_SESSION` principal 形态也未在本片提供。
 
@@ -110,7 +110,7 @@ bash conformance/run-l0.sh
 bash conformance/check-isolation.sh
 ```
 
-两个入口默认在操作系统临时目录重新构建三种制品。L0 执行当前 335 条向量（81/254），其中历史 170 条、RegistrationFacts 25 条、Manifest 103 条、身份上下文 62 条；三个隔离消费者分别执行历史回归、全部 Manifest 与全部身份上下文向量。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；详细路由、报告和显式制品参数见 [conformance/README.md](conformance/README.md)。
+两个入口默认在操作系统临时目录重新构建三种制品。L0 执行当前 337 条向量（82/255），其中历史 170 条、RegistrationFacts 25 条、Manifest 103 条、身份上下文 64 条；三个隔离消费者分别执行历史回归、全部 Manifest 与全部身份上下文向量。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；详细路由、报告和显式制品参数见 [conformance/README.md](conformance/README.md)。
 
 CI 对上述 docs、contract、Python、TypeScript 和 conformance 五类检查分别提供真实信号。五类检查全绿和非作者独立审查是项目合并约定，不代表 GitHub branch protection 已配置，平台边界见 [docs/governance.md](docs/governance.md)。
 

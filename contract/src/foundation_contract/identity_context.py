@@ -58,11 +58,11 @@ class ActorAssertionTrustView(Protocol):
 
 
 class DelegationProofTrustView(Protocol):
-    """Local proof-key lookup that also binds a key to the expected grantor principal."""
+    """Resolve a proof key with its independently verified principal and workload."""
 
     def get_delegation_proof_key(
         self, kid: str, *, issuer: str, effective_now: datetime
-    ) -> tuple[Mapping[str, str], str]: ...
+    ) -> tuple[Mapping[str, str], str, str]: ...
 
 
 @dataclass(frozen=True)
@@ -544,13 +544,14 @@ def _verify_grant_proofs(
     trust_view: DelegationProofTrustView,
     effective_now: datetime,
     catalog_path: Path | None,
-) -> None:
+) -> set[str]:
     domain = _catalog(catalog_path)["delegation_grant_digest_domain"]
     expected_payload = canonicalize(
         _normalize({key: value for key, value in grant.items() if key not in {"grant_digest", "proofs"}})
     )
     kids: set[str] = set()
     signer_principals: set[str] = set()
+    signer_workloads: set[str] = set()
     for signature in grant["proofs"]:
         header_segment, payload_segment, signature_segment = _segments(signature)
         header = _protected_header(header_segment, domain)
@@ -561,15 +562,21 @@ def _verify_grant_proofs(
         decoded_signature = _decode_base64url(signature_segment, "signature")
         if len(decoded_signature) != 64:
             raise _invalid("DelegationGrant proof signature must contain 64 bytes")
-        public_key, signer_principal = trust_view.get_delegation_proof_key(
+        public_key, signer_principal, signer_workload = trust_view.get_delegation_proof_key(
             header["kid"], issuer=grant["issuer"], effective_now=effective_now
         )
+        if not isinstance(signer_principal, str) or not DIGEST.fullmatch(signer_principal):
+            raise _invalid("DelegationGrant proof trust returned an invalid signer principal")
+        if not isinstance(signer_workload, str) or not ID.fullmatch(signer_workload):
+            raise _invalid("DelegationGrant proof trust returned an invalid signer workload")
         verified = _verify_one(header_segment, payload_segment, signature_segment, header, payload, decoded_signature, public_key)
         if verified != expected_payload:
             raise _invalid("DelegationGrant proof does not cover the exact grant body", "integrity_error")
         signer_principals.add(signer_principal)
+        signer_workloads.add(signer_workload)
     if signer_principals != {grant["grantor_principal_digest"]}:
         raise _invalid("DelegationGrant proof signer does not match grantor principal", "integrity_error")
+    return signer_workloads
 
 
 def validate_delegation_chain(
@@ -599,7 +606,7 @@ def validate_delegation_chain(
         _check_revision(grant["identity_revision"])
         _check_revision(grant["policy_revision"])
         digest = delegation_grant_digest(grant, catalog_path=catalog_path)
-        _verify_grant_proofs(grant, trust_view, effective_now, catalog_path)
+        signer_workloads = _verify_grant_proofs(grant, trust_view, effective_now, catalog_path)
         if grant["delegation_id"] in ids:
             raise _invalid("DelegationChain contains a cycle or duplicate delegation id")
         ids.add(grant["delegation_id"])
@@ -607,6 +614,11 @@ def validate_delegation_chain(
             raise _invalid("DelegationChain root parent must be null")
         if index > 0 and grant["parent_delegation_id"] != parsed[-1]["delegation_id"]:
             raise _invalid("DelegationChain parent link is broken")
+        if index > 0 and signer_workloads != {parsed[-1]["delegate_workload_id"]}:
+            raise _invalid(
+                "DelegationGrant proof signer workload does not match parent delegate_workload_id",
+                "integrity_error",
+            )
         if index > 0 and parsed[-1]["delegate_workload_id"] == grant["delegate_workload_id"]:
             raise _invalid("DelegationChain hop must delegate to a different workload")
         chain_root = parsed[0] if parsed else grant

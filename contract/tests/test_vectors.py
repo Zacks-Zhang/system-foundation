@@ -125,7 +125,11 @@ def _run_vector(vector: dict, vectors: dict) -> None:
                 entry = trust["keys"][kid]
                 if entry["issuer"] != issuer:
                     raise ContractError("unauthenticated", "delegation issuer is not registered")
-                return entry["public_key_jwk"], entry["signer_principal_digest"]
+                return (
+                    entry["public_key_jwk"],
+                    entry["signer_principal_digest"],
+                    entry["signer_workload_id"],
+                )
 
         def run():
             return validate_delegation_chain(

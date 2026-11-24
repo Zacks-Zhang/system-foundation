@@ -1,6 +1,6 @@
 {
   "artifact_type": "foundation-contract-vectors",
-  "catalog_digest": "sha256:24f68fd533bfd784b8b04b50ed2a179cd8a4e1fc7418c4ee26d2132f61c0ffa2",
+  "catalog_digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
   "contract_version": "1.0",
   "production_trust_bundle": "UNCOVERED",
   "source_id": "vectors.identity-context.v1",
@@ -1726,7 +1726,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -1735,7 +1736,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -1745,6 +1747,334 @@
       "operation": "delegation_validate",
       "provenance": "wire-contract.md:539-604 two-hop attenuation, actual proof keys and ordered state references",
       "vector_id": "identity.delegation.accept.two-hop"
+    },
+    {
+      "expected": {
+        "accepted": true,
+        "canonical_hex": "5b227368613235363a33613861306632626237323964633365653932623962656363616532633530663538386462303039633731386263653435323330363865623730623734663561222c227368613235363a38306563666166653537353938346161333438393930633332353665353161396133313736623331303261613438356231653332653264303035393432666661225d",
+        "chain_digest": "sha256:d1c91e9137be9497992011a7fe4be5716fa400a3ab9b01bc9a19fa142e25b023",
+        "chain_refs": [
+          {
+            "delegation_id": "delegation-root",
+            "delegation_revision": "4",
+            "state": "ACTIVE"
+          },
+          {
+            "delegation_id": "delegation-leaf",
+            "delegation_revision": "5",
+            "state": "ACTIVE"
+          }
+        ],
+        "digest": "sha256:d1c91e9137be9497992011a7fe4be5716fa400a3ab9b01bc9a19fa142e25b023",
+        "error_code": null,
+        "remaining_depth": 1
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "current_states": [
+          {
+            "delegation_id": "delegation-root",
+            "delegation_revision": "4",
+            "state": "ACTIVE"
+          },
+          {
+            "delegation_id": "delegation-leaf",
+            "delegation_revision": "5",
+            "state": "ACTIVE"
+          }
+        ],
+        "effective_now": "2026-01-01T00:00:10.000Z",
+        "expected_audiences": [
+          "https://api.example.test/foundation"
+        ],
+        "grants": [
+          {
+            "allowed_actions": [
+              "urn:omni:action:foundation:read",
+              "urn:omni:action:foundation:list"
+            ],
+            "allowed_resource_types": [
+              "urn:omni:resource:acme.report:report"
+            ],
+            "audience": [
+              "https://api.example.test/foundation"
+            ],
+            "caller_id": "caller-web",
+            "contract_version": "1.0",
+            "data_scope": null,
+            "data_scope_digest": null,
+            "delegate_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "delegate_workload_id": "workload-audit",
+            "delegation_id": "delegation-root",
+            "expires_at": "2026-01-01T00:02:00.000Z",
+            "field_projection": {
+              "fields": [
+                "id",
+                "title"
+              ]
+            },
+            "field_projection_digest": "sha256:51b17b92d814c870c3acb5c01324792ebed3c546bc9d2b844b9c2ac0c8b041df",
+            "grant_digest": "sha256:3a8a0f2bb729dc3ee92b9beccae2c50f588db009c718bce4523068eb70b74f5a",
+            "grantor_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+            "identity_revision": "11",
+            "issuer": "https://issuer.actor.example.test",
+            "max_remaining_depth": 2,
+            "not_before": "2026-01-01T00:00:00.000Z",
+            "parent_delegation_id": null,
+            "policy_revision": "9",
+            "proofs": [
+              "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmRlbGVnYXRpb24tZ3JhbnQudjEiLCJraWQiOiJkZWxlZ2F0aW9uLXJvb3QtdGVzdDEiLCJ0eXAiOiJvbW5pLWZvdW5kYXRpb24tZGVsZWdhdGlvbi1ncmFudCtqd3MifQ.eyJhbGxvd2VkX2FjdGlvbnMiOlsidXJuOm9tbmk6YWN0aW9uOmZvdW5kYXRpb246bGlzdCIsInVybjpvbW5pOmFjdGlvbjpmb3VuZGF0aW9uOnJlYWQiXSwiYWxsb3dlZF9yZXNvdXJjZV90eXBlcyI6WyJ1cm46b21uaTpyZXNvdXJjZTphY21lLnJlcG9ydDpyZXBvcnQiXSwiYXVkaWVuY2UiOlsiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L2ZvdW5kYXRpb24iXSwiY2FsbGVyX2lkIjoiY2FsbGVyLXdlYiIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkYXRhX3Njb3BlIjpudWxsLCJkYXRhX3Njb3BlX2RpZ2VzdCI6bnVsbCwiZGVsZWdhdGVfcHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwiZGVsZWdhdGVfd29ya2xvYWRfaWQiOiJ3b3JrbG9hZC1hdWRpdCIsImRlbGVnYXRpb25faWQiOiJkZWxlZ2F0aW9uLXJvb3QiLCJleHBpcmVzX2F0IjoiMjAyNi0wMS0wMVQwMDowMjowMC4wMDBaIiwiZmllbGRfcHJvamVjdGlvbiI6eyJmaWVsZHMiOlsiaWQiLCJ0aXRsZSJdfSwiZmllbGRfcHJvamVjdGlvbl9kaWdlc3QiOiJzaGEyNTY6NTFiMTdiOTJkODE0Yzg3MGMzYWNiNWMwMTMyNDc5MmViZWQzYzU0NmJjOWQyYjg0NGI5YzJhYzBjOGIwNDFkZiIsImdyYW50b3JfcHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1Njo1NDhjOTNmYWFlMmZmNTkxZjNhYmIzMzhiYzgzMTIxZTkwYWVjYjMwYjJlZmU0ZmIzYzVjMDg5MTUyMjU1NjY3IiwiaWRlbnRpdHlfcmV2aXNpb24iOiIxMSIsImlzc3VlciI6Imh0dHBzOi8vaXNzdWVyLmFjdG9yLmV4YW1wbGUudGVzdCIsIm1heF9yZW1haW5pbmdfZGVwdGgiOjIsIm5vdF9iZWZvcmUiOiIyMDI2LTAxLTAxVDAwOjAwOjAwLjAwMFoiLCJwYXJlbnRfZGVsZWdhdGlvbl9pZCI6bnVsbCwicG9saWN5X3JldmlzaW9uIjoiOSIsInJlc291cmNlX2NvbnN0cmFpbnRzIjpudWxsLCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uZGVsZWdhdGlvbi1ncmFudC52MSIsInRlbmFudF9pZCI6InRlbmFudC1hIn0.Ydde0ZNywuONJeu_RKTiakHh12lQEU_GT9qwCl_RWgRCGKRn3LpiYtfVoXyzTTDdl_9lXvPVMNHp4s7RaCOZCw"
+            ],
+            "resource_constraints": null,
+            "schema": "omni.foundation.delegation-grant.v1",
+            "tenant_id": "tenant-a"
+          },
+          {
+            "allowed_actions": [
+              "urn:omni:action:foundation:read"
+            ],
+            "allowed_resource_types": [
+              "urn:omni:resource:acme.report:report"
+            ],
+            "audience": [
+              "https://api.example.test/foundation"
+            ],
+            "caller_id": "caller-web",
+            "contract_version": "1.0",
+            "data_scope": null,
+            "data_scope_digest": null,
+            "delegate_principal_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "delegate_workload_id": "workload-worker",
+            "delegation_id": "delegation-leaf",
+            "expires_at": "2026-01-01T00:02:00.000Z",
+            "field_projection": {
+              "fields": [
+                "id"
+              ]
+            },
+            "field_projection_digest": "sha256:e8ff09eb2a67c6d1e10ed8e96c437a3c37749d6d520a55fa20b5c5294f046659",
+            "grant_digest": "sha256:80ecfafe575984aa348990c3256e51a9a3176b3102aa485b1e32e2d005942ffa",
+            "grantor_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "identity_revision": "11",
+            "issuer": "https://issuer.audit.example.test",
+            "max_remaining_depth": 1,
+            "not_before": "2026-01-01T00:00:00.000Z",
+            "parent_delegation_id": "delegation-root",
+            "policy_revision": "9",
+            "proofs": [
+              "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmRlbGVnYXRpb24tZ3JhbnQudjEiLCJraWQiOiJkZWxlZ2F0aW9uLWNoaWxkLWF1ZGl0LXRlc3QxIiwidHlwIjoib21uaS1mb3VuZGF0aW9uLWRlbGVnYXRpb24tZ3JhbnQrandzIn0.eyJhbGxvd2VkX2FjdGlvbnMiOlsidXJuOm9tbmk6YWN0aW9uOmZvdW5kYXRpb246cmVhZCJdLCJhbGxvd2VkX3Jlc291cmNlX3R5cGVzIjpbInVybjpvbW5pOnJlc291cmNlOmFjbWUucmVwb3J0OnJlcG9ydCJdLCJhdWRpZW5jZSI6WyJodHRwczovL2FwaS5leGFtcGxlLnRlc3QvZm91bmRhdGlvbiJdLCJjYWxsZXJfaWQiOiJjYWxsZXItd2ViIiwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImRhdGFfc2NvcGUiOm51bGwsImRhdGFfc2NvcGVfZGlnZXN0IjpudWxsLCJkZWxlZ2F0ZV9wcmluY2lwYWxfZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMiLCJkZWxlZ2F0ZV93b3JrbG9hZF9pZCI6Indvcmtsb2FkLXdvcmtlciIsImRlbGVnYXRpb25faWQiOiJkZWxlZ2F0aW9uLWxlYWYiLCJleHBpcmVzX2F0IjoiMjAyNi0wMS0wMVQwMDowMjowMC4wMDBaIiwiZmllbGRfcHJvamVjdGlvbiI6eyJmaWVsZHMiOlsiaWQiXX0sImZpZWxkX3Byb2plY3Rpb25fZGlnZXN0Ijoic2hhMjU2OmU4ZmYwOWViMmE2N2M2ZDFlMTBlZDhlOTZjNDM3YTNjMzc3NDlkNmQ1MjBhNTVmYTIwYjVjNTI5NGYwNDY2NTkiLCJncmFudG9yX3ByaW5jaXBhbF9kaWdlc3QiOiJzaGEyNTY6MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMiIsImlkZW50aXR5X3JldmlzaW9uIjoiMTEiLCJpc3N1ZXIiOiJodHRwczovL2lzc3Vlci5hdWRpdC5leGFtcGxlLnRlc3QiLCJtYXhfcmVtYWluaW5nX2RlcHRoIjoxLCJub3RfYmVmb3JlIjoiMjAyNi0wMS0wMVQwMDowMDowMC4wMDBaIiwicGFyZW50X2RlbGVnYXRpb25faWQiOiJkZWxlZ2F0aW9uLXJvb3QiLCJwb2xpY3lfcmV2aXNpb24iOiI5IiwicmVzb3VyY2VfY29uc3RyYWludHMiOm51bGwsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5kZWxlZ2F0aW9uLWdyYW50LnYxIiwidGVuYW50X2lkIjoidGVuYW50LWEifQ.TQ3BKLpLz_wyKFfsyT2fXRGm2PXeVNK6vx8uRgNeKWC27_3dpA_nmt0yDnrZL3DFgT3s1ig3WtqoqFaLasX1Dw"
+            ],
+            "resource_constraints": null,
+            "schema": "omni.foundation.delegation-grant.v1",
+            "tenant_id": "tenant-a"
+          }
+        ],
+        "principal_bindings": {
+          "sha256:2222222222222222222222222222222222222222222222222222222222222222": {
+            "actor_kind": "END_USER",
+            "end_user_binding_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+          },
+          "sha256:3333333333333333333333333333333333333333333333333333333333333333": {
+            "actor_kind": "END_USER",
+            "end_user_binding_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+          },
+          "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667": {
+            "actor_kind": "END_USER",
+            "end_user_binding_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+          }
+        },
+        "test_only_proof_trust": {
+          "keys": {
+            "delegation-child-audit-test1": {
+              "issuer": "https://issuer.audit.example.test",
+              "public_key_jwk": {
+                "crv": "Ed25519",
+                "kty": "OKP",
+                "x": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg"
+              },
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
+            },
+            "delegation-root-test1": {
+              "issuer": "https://issuer.actor.example.test",
+              "public_key_jwk": {
+                "crv": "Ed25519",
+                "kty": "OKP",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              },
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
+            }
+          },
+          "test_only": true,
+          "warning": "Local proof verification fixture only; not a production TrustBundle."
+        }
+      },
+      "operation": "delegation_validate",
+      "provenance": "wire-contract.md:585,603 child signer workload equals parent delegate_workload_id even when a different registered issuer/key signs it",
+      "vector_id": "identity.delegation.accept.same-workload-new-key"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "current_states": [
+          {
+            "delegation_id": "delegation-root",
+            "delegation_revision": "4",
+            "state": "ACTIVE"
+          },
+          {
+            "delegation_id": "delegation-leaf",
+            "delegation_revision": "5",
+            "state": "ACTIVE"
+          }
+        ],
+        "effective_now": "2026-01-01T00:00:10.000Z",
+        "expected_audiences": [
+          "https://api.example.test/foundation"
+        ],
+        "grants": [
+          {
+            "allowed_actions": [
+              "urn:omni:action:foundation:read",
+              "urn:omni:action:foundation:list"
+            ],
+            "allowed_resource_types": [
+              "urn:omni:resource:acme.report:report"
+            ],
+            "audience": [
+              "https://api.example.test/foundation"
+            ],
+            "caller_id": "caller-web",
+            "contract_version": "1.0",
+            "data_scope": null,
+            "data_scope_digest": null,
+            "delegate_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "delegate_workload_id": "workload-audit",
+            "delegation_id": "delegation-root",
+            "expires_at": "2026-01-01T00:02:00.000Z",
+            "field_projection": {
+              "fields": [
+                "id",
+                "title"
+              ]
+            },
+            "field_projection_digest": "sha256:51b17b92d814c870c3acb5c01324792ebed3c546bc9d2b844b9c2ac0c8b041df",
+            "grant_digest": "sha256:3a8a0f2bb729dc3ee92b9beccae2c50f588db009c718bce4523068eb70b74f5a",
+            "grantor_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+            "identity_revision": "11",
+            "issuer": "https://issuer.actor.example.test",
+            "max_remaining_depth": 2,
+            "not_before": "2026-01-01T00:00:00.000Z",
+            "parent_delegation_id": null,
+            "policy_revision": "9",
+            "proofs": [
+              "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmRlbGVnYXRpb24tZ3JhbnQudjEiLCJraWQiOiJkZWxlZ2F0aW9uLXJvb3QtdGVzdDEiLCJ0eXAiOiJvbW5pLWZvdW5kYXRpb24tZGVsZWdhdGlvbi1ncmFudCtqd3MifQ.eyJhbGxvd2VkX2FjdGlvbnMiOlsidXJuOm9tbmk6YWN0aW9uOmZvdW5kYXRpb246bGlzdCIsInVybjpvbW5pOmFjdGlvbjpmb3VuZGF0aW9uOnJlYWQiXSwiYWxsb3dlZF9yZXNvdXJjZV90eXBlcyI6WyJ1cm46b21uaTpyZXNvdXJjZTphY21lLnJlcG9ydDpyZXBvcnQiXSwiYXVkaWVuY2UiOlsiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L2ZvdW5kYXRpb24iXSwiY2FsbGVyX2lkIjoiY2FsbGVyLXdlYiIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkYXRhX3Njb3BlIjpudWxsLCJkYXRhX3Njb3BlX2RpZ2VzdCI6bnVsbCwiZGVsZWdhdGVfcHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwiZGVsZWdhdGVfd29ya2xvYWRfaWQiOiJ3b3JrbG9hZC1hdWRpdCIsImRlbGVnYXRpb25faWQiOiJkZWxlZ2F0aW9uLXJvb3QiLCJleHBpcmVzX2F0IjoiMjAyNi0wMS0wMVQwMDowMjowMC4wMDBaIiwiZmllbGRfcHJvamVjdGlvbiI6eyJmaWVsZHMiOlsiaWQiLCJ0aXRsZSJdfSwiZmllbGRfcHJvamVjdGlvbl9kaWdlc3QiOiJzaGEyNTY6NTFiMTdiOTJkODE0Yzg3MGMzYWNiNWMwMTMyNDc5MmViZWQzYzU0NmJjOWQyYjg0NGI5YzJhYzBjOGIwNDFkZiIsImdyYW50b3JfcHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1Njo1NDhjOTNmYWFlMmZmNTkxZjNhYmIzMzhiYzgzMTIxZTkwYWVjYjMwYjJlZmU0ZmIzYzVjMDg5MTUyMjU1NjY3IiwiaWRlbnRpdHlfcmV2aXNpb24iOiIxMSIsImlzc3VlciI6Imh0dHBzOi8vaXNzdWVyLmFjdG9yLmV4YW1wbGUudGVzdCIsIm1heF9yZW1haW5pbmdfZGVwdGgiOjIsIm5vdF9iZWZvcmUiOiIyMDI2LTAxLTAxVDAwOjAwOjAwLjAwMFoiLCJwYXJlbnRfZGVsZWdhdGlvbl9pZCI6bnVsbCwicG9saWN5X3JldmlzaW9uIjoiOSIsInJlc291cmNlX2NvbnN0cmFpbnRzIjpudWxsLCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uZGVsZWdhdGlvbi1ncmFudC52MSIsInRlbmFudF9pZCI6InRlbmFudC1hIn0.Ydde0ZNywuONJeu_RKTiakHh12lQEU_GT9qwCl_RWgRCGKRn3LpiYtfVoXyzTTDdl_9lXvPVMNHp4s7RaCOZCw"
+            ],
+            "resource_constraints": null,
+            "schema": "omni.foundation.delegation-grant.v1",
+            "tenant_id": "tenant-a"
+          },
+          {
+            "allowed_actions": [
+              "urn:omni:action:foundation:read"
+            ],
+            "allowed_resource_types": [
+              "urn:omni:resource:acme.report:report"
+            ],
+            "audience": [
+              "https://api.example.test/foundation"
+            ],
+            "caller_id": "caller-web",
+            "contract_version": "1.0",
+            "data_scope": null,
+            "data_scope_digest": null,
+            "delegate_principal_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "delegate_workload_id": "workload-worker",
+            "delegation_id": "delegation-leaf",
+            "expires_at": "2026-01-01T00:02:00.000Z",
+            "field_projection": {
+              "fields": [
+                "id"
+              ]
+            },
+            "field_projection_digest": "sha256:e8ff09eb2a67c6d1e10ed8e96c437a3c37749d6d520a55fa20b5c5294f046659",
+            "grant_digest": "sha256:80ecfafe575984aa348990c3256e51a9a3176b3102aa485b1e32e2d005942ffa",
+            "grantor_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "identity_revision": "11",
+            "issuer": "https://issuer.audit.example.test",
+            "max_remaining_depth": 1,
+            "not_before": "2026-01-01T00:00:00.000Z",
+            "parent_delegation_id": "delegation-root",
+            "policy_revision": "9",
+            "proofs": [
+              "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmRlbGVnYXRpb24tZ3JhbnQudjEiLCJraWQiOiJkZWxlZ2F0aW9uLWNoaWxkLWF1ZGl0LXRlc3QxIiwidHlwIjoib21uaS1mb3VuZGF0aW9uLWRlbGVnYXRpb24tZ3JhbnQrandzIn0.eyJhbGxvd2VkX2FjdGlvbnMiOlsidXJuOm9tbmk6YWN0aW9uOmZvdW5kYXRpb246cmVhZCJdLCJhbGxvd2VkX3Jlc291cmNlX3R5cGVzIjpbInVybjpvbW5pOnJlc291cmNlOmFjbWUucmVwb3J0OnJlcG9ydCJdLCJhdWRpZW5jZSI6WyJodHRwczovL2FwaS5leGFtcGxlLnRlc3QvZm91bmRhdGlvbiJdLCJjYWxsZXJfaWQiOiJjYWxsZXItd2ViIiwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImRhdGFfc2NvcGUiOm51bGwsImRhdGFfc2NvcGVfZGlnZXN0IjpudWxsLCJkZWxlZ2F0ZV9wcmluY2lwYWxfZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMiLCJkZWxlZ2F0ZV93b3JrbG9hZF9pZCI6Indvcmtsb2FkLXdvcmtlciIsImRlbGVnYXRpb25faWQiOiJkZWxlZ2F0aW9uLWxlYWYiLCJleHBpcmVzX2F0IjoiMjAyNi0wMS0wMVQwMDowMjowMC4wMDBaIiwiZmllbGRfcHJvamVjdGlvbiI6eyJmaWVsZHMiOlsiaWQiXX0sImZpZWxkX3Byb2plY3Rpb25fZGlnZXN0Ijoic2hhMjU2OmU4ZmYwOWViMmE2N2M2ZDFlMTBlZDhlOTZjNDM3YTNjMzc3NDlkNmQ1MjBhNTVmYTIwYjVjNTI5NGYwNDY2NTkiLCJncmFudG9yX3ByaW5jaXBhbF9kaWdlc3QiOiJzaGEyNTY6MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMiIsImlkZW50aXR5X3JldmlzaW9uIjoiMTEiLCJpc3N1ZXIiOiJodHRwczovL2lzc3Vlci5hdWRpdC5leGFtcGxlLnRlc3QiLCJtYXhfcmVtYWluaW5nX2RlcHRoIjoxLCJub3RfYmVmb3JlIjoiMjAyNi0wMS0wMVQwMDowMDowMC4wMDBaIiwicGFyZW50X2RlbGVnYXRpb25faWQiOiJkZWxlZ2F0aW9uLXJvb3QiLCJwb2xpY3lfcmV2aXNpb24iOiI5IiwicmVzb3VyY2VfY29uc3RyYWludHMiOm51bGwsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5kZWxlZ2F0aW9uLWdyYW50LnYxIiwidGVuYW50X2lkIjoidGVuYW50LWEifQ.TQ3BKLpLz_wyKFfsyT2fXRGm2PXeVNK6vx8uRgNeKWC27_3dpA_nmt0yDnrZL3DFgT3s1ig3WtqoqFaLasX1Dw"
+            ],
+            "resource_constraints": null,
+            "schema": "omni.foundation.delegation-grant.v1",
+            "tenant_id": "tenant-a"
+          }
+        ],
+        "principal_bindings": {
+          "sha256:2222222222222222222222222222222222222222222222222222222222222222": {
+            "actor_kind": "END_USER",
+            "end_user_binding_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+          },
+          "sha256:3333333333333333333333333333333333333333333333333333333333333333": {
+            "actor_kind": "END_USER",
+            "end_user_binding_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+          },
+          "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667": {
+            "actor_kind": "END_USER",
+            "end_user_binding_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+          }
+        },
+        "test_only_proof_trust": {
+          "keys": {
+            "delegation-child-audit-test1": {
+              "issuer": "https://issuer.audit.example.test",
+              "public_key_jwk": {
+                "crv": "Ed25519",
+                "kty": "OKP",
+                "x": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg"
+              },
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-other"
+            },
+            "delegation-root-test1": {
+              "issuer": "https://issuer.actor.example.test",
+              "public_key_jwk": {
+                "crv": "Ed25519",
+                "kty": "OKP",
+                "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+              },
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
+            }
+          },
+          "test_only": true,
+          "warning": "Local proof verification fixture only; not a production TrustBundle."
+        }
+      },
+      "operation": "delegation_validate",
+      "provenance": "wire-contract.md:585,603 same principal and registered issuer/key cannot splice a child signed by a different workload than the parent delegate_workload_id",
+      "vector_id": "identity.delegation.reject.signer-workload-mismatch"
     },
     {
       "expected": {
@@ -1891,7 +2221,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit-open"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -1900,7 +2231,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -2045,7 +2377,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -2054,7 +2387,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -2199,7 +2533,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -2208,7 +2543,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -2353,7 +2689,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -2362,7 +2699,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -2507,7 +2845,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -2516,7 +2855,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -2661,7 +3001,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -2670,7 +3011,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -2815,7 +3157,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -2824,7 +3167,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -2969,7 +3313,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -2978,7 +3323,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -3123,7 +3469,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -3132,7 +3479,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -3273,7 +3621,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -3282,7 +3631,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -3428,7 +3778,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -3437,7 +3788,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -3582,7 +3934,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -3591,7 +3944,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -3736,7 +4090,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -3745,7 +4100,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -3890,7 +4246,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -3899,7 +4256,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -4044,7 +4402,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -4053,7 +4412,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -4201,7 +4561,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -4210,7 +4571,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -4355,7 +4717,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -4364,7 +4727,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -4509,7 +4873,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -4518,7 +4883,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -4813,7 +5179,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -4822,7 +5189,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -4967,7 +5335,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -4976,7 +5345,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -5117,7 +5487,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -5126,7 +5497,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -5269,7 +5641,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -5278,7 +5651,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -5421,7 +5795,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -5430,7 +5805,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,
@@ -5575,7 +5951,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+              "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "signer_workload_id": "workload-audit"
             },
             "delegation-root-test1": {
               "issuer": "https://issuer.actor.example.test",
@@ -5584,7 +5961,8 @@
                 "kty": "OKP",
                 "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
               },
-              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667"
+              "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "signer_workload_id": "workload-root-authority"
             }
           },
           "test_only": true,

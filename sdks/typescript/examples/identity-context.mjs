@@ -34,7 +34,8 @@ class LocalDelegationTrust {
   }
 
   getDelegationProofKey(kid) {
-    return [structuredClone(publicKeyJwk), this.signers[kid]];
+    const signer = this.signers[kid];
+    return [structuredClone(publicKeyJwk), signer.principal, signer.workload];
   }
 }
 
@@ -186,8 +187,14 @@ const child = signDelegation(childBody, {
 const bindingDigest = `sha256:${"4".repeat(64)}`;
 const delegation = validateDelegationChain([root, child], {
   trustView: new LocalDelegationTrust({
-    "delegation-root-test1": principalDigest,
-    "delegation-child-test1": rootDelegate,
+    "delegation-root-test1": {
+      principal: principalDigest,
+      workload: "workload-root-authority",
+    },
+    "delegation-child-test1": {
+      principal: rootDelegate,
+      workload: "workload-audit",
+    },
   }),
   expectedAudiences: [audience],
   currentStates: [

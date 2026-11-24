@@ -38,10 +38,10 @@ S03 的语义边界是：
 - Execution digest 覆盖完整 `{schema,contract_version,principal_digest,session,delegation,assertion_reference,identity_revision,identity_epoch,extensions}`，任一字段变化必须改变摘要。
 - ActorAssertion body 只含顶层 `issuer` 与 `AssertionActorContext`；不得含 assertion digest/reference、Execution digest、重复 session/delegation/identity 副本或原始凭证。验签通过后，由实际 JWS `kid` 对应 key 的 RFC 7638 thumbprint、body issuer 和完整 body digest 生成 reference，再合成 ExecutionContext/ActorContext。
 - ExternalSubject 摘要只含 `{issuer,subject}`；`VerificationEvidence` 不复用 assertion digest，也不接收原始 token/cookie/bearer。
-- DelegationGrant 的 issuer/audience/proof 与 grantor principal 交叉绑定；Chain 必须 root→leaf 连续、无环、digest 一致，并且 action/resource/audience/字段投影/时间窗口/depth 只能收缩。当前状态引用由调用方提供，父节点撤销、禁用或过期使整链失效。
+- DelegationGrant 的 issuer/audience/proof 与 grantor principal 交叉绑定；proof trust lookup 同时返回经注册材料验证的实际 signer workload，非根 child 的每个 proof 必须等于 parent `delegate_workload_id`，同一 principal 下的另一 workload 不能拼接下一跳。Chain 必须 root→leaf 连续、无环、digest 一致，并且 action/resource/audience/字段投影/时间窗口/depth 只能收缩。当前状态引用由调用方提供，父节点撤销、禁用或过期使整链失效。
 - S03 不提供独立 `SERVER_SESSION` principal；PolicyExpr/DataScope 字段只接受 null，完整策略/数据范围缩权属于 S05，8.5 FenceEvidence 的独立 verification evidence domain 留后续实现。
 
-当前 catalog identity 为 `sha256:24f68fd533bfd784b8b04b50ed2a179cd8a4e1fc7418c4ee26d2132f61c0ffa2`，catalog 文件 SHA-256 为 `sha256:723f85777a1000458a71384c9a0998f367a5824c3823b3b8a137ee0b86a036f8`，OpenAPI SHA-256 为 `sha256:a1adaccb6946eae0f2c480c58c145a57349e602bb006ac9ca17467b13fc02a90`，identity 向量文件 SHA-256 为 `sha256:da40f5a833fcf46230695e5ac26249df5ae6602dd1175bf03ff3b5ce96328b57`。catalog 包含 37 个 schema、8 个向量文件和 1 个 OpenAPI，共 46 个制品；总向量 335 条（81 accepted / 254 rejected），其中 S03 为 62 条（13 accepted / 49 rejected）。
+当前 catalog identity 为 `sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5`，catalog 文件 SHA-256 为 `sha256:1ddbe938a7a4c109c3bf66cf3827aea906af09ef07ed4124fac7e65a86686277`，OpenAPI SHA-256 为 `sha256:b25f55c62e5e9db8f3be98cf7163c89b2c55eed35dfa2ed267b69f66b590812c`，identity 向量文件 SHA-256 为 `sha256:51120d05001f4c12d59cbe370c40248debb8496231a916934c0f6ab67e74ce4f`。catalog 包含 37 个 schema、8 个向量文件和 1 个 OpenAPI，共 46 个制品；总向量 337 条（82 accepted / 255 rejected），其中 S03 为 64 条（14 accepted / 50 rejected）。
 
 ## 线与执行语义
 
@@ -72,7 +72,7 @@ RegistrationFacts 是只含 `{manifest,workload}` 的闭合对象，不含 `micr
 - 完整 Contract 1.0 读者从初始全集起即必须支持 Manifest 四态；其他对象和 workload 状态语义不变。
 - 新 schema、OpenAPI components、catalog、双语言类型和语言中立向量必须由同一 Wire 机器块及各自固定生成器产生，不得手改生成物。
 
-RegistrationFacts 切片保持 25 条（7 accepted / 18 rejected），并包含在上面的 170 条历史回归中。Python wheel、Python sdist 和 npm tarball 的三个隔离消费者分别执行同一组历史回归、全部 103 条 Manifest 与全部 62 条身份上下文公共 API 向量。
+RegistrationFacts 切片保持 25 条（7 accepted / 18 rejected），并包含在上面的 170 条历史回归中。Python wheel、Python sdist 和 npm tarball 的三个隔离消费者分别执行同一组历史回归、全部 103 条 Manifest 与全部 64 条身份上下文公共 API 向量。
 
 ## 验证与回退
 

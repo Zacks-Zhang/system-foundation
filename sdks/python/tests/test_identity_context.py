@@ -70,15 +70,17 @@ class ActorTrust:
 
 
 class DelegationTrust:
-    def __init__(self, keys: dict[str, tuple[Mapping[str, str], str]]) -> None:
+    def __init__(self, keys: dict[str, tuple[Mapping[str, str], str, str, str]]) -> None:
         self.keys = keys
 
     def get_delegation_proof_key(
         self, kid: str, *, issuer: str, effective_now: datetime
-    ) -> tuple[Mapping[str, str], str]:
+    ) -> tuple[Mapping[str, str], str, str]:
         assert effective_now.tzinfo is not None
-        jwk, principal = self.keys[kid]
-        return _public(jwk), principal
+        jwk, principal, workload, expected_issuer = self.keys[kid]
+        if issuer != expected_issuer:
+            raise ContractError("unauthenticated", "unexpected delegation issuer")
+        return _public(jwk), principal, workload
 
 
 def principal(*, actor_kind: str = "END_USER") -> dict[str, Any]:
@@ -179,6 +181,7 @@ def assertion_body() -> dict[str, Any]:
 
 def grant_body(
     *,
+    issuer: str = "https://issuer.actor.example.test",
     delegation_id: str = "delegation_root",
     parent: str | None = None,
     grantor: str = "sha256:" + "1" * 64,
@@ -197,7 +200,7 @@ def grant_body(
         "caller_id": "caller_example",
         "delegation_id": delegation_id,
         "parent_delegation_id": parent,
-        "issuer": "https://issuer.actor.example.test",
+        "issuer": issuer,
         "grantor_principal_digest": grantor,
         "delegate_workload_id": delegate_workload_id,
         "delegate_principal_digest": delegate,
@@ -438,8 +441,8 @@ def test_delegation_chain_is_ordered_and_can_only_attenuate() -> None:
     checked = validate_delegation_chain(
         [root, child],
         trust_view=DelegationTrust({
-            "root_key": (root_key, "sha256:" + "1" * 64),
-            "child_key": (child_key, "sha256:" + "2" * 64),
+            "root_key": (root_key, "sha256:" + "1" * 64, "wl-root", "https://issuer.actor.example.test"),
+            "child_key": (child_key, "sha256:" + "2" * 64, "wl_worker", "https://issuer.actor.example.test"),
         }),
         expected_audiences=["https://receiver.example.com"],
         current_states=states,
@@ -453,14 +456,135 @@ def test_delegation_chain_is_ordered_and_can_only_attenuate() -> None:
         validate_delegation_chain(
             [root, child],
             trust_view=DelegationTrust({
-                "root_key": (root_key, "sha256:" + "1" * 64),
-                "child_key": (child_key, "sha256:" + "2" * 64),
+                "root_key": (root_key, "sha256:" + "1" * 64, "wl-root", "https://issuer.actor.example.test"),
+                "child_key": (child_key, "sha256:" + "2" * 64, "wl_worker", "https://issuer.actor.example.test"),
             }),
             expected_audiences=["https://receiver.example.com"],
             current_states=list(reversed(states)),
             principal_bindings=bindings,
             effective_now=NOW,
         )
+
+
+def test_child_proofs_bind_parent_workload_and_all_signer_material() -> None:
+    root_key = _private_jwk()
+    child_key = _private_jwk()
+    alternate_key = _private_jwk()
+    root = sign_delegation_grant(
+        grant_body(), private_key_jwk=root_key, kid="root_key", typ="omni-delegation-grant+jwt"
+    )
+    child_body = grant_body(
+        issuer="https://issuer.child.example.test",
+        delegation_id="delegation_child",
+        parent="delegation_root",
+        grantor="sha256:" + "2" * 64,
+        delegate="sha256:" + "3" * 64,
+        delegate_workload_id="wl_child",
+        depth=1,
+        projection={"fields": ["document_id"]},
+    )
+    child = sign_delegation_grant(
+        child_body,
+        private_key_jwk=child_key,
+        kid="child_key",
+        typ="omni-delegation-grant+jwt",
+    )
+    alternate = sign_delegation_grant(
+        child_body,
+        private_key_jwk=alternate_key,
+        kid="alternate_key",
+        typ="omni-delegation-grant+jwt",
+    )
+    bindings = {
+        "sha256:" + "1" * 64: {"actor_kind": "END_USER", "end_user_binding_digest": END_USER_BINDING},
+        "sha256:" + "2" * 64: {"actor_kind": "END_USER", "end_user_binding_digest": END_USER_BINDING},
+        "sha256:" + "3" * 64: {"actor_kind": "END_USER", "end_user_binding_digest": END_USER_BINDING},
+    }
+    states = [
+        {"delegation_id": "delegation_root", "delegation_revision": "1", "state": "ACTIVE"},
+        {"delegation_id": "delegation_child", "delegation_revision": "2", "state": "ACTIVE"},
+    ]
+    root_trust = (root_key, "sha256:" + "1" * 64, "wl-root", "https://issuer.actor.example.test")
+    positive = DelegationTrust({
+        "root_key": root_trust,
+        "child_key": (child_key, "sha256:" + "2" * 64, "wl_worker", "https://issuer.child.example.test"),
+    })
+    checked = validate_delegation_chain(
+        [root, child],
+        trust_view=positive,
+        expected_audiences=["https://receiver.example.com"],
+        current_states=states,
+        principal_bindings=bindings,
+        effective_now=NOW,
+    )
+    assert checked.projection["chain_refs"] == states
+
+    wrong_workload = DelegationTrust({
+        "root_key": root_trust,
+        "child_key": (child_key, "sha256:" + "2" * 64, "wl-imposter", "https://issuer.child.example.test"),
+    })
+    with pytest.raises(ContractError) as caught:
+        validate_delegation_chain(
+            [root, child],
+            trust_view=wrong_workload,
+            expected_audiences=["https://receiver.example.com"],
+            current_states=states,
+            principal_bindings=bindings,
+            effective_now=NOW,
+        )
+    assert caught.value.error_code == "integrity_error"
+
+    wrong_key = DelegationTrust({
+        "root_key": root_trust,
+        "child_key": (root_key, "sha256:" + "2" * 64, "wl_worker", "https://issuer.child.example.test"),
+    })
+    with pytest.raises(ContractError) as caught:
+        validate_delegation_chain(
+            [root, child],
+            trust_view=wrong_key,
+            expected_audiences=["https://receiver.example.com"],
+            current_states=states,
+            principal_bindings=bindings,
+            effective_now=NOW,
+        )
+    assert caught.value.error_code == "integrity_error"
+
+    wrong_issuer = DelegationTrust({
+        "root_key": root_trust,
+        "child_key": (child_key, "sha256:" + "2" * 64, "wl_worker", "https://wrong.example.test"),
+    })
+    with pytest.raises(ContractError) as caught:
+        validate_delegation_chain(
+            [root, child],
+            trust_view=wrong_issuer,
+            expected_audiences=["https://receiver.example.com"],
+            current_states=states,
+            principal_bindings=bindings,
+            effective_now=NOW,
+        )
+    assert caught.value.error_code == "unauthenticated"
+
+    multi_proof = {**child, "proofs": [*child["proofs"], *alternate["proofs"]]}
+    mixed_workload = DelegationTrust({
+        "root_key": root_trust,
+        "child_key": (child_key, "sha256:" + "2" * 64, "wl_worker", "https://issuer.child.example.test"),
+        "alternate_key": (
+            alternate_key,
+            "sha256:" + "2" * 64,
+            "wl-imposter",
+            "https://issuer.child.example.test",
+        ),
+    })
+    with pytest.raises(ContractError) as caught:
+        validate_delegation_chain(
+            [root, multi_proof],
+            trust_view=mixed_workload,
+            expected_audiences=["https://receiver.example.com"],
+            current_states=states,
+            principal_bindings=bindings,
+            effective_now=NOW,
+        )
+    assert caught.value.error_code == "integrity_error"
 
     expanded = sign_delegation_grant(
         grant_body(
@@ -480,8 +604,8 @@ def test_delegation_chain_is_ordered_and_can_only_attenuate() -> None:
         validate_delegation_chain(
             [root, expanded],
             trust_view=DelegationTrust({
-                "root_key": (root_key, "sha256:" + "1" * 64),
-                "child_key": (child_key, "sha256:" + "2" * 64),
+                "root_key": (root_key, "sha256:" + "1" * 64, "wl-root", "https://issuer.actor.example.test"),
+                "child_key": (child_key, "sha256:" + "2" * 64, "wl_worker", "https://issuer.actor.example.test"),
             }),
             expected_audiences=["https://receiver.example.com"],
             current_states=states,
@@ -507,7 +631,9 @@ def test_delegation_rejects_bad_projection_digest_revocation_and_unordered_state
     with pytest.raises(ContractError) as caught:
         validate_delegation_chain(
             [root],
-            trust_view=DelegationTrust({"root_key": (key, "sha256:" + "1" * 64)}),
+            trust_view=DelegationTrust({
+                "root_key": (key, "sha256:" + "1" * 64, "wl-root", "https://issuer.actor.example.test")
+            }),
             expected_audiences=["https://receiver.example.com"],
             current_states=[{"delegation_id": "delegation_root", "delegation_revision": "1", "state": "REVOKED"}],
             principal_bindings={
@@ -527,7 +653,9 @@ def test_delegation_root_requires_matching_grantor_and_delegate_bindings() -> No
         kid="root_key",
         typ="omni-delegation-grant+jwt",
     )
-    trust = DelegationTrust({"root_key": (key, "sha256:" + "1" * 64)})
+    trust = DelegationTrust({
+        "root_key": (key, "sha256:" + "1" * 64, "wl-root", "https://issuer.actor.example.test")
+    })
     states = [{"delegation_id": "delegation_root", "delegation_revision": "1", "state": "ACTIVE"}]
     delegate = {"actor_kind": "END_USER", "end_user_binding_digest": END_USER_BINDING}
     grantor = {"actor_kind": "END_USER", "end_user_binding_digest": END_USER_BINDING}

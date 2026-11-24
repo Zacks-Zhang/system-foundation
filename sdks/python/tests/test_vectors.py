@@ -187,9 +187,9 @@ def test_all_vectors_and_rejection_zero_side_effects(
     monkeypatch.setattr("http.client.HTTPConnection.request", forbidden_effect)
     monkeypatch.setattr("http.client.HTTPSConnection.request", forbidden_effect)
     results = {vector_id: _run_vector(vector) for vector_id, vector in vectors.items()}
-    assert len(results) == 335
-    assert sum(result["accepted"] for result in results.values()) == 81
-    assert sum(not result["accepted"] for result in results.values()) == 254
+    assert len(results) == 337
+    assert sum(result["accepted"] for result in results.values()) == 82
+    assert sum(not result["accepted"] for result in results.values()) == 255
     registration = [
         result for vector_id, result in results.items()
         if vector_id.startswith("registration.")
@@ -201,9 +201,9 @@ def test_all_vectors_and_rejection_zero_side_effects(
         result for vector_id, result in results.items()
         if vectors[vector_id]["operation"] not in _MANIFEST_OPERATIONS
     ]
-    assert len(historical) == 232
-    assert sum(result["accepted"] for result in historical) == 54
-    assert sum(not result["accepted"] for result in historical) == 178
+    assert len(historical) == 234
+    assert sum(result["accepted"] for result in historical) == 55
+    assert sum(not result["accepted"] for result in historical) == 179
     manifest = [
         result for vector_id, result in results.items()
         if vectors[vector_id]["operation"] in _MANIFEST_OPERATIONS
@@ -215,9 +215,9 @@ def test_all_vectors_and_rejection_zero_side_effects(
         result for vector_id, result in results.items()
         if vectors[vector_id]["operation"] in _IDENTITY_OPERATIONS
     ]
-    assert len(identity) == 62
-    assert sum(result["accepted"] for result in identity) == 13
-    assert sum(not result["accepted"] for result in identity) == 49
+    assert len(identity) == 64
+    assert sum(result["accepted"] for result in identity) == 14
+    assert sum(not result["accepted"] for result in identity) == 50
     for vector_id, result in results.items():
         _assert_result(vectors[vector_id], result, vectors)
 
@@ -269,7 +269,7 @@ def test_probe_cli_emits_stable_json_for_every_file(
             assert set(result) >= {"vector_id", "canonical_hex", "digest", "accepted", "error_code"}
             _assert_result(vector, result, vectors)
             seen.append(result["vector_id"])
-    assert len(seen) == 335
+    assert len(seen) == 337
     assert "manifest.reject.event-schema-empty-node" in seen
     assert set(seen) == set(vectors)
 

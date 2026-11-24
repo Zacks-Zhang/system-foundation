@@ -8,7 +8,7 @@ import pytest
 
 EXPECTED_VECTOR_COUNTS = {
     "compatibility.json": 11,
-    "identity-context.json": 62,
+    "identity-context.json": 64,
     "jcs.json": 16,
     "manifest.json": 103,
     "problem.json": 15,
@@ -31,8 +31,8 @@ def vector_documents(repository_root: Path) -> dict[str, dict]:
     for name, count in EXPECTED_VECTOR_COUNTS.items():
         assert len(documents[name]["vectors"]) == count
     vectors = [vector for document in documents.values() for vector in document["vectors"]]
-    assert len(vectors) == 335
-    assert len({vector["vector_id"] for vector in vectors}) == 335
+    assert len(vectors) == 337
+    assert len({vector["vector_id"] for vector in vectors}) == 337
     catalog = json.loads((repository_root / "contract/generated/catalog.json").read_bytes())
     catalog_vectors = [
         artifact["path"].removeprefix("vectors/")

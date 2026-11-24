@@ -2,7 +2,11 @@
 
 本包提供 Python 3.12 的生成类型、JCS/摘要、Manifest/Resource/Action/URN、RegistrationFacts，以及 Principal/Execution/ActorAssertion/Delegation 身份领域语义。当前不是完整 SDK GA，不包含真实 IdP/Fence/Core、生产 TrustBundle、注册状态分配或本地 PEP。
 
-当前冻结 S03 catalog 包含 37 份 JSON Schema、46 个 artifacts 和 335 条向量（81 accepted / 254 rejected），其中身份领域 62 条（13 accepted / 49 rejected）。
+当前冻结 S03 catalog 包含 37 份 JSON Schema、46 个 artifacts 和 337 条向量（82 accepted / 255 rejected），其中身份领域 64 条（14 accepted / 50 rejected）。
+
+- Catalog digest：`sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5`
+- Catalog file SHA-256：`1ddbe938a7a4c109c3bf66cf3827aea906af09ef07ed4124fac7e65a86686277`
+- Identity vector SHA-256：`51120d05001f4c12d59cbe370c40248debb8496231a916934c0f6ab67e74ce4f`
 
 ## 安装与生成
 
@@ -125,6 +129,7 @@ delegation_grant_digest / delegation_chain_digest / validate_delegation_chain
 - `CALLER_ONLY` 使用 null assertion reference，因此 `sign_actor_assertion`、`actor_assertion_digest` 和 `verify_actor_assertion` 均拒绝把 CALLER_ONLY 包装成 ActorAssertion。
 - extensions/evidence_extensions 内数组保持原序；只有规范声明的外部无序集合才排序去重。`ExternalSubject` 拒绝 bearer、JWT 或私钥等原始凭证；空 `FieldProjection{fields:[]}` 是合法 deny-all 值。
 - `validate_delegation_chain` 验证 proof 签名与 issuer、root→leaf 顺序、chain digest、当前外部 states、grantor/delegate 成对 binding、tenant/caller、end-user、audience、时间窗口、深度、action/resource/字段投影和撤销。根节点的 grantor 与 delegate binding 必须同时存在，且 actor kind 与 end-user binding digest 一致。S03 结构化表达可验证的缩权；完整 PolicyExpr/DataScope 缩权留给 S05，当前为 null-only。
+- 每个非根 grant 的全部 proofs 还必须由 parent `delegate_workload_id` 对应的 workload 签发；同一 signer principal 更换 workload、issuer 或 key 不能绕过该绑定。
 - 所有拒绝路径不返回部分 canonical/digest 派生结果，也不产生业务写入、Grant/Permit、成功审计或外部发送。
 
 运行时验证只接受调用方提供的本地 actor/proof key view。测试和示例中的 `test_only` key fixture 只是 L0 材料，不是生产 TrustBundle；真实 JWKS/TrustBundle、bootstrap、key 轮换与当前撤销事实由后续 FS/FP 交付。

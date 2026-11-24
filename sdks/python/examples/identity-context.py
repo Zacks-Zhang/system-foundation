@@ -65,14 +65,18 @@ class _DelegationTrust:
 
     def get_delegation_proof_key(
         self, kid: str, *, issuer: str, effective_now: Any
-    ) -> tuple[Mapping[str, str], str]:
+    ) -> tuple[Mapping[str, str], str, str]:
         try:
             item = self.keys[kid]
         except KeyError as error:
             raise ContractError("integrity_error", "delegation proof trust fixture mismatch") from error
         if item.get("issuer") != issuer:
             raise ContractError("unauthenticated", "delegation issuer is not registered")
-        return item["public_key_jwk"], item["signer_principal_digest"]
+        return (
+            item["public_key_jwk"],
+            item["signer_principal_digest"],
+            item["signer_workload_id"],
+        )
 
 
 def _result(vector: dict[str, Any]) -> dict[str, Any]:
@@ -349,6 +353,7 @@ def _example() -> None:
                     "issuer": "https://actor.example.test",
                     "public_key_jwk": grant_public,
                     "signer_principal_digest": digest,
+                    "signer_workload_id": "wl-root-authority",
                 }
             },
         }),

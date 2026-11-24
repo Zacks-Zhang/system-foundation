@@ -600,7 +600,7 @@ Assertion 不得内嵌原始 User-JWT、access token、API Key、cookie 或委�
 | `grant_digest` | `digest` | 按第 1 章计算 |
 | `proofs` | `jws`[] | 上游授权方或 Foundation 的有效签名 |
 
-验证时至少检查签名、audience、chain_digest、深度、action/resource/FieldProjection 子集关系、时间和当前撤销。`current_states` 是外部提供的签发时状态引用，依次包含 `{delegation_id,delegation_revision,state}`；引用必须按 grant chain 的 root→leaf 顺序排列，缺节点、多节点或顺序不符均拒绝。`DelegationGrant` 本身不包含伪造的 revision/state 字段。任一父节点失效则全链失效。委托证明只能 attenuate，不得添加角色、替换 end user、把 CALLER_ONLY 变成 END_USER、把 collection scope 扩回集合、把受限字段投影改为 null 或延长 deadline。
+验证时至少检查签名、audience、chain_digest、深度、action/resource/FieldProjection 子集关系、时间和当前撤销。proof trust lookup 必须返回经注册 issuer/key 权威材料验证的 signer principal 与实际 signer workload；除 root 外，每张 proof 的实际 signer workload 都必须严格等于 parent grant 的 `delegate_workload_id`。同一 principal 下的另一个 workload、key 或 issuer 不能拼接未被父 grant 授予的下一跳。`current_states` 是外部提供的签发时状态引用，依次包含 `{delegation_id,delegation_revision,state}`；引用必须按 grant chain 的 root→leaf 顺序排列，缺节点、多节点或顺序不符均拒绝。`DelegationGrant` 本身不包含伪造的 revision/state 字段。任一父节点失效则全链失效。委托证明只能 attenuate，不得添加角色、替换 end user、把 CALLER_ONLY 变成 END_USER、把 collection scope 扩回集合、把受限字段投影改为 null 或延长 deadline。
 
 字段投影的衰减规则为：父为 null（无限制）时子可为 null 或任意合法受限投影；父和子均受限时子 `fields` 必须是父集合子集；父受限而子为 null 表示解除限制，必须拒绝。`fields` 可为空数组，表示 no fields；该数组最多 256 项、无序且唯一。每个字段名必须是 `^(?!.*[\r\n])[a-z][a-z0-9_]{0,63}$`，空字符串、大写、连字符或超过 64 字节的值均拒绝。`audience`、`allowed_actions` 与 `allowed_resource_types` 也是无序去重集合；`chain_refs` 保持 root→leaf 顺序。`PolicyExpr`、`DataScope` 与更复杂字段语义不在本片重造，明确留给 S05。委托 proof 的 JWS header 必须绑定 `omni.foundation.delegation-grant.v1`，payload 是去除 `grant_digest`、`proofs` 的完整 grant body。S03 的本地 proof lookup 只用于测试，不构成生产 TrustBundle。
 
@@ -24245,7 +24245,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -24254,7 +24255,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -24280,6 +24282,320 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
           "canonical_hex": "5b227368613235363a33613861306632626237323964633365653932623962656363616532633530663538386462303039633731386263653435323330363865623730623734663561222c227368613235363a30396339303633303535616632303664646363373730326365636534366561336638353261336134353230353134656364353237393963306636646637363838225d"
         },
         "provenance": "wire-contract.md:539-604 two-hop attenuation, actual proof keys and ordered state references"
+      },
+      {
+        "vector_id": "identity.delegation.accept.same-workload-new-key",
+        "operation": "delegation_validate",
+        "input": {
+          "grants": [
+            {
+              "schema": "omni.foundation.delegation-grant.v1",
+              "contract_version": "1.0",
+              "tenant_id": "tenant-a",
+              "caller_id": "caller-web",
+              "delegation_id": "delegation-root",
+              "parent_delegation_id": null,
+              "grantor_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "delegate_workload_id": "workload-audit",
+              "delegate_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "audience": [
+                "https://api.example.test/foundation"
+              ],
+              "allowed_actions": [
+                "urn:omni:action:foundation:read",
+                "urn:omni:action:foundation:list"
+              ],
+              "allowed_resource_types": [
+                "urn:omni:resource:acme.report:report"
+              ],
+              "resource_constraints": null,
+              "data_scope": null,
+              "data_scope_digest": null,
+              "field_projection": {
+                "fields": [
+                  "id",
+                  "title"
+                ]
+              },
+              "field_projection_digest": "sha256:51b17b92d814c870c3acb5c01324792ebed3c546bc9d2b844b9c2ac0c8b041df",
+              "not_before": "2026-01-01T00:00:00.000Z",
+              "expires_at": "2026-01-01T00:02:00.000Z",
+              "max_remaining_depth": 2,
+              "identity_revision": "11",
+              "policy_revision": "9",
+              "issuer": "https://issuer.actor.example.test",
+              "grant_digest": "sha256:3a8a0f2bb729dc3ee92b9beccae2c50f588db009c718bce4523068eb70b74f5a",
+              "proofs": [
+                "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmRlbGVnYXRpb24tZ3JhbnQudjEiLCJraWQiOiJkZWxlZ2F0aW9uLXJvb3QtdGVzdDEiLCJ0eXAiOiJvbW5pLWZvdW5kYXRpb24tZGVsZWdhdGlvbi1ncmFudCtqd3MifQ.eyJhbGxvd2VkX2FjdGlvbnMiOlsidXJuOm9tbmk6YWN0aW9uOmZvdW5kYXRpb246bGlzdCIsInVybjpvbW5pOmFjdGlvbjpmb3VuZGF0aW9uOnJlYWQiXSwiYWxsb3dlZF9yZXNvdXJjZV90eXBlcyI6WyJ1cm46b21uaTpyZXNvdXJjZTphY21lLnJlcG9ydDpyZXBvcnQiXSwiYXVkaWVuY2UiOlsiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L2ZvdW5kYXRpb24iXSwiY2FsbGVyX2lkIjoiY2FsbGVyLXdlYiIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkYXRhX3Njb3BlIjpudWxsLCJkYXRhX3Njb3BlX2RpZ2VzdCI6bnVsbCwiZGVsZWdhdGVfcHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwiZGVsZWdhdGVfd29ya2xvYWRfaWQiOiJ3b3JrbG9hZC1hdWRpdCIsImRlbGVnYXRpb25faWQiOiJkZWxlZ2F0aW9uLXJvb3QiLCJleHBpcmVzX2F0IjoiMjAyNi0wMS0wMVQwMDowMjowMC4wMDBaIiwiZmllbGRfcHJvamVjdGlvbiI6eyJmaWVsZHMiOlsiaWQiLCJ0aXRsZSJdfSwiZmllbGRfcHJvamVjdGlvbl9kaWdlc3QiOiJzaGEyNTY6NTFiMTdiOTJkODE0Yzg3MGMzYWNiNWMwMTMyNDc5MmViZWQzYzU0NmJjOWQyYjg0NGI5YzJhYzBjOGIwNDFkZiIsImdyYW50b3JfcHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1Njo1NDhjOTNmYWFlMmZmNTkxZjNhYmIzMzhiYzgzMTIxZTkwYWVjYjMwYjJlZmU0ZmIzYzVjMDg5MTUyMjU1NjY3IiwiaWRlbnRpdHlfcmV2aXNpb24iOiIxMSIsImlzc3VlciI6Imh0dHBzOi8vaXNzdWVyLmFjdG9yLmV4YW1wbGUudGVzdCIsIm1heF9yZW1haW5pbmdfZGVwdGgiOjIsIm5vdF9iZWZvcmUiOiIyMDI2LTAxLTAxVDAwOjAwOjAwLjAwMFoiLCJwYXJlbnRfZGVsZWdhdGlvbl9pZCI6bnVsbCwicG9saWN5X3JldmlzaW9uIjoiOSIsInJlc291cmNlX2NvbnN0cmFpbnRzIjpudWxsLCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uZGVsZWdhdGlvbi1ncmFudC52MSIsInRlbmFudF9pZCI6InRlbmFudC1hIn0.Ydde0ZNywuONJeu_RKTiakHh12lQEU_GT9qwCl_RWgRCGKRn3LpiYtfVoXyzTTDdl_9lXvPVMNHp4s7RaCOZCw"
+              ]
+            },
+            {
+              "schema": "omni.foundation.delegation-grant.v1",
+              "contract_version": "1.0",
+              "tenant_id": "tenant-a",
+              "caller_id": "caller-web",
+              "delegation_id": "delegation-leaf",
+              "parent_delegation_id": "delegation-root",
+              "grantor_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "delegate_workload_id": "workload-worker",
+              "delegate_principal_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+              "audience": [
+                "https://api.example.test/foundation"
+              ],
+              "allowed_actions": [
+                "urn:omni:action:foundation:read"
+              ],
+              "allowed_resource_types": [
+                "urn:omni:resource:acme.report:report"
+              ],
+              "resource_constraints": null,
+              "data_scope": null,
+              "data_scope_digest": null,
+              "field_projection": {
+                "fields": [
+                  "id"
+                ]
+              },
+              "field_projection_digest": "sha256:e8ff09eb2a67c6d1e10ed8e96c437a3c37749d6d520a55fa20b5c5294f046659",
+              "not_before": "2026-01-01T00:00:00.000Z",
+              "expires_at": "2026-01-01T00:02:00.000Z",
+              "max_remaining_depth": 1,
+              "identity_revision": "11",
+              "policy_revision": "9",
+              "issuer": "https://issuer.audit.example.test",
+              "grant_digest": "sha256:80ecfafe575984aa348990c3256e51a9a3176b3102aa485b1e32e2d005942ffa",
+              "proofs": [
+                "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmRlbGVnYXRpb24tZ3JhbnQudjEiLCJraWQiOiJkZWxlZ2F0aW9uLWNoaWxkLWF1ZGl0LXRlc3QxIiwidHlwIjoib21uaS1mb3VuZGF0aW9uLWRlbGVnYXRpb24tZ3JhbnQrandzIn0.eyJhbGxvd2VkX2FjdGlvbnMiOlsidXJuOm9tbmk6YWN0aW9uOmZvdW5kYXRpb246cmVhZCJdLCJhbGxvd2VkX3Jlc291cmNlX3R5cGVzIjpbInVybjpvbW5pOnJlc291cmNlOmFjbWUucmVwb3J0OnJlcG9ydCJdLCJhdWRpZW5jZSI6WyJodHRwczovL2FwaS5leGFtcGxlLnRlc3QvZm91bmRhdGlvbiJdLCJjYWxsZXJfaWQiOiJjYWxsZXItd2ViIiwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImRhdGFfc2NvcGUiOm51bGwsImRhdGFfc2NvcGVfZGlnZXN0IjpudWxsLCJkZWxlZ2F0ZV9wcmluY2lwYWxfZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMiLCJkZWxlZ2F0ZV93b3JrbG9hZF9pZCI6Indvcmtsb2FkLXdvcmtlciIsImRlbGVnYXRpb25faWQiOiJkZWxlZ2F0aW9uLWxlYWYiLCJleHBpcmVzX2F0IjoiMjAyNi0wMS0wMVQwMDowMjowMC4wMDBaIiwiZmllbGRfcHJvamVjdGlvbiI6eyJmaWVsZHMiOlsiaWQiXX0sImZpZWxkX3Byb2plY3Rpb25fZGlnZXN0Ijoic2hhMjU2OmU4ZmYwOWViMmE2N2M2ZDFlMTBlZDhlOTZjNDM3YTNjMzc3NDlkNmQ1MjBhNTVmYTIwYjVjNTI5NGYwNDY2NTkiLCJncmFudG9yX3ByaW5jaXBhbF9kaWdlc3QiOiJzaGEyNTY6MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMiIsImlkZW50aXR5X3JldmlzaW9uIjoiMTEiLCJpc3N1ZXIiOiJodHRwczovL2lzc3Vlci5hdWRpdC5leGFtcGxlLnRlc3QiLCJtYXhfcmVtYWluaW5nX2RlcHRoIjoxLCJub3RfYmVmb3JlIjoiMjAyNi0wMS0wMVQwMDowMDowMC4wMDBaIiwicGFyZW50X2RlbGVnYXRpb25faWQiOiJkZWxlZ2F0aW9uLXJvb3QiLCJwb2xpY3lfcmV2aXNpb24iOiI5IiwicmVzb3VyY2VfY29uc3RyYWludHMiOm51bGwsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5kZWxlZ2F0aW9uLWdyYW50LnYxIiwidGVuYW50X2lkIjoidGVuYW50LWEifQ.TQ3BKLpLz_wyKFfsyT2fXRGm2PXeVNK6vx8uRgNeKWC27_3dpA_nmt0yDnrZL3DFgT3s1ig3WtqoqFaLasX1Dw"
+              ]
+            }
+          ],
+          "expected_audiences": [
+            "https://api.example.test/foundation"
+          ],
+          "current_states": [
+            {
+              "delegation_id": "delegation-root",
+              "delegation_revision": "4",
+              "state": "ACTIVE"
+            },
+            {
+              "delegation_id": "delegation-leaf",
+              "delegation_revision": "5",
+              "state": "ACTIVE"
+            }
+          ],
+          "principal_bindings": {
+            "sha256:2222222222222222222222222222222222222222222222222222222222222222": {
+              "actor_kind": "END_USER",
+              "end_user_binding_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+            },
+            "sha256:3333333333333333333333333333333333333333333333333333333333333333": {
+              "actor_kind": "END_USER",
+              "end_user_binding_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+            },
+            "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667": {
+              "actor_kind": "END_USER",
+              "end_user_binding_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+            }
+          },
+          "effective_now": "2026-01-01T00:00:10.000Z",
+          "test_only_proof_trust": {
+            "test_only": true,
+            "warning": "Local proof verification fixture only; not a production TrustBundle.",
+            "keys": {
+              "delegation-root-test1": {
+                "public_key_jwk": {
+                  "kty": "OKP",
+                  "crv": "Ed25519",
+                  "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+                },
+                "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
+              },
+              "delegation-child-audit-test1": {
+                "public_key_jwk": {
+                  "kty": "OKP",
+                  "crv": "Ed25519",
+                  "x": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg"
+                },
+                "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+                "signer_workload_id": "workload-audit",
+                "issuer": "https://issuer.audit.example.test"
+              }
+            }
+          }
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "5b227368613235363a33613861306632626237323964633365653932623962656363616532633530663538386462303039633731386263653435323330363865623730623734663561222c227368613235363a38306563666166653537353938346161333438393930633332353665353161396133313736623331303261613438356231653332653264303035393432666661225d",
+          "digest": "sha256:d1c91e9137be9497992011a7fe4be5716fa400a3ab9b01bc9a19fa142e25b023",
+          "chain_digest": "sha256:d1c91e9137be9497992011a7fe4be5716fa400a3ab9b01bc9a19fa142e25b023",
+          "chain_refs": [
+            {
+              "delegation_id": "delegation-root",
+              "delegation_revision": "4",
+              "state": "ACTIVE"
+            },
+            {
+              "delegation_id": "delegation-leaf",
+              "delegation_revision": "5",
+              "state": "ACTIVE"
+            }
+          ],
+          "remaining_depth": 1
+        },
+        "provenance": "wire-contract.md:585,603 child signer workload equals parent delegate_workload_id even when a different registered issuer/key signs it"
+      },
+      {
+        "vector_id": "identity.delegation.reject.signer-workload-mismatch",
+        "operation": "delegation_validate",
+        "input": {
+          "grants": [
+            {
+              "schema": "omni.foundation.delegation-grant.v1",
+              "contract_version": "1.0",
+              "tenant_id": "tenant-a",
+              "caller_id": "caller-web",
+              "delegation_id": "delegation-root",
+              "parent_delegation_id": null,
+              "grantor_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+              "delegate_workload_id": "workload-audit",
+              "delegate_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "audience": [
+                "https://api.example.test/foundation"
+              ],
+              "allowed_actions": [
+                "urn:omni:action:foundation:read",
+                "urn:omni:action:foundation:list"
+              ],
+              "allowed_resource_types": [
+                "urn:omni:resource:acme.report:report"
+              ],
+              "resource_constraints": null,
+              "data_scope": null,
+              "data_scope_digest": null,
+              "field_projection": {
+                "fields": [
+                  "id",
+                  "title"
+                ]
+              },
+              "field_projection_digest": "sha256:51b17b92d814c870c3acb5c01324792ebed3c546bc9d2b844b9c2ac0c8b041df",
+              "not_before": "2026-01-01T00:00:00.000Z",
+              "expires_at": "2026-01-01T00:02:00.000Z",
+              "max_remaining_depth": 2,
+              "identity_revision": "11",
+              "policy_revision": "9",
+              "issuer": "https://issuer.actor.example.test",
+              "grant_digest": "sha256:3a8a0f2bb729dc3ee92b9beccae2c50f588db009c718bce4523068eb70b74f5a",
+              "proofs": [
+                "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmRlbGVnYXRpb24tZ3JhbnQudjEiLCJraWQiOiJkZWxlZ2F0aW9uLXJvb3QtdGVzdDEiLCJ0eXAiOiJvbW5pLWZvdW5kYXRpb24tZGVsZWdhdGlvbi1ncmFudCtqd3MifQ.eyJhbGxvd2VkX2FjdGlvbnMiOlsidXJuOm9tbmk6YWN0aW9uOmZvdW5kYXRpb246bGlzdCIsInVybjpvbW5pOmFjdGlvbjpmb3VuZGF0aW9uOnJlYWQiXSwiYWxsb3dlZF9yZXNvdXJjZV90eXBlcyI6WyJ1cm46b21uaTpyZXNvdXJjZTphY21lLnJlcG9ydDpyZXBvcnQiXSwiYXVkaWVuY2UiOlsiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0L2ZvdW5kYXRpb24iXSwiY2FsbGVyX2lkIjoiY2FsbGVyLXdlYiIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkYXRhX3Njb3BlIjpudWxsLCJkYXRhX3Njb3BlX2RpZ2VzdCI6bnVsbCwiZGVsZWdhdGVfcHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIiwiZGVsZWdhdGVfd29ya2xvYWRfaWQiOiJ3b3JrbG9hZC1hdWRpdCIsImRlbGVnYXRpb25faWQiOiJkZWxlZ2F0aW9uLXJvb3QiLCJleHBpcmVzX2F0IjoiMjAyNi0wMS0wMVQwMDowMjowMC4wMDBaIiwiZmllbGRfcHJvamVjdGlvbiI6eyJmaWVsZHMiOlsiaWQiLCJ0aXRsZSJdfSwiZmllbGRfcHJvamVjdGlvbl9kaWdlc3QiOiJzaGEyNTY6NTFiMTdiOTJkODE0Yzg3MGMzYWNiNWMwMTMyNDc5MmViZWQzYzU0NmJjOWQyYjg0NGI5YzJhYzBjOGIwNDFkZiIsImdyYW50b3JfcHJpbmNpcGFsX2RpZ2VzdCI6InNoYTI1Njo1NDhjOTNmYWFlMmZmNTkxZjNhYmIzMzhiYzgzMTIxZTkwYWVjYjMwYjJlZmU0ZmIzYzVjMDg5MTUyMjU1NjY3IiwiaWRlbnRpdHlfcmV2aXNpb24iOiIxMSIsImlzc3VlciI6Imh0dHBzOi8vaXNzdWVyLmFjdG9yLmV4YW1wbGUudGVzdCIsIm1heF9yZW1haW5pbmdfZGVwdGgiOjIsIm5vdF9iZWZvcmUiOiIyMDI2LTAxLTAxVDAwOjAwOjAwLjAwMFoiLCJwYXJlbnRfZGVsZWdhdGlvbl9pZCI6bnVsbCwicG9saWN5X3JldmlzaW9uIjoiOSIsInJlc291cmNlX2NvbnN0cmFpbnRzIjpudWxsLCJzY2hlbWEiOiJvbW5pLmZvdW5kYXRpb24uZGVsZWdhdGlvbi1ncmFudC52MSIsInRlbmFudF9pZCI6InRlbmFudC1hIn0.Ydde0ZNywuONJeu_RKTiakHh12lQEU_GT9qwCl_RWgRCGKRn3LpiYtfVoXyzTTDdl_9lXvPVMNHp4s7RaCOZCw"
+              ]
+            },
+            {
+              "schema": "omni.foundation.delegation-grant.v1",
+              "contract_version": "1.0",
+              "tenant_id": "tenant-a",
+              "caller_id": "caller-web",
+              "delegation_id": "delegation-leaf",
+              "parent_delegation_id": "delegation-root",
+              "grantor_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+              "delegate_workload_id": "workload-worker",
+              "delegate_principal_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+              "audience": [
+                "https://api.example.test/foundation"
+              ],
+              "allowed_actions": [
+                "urn:omni:action:foundation:read"
+              ],
+              "allowed_resource_types": [
+                "urn:omni:resource:acme.report:report"
+              ],
+              "resource_constraints": null,
+              "data_scope": null,
+              "data_scope_digest": null,
+              "field_projection": {
+                "fields": [
+                  "id"
+                ]
+              },
+              "field_projection_digest": "sha256:e8ff09eb2a67c6d1e10ed8e96c437a3c37749d6d520a55fa20b5c5294f046659",
+              "not_before": "2026-01-01T00:00:00.000Z",
+              "expires_at": "2026-01-01T00:02:00.000Z",
+              "max_remaining_depth": 1,
+              "identity_revision": "11",
+              "policy_revision": "9",
+              "issuer": "https://issuer.audit.example.test",
+              "grant_digest": "sha256:80ecfafe575984aa348990c3256e51a9a3176b3102aa485b1e32e2d005942ffa",
+              "proofs": [
+                "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLmRlbGVnYXRpb24tZ3JhbnQudjEiLCJraWQiOiJkZWxlZ2F0aW9uLWNoaWxkLWF1ZGl0LXRlc3QxIiwidHlwIjoib21uaS1mb3VuZGF0aW9uLWRlbGVnYXRpb24tZ3JhbnQrandzIn0.eyJhbGxvd2VkX2FjdGlvbnMiOlsidXJuOm9tbmk6YWN0aW9uOmZvdW5kYXRpb246cmVhZCJdLCJhbGxvd2VkX3Jlc291cmNlX3R5cGVzIjpbInVybjpvbW5pOnJlc291cmNlOmFjbWUucmVwb3J0OnJlcG9ydCJdLCJhdWRpZW5jZSI6WyJodHRwczovL2FwaS5leGFtcGxlLnRlc3QvZm91bmRhdGlvbiJdLCJjYWxsZXJfaWQiOiJjYWxsZXItd2ViIiwiY29udHJhY3RfdmVyc2lvbiI6IjEuMCIsImRhdGFfc2NvcGUiOm51bGwsImRhdGFfc2NvcGVfZGlnZXN0IjpudWxsLCJkZWxlZ2F0ZV9wcmluY2lwYWxfZGlnZXN0Ijoic2hhMjU2OjMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMiLCJkZWxlZ2F0ZV93b3JrbG9hZF9pZCI6Indvcmtsb2FkLXdvcmtlciIsImRlbGVnYXRpb25faWQiOiJkZWxlZ2F0aW9uLWxlYWYiLCJleHBpcmVzX2F0IjoiMjAyNi0wMS0wMVQwMDowMjowMC4wMDBaIiwiZmllbGRfcHJvamVjdGlvbiI6eyJmaWVsZHMiOlsiaWQiXX0sImZpZWxkX3Byb2plY3Rpb25fZGlnZXN0Ijoic2hhMjU2OmU4ZmYwOWViMmE2N2M2ZDFlMTBlZDhlOTZjNDM3YTNjMzc3NDlkNmQ1MjBhNTVmYTIwYjVjNTI5NGYwNDY2NTkiLCJncmFudG9yX3ByaW5jaXBhbF9kaWdlc3QiOiJzaGEyNTY6MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMiIsImlkZW50aXR5X3JldmlzaW9uIjoiMTEiLCJpc3N1ZXIiOiJodHRwczovL2lzc3Vlci5hdWRpdC5leGFtcGxlLnRlc3QiLCJtYXhfcmVtYWluaW5nX2RlcHRoIjoxLCJub3RfYmVmb3JlIjoiMjAyNi0wMS0wMVQwMDowMDowMC4wMDBaIiwicGFyZW50X2RlbGVnYXRpb25faWQiOiJkZWxlZ2F0aW9uLXJvb3QiLCJwb2xpY3lfcmV2aXNpb24iOiI5IiwicmVzb3VyY2VfY29uc3RyYWludHMiOm51bGwsInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi5kZWxlZ2F0aW9uLWdyYW50LnYxIiwidGVuYW50X2lkIjoidGVuYW50LWEifQ.TQ3BKLpLz_wyKFfsyT2fXRGm2PXeVNK6vx8uRgNeKWC27_3dpA_nmt0yDnrZL3DFgT3s1ig3WtqoqFaLasX1Dw"
+              ]
+            }
+          ],
+          "expected_audiences": [
+            "https://api.example.test/foundation"
+          ],
+          "current_states": [
+            {
+              "delegation_id": "delegation-root",
+              "delegation_revision": "4",
+              "state": "ACTIVE"
+            },
+            {
+              "delegation_id": "delegation-leaf",
+              "delegation_revision": "5",
+              "state": "ACTIVE"
+            }
+          ],
+          "principal_bindings": {
+            "sha256:2222222222222222222222222222222222222222222222222222222222222222": {
+              "actor_kind": "END_USER",
+              "end_user_binding_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+            },
+            "sha256:3333333333333333333333333333333333333333333333333333333333333333": {
+              "actor_kind": "END_USER",
+              "end_user_binding_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+            },
+            "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667": {
+              "actor_kind": "END_USER",
+              "end_user_binding_digest": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+            }
+          },
+          "effective_now": "2026-01-01T00:00:10.000Z",
+          "test_only_proof_trust": {
+            "test_only": true,
+            "warning": "Local proof verification fixture only; not a production TrustBundle.",
+            "keys": {
+              "delegation-root-test1": {
+                "public_key_jwk": {
+                  "kty": "OKP",
+                  "crv": "Ed25519",
+                  "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+                },
+                "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
+              },
+              "delegation-child-audit-test1": {
+                "public_key_jwk": {
+                  "kty": "OKP",
+                  "crv": "Ed25519",
+                  "x": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg"
+                },
+                "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+                "signer_workload_id": "workload-other",
+                "issuer": "https://issuer.audit.example.test"
+              }
+            }
+          }
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "integrity_error"
+        },
+        "provenance": "wire-contract.md:585,603 same principal and registered issuer/key cannot splice a child signed by a different workload than the parent delegate_workload_id"
       },
       {
         "vector_id": "identity.delegation.accept.unrestricted-to-restricted",
@@ -24403,7 +24719,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -24412,7 +24729,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit-open"
               }
             }
           }
@@ -24566,7 +24884,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -24575,7 +24894,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -24713,7 +25033,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -24722,7 +25043,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -24860,7 +25182,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -24869,7 +25192,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -25007,7 +25331,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -25016,7 +25341,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -25154,7 +25480,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -25163,7 +25490,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -25301,7 +25629,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -25310,7 +25639,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -25448,7 +25778,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -25457,7 +25788,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -25595,7 +25927,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -25604,7 +25937,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -25738,7 +26072,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -25747,7 +26082,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -25886,7 +26222,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -25895,7 +26232,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -26033,7 +26371,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -26042,7 +26381,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -26180,7 +26520,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -26189,7 +26530,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -26327,7 +26669,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -26336,7 +26679,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -26474,7 +26818,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -26483,7 +26828,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -26621,7 +26967,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -26630,7 +26977,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           },
@@ -26771,7 +27119,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -26780,7 +27129,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -26918,7 +27268,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -26927,7 +27278,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -27105,7 +27457,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -27114,7 +27467,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -27252,7 +27606,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -27261,7 +27616,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -27395,7 +27751,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -27404,7 +27761,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -27540,7 +27898,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -27549,7 +27908,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -27685,7 +28045,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -27694,7 +28055,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }
@@ -27832,7 +28194,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:548c93faae2ff591f3abb338bc83121e90aecb30b2efe4fb3c5c089152255667",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-root-authority"
               },
               "delegation-child-test1": {
                 "public_key_jwk": {
@@ -27841,7 +28204,8 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
                   "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
                 },
                 "signer_principal_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "issuer": "https://issuer.actor.example.test"
+                "issuer": "https://issuer.actor.example.test",
+                "signer_workload_id": "workload-audit"
               }
             }
           }

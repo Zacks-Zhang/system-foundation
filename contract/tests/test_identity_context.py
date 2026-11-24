@@ -34,6 +34,15 @@ PRIVATE_JWK = {
     **PUBLIC_JWK,
     "d": "nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A",
 }
+SECOND_PUBLIC_JWK = {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg",
+}
+SECOND_PRIVATE_JWK = {
+    **SECOND_PUBLIC_JWK,
+    "d": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+}
 
 
 class ActorTrust:
@@ -45,15 +54,15 @@ class ActorTrust:
 
 
 class DelegationTrust:
-    def __init__(self, signers: dict[str, str], *, issuer: str = "https://issuer.actor.example.test"):
-        self.signers = signers
-        self.issuer = issuer
+    def __init__(self, entries: dict[str, tuple[str, dict[str, str], str, str]]):
+        self.entries = entries
 
     def get_delegation_proof_key(self, kid: str, *, issuer: str, effective_now: datetime):
-        if issuer != self.issuer:
+        expected_issuer, public_jwk, signer_principal, signer_workload = self.entries[kid]
+        if issuer != expected_issuer:
             raise ContractError("unauthenticated", "delegation issuer is not registered")
         assert effective_now == NOW
-        return PUBLIC_JWK, self.signers[kid]
+        return public_jwk, signer_principal, signer_workload
 
 
 def principal(*, org_ids: list[str] | None = None) -> dict:
@@ -369,7 +378,23 @@ def delegation_chain() -> tuple[list[dict], dict[str, dict], DelegationTrust]:
         {"delegation_id": "delegation-root", "delegation_revision": "4", "state": "ACTIVE"},
         {"delegation_id": "delegation-leaf", "delegation_revision": "5", "state": "ACTIVE"},
     ]
-    return [root, child], {"bindings": bindings, "states": states}, DelegationTrust({"delegation-root-test1": root_principal, "delegation-child-test1": first_delegate})
+    trust = DelegationTrust(
+        {
+            "delegation-root-test1": (
+                "https://issuer.actor.example.test",
+                PUBLIC_JWK,
+                root_principal,
+                "workload-root-authority",
+            ),
+            "delegation-child-test1": (
+                "https://issuer.actor.example.test",
+                PUBLIC_JWK,
+                first_delegate,
+                "workload-audit",
+            ),
+        }
+    )
+    return [root, child], {"bindings": bindings, "states": states}, trust
 
 
 def test_delegation_chain_attenuates_and_preserves_state_order() -> None:
@@ -453,8 +478,18 @@ def test_delegation_rejects_unregistered_issuer() -> None:
     grants, extras, _ = delegation_chain()
     trust = DelegationTrust(
         {
-            "delegation-root-test1": principal_context_digest(principal(), catalog_path=CATALOG),
-            "delegation-child-test1": "sha256:" + "2" * 64,
+            "delegation-root-test1": (
+                "https://issuer.actor.example.test",
+                PUBLIC_JWK,
+                principal_context_digest(principal(), catalog_path=CATALOG),
+                "workload-root-authority",
+            ),
+            "delegation-child-test1": (
+                "https://issuer.actor.example.test",
+                PUBLIC_JWK,
+                "sha256:" + "2" * 64,
+                "workload-audit",
+            ),
         }
     )
     broken = copy.deepcopy(grants)
@@ -477,6 +512,143 @@ def test_delegation_rejects_unregistered_issuer() -> None:
             effective_now=NOW,
             catalog_path=CATALOG,
         )
+
+
+def test_delegation_binds_child_signer_workload_to_parent_delegate() -> None:
+    grants, extras, trust = delegation_chain()
+    mismatched = DelegationTrust(
+        {
+            "delegation-root-test1": trust.entries["delegation-root-test1"],
+            "delegation-child-test1": (
+                "https://issuer.actor.example.test",
+                PUBLIC_JWK,
+                "sha256:" + "2" * 64,
+                "workload-other",
+            ),
+        }
+    )
+    with pytest.raises(ContractError, match="signer workload") as error:
+        validate_delegation_chain(
+            grants,
+            trust_view=mismatched,
+            expected_audiences=[AUDIENCE],
+            current_states=extras["states"],
+            principal_bindings=extras["bindings"],
+            effective_now=NOW,
+            catalog_path=CATALOG,
+        )
+    assert error.value.error_code == "integrity_error"
+
+    validated = validate_delegation_chain(
+        grants,
+        trust_view=trust,
+        expected_audiences=[AUDIENCE],
+        current_states=extras["states"],
+        principal_bindings=extras["bindings"],
+        effective_now=NOW,
+        catalog_path=CATALOG,
+    )
+    assert validated.projection["remaining_depth"] == 1
+
+
+def test_delegation_accepts_same_workload_with_different_registered_key() -> None:
+    grants, extras, trust = delegation_chain()
+    child_body = {
+        key: copy.deepcopy(value)
+        for key, value in grants[1].items()
+        if key not in {"grant_digest", "proofs"}
+    }
+    child_body["issuer"] = "https://issuer.audit.example.test"
+    grants[1] = sign_delegation_grant(
+        child_body,
+        private_key_jwk=SECOND_PRIVATE_JWK,
+        kid="delegation-child-audit-test1",
+        typ="omni-foundation-delegation-grant+jws",
+        catalog_path=CATALOG,
+    )
+    valid_trust = DelegationTrust(
+        {
+            "delegation-root-test1": trust.entries["delegation-root-test1"],
+            "delegation-child-audit-test1": (
+                "https://issuer.audit.example.test",
+                SECOND_PUBLIC_JWK,
+                "sha256:" + "2" * 64,
+                "workload-audit",
+            ),
+        }
+    )
+    assert validate_delegation_chain(
+        grants,
+        trust_view=valid_trust,
+        expected_audiences=[AUDIENCE],
+        current_states=extras["states"],
+        principal_bindings=extras["bindings"],
+        effective_now=NOW,
+        catalog_path=CATALOG,
+    ).projection["remaining_depth"] == 1
+
+    wrong_workload = DelegationTrust(
+        {
+            "delegation-root-test1": trust.entries["delegation-root-test1"],
+            "delegation-child-audit-test1": (
+                "https://issuer.audit.example.test",
+                SECOND_PUBLIC_JWK,
+                "sha256:" + "2" * 64,
+                "workload-other",
+            ),
+        }
+    )
+    with pytest.raises(ContractError, match="signer workload") as error:
+        validate_delegation_chain(
+            grants,
+            trust_view=wrong_workload,
+            expected_audiences=[AUDIENCE],
+            current_states=extras["states"],
+            principal_bindings=extras["bindings"],
+            effective_now=NOW,
+            catalog_path=CATALOG,
+        )
+    assert error.value.error_code == "integrity_error"
+
+
+def test_delegation_requires_all_proof_workloads_to_match_parent_delegate() -> None:
+    grants, extras, trust = delegation_chain()
+    child_body = {
+        key: copy.deepcopy(value)
+        for key, value in grants[1].items()
+        if key not in {"grant_digest", "proofs"}
+    }
+    second_signature = sign_delegation_grant(
+        child_body,
+        private_key_jwk=SECOND_PRIVATE_JWK,
+        kid="delegation-child-second-test1",
+        typ="omni-foundation-delegation-grant+jws",
+        catalog_path=CATALOG,
+    )["proofs"][0]
+    grants[1]["proofs"].append(second_signature)
+    mixed_trust = DelegationTrust(
+        {
+            "delegation-root-test1": trust.entries["delegation-root-test1"],
+            "delegation-child-test1": trust.entries["delegation-child-test1"],
+            "delegation-child-second-test1": (
+                "https://issuer.actor.example.test",
+                SECOND_PUBLIC_JWK,
+                "sha256:" + "2" * 64,
+                "workload-other",
+            ),
+        }
+    )
+    with pytest.raises(ContractError, match="signer workload") as error:
+        validate_delegation_chain(
+            grants,
+            trust_view=mixed_trust,
+            expected_audiences=[AUDIENCE],
+            current_states=extras["states"],
+            principal_bindings=extras["bindings"],
+            effective_now=NOW,
+            catalog_path=CATALOG,
+        )
+    assert error.value.error_code == "integrity_error"
 
 
 def test_delegation_requires_matching_root_end_user_bindings() -> None:

@@ -664,7 +664,7 @@ def check_identity_context_semantics(vectors: list[dict[str, Any]]) -> None:
         "actor_assertion_digest": 3,
         "actor_assertion_verify": 7,
         "actor_context_validate": 3,
-        "delegation_validate": 25,
+        "delegation_validate": 27,
         "execution_context_digest": 3,
         "external_subject_digest": 10,
         "field_projection_digest": 5,
@@ -674,7 +674,7 @@ def check_identity_context_semantics(vectors: list[dict[str, Any]]) -> None:
         "actor_assertion_digest": 1,
         "actor_assertion_verify": 1,
         "actor_context_validate": 2,
-        "delegation_validate": 2,
+        "delegation_validate": 3,
         "execution_context_digest": 1,
         "external_subject_digest": 1,
         "field_projection_digest": 2,
@@ -733,6 +733,7 @@ def check_identity_context_semantics(vectors: list[dict[str, Any]]) -> None:
         "identity.actor-assertion-verify.reject.raw-token": (False, "invalid_request"),
         "identity.delegation.accept.two-hop": (True, None),
         "identity.delegation.accept.unrestricted-to-restricted": (True, None),
+        "identity.delegation.accept.same-workload-new-key": (True, None),
         "identity.delegation.reject.audience": (False, "integrity_error"),
         "identity.delegation.reject.action-expansion": (False, "invalid_request"),
         "identity.delegation.reject.resource-expansion": (False, "invalid_request"),
@@ -750,6 +751,7 @@ def check_identity_context_semantics(vectors: list[dict[str, Any]]) -> None:
         "identity.delegation.reject.revoked": (False, "forbidden"),
         "identity.delegation.reject.end-user-substitution": (False, "invalid_request"),
         "identity.delegation.reject.issuer": (False, "unauthenticated"),
+        "identity.delegation.reject.signer-workload-mismatch": (False, "integrity_error"),
         "identity.principal.accept.extensions-preserve-array-order": (True, None),
         "identity.field-projection.accept.empty": (True, None),
         "identity.actor-assertion.reject.caller-only": (False, "invalid_request"),
@@ -839,7 +841,11 @@ def check_identity_context_semantics(vectors: list[dict[str, Any]]) -> None:
     if caller_only["execution"]["assertion_reference"] is not None or caller_only["execution"]["session"] is not None:
         raise ComparisonError("CALLER_ONLY ActorContext must use a null assertion reference and session")
 
-    for vector_id in ("identity.delegation.accept.two-hop", "identity.delegation.accept.unrestricted-to-restricted"):
+    for vector_id in (
+        "identity.delegation.accept.two-hop",
+        "identity.delegation.accept.unrestricted-to-restricted",
+        "identity.delegation.accept.same-workload-new-key",
+    ):
         vector = by_id[vector_id]
         inputs = vector["input"]
         grants = inputs["grants"]
@@ -863,6 +869,32 @@ def check_identity_context_semantics(vectors: list[dict[str, Any]]) -> None:
         trust = inputs["test_only_proof_trust"]
         if trust.get("test_only") is not True or "not a production TrustBundle" not in trust.get("warning", ""):
             raise ComparisonError("Delegation proof fixture is not explicitly test-only")
+        for key in trust["keys"].values():
+            if not isinstance(key.get("signer_principal_digest"), str) or not isinstance(key.get("signer_workload_id"), str):
+                raise ComparisonError("Delegation proof trust entry must bind a principal and workload")
+        for index, grant in enumerate(grants):
+            signer_workloads = []
+            for proof in grant["proofs"]:
+                header_segment = proof.split(".", 1)[0]
+                header = json.loads(base64.urlsafe_b64decode(header_segment + "=" * (-len(header_segment) % 4)))
+                key = trust["keys"].get(header.get("kid"))
+                if key is None:
+                    raise ComparisonError(f"Delegation proof key is not registered: {vector_id}")
+                if key["signer_principal_digest"] != grant["grantor_principal_digest"]:
+                    raise ComparisonError(f"Delegation proof signer principal differs from grantor: {vector_id}")
+                signer_workloads.append(key["signer_workload_id"])
+            if index > 0 and any(workload != grants[index - 1]["delegate_workload_id"] for workload in signer_workloads):
+                raise ComparisonError(f"Delegation proof signer workload differs from parent delegate: {vector_id}")
+
+    mismatch = by_id["identity.delegation.reject.signer-workload-mismatch"]["input"]
+    mismatch_parent, mismatch_child = mismatch["grants"]
+    child_header = mismatch_child["proofs"][0].split(".", 1)[0]
+    child_header_value = json.loads(
+        base64.urlsafe_b64decode(child_header + "=" * (-len(child_header) % 4))
+    )
+    child_trust = mismatch["test_only_proof_trust"]["keys"][child_header_value["kid"]]
+    if child_trust["signer_workload_id"] == mismatch_parent["delegate_workload_id"]:
+        raise ComparisonError("Delegation mismatch vector does not exercise signer workload substitution")
 
 
 def _problem_index(values: Any, side: str) -> dict[str, dict[str, Any]]:

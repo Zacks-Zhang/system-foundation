@@ -703,7 +703,7 @@ def _actual_identity_vectors():
 def test_identity_semantic_inventory_is_exact():
     vectors = _actual_identity_vectors()
     accepted = sum(vector["expected"]["accepted"] for vector in vectors)
-    assert (len(vectors), accepted, len(vectors) - accepted) == (62, 13, 49)
+    assert (len(vectors), accepted, len(vectors) - accepted) == (64, 14, 50)
     operation_counts = {}
     accepted_counts = {}
     for vector in vectors:
@@ -714,7 +714,7 @@ def test_identity_semantic_inventory_is_exact():
         "actor_assertion_digest": 3,
         "actor_assertion_verify": 7,
         "actor_context_validate": 3,
-        "delegation_validate": 25,
+        "delegation_validate": 27,
         "execution_context_digest": 3,
         "external_subject_digest": 10,
         "field_projection_digest": 5,
@@ -724,7 +724,7 @@ def test_identity_semantic_inventory_is_exact():
         "actor_assertion_digest": 1,
         "actor_assertion_verify": 1,
         "actor_context_validate": 2,
-        "delegation_validate": 2,
+        "delegation_validate": 3,
         "execution_context_digest": 1,
         "external_subject_digest": 1,
         "field_projection_digest": 2,
@@ -744,6 +744,8 @@ def test_identity_semantic_inventory_is_exact():
         "assertion_issuer",
         "caller_only_reference",
         "delegation_expand",
+        "trust_tuple",
+        "signer_workload",
         "delegation_revoke",
     ],
 )
@@ -774,6 +776,17 @@ def test_identity_semantic_inventory_fails_closed(mutation):
     elif mutation == "delegation_expand":
         vector = next(item for item in vectors if item["vector_id"] == "identity.delegation.accept.two-hop")
         vector["input"]["grants"][1]["allowed_actions"].append("urn:omni:action:foundation:delete")
+    elif mutation == "trust_tuple":
+        vector = next(item for item in vectors if item["vector_id"] == "identity.delegation.accept.same-workload-new-key")
+        next(iter(vector["input"]["test_only_proof_trust"]["keys"].values())).pop("signer_workload_id")
+    elif mutation == "signer_workload":
+        vector = next(item for item in vectors if item["vector_id"] == "identity.delegation.accept.same-workload-new-key")
+        parent_workload = vector["input"]["grants"][0]["delegate_workload_id"]
+        key = next(
+            item for item in vector["input"]["test_only_proof_trust"]["keys"].values()
+            if item["signer_workload_id"] == parent_workload
+        )
+        key["signer_workload_id"] = "workload-forged"
     else:
         vector = next(item for item in vectors if item["vector_id"] == "identity.delegation.accept.two-hop")
         vector["input"]["current_states"][1]["state"] = "REVOKED"
