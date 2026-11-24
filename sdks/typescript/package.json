@@ -18,6 +18,8 @@
   "files": [
     "dist/index.js",
     "dist/index.d.ts",
+    "dist/context-envelope.js",
+    "dist/context-envelope.d.ts",
     "dist/errors.js",
     "dist/errors.d.ts",
     "dist/identity-context.js",

@@ -74,6 +74,34 @@ _IDENTITY_OPERATIONS = {
 }
 
 
+def _context_probe(repository_root: Path):
+    path = repository_root / "sdks/python/examples/context-envelope.py"
+    spec = importlib.util.spec_from_file_location("context_envelope_example", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_CONTEXT_PROBE = _context_probe(Path(__file__).resolve().parents[3])
+_CONTEXT_OPERATIONS = {
+    "action_invocation_validate",
+    "async_context_restore",
+    "async_context_validate",
+    "authorization_scope_validate",
+    "context_envelope_validate",
+    "http_body_digest",
+    "nonce_consume",
+    "raw_envelope_digest",
+    "replay_consume",
+    "request_binding_build",
+    "request_binding_validate",
+    "resource_facts_validate",
+    "scope_attenuate",
+    "semantic_headers_digest",
+}
+
+
 def _run_vector(vector: dict) -> dict:
     if vector["operation"].startswith("registration_facts_"):
         return _REGISTRATION_PROBE.run_vector(vector)
@@ -81,6 +109,8 @@ def _run_vector(vector: dict) -> dict:
         return _MANIFEST_PROBE.run_vector(vector)
     if vector["operation"] in _IDENTITY_OPERATIONS:
         return _IDENTITY_PROBE.run_vector(vector)
+    if vector["operation"] in _CONTEXT_OPERATIONS:
+        return _CONTEXT_PROBE.run_vector(vector)
     return run_vector(vector)
 
 
@@ -123,7 +153,8 @@ def _assert_result(vector: dict, result: dict, vectors: dict[str, dict]) -> None
             assert result["payload_digest"] is None
         for field in (
             "actor_assertion_reference", "actor_context_digest", "chain_digest", "chain_refs",
-            "execution_digest", "remaining_depth", "verified_kid",
+            "execution_digest", "remaining_depth", "verified_kid", "scope_digest",
+            "request_binding_digest", "jti", "raw_envelope_digest", "record_digest",
         ):
             if field in result:
                 assert result[field] is None
@@ -150,7 +181,8 @@ def _assert_result(vector: dict, result: dict, vectors: dict[str, dict]) -> None
         assert result["payload_digest"] == expected["payload_digest"]
     for field in (
         "actor_assertion_reference", "actor_context_digest", "chain_digest", "chain_refs",
-        "execution_digest", "remaining_depth", "verified_kid",
+        "execution_digest", "remaining_depth", "verified_kid", "scope_digest",
+        "request_binding_digest", "jti", "raw_envelope_digest", "record_digest",
     ):
         if field in expected:
             assert result[field] == expected[field]
@@ -187,9 +219,9 @@ def test_all_vectors_and_rejection_zero_side_effects(
     monkeypatch.setattr("http.client.HTTPConnection.request", forbidden_effect)
     monkeypatch.setattr("http.client.HTTPSConnection.request", forbidden_effect)
     results = {vector_id: _run_vector(vector) for vector_id, vector in vectors.items()}
-    assert len(results) == 337
-    assert sum(result["accepted"] for result in results.values()) == 82
-    assert sum(not result["accepted"] for result in results.values()) == 255
+    assert len(results) == 395
+    assert sum(result["accepted"] for result in results.values()) == 98
+    assert sum(not result["accepted"] for result in results.values()) == 297
     registration = [
         result for vector_id, result in results.items()
         if vector_id.startswith("registration.")
@@ -201,9 +233,9 @@ def test_all_vectors_and_rejection_zero_side_effects(
         result for vector_id, result in results.items()
         if vectors[vector_id]["operation"] not in _MANIFEST_OPERATIONS
     ]
-    assert len(historical) == 234
-    assert sum(result["accepted"] for result in historical) == 55
-    assert sum(not result["accepted"] for result in historical) == 179
+    assert len(historical) == 292
+    assert sum(result["accepted"] for result in historical) == 71
+    assert sum(not result["accepted"] for result in historical) == 221
     manifest = [
         result for vector_id, result in results.items()
         if vectors[vector_id]["operation"] in _MANIFEST_OPERATIONS
@@ -218,6 +250,13 @@ def test_all_vectors_and_rejection_zero_side_effects(
     assert len(identity) == 64
     assert sum(result["accepted"] for result in identity) == 14
     assert sum(not result["accepted"] for result in identity) == 50
+    context = [
+        result for vector_id, result in results.items()
+        if vectors[vector_id]["operation"] in _CONTEXT_OPERATIONS
+    ]
+    assert len(context) == 58
+    assert sum(result["accepted"] for result in context) == 16
+    assert sum(not result["accepted"] for result in context) == 42
     for vector_id, result in results.items():
         _assert_result(vectors[vector_id], result, vectors)
 
@@ -249,6 +288,8 @@ def test_probe_cli_emits_stable_json_for_every_file(
             if name == "manifest.json"
             else [sys.executable, str(repository_root / "sdks/python/examples/identity-context.py")]
             if name == "identity-context.json"
+            else [sys.executable, str(repository_root / "sdks/python/examples/context-envelope.py")]
+            if name == "context-envelope.json"
             else [sys.executable, "-m", "foundation_sdk.conformance_probe"]
         )
         completed = subprocess.run(
@@ -269,7 +310,7 @@ def test_probe_cli_emits_stable_json_for_every_file(
             assert set(result) >= {"vector_id", "canonical_hex", "digest", "accepted", "error_code"}
             _assert_result(vector, result, vectors)
             seen.append(result["vector_id"])
-    assert len(seen) == 337
+    assert len(seen) == 395
     assert "manifest.reject.event-schema-empty-node" in seen
     assert set(seen) == set(vectors)
 

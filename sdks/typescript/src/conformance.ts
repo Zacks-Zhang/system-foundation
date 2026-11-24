@@ -37,12 +37,39 @@ import type {
   ActorAssertionTrustView,
   DelegationProofTrustView,
 } from "./identity-context.js";
+import {
+  HttpBody,
+  InMemoryNonceStore,
+  InMemoryReplayStore,
+  ReplayGuard,
+  attenuateAuthorizationScope,
+  buildRequestBinding,
+  httpBodyDigest,
+  normalizeSemanticHeaders,
+  rawEnvelopeDigest,
+  requestBindingDigest,
+  semanticHeadersDigest,
+  validateActionInvocation,
+  validateAuthorizationScope,
+  validateResourceFacts,
+  restoreAsyncContextRecord,
+  verifyAsyncContextRecord,
+  verifyContextEnvelope,
+  verifyRequestBinding,
+} from "./context-envelope.js";
+import type {
+  AsyncContextRecordTrustView,
+  ContextEnvelopeTrustView,
+  NonceRecord,
+  ReplayRecord,
+} from "./context-envelope.js";
 import type { OwnershipKind, UrnKind } from "./manifest.js";
 import {
   signWorkloadRegistrationDescriptor,
   verifyWorkloadRegistrationDescriptor,
 } from "./jws.js";
 import type {
+  PublicKeyJwk,
   SignWorkloadRegistrationOptions,
   VerifyWorkloadRegistrationOptions,
 } from "./jws.js";
@@ -77,6 +104,11 @@ interface Expected {
   readonly execution_digest?: string;
   readonly remaining_depth?: number;
   readonly verified_kid?: string;
+  readonly jti?: string;
+  readonly raw_envelope_digest?: string;
+  readonly request_binding_digest?: string;
+  readonly scope_digest?: string;
+  readonly record_digest?: string;
 }
 
 interface Vector {
@@ -107,6 +139,11 @@ export interface ProbeResult {
   readonly execution_digest?: string | null;
   readonly remaining_depth?: number | null;
   readonly verified_kid?: string | null;
+  readonly jti?: string | null;
+  readonly raw_envelope_digest?: string | null;
+  readonly request_binding_digest?: string | null;
+  readonly scope_digest?: string | null;
+  readonly record_digest?: string | null;
 }
 
 interface OperationDefinition {
@@ -126,6 +163,15 @@ const ACTOR_ASSERTION_FIELDS = [
   "verified_kid",
 ] as const;
 const DELEGATION_FIELDS = ["chain_digest", "chain_refs", "remaining_depth"] as const;
+const CONTEXT_ENVELOPE_FIELDS = [
+  "jti",
+  "raw_envelope_digest",
+  "request_binding_digest",
+  "scope_digest",
+  "verified_kid",
+] as const;
+const REPLAY_FIELDS = ["jti"] as const;
+const ASYNC_CONTEXT_FIELDS = ["record_digest", "verified_kid"] as const;
 const FORBIDDEN_SIDE_EFFECTS = [
   "business_write",
   "grant_consumption",
@@ -467,6 +513,69 @@ class TestOnlyDelegationTrust implements DelegationProofTrustView {
   }
 }
 
+function testOnlyContextKey(
+  entries: readonly Record<string, unknown>[],
+  kid: string,
+  effectiveNow: Date,
+): PublicKeyJwk {
+  const entry = activeTestKey(entries, kid, effectiveNow);
+  const key = entry.public_key_jwk ?? {
+    crv: entry.crv,
+    kty: entry.kty,
+    x: entry.x,
+  };
+  if (!isRecord(key)) throw invalidRequest("test-only context key is missing its public JWK");
+  return key as unknown as PublicKeyJwk;
+}
+
+class TestOnlyContextTrust implements ContextEnvelopeTrustView {
+  readonly #entries: readonly Record<string, unknown>[];
+  readonly #issuer: string;
+  readonly #workloadId: string;
+
+  constructor(value: unknown) {
+    this.#entries = testOnlyKeys(value, "test_only_trust");
+    if (!isRecord(value) || typeof value.issuer !== "string" || typeof value.workload_id !== "string") {
+      throw invalidRequest("test-only context trust requires issuer and workload_id");
+    }
+    this.#issuer = value.issuer;
+    this.#workloadId = value.workload_id;
+  }
+
+  getContextEnvelopeKey(
+    kid: string,
+    context: { readonly issuer: string; readonly workloadId: string; readonly effectiveNow: Date },
+  ): PublicKeyJwk {
+    if (context.issuer !== this.#issuer || context.workloadId !== this.#workloadId) {
+      throw new ContractError("unauthenticated", "context workload owner mismatch");
+    }
+    return testOnlyContextKey(this.#entries, kid, context.effectiveNow);
+  }
+}
+
+class TestOnlyAsyncContextTrust implements AsyncContextRecordTrustView {
+  readonly #entries: readonly Record<string, unknown>[];
+  readonly #workloadId: string;
+
+  constructor(value: unknown) {
+    this.#entries = testOnlyKeys(value, "test_only_trust");
+    if (!isRecord(value) || typeof value.workload_id !== "string") {
+      throw invalidRequest("test-only async context trust requires workload_id");
+    }
+    this.#workloadId = value.workload_id;
+  }
+
+  getAsyncContextRecordKey(
+    kid: string,
+    context: { readonly workloadId: string; readonly effectiveNow: Date },
+  ): PublicKeyJwk {
+    if (context.workloadId !== this.#workloadId) {
+      throw new ContractError("unauthenticated", "async record workload owner mismatch");
+    }
+    return testOnlyContextKey(this.#entries, kid, context.effectiveNow);
+  }
+}
+
 const manifestOperations: Readonly<Record<string, OperationDefinition>> = {
   manifest_validate: {
     extraFields: [],
@@ -635,10 +744,217 @@ const identityOperations: Readonly<Record<string, OperationDefinition>> = {
   },
 };
 
+function scopeOptions(vector: Vector) {
+  return {
+    effectiveAction: vector.input.effective_action,
+    resourceDescriptor: vector.input.resource_descriptor,
+    declaredFields: stringArrayInput(vector.input.declared_fields, "declared_fields"),
+    ...(vector.input.expected_resource_instance_digest === undefined
+      ? {}
+      : { expectedResourceInstanceDigest: vector.input.expected_resource_instance_digest as string }),
+  };
+}
+
+function vectorHttpBody(vector: Vector): HttpBody {
+  return HttpBody.create(decodeBase64(vector.input.raw_base64), vector.input.content_type);
+}
+
+const contextOperations: Readonly<Record<string, OperationDefinition>> = {
+  semantic_headers_digest: {
+    extraFields: [],
+    execute: (vector) => {
+      const headers = vector.input.headers;
+      const normalized = normalizeSemanticHeaders(headers);
+      return accepted(vector, canonicalize(normalized), semanticHeadersDigest(headers));
+    },
+  },
+  raw_envelope_digest: {
+    extraFields: [],
+    execute: (vector) => accepted(vector, null, rawEnvelopeDigest(vector.input.jws)),
+  },
+  http_body_digest: {
+    extraFields: [],
+    execute: (vector) => {
+      const rawBody = decodeBase64(vector.input.raw_base64);
+      const body = HttpBody.create(rawBody, vector.input.content_type);
+      if (body.digest !== httpBodyDigest(rawBody)) throw new Error("HTTPBody digest drifted");
+      return accepted(vector, null, body.digest);
+    },
+  },
+  request_binding_build: {
+    extraFields: [],
+    execute: (vector) => {
+      const binding = buildRequestBinding({
+        method: stringInput(vector.input.method, "method"),
+        uri: stringInput(vector.input.uri, "uri"),
+        body: vectorHttpBody(vector),
+        semanticHeaders: vector.input.semantic_headers as Readonly<Record<string, readonly string[]>>,
+        operationDigest: stringInput(vector.input.operation_digest, "operation_digest"),
+      });
+      return accepted(vector, canonicalize(binding), requestBindingDigest(binding));
+    },
+  },
+  request_binding_validate: {
+    extraFields: [],
+    execute: (vector) => {
+      const options = {
+        method: stringInput(vector.input.method, "method"),
+        uri: stringInput(vector.input.uri, "uri"),
+        body: vectorHttpBody(vector),
+        semanticHeaders: vector.input.semantic_headers as Readonly<Record<string, readonly string[]>>,
+        operationDigest: stringInput(vector.input.operation_digest, "operation_digest"),
+      };
+      const value = verifyRequestBinding(vector.input.value, options);
+      return accepted(vector, canonicalize(buildRequestBinding(options)), value);
+    },
+  },
+  resource_facts_validate: {
+    extraFields: [],
+    execute: (vector) => {
+      const material = validateResourceFacts(vector.input.value, {
+        resourceDescriptor: vector.input.resource_descriptor,
+      });
+      return accepted(vector, material.canonical, material.digest);
+    },
+  },
+  authorization_scope_validate: {
+    extraFields: [],
+    execute: (vector) => {
+      const material = validateAuthorizationScope(vector.input.value, scopeOptions(vector));
+      return accepted(vector, material.canonical, material.digest);
+    },
+  },
+  action_invocation_validate: {
+    extraFields: [],
+    execute: (vector) => {
+      const verified = verifyContextEnvelope(stringInput(vector.input.jws, "jws"), {
+        trustView: new TestOnlyContextTrust(vector.input.test_only_trust),
+        ...scopeOptions(vector),
+        expectedIssuer: stringInput(vector.input.expected_issuer, "expected_issuer"),
+        expectedWorkloadId: stringInput(vector.input.expected_workload_id, "expected_workload_id"),
+        expectedAudience: stringInput(vector.input.expected_audience, "expected_audience"),
+        effectiveNow: new Date(stringInput(vector.input.effective_now, "effective_now")),
+      });
+      const invocation = validateActionInvocation(vector.input.value, {
+        verifiedScope: verified.authorizationScope,
+      });
+      if (invocation.scopeDigest !== verified.scope.digest) throw new Error("invocation scope digest drifted");
+      return accepted(vector, verified.scope.canonical, invocation.scopeDigest);
+    },
+  },
+  scope_attenuate: {
+    extraFields: [],
+    execute: (vector) => {
+      const material = attenuateAuthorizationScope(
+        vector.input.parent,
+        vector.input.child,
+        scopeOptions(vector),
+      );
+      return accepted(vector, material.canonical, material.digest);
+    },
+  },
+  context_envelope_validate: {
+    extraFields: CONTEXT_ENVELOPE_FIELDS,
+    execute: (vector) => {
+      const verified = verifyContextEnvelope(stringInput(vector.input.jws, "jws"), {
+        trustView: new TestOnlyContextTrust(vector.input.test_only_trust),
+        ...scopeOptions(vector),
+        expectedIssuer: stringInput(vector.input.expected_issuer, "expected_issuer"),
+        expectedWorkloadId: stringInput(vector.input.expected_workload_id, "expected_workload_id"),
+        expectedAudience: stringInput(vector.input.expected_audience, "expected_audience"),
+        effectiveNow: new Date(stringInput(vector.input.effective_now, "effective_now")),
+        ...(vector.input.enforce_time === undefined ? {} : { enforceTime: vector.input.enforce_time as boolean }),
+      });
+      return accepted(vector, null, null, {
+        jti: verified.payload.jti,
+        raw_envelope_digest: verified.rawEnvelopeDigest,
+        request_binding_digest: verified.requestBindingDigest,
+        scope_digest: verified.scope.digest,
+        verified_kid: verified.verifiedKid,
+      });
+    },
+  },
+  replay_consume: {
+    extraFields: REPLAY_FIELDS,
+    execute: (vector) => {
+      const effectiveNow = new Date(stringInput(vector.input.effective_now, "effective_now"));
+      const verified = verifyContextEnvelope(stringInput(vector.input.jws, "jws"), {
+        trustView: new TestOnlyContextTrust(vector.input.test_only_trust),
+        ...scopeOptions(vector),
+        expectedIssuer: stringInput(vector.input.expected_issuer, "expected_issuer"),
+        expectedWorkloadId: stringInput(vector.input.expected_workload_id, "expected_workload_id"),
+        expectedAudience: stringInput(vector.input.expected_audience, "expected_audience"),
+        effectiveNow,
+      });
+      const store = new InMemoryReplayStore({
+        unavailable: vector.input.store_unavailable === true,
+        initialRecords: arrayInput(vector.input.records, "records") as unknown as readonly ReplayRecord[],
+      });
+      const record = new ReplayGuard(store).consume(verified, { effectiveNow });
+      return accepted(vector, null, null, { jti: record?.jti ?? null });
+    },
+  },
+  nonce_consume: {
+    extraFields: [],
+    execute: (vector) => {
+      const store = new InMemoryNonceStore({
+        unavailable: vector.input.store_unavailable === true,
+        initialRecords: arrayInput(vector.input.records, "records") as unknown as readonly NonceRecord[],
+      });
+      store.consume({
+        purpose: stringInput(vector.input.purpose, "purpose"),
+        nonce: stringInput(vector.input.nonce, "nonce"),
+        validUntil: new Date(stringInput(vector.input.valid_until, "valid_until")),
+        effectiveNow: new Date(stringInput(vector.input.effective_now, "effective_now")),
+      });
+      return accepted(vector, null, null);
+    },
+  },
+  async_context_validate: {
+    extraFields: ASYNC_CONTEXT_FIELDS,
+    execute: (vector) => {
+      const verifyOptions = {
+        trustView: new TestOnlyAsyncContextTrust(vector.input.test_only_trust),
+        ...scopeOptions(vector),
+        expectedOriginalWorkloadId: stringInput(
+          vector.input.expected_original_workload_id,
+          "expected_original_workload_id",
+        ),
+        effectiveNow: new Date(stringInput(vector.input.effective_now, "effective_now")),
+      };
+      const verified = verifyAsyncContextRecord(vector.input.value, verifyOptions);
+      return accepted(vector, verified.canonical, verified.digest, {
+        record_digest: verified.digest,
+        verified_kid: verified.verifiedKids[0]!,
+      });
+    },
+  },
+  async_context_restore: {
+    extraFields: ASYNC_CONTEXT_FIELDS,
+    execute: (vector) => {
+      const verified = restoreAsyncContextRecord(vector.input.value, {
+        trustView: new TestOnlyAsyncContextTrust(vector.input.test_only_trust),
+        ...scopeOptions(vector),
+        expectedOriginalWorkloadId: stringInput(
+          vector.input.expected_original_workload_id,
+          "expected_original_workload_id",
+        ),
+        effectiveNow: new Date(stringInput(vector.input.effective_now, "effective_now")),
+        currentActor: vector.input.current_actor,
+      });
+      return accepted(vector, verified.canonical, verified.digest, {
+        record_digest: verified.digest,
+        verified_kid: verified.verifiedKids[0]!,
+      });
+    },
+  },
+};
+
 export const VECTOR_OPERATIONS: Readonly<Record<string, OperationDefinition>> = Object.freeze({
   ...legacyOperations,
   ...manifestOperations,
   ...identityOperations,
+  ...contextOperations,
 });
 
 export function runVector(value: unknown): ProbeResult {
@@ -708,7 +1024,15 @@ function main(): ProbeResult[] {
     throw invalidRequest("vector envelope does not match the catalog");
   }
   const hasJws = payload.vectors.some(
-    (item) => isRecord(item) && typeof item.operation === "string" && item.operation.startsWith("workload_jws_"),
+    (item) => isRecord(item)
+      && typeof item.operation === "string"
+      && (
+        item.operation.startsWith("workload_jws_")
+        || item.operation === "context_envelope_validate"
+        || item.operation === "replay_consume"
+        || item.operation === "async_context_validate"
+        || item.operation === "async_context_restore"
+      ),
   );
   if (hasJws && (payload.test_only !== true || payload.production_trust_bundle !== "UNCOVERED")) {
     throw invalidRequest("JWS vectors must be explicitly test-only with production trust uncovered");

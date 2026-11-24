@@ -99,8 +99,9 @@ Python 与 Node 共享语言中立语义而非实现代码。JCS、JWS、时间�
 | `PrincipalProjection` | `schema`、`contract_version`、`tenant_id`、`caller_id`、`actor_kind`、`client`、`end_user`、已注册 `extensions` | 只含稳定身份；不含 session、delegation、角色/角色绑定、evidence、材料 revision 或 hint；`principal_digest` 对包含全部上述字段的完整投影重算，不得省略或私增版本字段 |
 | `ExecutionProjection` | `schema`、`contract_version`、`principal_digest`、`session`、`delegation`、`assertion_reference{actor_issuer,actor_issuer_key_thumbprint,assertion_digest}`、`identity_revision`、`identity_epoch`、已注册 `extensions` | 对完整对象重算 `execution_context_digest`，不得使用字段子集；角色变化不改变本投影，session/epoch、delegation、assertion reference 或 extension 变化必须改变摘要；assertion reference 跨 hop 逐字段相等并复核当前 TrustBundle |
 | `AuthorizationScope` | `action`、`resource`（type、instance 或 collection selector）、`data_scope`、`field_projection`、`effective_freshness`、`approval`、`deadline`、`operation_digest`、`payload_digest`、`resource_attribute_digest` | 完整内容参与签名并由 `scope_digest` 绑定；DataScope 保留可机械比较的 AST，不只看摘要 |
+| `VerifiedAuthorizationScope` | 已验证 scope 的不可变规范字节、摘要与 provenance | 只能由成功验签的 Envelope 或受信派生流程生成；不提供业务可构造入口，不接受线上对象、自报摘要或可序列化 scope 冒充 provenance |
 | `ResourceFacts` | `resource_id`、`version`、`attributes` | 业务在完成资源查询/ACL 过滤后提供的只读内存投影；规范摘要必须等于签名 scope 的 `resource_attribute_digest`；不得来自 hint、请求体或未签名缓存；敏感原值不进入日志/诊断 |
-| `ActionInvocation` | 实际 `action`、实际 `resource`、`ResourceFacts{resource_id,version,attributes}`、`operation_digest`、`payload_digest`、`resource_attribute_digest` | 只表示本次真实调用，不携带 `authorization_scope` 或派生比较基准；比较基准是 SDK 独立验证的输入，业务不得自报。`ResourceFacts` 的规范摘要必须等于对应比较基准的 `resource_attribute_digest`，且 `resource_id/version` 与本次实际资源一致；普通/EXECUTE 逐项等于签名 scope，APPROVAL_REQUEST 逐项等于 SDK 内部派生并验证的申请 scope，不能由调用方自行放宽 |
+| `ActionInvocation` | 实际 `action`、实际 `resource`、`ResourceFacts{resource_id,version,attributes}`、`operation_digest`、`payload_digest`、`resource_attribute_digest` | 只表示本次真实调用，不携带 `authorization_scope` 或派生比较基准；比较基准必须是 `VerifiedAuthorizationScope` provenance seal，普通执行来自验签 Envelope，APPROVAL_REQUEST 来自受信派生器。`ResourceFacts` 的规范摘要必须等于 sealed scope 的 `resource_attribute_digest`，且 `resource_id/version` 与本次实际资源一致；不能由调用方自行放宽 |
 | `PolicyBundle` | `policy_dependencies`、`rules[].source_scope`、`composition_digest`、`rbac_compiler_owner/revision/version`、`rbac_input_digest` | 目标 scope 的完整合成策略：TENANT 只引用 GLOBAL/本 tenant，CALLER 只引用 GLOBAL/本 tenant/本 caller；DENY 优先；不得出现其他 tenant/caller 的规则或依赖 |
 | `FreshFactsBundle` | 当前完整 `PolicyBundle`、`FenceAttestation`、`IdentityFacts`（含 `OrgUnitRecord`）、`RegistrationFacts`、适用 `ApprovalGrant`/`ExecutionPermit`、`fence_epoch`、source/head/撤销位置 | 全部签名、request/nonce、workload、operation 与当前内容校验通过；fresh 只核对 exact `identity_facts_digest`/`registration_facts_digest`，不要求重算完整 `identity_snapshot_digest`；`FenceResponse` 出现已删除的 `effect`/`deny_code`/`matched_rule_ids` 即 schema 拒绝 |
 | `FenceAttestation` | 固定五组件 `policy_bundle_digest`、`trust_bundle_digest`、`identity_facts_digest`、`revocation_page_digest`、`registration_facts_digest`；另绑定 `fence_epoch`、request/nonce/workload 和 Grant/Permit 摘要 | fresh 专用，独立 domain/签名用途，独立于后台 `PolicyAttestation`；任一 exact 组件、请求绑定或当前内容不匹配即拒绝；不得要求完整 `identity_snapshot_digest` |
@@ -118,12 +119,12 @@ Python 与 Node 共享语言中立语义而非实现代码。JCS、JWS、时间�
 | `ManifestClient.reconcile(cursor?) -> ReconcileResult` | `async reconcile(...)` | `reconcile(...): Promise<...>` | 显式网络；返回 accepted/active/disabled/revoked 状态并驱动 digest 门禁 |
 | `IdentityVerifier.verify(credential, expectation) -> VerifiedIdentity` | `async verify(...)` | `verify(...): Promise<...>` | 验证认证凭证及 Foundation mapping；ActorAssertion 只携带顶层 `issuer` 与 `AssertionActorContext{principal,execution_facts}`，验签后才生成 assertion reference 和完整 ExecutionProjection；JWKS 获取必须显式、有界 |
 | `ContextFactory.create(identity, execution, scope, binding) -> Envelope` | `async create(...)` | `create(...): Promise<...>` | workload 本地 JWS；异步仅因 KeyProvider；principal/execution 必须来自当前已验证材料，不签发新身份权限 |
-| `ContextFactory.verify(envelope, expectation) -> VerifiedContext` | 同步 `verify(...)` | 同步 `verify(...)` | 本地验签、用途、audience、有效期、链和请求绑定，无网络 |
+| `ContextFactory.verify(envelope, expectation) -> VerifiedContext` | 同步 `verify(...)` | 同步 `verify(...)` | 本地验签、用途、audience、有效期、链和请求绑定，无网络；`VerifiedContext` 内持有不可由业务构造的 `VerifiedAuthorizationScope` provenance seal；其安全快照只保存不可变私有 canonical bytes，不向业务暴露可修改的 scope/action 对象 |
 | `ContextFactory.attenuate(context, reduction, binding) -> Envelope` | `async attenuate(...)` | `attenuate(...): Promise<...>` | 只允许第 8.3 节的机械缩权并换受众/请求绑定；KeyProvider 可异步，无权限放大 |
 | `ReplayGuard.consume(context, binding) -> ReplayReceipt` | `async consume(...)` | `consume(...): Promise<...>` | 所有受保护内部请求（含 `LOCAL_READ`）持久、跨实例原子消费 `(iss,aud,jti)`；`PUBLIC_NONSECURITY` 豁免；与纯 verify 分离，store 不可用 fail-closed |
 | `PolicyRefresher.refresh_now(reason) -> RefreshReport` | `async refresh_now(...)` | `refreshNow(...): Promise<...>` | 显式网络并 singleflight；只发布全部验证通过的新不可变快照 |
-| `LocalPep.authorize(context, invocation, fresh_facts?) -> Decision` | 同步 `authorize(...)` | 同步 `authorize(...)` | 无网络、无锁等待、无业务 DB；普通/EXECUTE 以 Envelope 签名 scope 为基准；fresh 类没有当前完整 `FenceAttestation`/`RegistrationFacts` 即拒绝 |
-| `LocalPep.authorize_approval_request(context, approval_operation, invocation, fresh_facts) -> Decision` | 同步 `authorize_approval_request(...)` | 同步 `authorizeApprovalRequest(...)` | 仅供 APPROVAL_REQUEST；内部从目标签名 scope、签名 descriptor 和完整 ApprovalOperation 派生并验证申请 scope，再作为 PEP 比较基准，不接受业务自报派生 scope |
+| `LocalPep.authorize(context, invocation, fresh_facts?) -> Decision` | 同步 `authorize(...)` | 同步 `authorize(...)` | 无网络、无锁等待、无业务 DB；普通/EXECUTE 只以 `VerifiedContext` 内的 `VerifiedAuthorizationScope` seal 为基准；fresh 类没有当前完整 `FenceAttestation`/`RegistrationFacts` 即拒绝 |
+| `LocalPep.authorize_approval_request(context, approval_operation, invocation, fresh_facts) -> Decision` | 同步 `authorize_approval_request(...)` | 同步 `authorizeApprovalRequest(...)` | 仅供 APPROVAL_REQUEST；内部从目标签名 scope、签名 descriptor 和完整 ApprovalOperation 派生并验证申请 scope，再由受信路径生成 `VerifiedAuthorizationScope` seal 作为 PEP 比较基准，不接受业务自报派生 scope |
 | `FreshFactsProvider.fetch(context, operation, idempotency) -> FreshFactsBundle` | `async fetch(...)` | `fetch(...): Promise<...>` | 显式调用 `AuthorizationFence.GetCurrent` 取得完整签名材料；SDK 验签后由本地 PEP 独立重算；响应含已删除评估字段即 schema 拒绝 |
 | `ApprovalClient.request/get/cancel(...) -> ApprovalResult` | async 方法 | Promise 方法 | 管理态审批显式网络；返回 Case/Grant 投影，不直接执行业务副作用 |
 | `ApprovalClient.issue_permit(grant, operation, idempotency) -> ExecutionPermit` | `async issue_permit(...)` | `issuePermit(...): Promise<...>` | 仅 effective `CRITICAL_APPROVAL` 可调用；独立 permit 签发命令携带稳定 `Idempotency-Key`，服务端原子消费该 Grant/operation 的唯一名额并签发单次 permit；同一 operation 不得签发第二个 permit |
@@ -185,17 +186,17 @@ configure_otel(config) -> TelemetryHandle                            [no remote 
 | `register` / `reconcile` | `async def register(...)` | `async register(...): Promise<...>` | 显式控制面网络；不可变 digest；不把回执当授权 |
 | `verify` identity | `async def verify(...)` | `async verify(...): Promise<...>` | JWKS 只做显式有界刷新；不验签即拒绝 |
 | `create` / `attenuate` | `async def create(...)` | `async create(...): Promise<...>` | 只允许 workload KeyProvider 签名；principal/execution/scope 均来自已验证材料，无权限签发或扩权 |
-| `verify` context | `def verify(...)` | `verify(...)` | 只做本地验签、投影与绑定校验；不消费 jti、不读 hint、不得触发信任刷新 |
+| `verify` context | `def verify(...)` | `verify(...)` | 只做本地验签、投影与绑定校验；返回带 provenance seal 的已验证 scope；不消费 jti、不读 hint、不得触发信任刷新 |
 | `consume` replay | `async def consume(...)` | `async consume(...): Promise<...>` | 所有受保护内部请求（含 `LOCAL_READ`）在持久跨实例 store 原子消费；`PUBLIC_NONSECURITY` 豁免；纯 verify 不写全局状态，store 不可用拒绝 |
 | `refresh_now` | `async def refresh_now(...)` | `async refreshNow(...)` | singleflight；成功必须含本次新签 `PolicyAttestation`，但该对象不用于 fresh fence |
-| `authorize` | `def authorize(...)` | `authorize(...)` | 单次读取不可变快照引用；先比较实际 action/resource、`ResourceFacts` 摘要与签名 scope；任何 I/O、锁等待或远程请求均违约 |
+| `authorize` | `def authorize(...)` | `authorize(...)` | 单次读取不可变快照引用；只接受 `VerifiedAuthorizationScope` seal，先比较实际 action/resource、`ResourceFacts` 摘要；任何 I/O、锁等待、远程请求或裸 scope 均违约 |
 | `fetch` fresh facts | `async def fetch(...)` | `async fetch(...)` | 只取完整签名材料与 `FenceAttestation`/`RegistrationFacts`；FenceResponse 删除字段 schema 拒绝；无当前内容或试图返回 allow/deny 即拒绝 |
 | `approve` / permit / callback | `async` / `def verify(...)` | `Promise` / `verify(...)` | 审批能力未协商时不可调用；permit 仅 effective `CRITICAL_APPROVAL` 由服务端签发，FRESH 仅 fence；回调验签无 I/O |
 | dispatch audit/usage | `async def dispatch_batch(...)` | `async dispatchBatch(...)` | 只消费业务 outbox；SDK 不创建事实库 |
 
-`LocalPep.authorize` 不接收 `now`、策略对象、原始 token 或可注入回调；时间由已验证 `Clock` 提供，策略与信任只能来自当前不可变快照。普通/EXECUTE 使用 Envelope 签名 `AuthorizationScope`；`APPROVAL_REQUEST` 必须调用独立的 `authorize_approval_request`，由 SDK 内部从该目标 scope、签名 descriptor 和完整 ApprovalOperation 派生并验证申请 scope，不接受业务自报派生 scope，也不能用目标 scope 作为申请 action 的比较基准。**第一步**比较 `ActionInvocation.action/resource` 与对应比较基准，并验证 `ResourceFacts` 规范摘要等于其 `resource_attribute_digest`，任一不相等直接拒绝；后续再检查 principal selector（含 membership 有效和 OrgUnit ACTIVE）、签名 effective risk、freshness、DataScope、RegistrationFacts、Grant/Permit。实现不得在该方法内惰性刷新 JWKS、等待刷新任务、访问业务数据库、执行远程 OTel exporter 或触发 KMS。若所需材料不在当前快照、fresh facts 不属于当前操作或能力未协商，直接返回安全拒绝，不“顺手联网补齐”。
+`LocalPep.authorize` 不接收 `now`、策略对象、原始 token 或可注入回调；时间由已验证 `Clock` 提供，策略与信任只能来自当前不可变快照。普通/EXECUTE 使用 Envelope 验签后封装的 `VerifiedAuthorizationScope`；`APPROVAL_REQUEST` 必须调用独立的 `authorize_approval_request`，由 SDK 内部从该目标 scope、签名 descriptor 和完整 ApprovalOperation 派生并验证申请 scope，再封装为同一 provenance seal，不接受业务自报派生 scope，也不能用目标 scope 作为申请 action 的比较基准。裸 `dict`、普通对象、仅复算摘要、自行 new/seal 或反序列化得到的 scope 都不能进入 ActionInvocation 比较。**第一步**比较 `ActionInvocation.action/resource` 与 sealed scope，并验证 `ResourceFacts` 规范摘要等于其 `resource_attribute_digest`，任一不相等直接拒绝；后续再检查 principal selector（含 membership 有效和 OrgUnit ACTIVE）、签名 effective risk、freshness、DataScope、RegistrationFacts、Grant/Permit。实现不得在该方法内惰性刷新 JWKS、等待刷新任务、访问业务数据库、执行远程 OTel exporter 或触发 KMS。若所需材料不在当前快照、fresh facts 不属于当前操作或能力未协商，直接返回安全拒绝，不“顺手联网补齐”。
 
-`ContextFactory.verify` 与 `ReplayGuard.consume` 必须分离：前者是 `[no-io]` 的纯验签/投影校验，不能修改全局缓存；后者在进入受保护业务处理或副作用前显式调用持久 store。`ReplayGuard.consume` 覆盖所有受保护内部请求，包括 `LOCAL_READ`；只有已证明的 `PUBLIC_NONSECURITY` 豁免。任何物理请求都生成新的 Envelope `jti`、fresh nonce 或 attestation nonce；同一业务逻辑重试使用新的 `jti`/nonce，但保留同一 `Idempotency-Key` 和 operation digest。防重放消费失败、store 不可达或结果不确定时，请求 fail-closed。
+`ContextFactory.verify` 与 `ReplayGuard.consume` 必须分离：前者是 `[no-io]` 的纯验签/投影校验，不能修改全局缓存，并生成 ActionInvocation 可接受的不可伪造 scope provenance；后者在进入受保护业务处理或副作用前显式调用持久 store。`ReplayGuard.consume` 覆盖所有受保护内部请求，包括 `LOCAL_READ`；只有已证明的 `PUBLIC_NONSECURITY` 豁免。任何物理请求都生成新的 Envelope `jti`、fresh nonce 或 attestation nonce；同一业务逻辑重试使用新的 `jti`/nonce，但保留同一 `Idempotency-Key` 和 operation digest。防重放消费失败、store 不可达或结果不确定时，请求 fail-closed。
 
 ### 2.2 生命周期调用顺序
 
@@ -438,7 +439,7 @@ Envelope 的线字段、JWS protected header、摘要域和传输编码全部引
 |---|---|---|
 | `iss`、`sub`、`schema`/`contract_version` | Wire Contract 5.1、1.4 | `iss` 必须是当前 workload issuer，`sub` 必须是当前注册 workload，不能由请求 hint 指定 |
 | `aud` | Wire Contract 5.1 | 至少包含目标服务 audience；跨 hop 只能缩小，不能使用默认受众放大 |
-| `iat`、`nbf`、`exp` | Wire Contract 1.2、5.1 | `exp-iat` 不超过 120 秒；同步按绝对时间与进程 deadline 双重校验 |
+| `iat`、`nbf`、`exp` | Wire Contract 1.2、5.1 | `exp-iat` 不超过 120 秒；同步按绝对时间与进程 deadline 双重校验；保留 schema NumericDate 上界，语言时间转换溢出稳定映射为 `invalid_request` |
 | `not_after` | Wire Contract 5.1 | 不得晚于上游授权终点，后续 hop 只能缩短；审批、fresh 或业务 deadline 不得被签名续期 |
 | `jti` | Wire Contract 5.1、5.4 | issuer 内唯一；每次物理请求新生成，不得复用父 `jti`，也不得把 `jti` 当业务幂等键 |
 | `principal`、`principal_digest` | Wire Contract 4.1、5.1 | 完整稳定 principal 投影；摘要只覆盖 principal，不含 session/delegation/角色/evidence。SDK 重算并比较，不得从请求体或 hint 补字段 |
@@ -453,7 +454,9 @@ Envelope 必须携带可校验的 principal/execution 投影，而不是只有�
 
 ### 8.2 请求绑定与传输
 
-`ContextFactory.create` 和 `attenuate` 接受的 `binding` 必须来自实际出站请求，而不是业务自行拼出的展示字符串。请求绑定使用 Wire Contract 5.2 的 canonicalization：method 必须大写；URI 保留原始 query 顺序与保留字符；body digest 使用 `omni.foundation.http-body.v1` 对原始字节计算；semantic headers 只包含契约允许的字段，并按 Wire Contract 1.3 的固定 domain `omni.foundation.semantic-headers.v1` 计算摘要。SDK conformance 必须覆盖多值、重复值、空对象和非法 header 名。`authorization`、`cookie`、`set-cookie`、代理凭证和任何 secret 不进入摘要输入。
+`ContextFactory.create` 和 `attenuate` 接受的 `binding` 必须来自实际出站请求，而不是业务自行拼出的展示字符串。请求绑定使用 Wire Contract 5.2 的 canonicalization：method 必须大写；URI 保留原始 query 顺序与保留字符；body digest 使用 `omni.foundation.http-body.v1` 对原始字节计算；semantic headers 只包含契约允许的字段，并按 Wire Contract 1.3 的固定 domain `omni.foundation.semantic-headers.v1` 计算摘要。SDK conformance 必须覆盖多值、重复值、空对象和非法 header 名。`HTTPBody` 的 raw bytes 只保存在不可公开读取的同调用 storage 中，不提供 `raw` 字段或 getter，也不进入线对象、日志、`repr`、异常、审计、事件、trace 或诊断；content type 在所有入口限制为 1..256 字符。凭证扫描按结构路径做精确豁免，只有 `authorization_scope` 和 `token_id_digest` 结构位置可通过，extension 或同名 header 不能绕过；其他 header 名、扩展键先按 camel/kebab/snake 边界 tokenize，`authorization`、`x-auth-token`、`x-access-token`、`x-api-token`、auth/token/secret/credential 等语义即使值不是 Bearer 也拒绝。`cookie`、`set-cookie`、代理凭证和其他原始秘密同样不进入摘要输入。
+
+Envelope audience 表示允许接收的 workload 目标，不唯一标识 tenant 或 caller。同一 audience 的 multi-tenant/caller workload mapping 属于后续注册事实源，当前仍为 UNCOVERED；SDK 必须先验签，再从签名 actor 和当前注册 mapping 取得 tenant/caller，不能把 audience 当作 tenant selector。
 
 HTTP、MCP 和 WebSocket 只能通过官方接口注入和读取 Envelope：
 
@@ -498,10 +501,12 @@ SDK 不把验证成功的 Envelope 转成可缓存的 session 或 bearer。后�
 
 异步任务只能持久化并携带 Wire Contract 5.6 定义的**完整签名** `AsyncContextRecord`。记录至少包含：`principal` 与 `principal_digest`；`execution` 与 `execution_context_digest`；完整 `AuthorizationScope`（action、resource type/instance-or-collection、DataScope、字段投影、effective freshness、approval、deadline）；`operation_digest`、`payload_digest`、`resource_attribute_digest`；仅 effective `CRITICAL_APPROVAL` 所需的 Grant/Permit 绑定；`original_not_after`；policy/trust/identity 材料位置；安全 `extensions`；记录签名和签名 workload/key 关联。记录**不持久化 `scope_digest` 派生字段**；worker 必须从 `authorization_scope` 重算 `scope_digest`，用于结构缩权和父 scope 绑定。记录缺少任一安全字段、签名无效或无法映射完整 scope 时不得入队/执行。不得把原始 Envelope JWS、ActorAssertion、User-JWT、access token、cookie 或 secret 作为后续执行凭证写入任务队列或业务表。
 
+纯记录验证与 worker restore/admission 必须是两个入口。`verifyAsyncContextRecord` 只验证签名、闭合 schema、记录自身 binding、workload/deadline 和 scope 结构，不接收或推断 current actor，也不构成执行许可；`restoreAsyncContextRecord` 必须显式提供 current actor，并在纯验证后绑定当前身份。两者不得用可选参数合并成一个“带/不带 actor”的模糊入口。
+
 worker 每次执行前必须按以下顺序处理：
 
-1. 验签 `AsyncContextRecord`，核对其 tenant/caller、issuer/key、schema、签名用途和 workload 绑定；不信任队列中的未签名旁路字段。
-2. 用记录的 principal/execution 投影重建主体，重新读取当前 session/delegation/membership/client mapping、`OrgUnitRecord`、当前 PolicyBundle 和资源 ACL。普通本地任务使用完整 `IdentitySnapshot`/`RegistrationSnapshot`，fresh/审批任务使用当次 `IdentityFacts`/`RegistrationFacts` 和独立 `FenceAttestation`，二者不得互相替代；任何实体缺失、org unit 非 ACTIVE、撤销、epoch 回退或不一致即拒绝。重算完整 execution 摘要，并逐项复核 assertion reference 与当前 TrustBundle。业务必须重新构造本次 `ResourceFacts` 并验证其摘要等于记录中的 `resource_attribute_digest`，不得从队列旁路或 hint 补属性。
+1. 先调用纯验证入口，验签 `AsyncContextRecord`，核对其 tenant/caller、issuer/key、schema、签名用途、workload 和记录自身 binding；不信任队列中的未签名旁路字段，也不把验证成功当作执行许可。
+2. 恢复当前 actor 后重新读取当前 session/delegation/membership/client mapping、`OrgUnitRecord`、当前 PolicyBundle 和资源 ACL，并执行 restore/admission 绑定。记录与原 current actor 的 session、delegation、assertion reference 必须双向 presence 相等：原值为 null 时 current 必须为 null；原值非 null 时 session/delegation 必须完整 canonical 对象相等、assertion reference 必须完整相等，禁止恢复时新增、删除、漏字段或替换安全事实。principal 必须相同，identity epoch 必须相等，identity revision 只能前进。普通本地任务使用完整 `IdentitySnapshot`/`RegistrationSnapshot`，fresh/审批任务使用当次 `IdentityFacts`/`RegistrationFacts` 和独立 `FenceAttestation`，二者不得互相替代；任何实体缺失、org unit 非 ACTIVE、撤销、epoch 回退或不一致即拒绝。重算完整 execution 摘要，并逐项复核 assertion reference 与当前 TrustBundle。业务必须重新构造本次 `ResourceFacts` 并验证其摘要等于记录中的 `resource_attribute_digest`，不得从队列旁路或 hint 补属性。
 3. 校验原 deadline 与 `effective_now`；`original_not_after` 已到、材料过期或无法重新证明当前性时拒绝，不能续期。
 4. 读取签名 `EffectiveActionDescriptor.effective_category` 并执行本地 PEP，不得按本次规则命中结果降级。`FRESH_SENSITIVE` 必须重新取得完整 `FreshFactsBundle` 和当前 fence，但**不得申请 permit**；只有 effective `CRITICAL_APPROVAL` 才取得当前 Grant 和 `ExecutionPermit` 并走 permit 消费路径。
 5. 从记录中的 `authorization_scope` 重算 `scope_digest`，再将本次拟执行的 scope 与该签名 scope 做结构缩权比较：action/resource type 与 resource selector 必须全等，禁止 collection→instance；DataScope 只能是 parent 或在实际 JSON AST 的 `AND` 参数中直接包含未改写的 parent 并只新增约束（结构写法 `AND[parent,extra]`），字段投影只能子集，deadline/freshness 只能缩短或维持，approval 不能移除，delegation depth 只能减少；operation、payload、`ResourceFacts` 及其摘要必须全等；**缺失、扩大、替换或无法机械证明**均拒绝。不得使用未注册的 `ALL` 算子或额外 normalization 字段。
@@ -872,6 +877,8 @@ Wire Contract 第 9 章已冻结 Case、Grant、回调、操作摘要和错误�
 ### 15.1 证据状态与边界
 
 本章全部是待实测目标和验收方法，不表示任何性能、安全、互操作或灾备已经通过。未完成真实测试前，SDK 只能标记为候选，不得对外宣称“兼容”“生产就绪”“安全通过”或“高可用”。
+
+S04 当前局部 L0 支持面是：使用注入 trust view 验证 ContextEnvelope/AsyncContextRecord 的 Ed25519 JWS；用 `VerifiedAuthorizationScope` provenance seal 绑定 ActionInvocation；分离 Async 纯验证与 current actor restore，并双向检查 session/delegation/assertion presence；按结构路径精确豁免 `authorization_scope`/`token_id_digest` 并拒绝 extension/同名 header 绕过；保持 HTTPBody raw 私有、Python 仅用模块私有 WeakKeyDictionary 按对象身份登记 verified registry，registry 只存私有 bytes，实例不保存 security snapshot，反射、替换公开字段或 re-copy 不能伪造 provenance，并把 content type 限制为 256 字符；把 NumericDate 转换溢出稳定映射为 `invalid_request`。同时验证 actor/execution、ResourceFacts、原始 body 与 semantic headers 的请求绑定、机械缩权、Replay/Nonce owner 分离及 `LOCAL_READ` 消费 jti。共享 audience 的 multi-tenant/caller mapping 仍为 UNCOVERED。内存 store、test-only trust 与示例只用于 test/conformance，不表示生产 TrustBundle、当前 workload key/registration 状态、HTTP/MCP/WS 适配、持久 Replay/Nonce、Policy、Trust、Fence、Grant/Permit 或真实 Core 互操作已交付。
 
 | 类别 | 待实测内容 | 目标/通过条件 | 失败判据 |
 |---|---|---|---|

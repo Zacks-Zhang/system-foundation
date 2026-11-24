@@ -1,4 +1,4 @@
-# S03 catalog-driven identity cross-language L0
+# S04 catalog-driven context-binding cross-language L0
 
 从仓库根目录执行：
 
@@ -9,7 +9,9 @@ bash conformance/run-l0.sh
 bash conformance/check-isolation.sh
 ```
 
-两个运行入口默认把当前 Python/TypeScript 源码复制到 OS 临时目录，构建 wheel、sdist 和 npm tarball，再从三个安装制品分别导入公共 API。也可以显式提供三种制品；三者必须同时设置：
+`run-l0.sh` 在启动任何 TypeScript probe 前进入 `sdks/typescript`，执行锁定安装和构建：`npm ci --ignore-scripts --no-audit --no-fund`、`npm run build`。随后 Python/TypeScript 对 catalog 中的每一种向量逐条执行，并比较 source expected、Python 和 TypeScript 三方结果。
+
+`check-isolation.sh` 默认把当前 Python/TypeScript 源码复制到 OS 临时目录，构建 wheel、sdist 和 npm tarball，再从三个安装制品分别导入公共 API。也可以显式提供三种已有制品；三者必须同时设置：
 
 ```bash
 export FC04A_PYTHON_WHEEL=/path/foundation_sdk-0.1.0-py3-none-any.whl
@@ -17,17 +19,17 @@ export FC04A_PYTHON_SDIST=/path/foundation_sdk-0.1.0.tar.gz
 export FC04A_TS_TARBALL=/path/foundation-sdk-core-0.1.0.tgz
 ```
 
-`run-l0.sh` 在启动任何 TypeScript probe 前进入 `sdks/typescript`，执行锁定安装和构建：`npm ci --ignore-scripts --no-audit --no-fund`、`npm run build`。`set -euo pipefail` 使安装或编译失败立即中止，不会继续到 Python probe；`examples/manifest.mjs` 因而可安全导入最新 `dist/index.js`。对应单测校验两条 npm 命令存在、位于 L0 Python 命令之前，并确认 TypeScript source 目录存在。
+## Catalog、schema 与路由
 
-## Catalog 与路由
+当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817`、catalog 文件 SHA-256 `sha256:434fa7c6c841b3bd73b6356857b93f01611a544c1df4ccbea9ce08061c77c394`、Wire SHA-256 `sha256:8e69cad0a841c12e9a1047057b9ee6ab78d2b5679d0e7dd5bd816108b26d440a`、OpenAPI SHA-256 `sha256:620335b3fa460c07eac29a35ab56695768d7965288051bee2eb59a730f3c16e9`、S04 context 向量 SHA-256 `sha256:d61626f6ab5212291c4dae327f64a1d1c53cb845dea67314c2258026d185fa24`。Catalog 包含 47 个 JSON Schema、9 个向量文件和 1 个 OpenAPI，共 57 个制品；47 个 schema 均有唯一 title，其中 46 个是顶层 object。
 
-`run-l0.sh` 从 `contract/generated/catalog.json` 推导全部制品与实际计数。当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5`、catalog 文件 SHA-256 `sha256:1ddbe938a7a4c109c3bf66cf3827aea906af09ef07ed4124fac7e65a86686277`、OpenAPI SHA-256 `sha256:b25f55c62e5e9db8f3be98cf7163c89b2c55eed35dfa2ed267b69f66b590812c`、identity 向量 SHA-256 `sha256:51120d05001f4c12d59cbe370c40248debb8496231a916934c0f6ab67e74ce4f`。Catalog 包含 37 个 JSON Schema、8 个向量文件和 1 个 OpenAPI，共 46 个制品。Runner 会独立校验：
+Runner 会独立校验：
 
 - Wire source 的实际 SHA-256 与 catalog `source.sha256` 一致。
-- catalog artifact identities 经 RFC 8785 JCS 和 SHA-256 重算后等于声明的 catalog digest，不再绑定某一 S02 known answer。
-- 46 个制品的实际摘要、唯一 path/source ID、37 个 schema 的 catalog binding、OpenAPI `info` 与全部 component binding。
-- OpenAPI 的 37 个 components 逐个通过标准 `Draft202012Validator.check_schema`；其中 28 个包含非空本地 `$defs`，所有 components 均不得保留 `$id`，含非空 fragment 的 `$id`、非法 schema 关键字、不可从 OpenAPI 文档根解析的 `$ref` 或 component 内 `#/$defs/...` 引用直接失败。
-- 8 个向量文件 envelope 的 catalog/contract/vector version 与 `source_id`，以及跨文件全局唯一 vector ID。
+- catalog artifact identities 经 RFC 8785 JCS 和 SHA-256 重算后等于声明的 catalog digest。
+- 57 个制品的实际摘要、唯一 path/source ID、47 个 schema 的 catalog binding、OpenAPI `info` 与全部 component binding。
+- OpenAPI 的 47 个 components 逐个通过 `Draft202012Validator.check_schema`；其中 37 个包含非空本地 `$defs`，所有 components 均不得保留 `$id`，全部根 `$ref` 必须可解析，component 数量为 438 个引用。
+- 9 个向量文件 envelope 的 catalog/contract/vector version 与 `source_id`，以及跨文件全局唯一 vector ID。
 
 路由只按 catalog `source_id` 和 operation capability 选择，未知 source、operation 或错配组合立即失败：
 
@@ -37,13 +39,14 @@ export FC04A_TS_TARBALL=/path/foundation-sdk-core-0.1.0.tgz
 | `vectors.registration-facts.v1` | Python `examples/registration-facts` 公共探针；Node `dist/conformance.js` |
 | `vectors.manifest.v1` | `examples/manifest` 公共入口，Python/Node 双探针 |
 | `vectors.identity-context.v1` | `examples/identity-context` 公共入口，Python/Node 双探针 |
+| `vectors.context-envelope.v1` | Python `examples/context-envelope` 公共入口；Node `dist/conformance.js` |
 | 其余四个已知历史 source | `foundation_sdk.conformance_probe` / `dist/conformance.js` |
 
-输出按 operation 闭合：普通 operation 为五字段；JWS 为七字段；`manifest_submission` 增加 `status`；`approval_request_derive` 增加 `operation_digest` 和 `payload_digest`；`actor_context_validate` 增加 actor/execution digest；`actor_assertion_verify` 增加验签后 reference、三个绑定 digest 与实际 `kid`；`delegation_validate` 增加 chain digest/refs/depth；Problem 使用独立四字段响应投影。拒绝结果不得保留 canonical bytes、digest、submission status、Approval 派生 digest、身份 reference/digest、委托投影或 JWS 输出。
+输出按 operation 闭合：普通 operation 为五字段；JWS 为七字段；`manifest_submission` 增加 `status`；`approval_request_derive` 增加 operation/payload 双 digest；`actor_context_validate`、`actor_assertion_verify` 和 `delegation_validate` 使用各自身份投影；`context_envelope_validate` 增加 `jti`、raw envelope digest、request binding digest、scope digest 和实际 `kid`；`replay_consume` 增加 `jti`；`async_context_validate` 与 `async_context_restore` 增加 record digest 和实际 `kid`；Problem 使用独立四字段响应投影。拒绝结果不得保留 canonical bytes、digest、派生 digest、scope、jti 或验签投影。
 
 ## 实际计数
 
-当前 8 个文件共执行 337 条唯一向量，其中 82 accepted、255 rejected；source expected、Python 和 TypeScript 三方逐条比较。
+当前 9 个文件共执行 395 条唯一向量，其中 98 accepted、297 rejected。
 
 | 域 | 向量 | accepted | rejected |
 | --- | ---: | ---: | ---: |
@@ -51,17 +54,20 @@ export FC04A_TS_TARBALL=/path/foundation-sdk-core-0.1.0.tgz
 | T01 RegistrationFacts | 25 | 7 | 18 |
 | S02 Manifest/Resource/Action/URN | 103 | 27 | 76 |
 | S03 Principal/Execution/Assertion/Delegation | 64 | 14 | 50 |
+| S04 ContextEnvelope/Scope/Invocation/RequestBinding/Replay-Nonce/Async | 58 | 16 | 42 |
 
-历史回归继续覆盖 JCS、兼容性、Problem、RegistrationFacts 和 Descriptor JWS。S02 的 103 条覆盖 Manifest 与全部闭合嵌套对象、ManifestSet、declared/effective category、强制审批提升、ApprovalRequestOperation/Payload 双 digest、submission status、URN/namespace 字节规则及拒绝无派生。S03 的 64 条覆盖稳定 PrincipalContext digest、完整 ExecutionContext preimage、ActorContext、ActorAssertion body-only digest、实际 key 验签后的 reference 单向合成、ExternalSubject/FieldProjection（含 Authorization header、Basic、裸授权、前导空白 JWT、空字段名与超长字段名拒绝）、DelegationGrant/Chain 的 issuer/audience/根主体绑定/时间/深度/action/resource/字段衰减、proof trust 三元组及非根 signer workload 与 parent delegate workload 绑定；opaque extension 内数组成员保持原序。所有 identity trust inputs 明确 `test_only=true` 且 `production_trust_bundle=UNCOVERED`。S02 与 S03 均不选择 `registration_revision` 首值、并发或恢复分配规则。
+历史回归继续覆盖 JCS、兼容性、Problem、RegistrationFacts 和 Descriptor JWS。S02 保留 Manifest、effective category、审批提升、URN/namespace 和 submission 行为；S03 保留 UTC 毫秒、registered crit/base64、四种 RegistrationFacts 状态、identity trust 三元事实、逐 proof workload 绑定、Principal/Execution/ActorContext、ActorAssertion、ExternalSubject、FieldProjection 与 Delegation 的既有验证。`registration_revision` 首值、并发和恢复分配规则仍未选择。
 
-报告写入 `conformance/reports/l0-report.json`，包含 catalog/source/artifact digest、schema inventory（37 个 schema、36 个顶层 object schema、37 个唯一 title）、三方向量结果、operation/domain 汇总、历史与专项精确计数及每个 operation 的三方样本；实际报告由 `report.schema.json` 校验。报告目录被忽略，不提交本机路径或临时结果。
+S04 的 58 条覆盖：规范化 method/path/query/header/body 字节与 content-type 绑定；重复、敏感、认证 token alias 或 structural credential header name、重复 query、body/header 篡改、1026-byte contentType、缺失 content-type 和 canonicalization 错配拒绝；ResourceFacts、collection/instance、最小字段投影和 scope attenuation；ActionInvocation 只接受已验签 Envelope 产生的 `VerifiedAuthorizationScope` seal，拒绝裸 scope/self-reported write；封闭 ContextEnvelope、真实 Ed25519 验签、camelCase private-key alias、extension 内 structural credential key、NumericDate overflow、无身份复制/凭证/自摘要；LOCAL_READ 的 jti 消费、重复或错绑拒绝、store unavailable；nonce 与 jti owner 字段分离；`async_context_validate` 保持纯记录验签，`async_context_restore` 必须提供当前 Actor/non-null current actor，并拒绝 delegation/assertion 从 null 变为 non-null、session revision 漂移、delegation remaining depth 漂移、派生 `scope_digest`、凭证、过期 continuation 和错 owner/key。所有 context trust inputs 明确 `test_only=true` 且 `production_trust_bundle=UNCOVERED`；context golden marker 摘要为 `sha256:3a1bf58e82a2100f2df39f8dd2dd6f98501a39ff21ccf4296323929ff12674b9`。
+
+报告写入 `conformance/reports/l0-report.json`，包含 catalog/source/artifact digest、schema inventory、OpenAPI 摘要、各域计数、context test profile、逐 operation 三向结果和 UNCOVERED。报告文件由 `report.schema.json` 校验。报告目录被忽略，不提交本机路径或临时结果。
 
 ## 制品隔离
 
-`check-isolation.sh` 检查源码与三种归档中的公开导出、生产依赖、文件名和内容边界。wheel、sdist、npm tarball 三个隔离消费者都执行完整 T01 回归、全部 103 条 Manifest 向量和全部 64 条 identity 向量；identity 每端必须得到 14 accepted / 50 rejected，验证 stable principal、完整 execution、ActorAssertion reference 单向合成、issuer/kid/digest 错绑、原始凭证拒绝、opaque extension 数组原序、delegation 只衰减/当前撤销及 proof trust 三元组 workload 绑定。每端还执行 25 条 RegistrationFacts 向量和独立 test-only Descriptor JWS golden。
+`check-isolation.sh` 检查源码与三种归档中的生产依赖、文件名、公开导出、schema title、验签调用和内容边界。wheel、sdist、npm tarball 三个隔离消费者分别执行完整 S04 的 58 条 context 向量，每端必须得到 16 accepted / 42 rejected；同时保留历史、T01、S02 和 S03 向量回归及独立 test-only Descriptor JWS golden。三个消费者都使用隔离环境中的 `VerifiedAuthorizationScope`/`restoreAsyncContextRecord` 路径，不能从源码模块或 conformance 进程借用 seal。
 
-归档不得含 conformance runner、测试向量、测试私钥、test-only trust root、远程取钥、contract generator、关闭验签开关或 fake Foundation 生产组件。npm tarball 必须实际含 `dist/manifest.js`、`dist/identity-context.js` 及对应 `.d.ts`；Python wheel/sdist 必须实际含 `manifest.py` 与 `identity_context.py`。身份模块必须保留真实 Ed25519 验签调用，绕过验签负例必须使隔离检查失败。隔离报告写入 `conformance/reports/isolation-report.json`。
+归档不得含 conformance runner、测试向量、测试私钥、test-only trust root、远程取钥、contract generator、关闭验签开关或 fake Foundation 生产组件。Python wheel/sdist 必须含 `context_envelope.py` 及 context schema 文件；npm tarball 必须含 `dist/context-envelope.js`、对应 `.d.ts` 和生成模块中的 ContextEnvelope/AsyncContextRecord/RequestBinding 等 schema。Python 与 TypeScript context 模块必须保留真实 Ed25519 验签调用，绕过验签负例必须使隔离检查失败。隔离报告写入 `conformance/reports/isolation-report.json`。
 
 ## 覆盖边界
 
-通过只说明当前记录制品的公共 SDK L0 行为。Envelope、AuthorizationScope、完整 PolicyExpr/DataScope、Trust、Fence、Approval 实装和 HTTP、Event、Audit、Usage 全量路径仍为 **UNCOVERED**；`extensions`/`evidence_extensions` 的外部 namespace 注册权威校验仍未交付；真实 IdP、Foundation/Fence/Core、生产 TrustBundle/bootstrap、当前身份/撤销持久化、注册分配、完整 L2/L3、生产部署、安全、性能、灾备、供应链准入、生产准入和 GA 均未完成。本结果不得外推为 FC-ALL、FS-00、FP-00、Core/SDK GA 或 OP261 完成。
+通过只说明当前记录制品上的公共 SDK L0 行为。Policy/Trust/Fence/Approval 全量生产语义、HTTP 生产服务、真实传输、真实 IdP/TrustBundle、持久 Replay/Nonce、Postgres、Collector、完整 L2/L3、部署、安全与性能验证、供应链准入、生产准入和 GA 均未完成。本结果不得外推为 FC-ALL、FS-00、FP-00、Core/SDK GA 或 OP261 完成。

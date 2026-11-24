@@ -1,12 +1,13 @@
-# Foundation Python SDK（Contract 1.0 S03 身份领域纵切）
+# Foundation Python SDK（Contract 1.0 S04 上下文绑定纵切）
 
-本包提供 Python 3.12 的生成类型、JCS/摘要、Manifest/Resource/Action/URN、RegistrationFacts，以及 Principal/Execution/ActorAssertion/Delegation 身份领域语义。当前不是完整 SDK GA，不包含真实 IdP/Fence/Core、生产 TrustBundle、注册状态分配或本地 PEP。
+本包提供 Python 3.12 的生成类型、JCS/摘要、Manifest/Resource/Action/URN、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation，以及 ContextEnvelope、AuthorizationScope、ActionInvocation、RequestBinding、Replay/Nonce 与 AsyncContextRecord 语义。当前不是完整 SDK GA，不包含真实 IdP/Fence/Core、生产 TrustBundle、持久 replay 或本地 PEP。
 
-当前冻结 S03 catalog 包含 37 份 JSON Schema、46 个 artifacts 和 337 条向量（82 accepted / 255 rejected），其中身份领域 64 条（14 accepted / 50 rejected）。
+当前冻结 S04 catalog 包含 47 份 JSON Schema、57 个 artifacts 和 395 条向量（98 accepted / 297 rejected），其中身份领域 64 条（14 accepted / 50 rejected），上下文领域 58 条（16 accepted / 42 rejected）。
 
-- Catalog digest：`sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5`
-- Catalog file SHA-256：`1ddbe938a7a4c109c3bf66cf3827aea906af09ef07ed4124fac7e65a86686277`
-- Identity vector SHA-256：`51120d05001f4c12d59cbe370c40248debb8496231a916934c0f6ab67e74ce4f`
+- Catalog digest：`sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817`
+- Catalog file SHA-256：`434fa7c6c841b3bd73b6356857b93f01611a544c1df4ccbea9ce08061c77c394`
+- Identity vector SHA-256：`e9869d087fa2661ca775f84f1b2da721e45785ccaa947cf3659dfcbe0538bc52`
+- Context vector SHA-256：`d61626f6ab5212291c4dae327f64a1d1c53cb845dea67314c2258026d185fa24`
 
 ## 安装与生成
 
@@ -20,7 +21,7 @@ uv run --project sdks/python --frozen foundation-sdk-generate \
   --catalog contract/generated/catalog.json --check
 ```
 
-线类型只能从上述 catalog 及其 digest 绑定的 37 份 JSON Schema 生成。生成器支持当前 Contract 使用的 `$ref`、`$defs`、`oneOf`、`anyOf`、`allOf`、nullable/type 数组、`Literal` 和有界 map；未知或无法准确表达的结构直接失败，不用 `Any` 掩盖。若独立 schema 与同一闭合内联结构生成相同 Python 类型名，生成器只复用完全一致的字段与必填集合，其它碰撞仍失败。不要手改 `src/foundation_sdk/_generated`，也不要在业务代码中另建线对象默认值。
+线类型只能从上述 catalog 及其 digest 绑定的 47 份 JSON Schema 生成。生成器支持当前 Contract 使用的 `$ref`、`$defs`、`oneOf`、`anyOf`、`allOf`、nullable/type 数组、`Literal` 和有界 map；未知或无法准确表达的结构直接失败，不用 `Any` 掩盖。若独立 schema 与同一闭合内联结构生成相同 Python 类型名，生成器只复用完全一致的字段与必填集合，其它碰撞仍失败。不要手改 `src/foundation_sdk/_generated`，也不要在业务代码中另建线对象默认值。
 
 ## Manifest、Resource、Action 与 URN
 
@@ -134,6 +135,27 @@ delegation_grant_digest / delegation_chain_digest / validate_delegation_chain
 
 运行时验证只接受调用方提供的本地 actor/proof key view。测试和示例中的 `test_only` key fixture 只是 L0 材料，不是生产 TrustBundle；真实 JWKS/TrustBundle、bootstrap、key 轮换与当前撤销事实由后续 FS/FP 交付。
 
+## Context Envelope、请求绑定、重放与异步恢复
+
+公共入口导出 `ContextEnvelope`、`AsyncContextRecord`、`AuthorizationScope`、`ResourceFacts`、`ActionInvocation`、`RequestBinding` 和 `SemanticHeaders` 生成类型，以及以下运行 API：
+
+```text
+sign_context_envelope / verify_context_envelope
+VerifiedAuthorizationScope / validate_action_invocation
+validate_authorization_scope / attenuate_authorization_scope
+validate_resource_facts
+HTTPBody / normalize_semantic_headers / build_request_binding / verify_request_binding
+ReplayGuard / InMemoryReplayStore / InMemoryNonceStore
+sign_async_context_record / verify_async_context_record / restore_async_context_record
+```
+
+- Context Envelope 是绑定已验证 ActorContext、权威 AuthorizationScope、RequestBinding 和精确 EffectiveActionDescriptor 的 Compact Ed25519 JWS。签名 payload 必须是 RFC 8785 canonical bytes；原始 JWS bytes 单独计算 `raw_envelope_digest`，续链只能引用该原文摘要。`VerifiedContext` 与 `VerifiedAuthorizationScope` 不含实例 snapshot/seal 字段；验证工厂把 canonical bytes、摘要和不可变标量登记到模块内 `WeakKeyDictionary`。Replay、continuation 和 ActionInvocation 只按对象身份读取 registry，并每次解析独立副本；公开值、嵌套值、`object.__setattr__`、反射复制或 `dataclasses.replace` 都不能生成已登记的安全事实。Envelope 不携带 `scope_digest`，也不复制第二套 principal/action 事实。
+- AuthorizationScope 的 action/resource/instance/facts、字段投影和 operation/payload digest 都必须与实际 EffectiveActionDescriptor、ResourceDescriptor、ResourceFacts 和请求一致。字段只能机械缩窄；collection 不能替换 instance，derived digest 不能反向生成权限。`verify_context_envelope` 返回的 `verified.scope` 是 `VerifiedAuthorizationScope` provenance seal；`validate_action_invocation` 拒绝裸 dict 或其他自报 scope。`authorization_scope`/`token_id_digest` 只在实际 schema 的精确结构路径放行，extensions 中的同名键和 SemanticHeaders 中的任何 credential/auth/secret 名称仍拒绝。
+- `HTTPBody.create` 只接受原始 bytes，并执行 16 MiB 与 `content-type` 最多 256 字符的生成 schema 限制。对象只暴露 `content_type`、`byte_length` 和 `digest`；正文保存在私有存储中，仅供 `build_request_binding`/`verify_request_binding` 校验。RequestBinding 保留 query 顺序和 header 值顺序/重复，规范化 method、scheme/host/默认端口、dot segments 和 content-type；非法 percent encoding、重复 query name、重复 content-type、跨 kebab/snake/camel 命名的 credential/auth/secret header、header/body/content-type 篡改和不安全空值都拒绝。
+- Replay owner 精确为 `(iss,aud,jti)`，record 绑定 request binding digest。`LOCAL_READ` 必须消费 jti；调用方不能声明豁免。只有完整已验证的 `PUBLIC_NONSECURITY` action/scope 且身份无 session/delegation/assertion 事实时可从权威 facts 派生免重放。Nonce owner 独立为 `(purpose,nonce)`，不与 jti 混用。
+- AsyncContextRecord 是可验签的完整 actor/scope/request digest 事实，不含 `scope_digest` 或原始凭证。`verify_async_context_record` 只验证记录本身；需要 worker 准入时必须调用强制 `current_actor` 的 `restore_async_context_record`。恢复对 session/delegation/assertion 做双向 presence 比较：记录为 null 时当前值也必须 null，非 null 时完整字段必须相等。
+- `InMemoryReplayStore` 与 `InMemoryNonceStore` 是单进程 test adapters。测试和示例的 key view 不是生产 TrustBundle；跨进程原子性、故障恢复和持久化属于 UNCOVERED。
+
 ## Descriptor 公共 API
 
 既有 `validate_descriptor`、`descriptor_digest`、`canonicalize`、`parse_json`、`check_compatibility`、`map_error` 以及 workload JWS 签名/验签 API 保持可用。JWS 测试信任视图只用于 golden vectors，不是生产 TrustBundle 或 bootstrap。
@@ -184,10 +206,24 @@ uv run --project sdks/python --frozen python sdks/python/examples/identity-conte
   --vector contract/generated/vectors/identity-context.json
 ```
 
+上下文示例生成临时 Ed25519 测试 key，串联 ActorContext、scope/resource/request、ActionInvocation、LOCAL_READ replay、AsyncContextRecord 恢复和 worker 续链，并显式证明重复 jti 被拒绝：
+
+```bash
+uv run --project sdks/python --frozen python sdks/python/examples/context-envelope.py
+```
+
+同一示例执行全部上下文向量的 L0 探针，不读取 `expected` 控制计算：
+
+```bash
+uv run --project sdks/python --frozen python sdks/python/examples/context-envelope.py \
+  --catalog contract/generated/catalog.json \
+  --vector contract/generated/vectors/context-envelope.json
+```
+
 ## 验证与未覆盖边界
 
 ```bash
 uv run --project sdks/python --frozen pytest sdks/python/tests
 ```
 
-真实 IdP/Keycloak、Manifest 接受/激活服务、RegistrationFacts 服务、Fence/Core、生产信任材料、注册 revision 分配、PEP、Envelope、完整 Policy/DataScope、Trust、Fence、Approval/Permit、完整 HTTP/Event/Audit/Usage、真实组件、L2/L3 互操作和 SDK GA 均为 UNCOVERED。S03 只证明当前 Principal/Execution/ActorAssertion/Delegation 契约、Python 行为、制品与 L0 向量，不代表生产准入。
+真实 IdP/Keycloak、Manifest 接受/激活服务、RegistrationFacts 服务、Fence/Core、生产信任材料、注册 revision 分配、PEP、完整 Policy/DataScope、Trust、Fence、Approval/Permit、HTTP/MCP/WebSocket 生产服务与真实传输、持久 Replay/Nonce、Async worker 调度、真实 Event/Audit/Usage、L2/L3 互操作和生产准入仍为 UNCOVERED。S04 只证明当前 Context Envelope/Scope/RequestBinding/Replay/Async 契约、Python 行为、制品与 L0 向量。

@@ -35,6 +35,15 @@ ACTOR_ASSERTION_FIELDS = (
     "verified_kid",
 )
 DELEGATION_FIELDS = ("chain_digest", "chain_refs", "remaining_depth")
+CONTEXT_ENVELOPE_FIELDS = (
+    "jti",
+    "raw_envelope_digest",
+    "request_binding_digest",
+    "scope_digest",
+    "verified_kid",
+)
+REPLAY_FIELDS = ("jti",)
+ASYNC_CONTEXT_FIELDS = ("record_digest", "verified_kid")
 JWS_OPERATIONS = {"workload_jws_sign", "workload_jws_verify"}
 APPROVAL_OPERATIONS = {"approval_request_derive"}
 SUBMISSION_OPERATIONS = {"manifest_submission"}
@@ -54,10 +63,51 @@ IDENTITY_OPERATIONS = (
     | ACTOR_ASSERTION_OPERATIONS
     | DELEGATION_OPERATIONS
 )
+CONTEXT_ENVELOPE_OPERATIONS = {
+    "action_invocation_validate",
+    "async_context_restore",
+    "async_context_validate",
+    "authorization_scope_validate",
+    "context_envelope_validate",
+    "http_body_digest",
+    "nonce_consume",
+    "raw_envelope_digest",
+    "replay_consume",
+    "request_binding_build",
+    "request_binding_validate",
+    "resource_facts_validate",
+    "scope_attenuate",
+    "semantic_headers_digest",
+}
 CATALOG_DIGEST_ALGORITHM = "artifact-identities-rfc8785-sha256-v1"
 CATALOG_DIGEST_SCOPE = "catalog identity only; artifact content hashes are excluded to avoid a hash cycle"
 ARTIFACT_IDENTITY_FIELDS = ("path", "kind", "source_id", "contract_version")
-CRITICAL = {"workload.golden.preimage", "workload.digest.known-answer"}
+CRITICAL = {
+    "workload.golden.preimage",
+    "workload.digest.known-answer",
+    "context.async-context.reject-request-binding-tamper",
+    "context.async-context.reject-scope-digest",
+    "context.async-context.reject-add-assertion",
+    "context.async-context.reject-add-delegation",
+    "context.async-context.reject-delegation-depth-change",
+    "context.async-context.reject-session-revision-change",
+    "context.action-invocation.reject-self-reported-write",
+    "context.envelope.reject-credential",
+    "context.envelope.reject-camel-private-key",
+    "context.envelope.reject-duplicate-identity",
+    "context.envelope.reject-extension-structural-credential-key",
+    "context.envelope.reject-numericdate-overflow",
+    "context.http-body.reject-content-type-over-256",
+    "context.nonce.reject-replay",
+    "context.replay.local-read.reject-replay",
+    "context.replay.local-read.reject-same-jti-different-binding",
+    "context.request-binding.reject.body-tamper",
+    "context.request-binding.reject.content-type-mismatch",
+    "context.request-binding.reject.missing-content-type",
+    "context.request-binding.reject.query-duplicate",
+    "context.semantic-headers.reject-auth-token-name",
+    "context.semantic-headers.reject-structural-credential-name",
+}
 PROBLEM_HEADERS = {"Content-Type", "X-Request-Id", "X-Contract-Version"}
 MILLISECOND_UTC = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", re.ASCII)
 THUMBPRINT = re.compile(r"[A-Za-z0-9_-]{43}", re.ASCII)
@@ -68,6 +118,7 @@ PROBLEM_SOURCE_ID = "vectors.problem.v1"
 REGISTRATION_SOURCE_ID = "vectors.registration-facts.v1"
 MANIFEST_SOURCE_ID = "vectors.manifest.v1"
 IDENTITY_SOURCE_ID = "vectors.identity-context.v1"
+CONTEXT_ENVELOPE_SOURCE_ID = "vectors.context-envelope.v1"
 HISTORICAL_SOURCE_IDS = {
     "vectors.compatibility.v1",
     "vectors.jcs.v1",
@@ -109,6 +160,10 @@ SOURCE_ROUTES: dict[str, dict[str, Any]] = {
         "adapter": "identity",
         "operations": IDENTITY_OPERATIONS,
     },
+    CONTEXT_ENVELOPE_SOURCE_ID: {
+        "adapter": "context",
+        "operations": CONTEXT_ENVELOPE_OPERATIONS,
+    },
     "vectors.workload-registration-jws.v1": {
         "adapter": "standard",
         "operations": {"workload_jws_sign", "workload_jws_verify"},
@@ -119,7 +174,7 @@ SOURCE_ROUTES: dict[str, dict[str, Any]] = {
     },
 }
 UNCOVERED = [
-    "Envelope、AuthorizationScope、PolicyExpr/DataScope 全量与 S05 后续语义",
+    "PolicyExpr/DataScope 全量与 S05 后续语义",
     "TrustBundle、Fence、Approval 与 HTTP 实装",
     "真实 IdP、当前身份/撤销持久化和生产密钥管理",
     "extensions/evidence_extensions 的外部 namespace 注册权威校验",
@@ -133,6 +188,25 @@ UNCOVERED = [
 
 class ComparisonError(RuntimeError):
     pass
+
+
+def _context_golden_marker_digest(vectors: list[dict[str, Any]]) -> str:
+    markers: set[str] = set()
+    for vector in vectors:
+        trust = vector.get("input", {}).get("test_only_trust")
+        if not isinstance(trust, dict):
+            continue
+        for field in ("issuer", "warning", "workload_id"):
+            if isinstance(trust.get(field), str):
+                markers.add(trust[field])
+        for kid, key in trust.get("keys", {}).items():
+            markers.add(kid)
+            if isinstance(key.get("x"), str):
+                markers.add(key["x"])
+    digest = hashlib.sha256()
+    for marker in sorted(markers):
+        digest.update(marker.encode("utf-8") + b"\x00")
+    return digest.hexdigest()
 
 
 def _json(command: list[str], *, cwd: Path = REPOSITORY, env: dict[str, str] | None = None) -> Any:
@@ -171,6 +245,14 @@ def _projection_fields(operation: str) -> tuple[str, ...]:
         return FIELDS + ACTOR_ASSERTION_FIELDS
     if operation in DELEGATION_OPERATIONS:
         return FIELDS + DELEGATION_FIELDS
+    if operation == "context_envelope_validate":
+        return FIELDS + CONTEXT_ENVELOPE_FIELDS
+    if operation == "replay_consume":
+        return FIELDS + REPLAY_FIELDS
+    if operation in {"async_context_validate", "async_context_restore"}:
+        return FIELDS + ASYNC_CONTEXT_FIELDS
+    if operation in CONTEXT_ENVELOPE_OPERATIONS:
+        return FIELDS
     if operation == "problem":
         raise ComparisonError("Problem vectors require the dedicated Problem adapter")
     supported = set(SOURCE_ROUTES["vectors.manifest.v1"]["operations"])
@@ -179,6 +261,7 @@ def _projection_fields(operation: str) -> tuple[str, ...]:
     supported.update(SOURCE_ROUTES["vectors.workload-registration.v1"]["operations"])
     supported.update(SOURCE_ROUTES["vectors.registration-facts.v1"]["operations"])
     supported.update(IDENTITY_OPERATIONS)
+    supported.update(CONTEXT_ENVELOPE_OPERATIONS)
     if operation not in supported:
         raise ComparisonError(f"unsupported probe operation: {operation}")
     return FIELDS
@@ -277,6 +360,15 @@ def _validate_semantics(item: dict[str, Any], vector: dict[str, Any]) -> None:
             raise ComparisonError(f"accepted delegation validation lacks chain refs: {vector_id}")
         if not isinstance(item["remaining_depth"], int) or isinstance(item["remaining_depth"], bool):
             raise ComparisonError(f"accepted delegation validation lacks remaining depth: {vector_id}")
+    elif operation == "context_envelope_validate":
+        if not all(isinstance(item[field], str) and item[field] for field in CONTEXT_ENVELOPE_FIELDS):
+            raise ComparisonError(f"accepted ContextEnvelope lacks verified bindings: {vector_id}")
+    elif operation in {"async_context_validate", "async_context_restore"}:
+        if not all(isinstance(item[field], str) and item[field] for field in ASYNC_CONTEXT_FIELDS):
+            raise ComparisonError(f"accepted AsyncContextRecord lacks verified bindings: {vector_id}")
+    elif operation == "replay_consume" and item["jti"] is not None:
+        if not isinstance(item["jti"], str) or not item["jti"]:
+            raise ComparisonError(f"accepted replay record has an invalid jti: {vector_id}")
 
 
 def _indexed(
@@ -897,6 +989,294 @@ def check_identity_context_semantics(vectors: list[dict[str, Any]]) -> None:
         raise ComparisonError("Delegation mismatch vector does not exercise signer workload substitution")
 
 
+def check_context_envelope_semantics(
+    vectors: list[dict[str, Any]], catalog: dict[str, Any] | None = None
+) -> None:
+    """Independently pin raw-byte, scope, replay and async failure boundaries."""
+
+    if len(vectors) != 58:
+        raise ComparisonError(f"ContextEnvelope expected 58 vectors, got {len(vectors)}")
+    ids = [vector.get("vector_id") for vector in vectors]
+    if any(not isinstance(vector_id, str) or not vector_id for vector_id in ids) or len(ids) != len(set(ids)):
+        raise ComparisonError("ContextEnvelope vector IDs must be 58 unique non-empty strings")
+    operation_counts = Counter(vector["operation"] for vector in vectors)
+    accepted_counts = Counter(
+        vector["operation"] for vector in vectors if vector["expected"]["accepted"]
+    )
+    if dict(operation_counts) != {
+        "action_invocation_validate": 3,
+        "async_context_restore": 12,
+        "async_context_validate": 1,
+        "authorization_scope_validate": 4,
+        "context_envelope_validate": 9,
+        "http_body_digest": 2,
+        "nonce_consume": 3,
+        "raw_envelope_digest": 1,
+        "replay_consume": 5,
+        "request_binding_build": 6,
+        "request_binding_validate": 1,
+        "resource_facts_validate": 3,
+        "scope_attenuate": 3,
+        "semantic_headers_digest": 5,
+    }:
+        raise ComparisonError(f"ContextEnvelope operation inventory differs: {dict(operation_counts)}")
+    if dict(accepted_counts) != {
+        "action_invocation_validate": 1,
+        "async_context_restore": 1,
+        "async_context_validate": 1,
+        "authorization_scope_validate": 1,
+        "context_envelope_validate": 1,
+        "http_body_digest": 1,
+        "nonce_consume": 1,
+        "raw_envelope_digest": 1,
+        "replay_consume": 2,
+        "request_binding_build": 3,
+        "resource_facts_validate": 1,
+        "scope_attenuate": 1,
+        "semantic_headers_digest": 1,
+    }:
+        raise ComparisonError(f"ContextEnvelope accepted inventory differs: {dict(accepted_counts)}")
+    if (sum(accepted_counts.values()), len(vectors) - sum(accepted_counts.values())) != (16, 42):
+        raise ComparisonError("ContextEnvelope inventory differs from 58=16/42")
+
+    domains = {
+        "async_context_restore": "async_context_record_digest_domain",
+        "async_context_validate": "async_context_record_digest_domain",
+        "action_invocation_validate": "authorization_scope_digest_domain",
+        "authorization_scope_validate": "authorization_scope_digest_domain",
+        "request_binding_build": "request_binding_digest_domain",
+        "resource_facts_validate": "resource_facts_digest_domain",
+        "scope_attenuate": "authorization_scope_digest_domain",
+        "semantic_headers_digest": "semantic_headers_digest_domain",
+    }
+    catalog_domains = {
+        "async_context_record_digest_domain": "omni.foundation.async-context-record.v1",
+        "authorization_scope_digest_domain": "omni.foundation.authorization-scope.v1",
+        "request_binding_digest_domain": "omni.foundation.request-binding.v1",
+        "resource_facts_digest_domain": "omni.foundation.resource-facts.v1",
+        "semantic_headers_digest_domain": "omni.foundation.semantic-headers.v1",
+    }
+    if catalog is not None:
+        for field, fallback in catalog_domains.items():
+            if catalog.get(field) != fallback:
+                raise ComparisonError(f"ContextEnvelope digest domain differs: {field}")
+    for vector in vectors:
+        operation = vector["operation"]
+        expected = vector["expected"]
+        if expected["accepted"] != (expected.get("error_code") is None):
+            raise ComparisonError(f"ContextEnvelope acceptance/error boundary differs: {vector['vector_id']}")
+        if set(expected) - set(_projection_fields(operation)) - {"digest_not_equal"}:
+            raise ComparisonError(f"ContextEnvelope expected projection is not closed: {vector['vector_id']}")
+        if vector.get("forbidden_side_effects") != [
+            "business_write",
+            "grant_consumption",
+            "permit_issuance",
+            "success_audit",
+            "external_send",
+        ]:
+            raise ComparisonError(f"ContextEnvelope forbidden side effects differ: {vector['vector_id']}")
+        if not expected["accepted"]:
+            if not isinstance(expected.get("error_code"), str):
+                raise ComparisonError(f"ContextEnvelope rejection lacks an error class: {vector['vector_id']}")
+            if set(expected) - {"accepted", "error_code"}:
+                raise ComparisonError(f"ContextEnvelope rejection retains a partial answer: {vector['vector_id']}")
+            continue
+        if operation in domains and "canonical_hex" in expected:
+            canonical = bytes.fromhex(expected["canonical_hex"])
+            domain = catalog_domains[domains[operation]]
+            digest = "sha256:" + hashlib.sha256(
+                domain.encode("ascii") + b"\x00" + canonical
+            ).hexdigest()
+            if expected.get("digest") != digest:
+                raise ComparisonError(f"ContextEnvelope domain-separated digest differs: {vector['vector_id']}")
+
+    by_id = {vector["vector_id"]: vector for vector in vectors}
+    raw = by_id["context.envelope.raw-digest.accept"]
+    if raw["expected"]["digest"] != "sha256:" + hashlib.sha256(
+        raw["input"]["jws"].encode("ascii")
+    ).hexdigest():
+        raise ComparisonError("ContextEnvelope raw digest is not over the exact compact JWS bytes")
+    body = by_id["context.http-body.raw-bytes.accept"]
+    raw_body = base64.b64decode(body["input"]["raw_base64"], validate=True)
+    body_digest = "sha256:" + hashlib.sha256(
+        b"omni.foundation.http-body.v1\x00" + raw_body
+    ).hexdigest()
+    if body["expected"]["digest"] != body_digest:
+        raise ComparisonError("HTTPBody does not bind the raw body bytes")
+
+    envelope = by_id["context.envelope.accept"]
+    payload_segment = envelope["input"]["jws"].split(".")[1]
+    payload = json.loads(
+        base64.urlsafe_b64decode(payload_segment + "=" * (-len(payload_segment) % 4))
+    )
+    if payload.get("jti") != envelope["expected"]["jti"]:
+        raise ComparisonError("ContextEnvelope expected jti differs from the signed payload")
+    if envelope["expected"]["raw_envelope_digest"] != "sha256:" + hashlib.sha256(
+        envelope["input"]["jws"].encode("ascii")
+    ).hexdigest():
+        raise ComparisonError("ContextEnvelope verified raw digest differs from the exact wire bytes")
+    if "actor" not in payload or "identity" in payload or "agent" in payload:
+        raise ComparisonError("ContextEnvelope duplicates or omits its verified ActorContext")
+
+    expected_rejections = {
+        "context.request-binding.reject.body-tamper": "integrity_error",
+        "context.request-binding.reject.query-duplicate": "invalid_request",
+        "context.semantic-headers.reject-sensitive": "invalid_request",
+        "context.authorization-scope.reject-collection-substitution": "context_mismatch",
+        "context.action-invocation.reject-facts": "integrity_error",
+        "context.action-invocation.reject-self-reported-write": "context_mismatch",
+        "context.envelope.reject-signature-tamper": "integrity_error",
+        "context.envelope.reject-credential": "invalid_request",
+        "context.envelope.reject-camel-private-key": "invalid_request",
+        "context.envelope.reject-extension-structural-credential-key": "invalid_request",
+        "context.envelope.reject-numericdate-overflow": "invalid_request",
+        "context.http-body.reject-content-type-over-256": "invalid_request",
+        "context.replay.local-read.reject-replay": "integrity_error",
+        "context.replay.local-read.reject-same-jti-different-binding": "integrity_error",
+        "context.nonce.reject-replay": "integrity_error",
+        "context.async-context.reject-scope-digest": "invalid_request",
+        "context.async-context.reject-credential": "invalid_request",
+        "context.async-context.reject-request-binding-tamper": "integrity_error",
+        "context.async-context.reject-owner": "unauthenticated",
+        "context.async-context.reject-add-delegation": "forbidden",
+        "context.async-context.reject-add-assertion": "forbidden",
+        "context.async-context.reject-delegation-depth-change": "forbidden",
+        "context.async-context.reject-session-revision-change": "forbidden",
+        "context.semantic-headers.reject-auth-token-name": "invalid_request",
+        "context.semantic-headers.reject-structural-credential-name": "invalid_request",
+    }
+    for vector_id, error_code in expected_rejections.items():
+        vector = by_id.get(vector_id)
+        if vector is None or vector["expected"] != {"accepted": False, "error_code": error_code}:
+            raise ComparisonError(f"ContextEnvelope critical rejection differs: {vector_id}")
+
+    for vector in vectors:
+        if vector["operation"] != "replay_consume":
+            continue
+        for record in vector["input"].get("records", []):
+            if not {"jti", "request_binding_digest", "iss"} <= set(record) or set(record) & {"nonce", "purpose"}:
+                raise ComparisonError(f"Replay record owner/binding fields are mixed: {vector['vector_id']}")
+    for vector in vectors:
+        if vector["operation"] != "nonce_consume":
+            continue
+        for record in vector["input"].get("records", []):
+            if not {"nonce", "purpose"} <= set(record) or set(record) & {"jti", "request_binding_digest"}:
+                raise ComparisonError(f"Nonce record owner/binding fields are mixed: {vector['vector_id']}")
+
+    reject_scope = by_id["context.async-context.reject-scope-digest"]["input"]["value"]
+    if "scope_digest" not in reject_scope:
+        raise ComparisonError("AsyncContextRecord containment vector lacks its forbidden scope_digest")
+    credential_keys = {
+        "access_token", "api_key", "authorization", "bearer", "bearer_token",
+        "cookie", "privateKey", "x-auth-token",
+    }
+    def contains_credential(value: Any) -> bool:
+        if isinstance(value, dict):
+            return bool(set(value) & credential_keys) or any(
+                contains_credential(child) for child in value.values()
+            )
+        if isinstance(value, list):
+            return any(contains_credential(child) for child in value)
+        return False
+    for vector_id in ("context.envelope.reject-credential", "context.async-context.reject-credential"):
+        vector = by_id[vector_id]
+        candidate = vector["input"].get("value")
+        if candidate is None:
+            segment = vector["input"]["jws"].split(".")[1]
+            candidate = json.loads(base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4)))
+        if not contains_credential(candidate):
+            raise ComparisonError(f"Credential rejection vector lacks a raw credential: {vector_id}")
+    tamper = by_id["context.request-binding.reject.body-tamper"]["input"]
+    tampered_bytes = base64.b64decode(tamper["raw_base64"], validate=True)
+    tampered_digest = "sha256:" + hashlib.sha256(
+        b"omni.foundation.http-body.v1\x00" + tampered_bytes
+    ).hexdigest()
+    if tamper["value"]["body_digest"] == tampered_digest:
+        raise ComparisonError("RequestBinding body-tamper vector does not change the exact body bytes")
+
+    verify_accept = by_id["context.async-context.verify.accept"]
+    if "current_actor" in verify_accept["input"]:
+        raise ComparisonError("AsyncContext pure verification vector must not carry a current actor")
+    for vector_id in (
+        "context.async-context.accept",
+        "context.async-context.reject-add-delegation",
+        "context.async-context.reject-add-assertion",
+    ):
+        vector = by_id[vector_id]
+        if vector["operation"] != "async_context_restore" or not isinstance(vector["input"].get("current_actor"), dict):
+            raise ComparisonError(f"AsyncContext restore vector lacks its current actor: {vector_id}")
+    for vector_id, field in (
+        ("context.async-context.reject-add-delegation", "delegation"),
+        ("context.async-context.reject-add-assertion", "assertion_reference"),
+    ):
+        vector = by_id[vector_id]
+        recorded = vector["input"]["value"]["actor"]["execution"][field]
+        restored = vector["input"]["current_actor"]["execution"][field]
+        if recorded is not None or restored is None:
+            raise ComparisonError(f"AsyncContext null-to-non-null restore vector is invalid: {vector_id}")
+
+    action_ids = {vector["vector_id"] for vector in vectors if vector["operation"] == "action_invocation_validate"}
+    for vector_id in action_ids:
+        inputs = by_id[vector_id]["input"]
+        if not isinstance(inputs.get("jws"), str) or "expected_scope" in inputs:
+            raise ComparisonError(f"ActionInvocation vector bypasses the verified Envelope seal: {vector_id}")
+    self_reported = by_id["context.action-invocation.reject-self-reported-write"]
+    segment = self_reported["input"]["jws"].split(".")[1]
+    signed = json.loads(base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4)))
+    if signed["authorization_scope"]["action"] == self_reported["input"]["value"]["action"]:
+        raise ComparisonError("ActionInvocation self-reported write vector does not change the action")
+
+    overflow = by_id["context.envelope.reject-numericdate-overflow"]
+    overflow_segment = overflow["input"]["jws"].split(".")[1]
+    overflow_payload = json.loads(
+        base64.urlsafe_b64decode(overflow_segment + "=" * (-len(overflow_segment) % 4))
+    )
+    if any(not isinstance(overflow_payload.get(field), int) or abs(overflow_payload[field]) > 253402300799 for field in ("iat", "nbf", "exp")):
+        pass
+    else:
+        raise ComparisonError("ContextEnvelope NumericDate overflow vector is not outside the supported range")
+    oversized = by_id["context.http-body.reject-content-type-over-256"]
+    if not isinstance(oversized["input"].get("content_type"), str) or len(oversized["input"]["content_type"].encode("utf-8")) <= 256:
+        raise ComparisonError("HTTPBody contentType vector does not exceed 256 UTF-8 bytes")
+    auth_alias = by_id["context.semantic-headers.reject-auth-token-name"]
+    if set(auth_alias["input"]["headers"]) != {"x-auth-token"}:
+        raise ComparisonError("Semantic header authentication alias vector differs")
+    structural_header = by_id["context.semantic-headers.reject-structural-credential-name"]
+    if set(structural_header["input"]["headers"]) != {"authorization_scope", "token_id_digest"}:
+        raise ComparisonError("Semantic header structural credential vector differs")
+    structural_envelope = by_id["context.envelope.reject-extension-structural-credential-key"]
+    structural_segment = structural_envelope["input"]["jws"].split(".")[1]
+    structural_payload = json.loads(
+        base64.urlsafe_b64decode(structural_segment + "=" * (-len(structural_segment) % 4))
+    )
+    structural_values = structural_payload.get("extensions", {}).get("acme.context.structural", {})
+    if set(structural_values) != {"authorization_scope", "token_id_digest"}:
+        raise ComparisonError("ContextEnvelope structural credential extension vector differs")
+
+    session_change = by_id["context.async-context.reject-session-revision-change"]["input"]
+    recorded_session = session_change["value"]["actor"]["execution"]["session"]
+    current_session = session_change["current_actor"]["execution"]["session"]
+    if (
+        recorded_session["session_id"] != current_session["session_id"]
+        or recorded_session["session_epoch"] != current_session["session_epoch"]
+        or recorded_session["session_revision"] == current_session["session_revision"]
+    ):
+        raise ComparisonError("AsyncContext session-revision vector does not isolate revision drift")
+    depth_change = by_id["context.async-context.reject-delegation-depth-change"]["input"]
+    recorded_delegation = depth_change["value"]["actor"]["execution"]["delegation"]
+    current_delegation = depth_change["current_actor"]["execution"]["delegation"]
+    if (
+        recorded_delegation["root_delegation_id"] != current_delegation["root_delegation_id"]
+        or recorded_delegation["leaf_delegation_id"] != current_delegation["leaf_delegation_id"]
+        or recorded_delegation["remaining_depth"] == current_delegation["remaining_depth"]
+    ):
+        raise ComparisonError("AsyncContext delegation-depth vector does not isolate depth drift")
+
+    async_accept = by_id["context.async-context.accept"]["input"]["value"]
+    if "scope_digest" in async_accept or contains_credential(async_accept):
+        raise ComparisonError("AsyncContextRecord contains a derived scope digest or raw credential")
+
+
 def _problem_index(values: Any, side: str) -> dict[str, dict[str, Any]]:
     if not isinstance(values, list):
         raise ComparisonError(f"{side} Problem output must be an array")
@@ -1288,6 +1668,9 @@ def _load_vectors(catalog_path: Path, artifact: dict[str, Any], catalog: dict[st
     if artifact["source_id"] == IDENTITY_SOURCE_ID:
         if document.get("test_only") is not True or document.get("production_trust_bundle") != "UNCOVERED":
             raise ComparisonError("Identity vectors must be test-only with production TrustBundle UNCOVERED")
+    if artifact["source_id"] == CONTEXT_ENVELOPE_SOURCE_ID:
+        if document.get("test_only") is not True or document.get("production_trust_bundle") != "UNCOVERED":
+            raise ComparisonError("Context Envelope vectors must be test-only with production TrustBundle UNCOVERED")
     return vectors
 
 
@@ -1310,6 +1693,9 @@ def _commands(
         typescript = ["node", str(REPOSITORY / "sdks/typescript/examples/manifest.mjs"), *common]
     elif route == "identity":
         python = [sys.executable, str(REPOSITORY / "sdks/python/examples/identity-context.py"), *common]
+        typescript = ["node", str(artifacts["typescript_probe"]), *common]
+    elif route == "context":
+        python = [sys.executable, str(REPOSITORY / "sdks/python/examples/context-envelope.py"), *common]
         typescript = ["node", str(artifacts["typescript_probe"]), *common]
     elif route == "problem":
         python = [sys.executable, str(HERE / "problem_probe.py"), "--vector", str(vector_path)]
@@ -1350,7 +1736,7 @@ def _operation_summary(vectors: list[dict[str, Any]]) -> dict[str, dict[str, int
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="S03 identity and catalog-driven cross-language L0")
+    parser = argparse.ArgumentParser(description="S04 context binding and catalog-driven cross-language L0")
     parser.add_argument("--output", type=Path, default=HERE / "reports/l0-report.json")
     args = parser.parse_args()
     started = datetime.now(timezone.utc)
@@ -1367,6 +1753,8 @@ def main() -> int:
             check_manifest_semantics(vectors)
         if artifact["source_id"] == IDENTITY_SOURCE_ID:
             check_identity_context_semantics(vectors)
+        if artifact["source_id"] == CONTEXT_ENVELOPE_SOURCE_ID:
+            check_context_envelope_semantics(vectors, catalog)
     artifacts = prepare_artifacts(REPOSITORY)
     python_env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=str(REPOSITORY / "sdks/python/src"))
     comparisons: list[dict[str, Any]] = []
@@ -1441,10 +1829,18 @@ def main() -> int:
     registration_accepted = sum(vector["expected"]["accepted"] for vector in registration_vectors)
     identity_vectors = vector_documents[IDENTITY_SOURCE_ID][1]
     identity_accepted = sum(vector["expected"]["accepted"] for vector in identity_vectors)
+    context_vectors = vector_documents[CONTEXT_ENVELOPE_SOURCE_ID][1]
+    context_accepted = sum(vector["expected"]["accepted"] for vector in context_vectors)
     if (len(manifest_vectors), manifest_accepted, len(manifest_vectors) - manifest_accepted) != (103, 27, 76):
         raise ComparisonError("Manifest inventory differs from 103=27/76")
     if (len(registration_vectors), registration_accepted, len(registration_vectors) - registration_accepted) != (25, 7, 18):
         raise ComparisonError("RegistrationFacts inventory differs from 25=7/18")
+    if (len(context_vectors), context_accepted, len(context_vectors) - context_accepted) != (58, 16, 42):
+        raise ComparisonError("ContextEnvelope inventory differs from 58=16/42")
+    if (len(all_vectors), accepted_count, rejected_count) != (395, 98, 297):
+        raise ComparisonError(
+            f"catalog vector inventory differs from 395=98/297: {len(all_vectors)}={accepted_count}/{rejected_count}"
+        )
     if len(comparisons) != len(all_vectors):
         raise ComparisonError(f"expected {len(all_vectors)} executed comparisons, got {len(comparisons)}")
     jws_summary = _operation_summary(
@@ -1487,12 +1883,12 @@ def main() -> int:
         })
     report_schema_path = HERE / "report.schema.json"
     report = {
-        "report_schema_version": "4.0.0",
+        "report_schema_version": "5.2.0",
         "status": "PASS",
-        "scope": "S03 Principal/Execution/Assertion/Delegation catalog-driven Python and TypeScript L0 on recorded artifacts",
+        "scope": "S04 ContextEnvelope/AuthorizationScope/ActionInvocation/RequestBinding/Replay-Nonce/AsyncContext catalog-driven Python and TypeScript L0 on recorded artifacts",
         "kit": {
-            "name": "S03-L0",
-            "version": "0.3.0",
+            "name": "S04-L0",
+            "version": "0.4.0",
             "implementation": _source_digest([
                 HERE / "l0.py",
                 HERE / "common.py",
@@ -1503,6 +1899,7 @@ def main() -> int:
                 REPOSITORY / "sdks/typescript/examples/manifest.mjs",
                 REPOSITORY / "sdks/python/examples/identity-context.py",
                 REPOSITORY / "sdks/typescript/examples/identity-context.mjs",
+                REPOSITORY / "sdks/python/examples/context-envelope.py",
                 report_schema_path,
             ]),
         },
@@ -1561,6 +1958,19 @@ def main() -> int:
             "rejected_count": len(identity_vectors) - identity_accepted,
             "operation_counts": _operation_summary(identity_vectors),
         },
+        "context_envelope": {
+            "path": str(catalog_path.parent / vector_documents[CONTEXT_ENVELOPE_SOURCE_ID][0]["path"]),
+            "sha256": sha256(catalog_path.parent / vector_documents[CONTEXT_ENVELOPE_SOURCE_ID][0]["path"]),
+            "source_id": CONTEXT_ENVELOPE_SOURCE_ID,
+            "catalog_digest": catalog["catalog_digest"],
+            "test_only": True,
+            "production_trust_bundle": "UNCOVERED",
+            "golden_marker_sha256": _context_golden_marker_digest(context_vectors),
+            "vector_count": len(context_vectors),
+            "accepted_count": context_accepted,
+            "rejected_count": len(context_vectors) - context_accepted,
+            "operation_counts": _operation_summary(context_vectors),
+        },
         "jws_golden": {
             "path": str(jws_path),
             "sha256": sha256(jws_path),
@@ -1587,13 +1997,16 @@ def main() -> int:
         "implementations": implementations,
         "git_head": run(["git", "rev-parse", "HEAD"], cwd=REPOSITORY).strip(),
         "test_profile": {
-            "name": "foundation-s03-identity-catalog-cross-language-l0-v4",
-            "requirement": "S03/OP304",
+            "name": "foundation-s04-context-binding-cross-language-l0-v5",
+            "requirement": "S04/OP305",
             "level": "L0",
             "source_sha256": inspected["source"]["actual_sha256"],
             "vector_count": len(all_vectors),
             "accepted_count": accepted_count,
             "rejected_count": rejected_count,
+            "context_vector_count": len(context_vectors),
+            "context_accepted_count": context_accepted,
+            "context_rejected_count": len(context_vectors) - context_accepted,
             "closed_projections": {
                 "standard": list(FIELDS),
                 "jws": list(FIELDS + JWS_FIELDS),
@@ -1602,6 +2015,10 @@ def main() -> int:
                 "actor_assertion_verify": list(FIELDS + ACTOR_ASSERTION_FIELDS),
                 "delegation_validate": list(FIELDS + DELEGATION_FIELDS),
                 "manifest_submission": list(FIELDS + SUBMISSION_FIELDS),
+                "context_envelope_validate": list(FIELDS + CONTEXT_ENVELOPE_FIELDS),
+                "replay_consume": list(FIELDS + REPLAY_FIELDS),
+                "async_context_validate": list(FIELDS + ASYNC_CONTEXT_FIELDS),
+                "async_context_restore": list(FIELDS + ASYNC_CONTEXT_FIELDS),
                 "problem": ["vector_id", "accepted", "error_code", "response"],
             },
         },
@@ -1621,7 +2038,7 @@ def main() -> int:
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({
         "status": "PASS",
-        "scope": "S03/OP304-L0",
+        "scope": "S04/OP305-L0",
         "catalog_digest": catalog["catalog_digest"],
         "catalog": {
             "schemas": inspected["schema_count"],
@@ -1637,6 +2054,7 @@ def main() -> int:
         "registration_facts": {"vectors": len(registration_vectors), "accepted": registration_accepted, "rejected": len(registration_vectors) - registration_accepted},
         "manifest": {"vectors": len(manifest_vectors), "accepted": manifest_accepted, "rejected": len(manifest_vectors) - manifest_accepted},
         "identity_context": {"vectors": len(identity_vectors), "accepted": identity_accepted, "rejected": len(identity_vectors) - identity_accepted},
+        "context_envelope": {"vectors": len(context_vectors), "accepted": context_accepted, "rejected": len(context_vectors) - context_accepted},
         "problem": {"positives": problem["positive_count"], "negatives": problem["negative_invalid_request_count"]},
         "report": str(args.output),
         "sha256": sha256(args.output),
@@ -1648,5 +2066,5 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except (ComparisonError, RuntimeError, OSError, subprocess.SubprocessError, json.JSONDecodeError) as error:
-        print(f"S03-L0 FAIL: {error}", file=sys.stderr)
+        print(f"S04-L0 FAIL: {error}", file=sys.stderr)
         raise SystemExit(1)

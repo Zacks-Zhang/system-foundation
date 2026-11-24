@@ -12,12 +12,17 @@ import pytest
 from l0 import (
     ACTOR_ASSERTION_FIELDS,
     ACTOR_CONTEXT_FIELDS,
+    ASYNC_CONTEXT_FIELDS,
+    CONTEXT_ENVELOPE_FIELDS,
+    CONTEXT_ENVELOPE_SOURCE_ID,
     DELEGATION_FIELDS,
     FIELDS,
     IDENTITY_SOURCE_ID,
+    REPLAY_FIELDS,
     ComparisonError,
     _recompute_catalog_digest,
     _identity_normalize,
+    check_context_envelope_semantics,
     check_identity_context_semantics,
     check_manifest_semantics,
     check_registration_facts_semantics,
@@ -377,7 +382,7 @@ def test_invalid_catalog_openapi_json_fails_cli(tmp_path):
     output = tmp_path / "l0-report.json"
     completed = _run_temporary_l0(temporary_repository, output)
     assert completed.returncode == 1
-    assert "S03-L0 FAIL" in completed.stderr
+    assert "S04-L0 FAIL" in completed.stderr
     assert "Expecting value" in completed.stderr
     assert "artifact digest mismatch" not in completed.stderr
     assert not output.exists()
@@ -442,19 +447,19 @@ def test_catalog_identity_digest_matches_the_frozen_source_and_artifacts():
 
 def test_actual_catalog_inventory_and_source_bindings_are_derived():
     inspected = inspect_catalog()
-    assert inspected["schema_count"] == 37
-    assert inspected["object_schema_count"] == 36
-    assert inspected["title_count"] == 37
-    assert inspected["vector_file_count"] == 8
-    assert inspected["artifact_count"] == 46
+    assert inspected["schema_count"] == 47
+    assert inspected["object_schema_count"] == 46
+    assert inspected["title_count"] == 47
+    assert inspected["vector_file_count"] == 9
+    assert inspected["artifact_count"] == 57
     assert len(inspected["artifact_digests"]) == inspected["artifact_count"]
     assert inspected["source"]["sha256"] == inspected["source"]["actual_sha256"]
     assert inspected["catalog_digest"] == inspected["catalog"]["catalog_digest"]
     assert inspected["openapi_summary"] == {
-        "component_count": 37,
-        "component_defs_count": 28,
+        "component_count": 47,
+        "component_defs_count": 37,
         "component_id_count": 0,
-        "component_ref_count": 286,
+        "component_ref_count": 438,
         "draft_2020_12_validated": True,
         "document_root_refs_validated": True,
     }
@@ -862,6 +867,171 @@ def test_identity_projection_rejects_rejected_side_effects(tmp_path, operation, 
     vector = vector_for(proxy, operation=operation, constrain_optional=False)
     vector["expected"] = {"accepted": False, "error_code": "invalid_request"}
     assert_comparison_nonzero(tmp_path, [vector], [proxy], [deepcopy(proxy)], match="must be empty")
+
+
+def _actual_context_vectors():
+    inspected = inspect_catalog()
+    artifact = next(
+        item for item in inspected["vector_artifacts"]
+        if item["source_id"] == CONTEXT_ENVELOPE_SOURCE_ID
+    )
+    document = json.loads(
+        (inspected["catalog_path"].parent / artifact["path"]).read_text(encoding="utf-8")
+    )
+    return inspected["catalog"], document["vectors"]
+
+
+def test_context_envelope_semantic_inventory_is_exact():
+    catalog, vectors = _actual_context_vectors()
+    accepted = sum(vector["expected"]["accepted"] for vector in vectors)
+    assert (len(vectors), accepted, len(vectors) - accepted) == (58, 16, 42)
+    check_context_envelope_semantics(vectors, catalog)
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "duplicate",
+        "missing",
+        "side_effect",
+        "body_bytes",
+        "body_rejection",
+        "scope_digest_input",
+        "replay_owner",
+        "nonce_owner",
+        "async_scope_digest",
+        "accepted_async_scope_digest",
+        "restore_without_actor",
+        "verify_with_actor",
+        "action_seal_bypass",
+        "null_to_nonnull_restore",
+        "content_type_limit",
+        "credential_alias",
+        "numericdate_overflow",
+        "structural_header",
+        "structural_extension",
+        "session_revision",
+        "delegation_depth",
+        "digest_domain",
+    ],
+)
+def test_context_envelope_semantic_inventory_fails_closed(mutation):
+    catalog, vectors = _actual_context_vectors()
+    vectors = deepcopy(vectors)
+    if mutation == "duplicate":
+        vectors[1]["vector_id"] = vectors[0]["vector_id"]
+    elif mutation == "missing":
+        vectors.pop()
+    elif mutation == "side_effect":
+        vectors[0]["forbidden_side_effects"].append("business_write")
+    elif mutation == "body_bytes":
+        vector = next(item for item in vectors if item["vector_id"] == "context.http-body.raw-bytes.accept")
+        vector["expected"]["digest"] = "sha256:" + "0" * 64
+    elif mutation == "body_rejection":
+        vector = next(item for item in vectors if item["vector_id"] == "context.request-binding.reject.body-tamper")
+        vector["expected"]["accepted"] = True
+        vector["expected"]["error_code"] = None
+    elif mutation == "scope_digest_input":
+        vector = next(item for item in vectors if item["vector_id"] == "context.async-context.reject-scope-digest")
+        vector["input"]["value"].pop("scope_digest")
+    elif mutation == "replay_owner":
+        vector = next(item for item in vectors if item["vector_id"] == "context.replay.local-read.reject-replay")
+        vector["input"]["records"][0]["purpose"] = "FENCE"
+    elif mutation == "nonce_owner":
+        vector = next(item for item in vectors if item["vector_id"] == "context.nonce.reject-replay")
+        vector["input"]["records"][0]["jti"] = "context-request-one"
+    elif mutation == "async_scope_digest":
+        vector = next(item for item in vectors if item["vector_id"] == "context.async-context.reject-scope-digest")
+        vector["input"]["value"].pop("scope_digest")
+    elif mutation == "accepted_async_scope_digest":
+        vector = next(item for item in vectors if item["vector_id"] == "context.async-context.accept")
+        vector["input"]["value"]["scope_digest"] = "sha256:" + "0" * 64
+    elif mutation == "restore_without_actor":
+        vector = next(item for item in vectors if item["vector_id"] == "context.async-context.accept")
+        vector["input"].pop("current_actor")
+    elif mutation == "verify_with_actor":
+        vector = next(item for item in vectors if item["vector_id"] == "context.async-context.verify.accept")
+        vector["input"]["current_actor"] = vectors[0]["input"]
+    elif mutation == "action_seal_bypass":
+        vector = next(item for item in vectors if item["vector_id"] == "context.action-invocation.accept")
+        vector["input"]["expected_scope"] = {}
+    elif mutation == "null_to_nonnull_restore":
+        vector = next(item for item in vectors if item["vector_id"] == "context.async-context.reject-add-delegation")
+        vector["input"]["value"]["actor"]["execution"]["delegation"] = vector["input"]["current_actor"]["execution"]["delegation"]
+    elif mutation == "content_type_limit":
+        vector = next(item for item in vectors if item["vector_id"] == "context.http-body.reject-content-type-over-256")
+        vector["input"]["content_type"] = "a" * 256
+    elif mutation == "credential_alias":
+        vector = next(item for item in vectors if item["vector_id"] == "context.semantic-headers.reject-auth-token-name")
+        vector["input"]["headers"] = {"accept": ["application/json"]}
+    elif mutation == "numericdate_overflow":
+        vector = next(item for item in vectors if item["vector_id"] == "context.envelope.reject-numericdate-overflow")
+        vector["input"]["jws"] = next(
+            item["input"]["jws"] for item in vectors if item["vector_id"] == "context.envelope.accept"
+        )
+    elif mutation == "structural_header":
+        vector = next(item for item in vectors if item["vector_id"] == "context.semantic-headers.reject-structural-credential-name")
+        vector["input"]["headers"] = {"accept": ["application/json"]}
+    elif mutation == "structural_extension":
+        vector = next(item for item in vectors if item["vector_id"] == "context.envelope.reject-extension-structural-credential-key")
+        vector["input"]["jws"] = next(
+            item["input"]["jws"] for item in vectors if item["vector_id"] == "context.envelope.accept"
+        )
+    elif mutation == "session_revision":
+        vector = next(item for item in vectors if item["vector_id"] == "context.async-context.reject-session-revision-change")
+        vector["input"]["current_actor"]["execution"]["session"]["session_revision"] = vector["input"]["value"]["actor"]["execution"]["session"]["session_revision"]
+    elif mutation == "delegation_depth":
+        vector = next(item for item in vectors if item["vector_id"] == "context.async-context.reject-delegation-depth-change")
+        vector["input"]["current_actor"]["execution"]["delegation"]["remaining_depth"] = vector["input"]["value"]["actor"]["execution"]["delegation"]["remaining_depth"]
+    else:
+        vector = next(item for item in vectors if item["vector_id"] == "context.semantic-headers.accept")
+        vector["expected"]["digest"] = "sha256:" + "0" * 64
+    with pytest.raises(ComparisonError):
+        check_context_envelope_semantics(vectors, catalog)
+
+
+@pytest.mark.parametrize(
+    "operation,fields,extra",
+    [
+        ("context_envelope_validate", CONTEXT_ENVELOPE_FIELDS, {
+            "jti": "context-request",
+            "raw_envelope_digest": "sha256:" + "1" * 64,
+            "request_binding_digest": "sha256:" + "2" * 64,
+            "scope_digest": "sha256:" + "3" * 64,
+            "verified_kid": "context-envelope-test1",
+        }),
+        ("replay_consume", REPLAY_FIELDS, {"jti": None}),
+        ("async_context_validate", ASYNC_CONTEXT_FIELDS, {
+            "record_digest": "sha256:" + "4" * 64,
+            "verified_kid": "async-record-test1",
+        }),
+        ("async_context_restore", ASYNC_CONTEXT_FIELDS, {
+            "record_digest": "sha256:" + "4" * 64,
+            "verified_kid": "async-record-test1",
+        }),
+    ],
+)
+def test_context_operation_projections_are_closed(operation, fields, extra):
+    value = item("context.accept")
+    if operation == "context_envelope_validate":
+        value.update(canonical_hex=None, digest=None)
+    value.update(extra)
+    vector = vector_for(value, operation=operation, constrain_optional=False)
+    comparison = compare_probe_results([vector], [value], deepcopy([value]))[0]
+    assert tuple(comparison["python"]) == FIELDS + fields
+
+
+def test_context_reported_fields_must_not_mix_across_operations(tmp_path):
+    value = item("context.accept")
+    value.update(canonical_hex=None, digest=None, record_digest="sha256:" + "1" * 64)
+    vector = vector_for(value, operation="context_envelope_validate", constrain_optional=False)
+    assert_comparison_nonzero(
+        tmp_path,
+        [vector],
+        [value],
+        [deepcopy(value)],
+        match="closed fields",
+    )
 
 
 @pytest.mark.parametrize("size", [1, 2, 7])

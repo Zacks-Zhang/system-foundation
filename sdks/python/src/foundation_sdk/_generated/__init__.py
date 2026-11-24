@@ -5,8 +5,11 @@ from ._constants import (
     APPROVAL_OPERATION_DIGEST_DOMAIN,
     APPROVAL_REQUEST_OPERATION_DIGEST_DOMAIN,
     APPROVAL_REQUEST_PAYLOAD_DIGEST_DOMAIN,
+    ASYNC_CONTEXT_RECORD_DIGEST_DOMAIN,
+    AUTHORIZATION_SCOPE_DIGEST_DOMAIN,
     CATALOG_DIGEST,
     CATALOG_FILE_SHA256,
+    CONTEXT_ENVELOPE_DIGEST_DOMAIN,
     CONTRACT_VERSION,
     DELEGATION_CHAIN_DIGEST_DOMAIN,
     DELEGATION_GRANT_DIGEST_DOMAIN,
@@ -15,12 +18,16 @@ from ._constants import (
     EXECUTION_CONTEXT_DIGEST_DOMAIN,
     EXTERNAL_SUBJECT_DIGEST_DOMAIN,
     FIELD_PROJECTION_DIGEST_DOMAIN,
+    HTTP_BODY_DIGEST_DOMAIN,
     MANIFEST_DIGEST_DOMAIN,
     MANIFEST_SET_DIGEST_DOMAIN,
     PRINCIPAL_CONTEXT_DIGEST_DOMAIN,
     REGISTRATION_FACTS_DIGEST_DOMAIN,
+    REQUEST_BINDING_DIGEST_DOMAIN,
+    RESOURCE_FACTS_DIGEST_DOMAIN,
+    SEMANTIC_HEADERS_DIGEST_DOMAIN,
     WORKLOAD_DIGEST_DOMAIN,
 )
-from .types import ActionDescriptor, ActorAssertion, ActorAssertionReference, ActorAssertionVerificationEvidence, ActorContext, ApiDescriptor, ApiOperation, ApprovalRequestOperation, AssertionActorContext, AssertionExecutionFacts, CommonTypes, DataSchema, DelegationGrant, EffectiveActionDescriptor, EnvironmentBinding, EventDescriptor, EventSchema, ExecutionContext, ExternalSubject, FieldProjection, HookDescriptor, Manifest, ManifestSet, MicrofrontendCSP, MicrofrontendDescriptor, NamespaceOwnership, PrincipalContext, Problem, ReconciliationDescriptor, RegistrationFacts, ResourceAttribute, ResourceDescriptor, SdkRequirement, UsageMeterDescriptor, WorkloadDescriptor, WorkloadRegistrationDescriptor, WorkloadRegistrationDescriptorPreimage
+from .types import ActionDescriptor, ActionInvocation, ActorAssertion, ActorAssertionReference, ActorAssertionVerificationEvidence, ActorContext, ApiDescriptor, ApiOperation, ApprovalRequestOperation, AssertionActorContext, AssertionExecutionFacts, AsyncContextRecord, AuthorizationScope, CommonTypes, ContextEnvelope, DataSchema, DelegationGrant, EffectiveActionDescriptor, EnvironmentBinding, EventDescriptor, EventSchema, ExecutionContext, ExternalSubject, FieldProjection, HTTPBody, HookDescriptor, Manifest, ManifestSet, MicrofrontendCSP, MicrofrontendDescriptor, NamespaceOwnership, NonceRecord, PrincipalContext, Problem, ReconciliationDescriptor, RegistrationFacts, ReplayRecord, RequestBinding, ResourceAttribute, ResourceDescriptor, ResourceFacts, SdkRequirement, SemanticHeaders, UsageMeterDescriptor, WorkloadDescriptor, WorkloadRegistrationDescriptor, WorkloadRegistrationDescriptorPreimage
 
-__all__ = ['ACTOR_ASSERTION_DIGEST_DOMAIN', 'ACTOR_CONTEXT_DIGEST_DOMAIN', 'APPROVAL_OPERATION_DIGEST_DOMAIN', 'APPROVAL_REQUEST_OPERATION_DIGEST_DOMAIN', 'APPROVAL_REQUEST_PAYLOAD_DIGEST_DOMAIN', 'ActionDescriptor', 'ActorAssertion', 'ActorAssertionReference', 'ActorAssertionVerificationEvidence', 'ActorContext', 'ApiDescriptor', 'ApiOperation', 'ApprovalRequestOperation', 'AssertionActorContext', 'AssertionExecutionFacts', 'CATALOG_DIGEST', 'CATALOG_FILE_SHA256', 'CONTRACT_VERSION', 'CommonTypes', 'DELEGATION_CHAIN_DIGEST_DOMAIN', 'DELEGATION_GRANT_DIGEST_DOMAIN', 'DataSchema', 'DelegationGrant', 'EFFECTIVE_ACTION_DIGEST_DOMAIN', 'EVENT_SCHEMA_DIGEST_DOMAIN', 'EXECUTION_CONTEXT_DIGEST_DOMAIN', 'EXTERNAL_SUBJECT_DIGEST_DOMAIN', 'EffectiveActionDescriptor', 'EnvironmentBinding', 'EventDescriptor', 'EventSchema', 'ExecutionContext', 'ExternalSubject', 'FIELD_PROJECTION_DIGEST_DOMAIN', 'FieldProjection', 'HookDescriptor', 'MANIFEST_DIGEST_DOMAIN', 'MANIFEST_SET_DIGEST_DOMAIN', 'Manifest', 'ManifestSet', 'MicrofrontendCSP', 'MicrofrontendDescriptor', 'NamespaceOwnership', 'PRINCIPAL_CONTEXT_DIGEST_DOMAIN', 'PrincipalContext', 'Problem', 'REGISTRATION_FACTS_DIGEST_DOMAIN', 'ReconciliationDescriptor', 'RegistrationFacts', 'ResourceAttribute', 'ResourceDescriptor', 'SdkRequirement', 'UsageMeterDescriptor', 'WORKLOAD_DIGEST_DOMAIN', 'WorkloadDescriptor', 'WorkloadRegistrationDescriptor', 'WorkloadRegistrationDescriptorPreimage']
+__all__ = ['ACTOR_ASSERTION_DIGEST_DOMAIN', 'ACTOR_CONTEXT_DIGEST_DOMAIN', 'APPROVAL_OPERATION_DIGEST_DOMAIN', 'APPROVAL_REQUEST_OPERATION_DIGEST_DOMAIN', 'APPROVAL_REQUEST_PAYLOAD_DIGEST_DOMAIN', 'ASYNC_CONTEXT_RECORD_DIGEST_DOMAIN', 'AUTHORIZATION_SCOPE_DIGEST_DOMAIN', 'ActionDescriptor', 'ActionInvocation', 'ActorAssertion', 'ActorAssertionReference', 'ActorAssertionVerificationEvidence', 'ActorContext', 'ApiDescriptor', 'ApiOperation', 'ApprovalRequestOperation', 'AssertionActorContext', 'AssertionExecutionFacts', 'AsyncContextRecord', 'AuthorizationScope', 'CATALOG_DIGEST', 'CATALOG_FILE_SHA256', 'CONTEXT_ENVELOPE_DIGEST_DOMAIN', 'CONTRACT_VERSION', 'CommonTypes', 'ContextEnvelope', 'DELEGATION_CHAIN_DIGEST_DOMAIN', 'DELEGATION_GRANT_DIGEST_DOMAIN', 'DataSchema', 'DelegationGrant', 'EFFECTIVE_ACTION_DIGEST_DOMAIN', 'EVENT_SCHEMA_DIGEST_DOMAIN', 'EXECUTION_CONTEXT_DIGEST_DOMAIN', 'EXTERNAL_SUBJECT_DIGEST_DOMAIN', 'EffectiveActionDescriptor', 'EnvironmentBinding', 'EventDescriptor', 'EventSchema', 'ExecutionContext', 'ExternalSubject', 'FIELD_PROJECTION_DIGEST_DOMAIN', 'FieldProjection', 'HTTPBody', 'HTTP_BODY_DIGEST_DOMAIN', 'HookDescriptor', 'MANIFEST_DIGEST_DOMAIN', 'MANIFEST_SET_DIGEST_DOMAIN', 'Manifest', 'ManifestSet', 'MicrofrontendCSP', 'MicrofrontendDescriptor', 'NamespaceOwnership', 'NonceRecord', 'PRINCIPAL_CONTEXT_DIGEST_DOMAIN', 'PrincipalContext', 'Problem', 'REGISTRATION_FACTS_DIGEST_DOMAIN', 'REQUEST_BINDING_DIGEST_DOMAIN', 'RESOURCE_FACTS_DIGEST_DOMAIN', 'ReconciliationDescriptor', 'RegistrationFacts', 'ReplayRecord', 'RequestBinding', 'ResourceAttribute', 'ResourceDescriptor', 'ResourceFacts', 'SEMANTIC_HEADERS_DIGEST_DOMAIN', 'SdkRequirement', 'SemanticHeaders', 'UsageMeterDescriptor', 'WORKLOAD_DIGEST_DOMAIN', 'WorkloadDescriptor', 'WorkloadRegistrationDescriptor', 'WorkloadRegistrationDescriptorPreimage']

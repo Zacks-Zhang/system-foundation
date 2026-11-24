@@ -106,7 +106,7 @@ def run_injection(artifacts, artifact: str, mutated: Path, tmp_path: Path, rule:
     assert completed.returncode == 1, completed.stderr
     report = json.loads(report_path.read_text())
     assert report["status"] == "FAIL"
-    assert report["kit"] == {"name": "S03-L0", "level": "S03/OP304 L0"}
+    assert report["kit"] == {"name": "S04-L0", "level": "S04/OP305 L0"}
     assert report["install_verification"] == []
     assert rule in {finding["rule"] for finding in report["findings"]}
     assert sha256(original) == before
@@ -121,7 +121,11 @@ def test_actual_production_sources_include_and_isolate_jws():
     assert "sdks/python/src/foundation_sdk/workload_jws.py" in result["inventory"]["files"]
     assert "sdks/typescript/src/jws.ts" in result["inventory"]["files"]
     assert "sdks/python/src/foundation_sdk/identity_context.py" in result["inventory"]["files"]
+    assert "sdks/python/src/foundation_sdk/context_envelope.py" in result["inventory"]["files"]
     assert "sdks/typescript/src/identity-context.ts" in result["inventory"]["files"]
+    assert "sdks/typescript/src/context-envelope.ts" in result["inventory"]["files"]
+    assert "sdks/python/src/foundation_sdk/_generated/schemas/context-envelope.json" in result["inventory"]["files"]
+    assert "sdks/typescript/src/_generated/index.ts" in result["inventory"]["files"]
     assert not any(
         "__pycache__" in name or Path(name).suffix in {".pyc", ".pyo"}
         for name in result["inventory"]["files"]
@@ -143,6 +147,13 @@ def test_actual_archives_dependencies_exports_and_jws_are_isolated(artifacts):
         assert any(name.endswith("foundation_sdk/manifest.py") for name in inventory["entries"])
         assert any(name.endswith("foundation_sdk/workload_jws.py") for name in inventory["entries"])
         assert any(name.endswith("foundation_sdk/identity_context.py") for name in inventory["entries"])
+        assert any(name.endswith("foundation_sdk/context_envelope.py") for name in inventory["entries"])
+        for name in (
+            "action-invocation.json", "async-context-record.json", "authorization-scope.json",
+            "context-envelope.json", "http-body.json", "nonce-record.json", "replay-record.json",
+            "request-binding.json", "resource-facts.json", "semantic-headers.json",
+        ):
+            assert any(path.endswith(f"_generated/schemas/{name}") for path in inventory["entries"])
     node = result["inventory"]["typescript_tarball"]
     assert node["dependencies"]["@noble/curves"] == "2.0.1"
     assert set(node["exports"]) == NODE_EXPORTS
@@ -152,6 +163,8 @@ def test_actual_archives_dependencies_exports_and_jws_are_isolated(artifacts):
     assert "package/dist/jws.d.ts" in node["entries"]
     assert "package/dist/identity-context.js" in node["entries"]
     assert "package/dist/identity-context.d.ts" in node["entries"]
+    assert "package/dist/context-envelope.js" in node["entries"]
+    assert "package/dist/context-envelope.d.ts" in node["entries"]
     assert not any("conformance" in name or "test-only" in name for name in node["entries"])
 
 
@@ -165,17 +178,22 @@ def test_manifest_consumer_inventory_is_exact(artifacts):
     assert (len(document["vectors"]), accepted, len(document["vectors"]) - accepted) == (103, 27, 76)
 
 
-def test_identity_consumer_inventory_and_three_artifact_execution_are_exact(artifacts):
+def test_identity_and_context_three_artifact_execution_are_exact(artifacts):
     from isolation import verify_installations
 
     document = json.loads((REPOSITORY / "contract/generated/vectors/identity-context.json").read_text())
     accepted = sum(vector["expected"]["accepted"] for vector in document["vectors"])
     assert (len(document["vectors"]), accepted, len(document["vectors"]) - accepted) == (64, 14, 50)
+    context_document = json.loads((REPOSITORY / "contract/generated/vectors/context-envelope.json").read_text())
+    context_accepted = sum(vector["expected"]["accepted"] for vector in context_document["vectors"])
+    assert (len(context_document["vectors"]), context_accepted, len(context_document["vectors"]) - context_accepted) == (58, 16, 42)
     installations = verify_installations(artifacts)
     assert len(installations) == 3
     for installation in installations:
         identity = installation["consumer"]["identity_context"]
         assert identity == {"vectors": 64, "accepted": 14, "rejected": 50}
+        context = installation["consumer"]["context_envelope"]
+        assert context == {"vectors": 58, "accepted": 16, "rejected": 42}
 
 
 def test_forbidden_production_samples_fail_without_mutating_original(artifacts, tmp_path, artifact, entry, content, rule):
@@ -215,10 +233,13 @@ test_forbidden_production_samples_fail_without_mutating_original = pytest.mark.p
     [
         ("python_wheel", "foundation_sdk/workload_jws.py", b"public_key.verify(", b"public_key.not_called("),
         ("python_wheel", "foundation_sdk/identity_context.py", b"_public_key(public_jwk).verify(", b"_public_key(public_jwk).not_called("),
+        ("python_wheel", "foundation_sdk/context_envelope.py", b"_public_key(public_key_jwk).verify(", b"_public_key(public_key_jwk).not_called("),
         ("python_sdist", "src/foundation_sdk/workload_jws.py", b"public_key.verify(", b"public_key.not_called("),
         ("python_sdist", "src/foundation_sdk/identity_context.py", b"_public_key(public_jwk).verify(", b"_public_key(public_jwk).not_called("),
+        ("python_sdist", "src/foundation_sdk/context_envelope.py", b"_public_key(public_key_jwk).verify(", b"_public_key(public_key_jwk).not_called("),
         ("typescript_tarball", "package/dist/jws.js", b"ed25519.verify(", b"ed25519.notCalled("),
         ("typescript_tarball", "package/dist/identity-context.js", b"ed25519.verify(", b"ed25519.notCalled("),
+        ("typescript_tarball", "package/dist/context-envelope.js", b"ed25519.verify(", b"ed25519.notCalled("),
     ],
 )
 def test_signature_verification_bypass_fails(artifacts, tmp_path, artifact, suffix, old, new):
@@ -239,8 +260,10 @@ def test_signature_verification_bypass_fails(artifacts, tmp_path, artifact, suff
         ("sdks/typescript/src/jws.test.ts", b"export {};\n", "tests_or_fixtures", None),
         ("sdks/python/src/foundation_sdk/workload_jws.py", b"", "signature_verification_required", (b"public_key.verify(", b"public_key.not_called(")),
         ("sdks/python/src/foundation_sdk/identity_context.py", b"", "signature_verification_required", (b"_public_key(public_jwk).verify(", b"_public_key(public_jwk).not_called(")),
+        ("sdks/python/src/foundation_sdk/context_envelope.py", b"", "signature_verification_required", (b"_public_key(public_key_jwk).verify(", b"_public_key(public_key_jwk).not_called(")),
         ("sdks/typescript/src/jws.ts", b"", "signature_verification_required", (b"ed25519.verify(", b"ed25519.notCalled(")),
         ("sdks/typescript/src/identity-context.ts", b"", "signature_verification_required", (b"ed25519.verify(", b"ed25519.notCalled(")),
+        ("sdks/typescript/src/context-envelope.ts", b"", "signature_verification_required", (b"ed25519.verify(", b"ed25519.notCalled(")),
     ],
 )
 def test_forbidden_production_source_samples_fail(tmp_path, relative, content, rule, replacement):

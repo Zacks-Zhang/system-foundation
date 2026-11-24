@@ -1,6 +1,6 @@
 # @foundation/sdk-core
 
-FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其 catalog 指定的全部 JSON Schema 动态生成；不维护第二套手写字段模型。当前 S02/S03 使用 catalog identity `sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5`、catalog file SHA-256 `sha256:1ddbe938a7a4c109c3bf66cf3827aea906af09ef07ed4124fac7e65a86686277` 和 OpenAPI SHA-256 `sha256:b25f55c62e5e9db8f3be98cf7163c89b2c55eed35dfa2ed267b69f66b590812c`，生成 37 个 schema/46 个 artifacts，并提供 RFC 8785、Manifest/ManifestSet、EffectiveAction、审批请求摘要、URN/namespace、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation、Descriptor digest 与 Ed25519 Compact JWS 语义。
+FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其 catalog 指定的全部 JSON Schema 动态生成；不维护第二套手写字段模型。当前 S02/S03/S04 使用 catalog identity `sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817`、catalog file SHA-256 `sha256:434fa7c6c841b3bd73b6356857b93f01611a544c1df4ccbea9ce08061c77c394` 和 OpenAPI SHA-256 `sha256:620335b3fa460c07eac29a35ab56695768d7965288051bee2eb59a730f3c16e9`，生成 47 个 schema/57 个 artifacts，并提供 RFC 8785、Manifest/ManifestSet、EffectiveAction、审批请求摘要、URN/namespace、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation、Descriptor digest、Context Envelope/RequestBinding/Replay/Async Context 与 Ed25519 Compact JWS 语义。
 
 ## 安装与配置
 
@@ -47,7 +47,7 @@ npm run build
 node scripts/check-package.mjs
 ```
 
-测试逐一执行 catalog 指定的八份向量，共 337 条（82 条接受、255 条拒绝）。其中 Manifest 为 103 条（27 条接受、76 条拒绝），身份领域为 64 条（14 条接受、50 条拒绝），Descriptor JWS 为 75 条，RegistrationFacts 为 25 条（7 条接受、18 条拒绝）。历史 T01 子集仍固定为 170 条（41 条接受、129 条拒绝）。`dist/conformance.js` 是本地 probe：
+测试逐一执行 catalog 指定的九份向量，共 395 条（98 条接受、297 条拒绝）。其中 Manifest 为 103 条（27 条接受、76 条拒绝），身份领域为 64 条（14 条接受、50 条拒绝），S04 Context 为 58 条（16 条接受、42 条拒绝），Descriptor JWS 为 75 条，RegistrationFacts 为 25 条（7 条接受、18 条拒绝）。历史 T01 子集仍固定为 170 条（41 条接受、129 条拒绝）。`dist/conformance.js` 是本地 probe：
 
 ```sh
 node dist/conformance.js \
@@ -55,7 +55,7 @@ node dist/conformance.js \
   --vector ../../contract/generated/vectors/registration-facts.json
 ```
 
-TypeScript 使用 NodeNext ESM 和 `tsc`，构建输出 `dist`，包含声明文件且不包含 source map。npm 生产 tarball 固定为 20 个文件，包含 `dist/manifest.js`、`dist/manifest.d.ts`、`dist/identity-context.js` 与 `dist/identity-context.d.ts`，不包含 probe、test-only trust 适配器、生成器、测试、向量、fixture 或上游 contract 文件，也不暴露 conformance bin 或 export。`scripts/check-package.mjs` 使用真实 tarball 在空目录安装，保留 Descriptor/JWS 消费验证，并从安装包公共 API 实际执行全部 103 条 Manifest 与 64 条身份向量。
+TypeScript 使用 NodeNext ESM 和 `tsc`，构建输出 `dist`，包含声明文件且不包含 source map。npm 生产 tarball 固定为 22 个文件，包含 `dist/manifest.js`、`dist/manifest.d.ts`、`dist/identity-context.js`、`dist/identity-context.d.ts`、`dist/context-envelope.js` 与 `dist/context-envelope.d.ts`，不包含 probe、test-only trust 适配器、生成器、测试、向量、fixture 或上游 contract 文件，也不暴露 conformance bin 或 export。`scripts/check-package.mjs` 使用真实 tarball 在空目录安装，保留 Descriptor/JWS 消费验证，并从安装包公共 API 实际执行全部 103 条 Manifest、64 条身份与 58 条 Context 向量。
 
 ## Principal / Execution / ActorAssertion / Delegation API
 
@@ -65,7 +65,7 @@ TypeScript 使用 NodeNext ESM 和 `tsc`，构建输出 `dist`，包含声明文
 - `validateActorContext` 重算完整 principal 与 execution 两类摘要，并要求外层的两条摘要、嵌套事实和 principal 投影一致。
 - `signActorAssertion` 只签名去除 `signatures` 的 assertion body；`verifyActorAssertion` 先按调用方实际 issuer 与 Compact JWS `kid` 取 key、验签和核对原始 canonical payload，再从实际结果生成唯一 assertion reference 和完整 ExecutionContext/ActorContext。
 - `delegationBodyDigest` / `delegationChainDigest` 分别计算完整 grant body 与 root-to-leaf digest 链；`signDelegation` 生成单跳测试可验签结构；`validateDelegationChain` 校验无环连续链、audience、时间窗口、严格递减深度、当前状态引用、action/resource/field 子集和 signer principal。`DelegationProofTrustView` 必须同时返回 public key、canonical signer principal digest 和精确 signer workload ID；每条 child proof 的 workload 都必须等于父 grant 的 delegate workload。
-- `CALLER_ONLY` 在 S03 仍合法用于 ActorContext 的 null assertion reference，但不作为 ActorAssertion 的主体；`SERVER_SESSION`、完整 PolicyExpr/DataScope、生产 TrustBundle/IdP 和 Envelope/Fence 仍为 UNCOVERED。
+- `CALLER_ONLY` 在 S03 仍合法用于 ActorContext 的 null assertion reference，但不作为 ActorAssertion 的主体；S03 自身不实现 Envelope，S04 已实现 ContextEnvelope，Fence 与生产 TrustBundle/IdP 仍为 UNCOVERED。
 
 构建后可运行独立示例：
 
@@ -150,6 +150,34 @@ node examples/registration-facts.mjs
 ```
 
 示例逐一读取四种 manifest 状态，并实际验证只有 `ACTIVE` 可执行。示例中的显式 revision 只演示线值语法，不规定 `registration_revision` 的首次分配、并发或恢复规则。
+
+## Context Envelope / Scope / RequestBinding / Replay / Async API
+
+`src/context-envelope.ts` 消费 catalog 生成的闭合类型，并对线上对象执行逐层绑定校验：
+
+- `verifyContextEnvelope` 只接受 Ed25519 Compact JWS，先按实际 issuer、workload 和 kid 获取测试或调用方信任视图中的 key，再验签和核对 canonical payload。返回的 `VerifiedContext` 以 `WeakSet` 标记，不能被普通对象伪造；`ReplayGuard` 只接受该验证结果。
+- `validateResourceFacts`、`validateAuthorizationScope` 与 `attenuateAuthorizationScope` 把 action/resource/instance/facts/field projection 绑定到机械计算的域分隔摘要。collection 与 instance 不可互换，实例摘要必须由独立事实提供，`field_projection_digest` 不能反过来扩大 scope。
+- `validateActionInvocation` 的第二个参数只能接收 `verifyContextEnvelope` 产生的 `verified.authorizationScope` provenance seal；裸 scope、普通 `{ digest }`、自报 scope 和自报 compare basis 都在进入比较前拒绝。调用还必须与实际 action、resource、operation、payload 和 ResourceFacts 一致，field projection 只能是签名范围的子集。
+- `HttpBody.create` 只接受最多 16 MiB 的原始字节；规范化后的 `content-type` 最多 256 字符。raw bytes 保存在对象私有 storage 中，公共 API 只暴露 `byteLength`、`contentType` 和 `digest`，`toString`/inspect 也不显示 body。`buildRequestBinding`/`verifyRequestBinding` 绑定规范化 method、path、原样 query、semantic headers 和 body 摘要。重复或含糊 query、重复 `content-type`、敏感 header、路径或字节篡改均拒绝。
+- `InMemoryReplayStore`、`InMemoryNonceStore` 和 `ReplayGuard` 是同步测试适配器。replay owner 是精确的 `(iss,aud,jti)`，nonce owner 是 `(purpose,nonce)`；`LOCAL_READ` 必定消费 jti，重复消费抛 `integrity_error`。该存储不提供生产持久化语义。
+- `verifyAsyncContextRecord` 只验证所有 Async Compact JWS 覆盖完整 canonical record body，并核对 workload、actor、scope、时间、request binding 和 record digest；它不接受当前 actor，也不授予 worker 恢复资格。需要 worker 准入时调用 `restoreAsyncContextRecord`，它要求当前 ActorContext，并双向比较 presence；session、delegation 与 assertion reference 必须完整 canonical 相等，包含 `session_revision` 和 `remaining_depth`。记录中的 null 不能被恢复为新增非 null 事实，已存在的 session、delegation depth 或其他 continuation 字段也不能替换或降级。`signAsyncContextRecord` 对同一绑定重新签名。
+
+可运行示例展示真实 Envelope 验签、原始 body/request binding、LOCAL_READ replay 拒绝、Async 恢复和重签：
+
+```sh
+npm run build
+node examples/context-envelope.mjs
+```
+
+同一示例也可作为只按 `operation` 执行、不以 `expected` 选择控制流的公共探针：
+
+```sh
+node examples/context-envelope.mjs \
+  --catalog ../../contract/generated/catalog.json \
+  --vector ../../contract/generated/vectors/context-envelope.json
+```
+
+本片没有复制身份事实或以 `scope_digest` 代替 scope。credential/auth 字段按 kebab-case、snake_case 和 camelCase 归一后，按秘密与认证语义拒绝；`privateKey`、`token`、`raw_token`、`opaque_token`、`authorizationScope`、`x-auth-token`、`x-access-token`、`x-api-token`、`authorization-scope`、`token-id-digest` 等别名不能进入线对象、extension、semantic headers、JWS payload 或摘要输入。NumericDate 超出可解析的四位 UTC 年历时稳定抛 `ContractError("invalid_request")`。DataScope、Policy、TrustBundle/Fence、真实 HTTP 服务、共享 audience 的多 tenant 生产映射、真实 IdP、持久 ReplayStore/NonceStore、真实传输和生产准入仍为 UNCOVERED。原始 token、cookie、bearer/API key 和 JWT 不得进入 Context/Actor/Async 线对象。
 
 ## Descriptor JWS 边界
 

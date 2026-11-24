@@ -137,6 +137,56 @@ PYTHON_EXPORTS = {
     "verify_actor_assertion",
     "verify_workload_registration_descriptor",
 }
+PYTHON_EXPORTS |= {
+    "ASYNC_CONTEXT_RECORD_DIGEST_DOMAIN",
+    "AUTHORIZATION_SCOPE_DIGEST_DOMAIN",
+    "CONTEXT_ENVELOPE_DIGEST_DOMAIN",
+    "ActionInvocation",
+    "ActionInvocationValidation",
+    "AsyncContextRecord",
+    "AsyncContextRecordTrustView",
+    "AsyncContextValidation",
+    "AuthorizationScope",
+    "ContextEnvelope",
+    "ContextEnvelopeTrustView",
+    "ContextMaterial",
+    "HTTPBody",
+    "HTTP_BODY_DIGEST_DOMAIN",
+    "InMemoryNonceStore",
+    "InMemoryReplayStore",
+    "NonceRecord",
+    "REQUEST_BINDING_DIGEST_DOMAIN",
+    "RESOURCE_FACTS_DIGEST_DOMAIN",
+    "ReplayGuard",
+    "ReplayRecord",
+    "RequestBinding",
+    "ResourceFacts",
+    "SEMANTIC_HEADERS_DIGEST_DOMAIN",
+    "SemanticHeaders",
+    "VerifiedContext",
+    "VerifiedAuthorizationScope",
+    "async_context_record_digest",
+    "attenuate_authorization_scope",
+    "authorization_scope_digest",
+    "build_request_binding",
+    "context_envelope_digest",
+    "http_body_digest",
+    "normalize_request_uri",
+    "normalize_semantic_headers",
+    "raw_envelope_digest",
+    "request_binding_digest",
+    "restore_async_context_record",
+    "resource_facts_digest",
+    "semantic_headers_digest",
+    "sign_async_context_record",
+    "sign_context_envelope",
+    "validate_action_invocation",
+    "validate_authorization_scope",
+    "validate_resource_facts",
+    "verify_async_context_record",
+    "verify_context_envelope",
+    "verify_request_binding",
+}
 NODE_EXPORTS = {
     "ContractError",
     "actorAssertionDigest",
@@ -181,6 +231,34 @@ NODE_EXPORTS = {
     "verifyActorAssertion",
     "verifyWorkloadRegistrationDescriptor",
 }
+NODE_EXPORTS |= {
+    "HttpBody",
+    "InMemoryNonceStore",
+    "InMemoryReplayStore",
+    "ReplayGuard",
+    "asyncContextRecordDigest",
+    "attenuateAuthorizationScope",
+    "authorizationScopeDigest",
+    "buildRequestBinding",
+    "contextEnvelopeDigest",
+    "httpBodyDigest",
+    "normalizeContentType",
+    "normalizeRequestUri",
+    "normalizeSemanticHeaders",
+    "rawEnvelopeDigest",
+    "requestBindingDigest",
+    "restoreAsyncContextRecord",
+    "resourceFactsDigest",
+    "semanticHeadersDigest",
+    "signAsyncContextRecord",
+    "signContextEnvelope",
+    "validateActionInvocation",
+    "validateAuthorizationScope",
+    "validateResourceFacts",
+    "verifyAsyncContextRecord",
+    "verifyContextEnvelope",
+    "verifyRequestBinding",
+}
 NONPRODUCTION_SOURCES = {
     "sdks/python/src/foundation_sdk/conformance_probe.py",
     "sdks/typescript/src/conformance.ts",
@@ -188,6 +266,30 @@ NONPRODUCTION_SOURCES = {
 }
 CODE_SUFFIXES = {".py", ".js", ".ts", ".json", ".jwk", ".key", ".pem"}
 PYTHON_CACHE_SUFFIXES = {".pyc", ".pyo"}
+CONTEXT_SCHEMA_FILES = {
+    "action-invocation.json",
+    "async-context-record.json",
+    "authorization-scope.json",
+    "context-envelope.json",
+    "http-body.json",
+    "nonce-record.json",
+    "replay-record.json",
+    "request-binding.json",
+    "resource-facts.json",
+    "semantic-headers.json",
+}
+CONTEXT_TS_SCHEMA_MARKERS = {
+    b'"title": "ActionInvocation"',
+    b'"title": "AsyncContextRecord"',
+    b'"title": "AuthorizationScope"',
+    b'"title": "ContextEnvelope"',
+    b'"title": "HTTPBody"',
+    b'"title": "NonceRecord"',
+    b'"title": "ReplayRecord"',
+    b'"title": "RequestBinding"',
+    b'"title": "ResourceFacts"',
+    b'"title": "SemanticHeaders"',
+}
 CONTENT_RULES = [
     ("private_key", re.compile(rb"-----BEGIN (?:[A-Z0-9]+ )?PRIVATE KEY-----")),
     ("private_jwk", re.compile(rb"[\"']d[\"']\s*:\s*[\"'][A-Za-z0-9_-]{43}[\"']")),
@@ -200,8 +302,8 @@ CONTENT_RULES = [
     ("signature_verification_switch", re.compile(rb"disable[_-]?(?:jws[_-]?)?(?:signature[_-]?)?verif|skip[_-]?(?:jws|signature)[_-]?verif|allow[_-]?unsigned", re.I)),
 ]
 UNCOVERED = [
-    "Envelope/AuthorizationScope、Policy/Trust/Fence/Approval 与 HTTP 实装",
-    "真实 IdP 与当前身份/撤销持久化",
+    "Policy/Trust/Fence/Approval 全量与 HTTP 生产服务",
+    "真实 IdP/TrustBundle、持久 Replay/Nonce、Postgres 与 Collector",
     "extensions/evidence_extensions 的外部 namespace 注册权威校验",
     "HTTP、Event、Audit、Usage 全量路径与真实组件",
     "真实 Foundation/Fence/Core、生产 TrustBundle/bootstrap 与真实注册签名密钥管理",
@@ -266,6 +368,7 @@ def _golden_key_markers() -> list[bytes]:
     paths = [
         REPOSITORY / "contract/generated/vectors/workload-registration-jws.json",
         REPOSITORY / "contract/generated/vectors/identity-context.json",
+        REPOSITORY / "contract/generated/vectors/context-envelope.json",
     ]
     for path in paths:
         document = json.loads(path.read_text(encoding="utf-8"))
@@ -277,14 +380,63 @@ def _golden_key_markers() -> list[bytes]:
             trust = inputs.get("test_only_trust")
             if trust:
                 markers.add(trust.get("profile", ""))
-                markers.update({trust.get("kid", ""), trust.get("public_key_jwk", {}).get("x", "")})
-                for key in trust.get("keys", ()):
-                    markers.update({key.get("root_id", ""), key.get("kid", ""), key.get("public_key_jwk", {}).get("x", "")})
+                public_key = trust.get("public_key_jwk")
+                markers.update({trust.get("kid", ""), public_key.get("x", "") if isinstance(public_key, dict) else ""})
+                trusted_roots = trust.get("keys", ())
+                for key in trusted_roots if isinstance(trusted_roots, (list, tuple)) else ():
+                    if isinstance(key, dict):
+                        markers.update({key.get("root_id", ""), key.get("kid", ""), key.get("public_key_jwk", {}).get("x", "")})
             delegation_trust = inputs.get("test_only_proof_trust")
             if delegation_trust:
                 for key in delegation_trust.get("keys", {}).values():
                     markers.update({key.get("public_key_jwk", {}).get("x", "")})
+            context_trust = inputs.get("test_only_trust")
+            if context_trust:
+                markers.update({context_trust.get("warning", ""), context_trust.get("issuer", ""), context_trust.get("workload_id", "")})
+                trusted_keys = context_trust.get("keys", {})
+                if isinstance(trusted_keys, dict):
+                    trusted_keys = [
+                        {**key, "kid": kid}
+                        for kid, key in trusted_keys.items()
+                        if isinstance(key, dict)
+                    ]
+                for key in trusted_keys if isinstance(trusted_keys, list) else ():
+                    if isinstance(key, dict):
+                        markers.update({key.get("kid", ""), key.get("public_key_jwk", {}).get("x", key.get("x", ""))})
     return sorted(marker.encode("utf-8") for marker in markers if marker)
+
+
+def _context_golden_marker_digest(document: dict[str, Any]) -> str:
+    markers: set[str] = set()
+    for vector in document["vectors"]:
+        trust = vector.get("input", {}).get("test_only_trust")
+        if not isinstance(trust, dict):
+            continue
+        for field in ("issuer", "warning", "workload_id"):
+            if isinstance(trust.get(field), str):
+                markers.add(trust[field])
+        trusted_keys = trust.get("keys", {})
+        if isinstance(trusted_keys, dict):
+            trusted_keys = [
+                {**key, "kid": kid}
+                for kid, key in trusted_keys.items()
+                if isinstance(key, dict)
+            ]
+        for key in trusted_keys if isinstance(trusted_keys, list) else ():
+            if not isinstance(key, dict):
+                continue
+            if isinstance(key.get("kid"), str):
+                markers.add(key["kid"])
+            public = key.get("public_key_jwk")
+            value = key.get("x")
+            if isinstance(public, dict) and isinstance(public.get("x"), str):
+                value = public["x"]
+            if isinstance(value, str):
+                markers.add(value)
+    digest = hashlib.sha256()
+    for marker in sorted(markers):
+        digest.update(marker.encode("utf-8") + b"\x00")
+    return digest.hexdigest()
 
 
 def _scan_content(artifact: str, entries: dict[str, bytes], key_markers: list[bytes]) -> list[dict[str, str]]:
@@ -310,9 +462,13 @@ def _signature_verification_findings(artifact: str, entries: dict[str, bytes]) -
             marker = b"public_key.verify("
         elif name.endswith("foundation_sdk/identity_context.py"):
             marker = b"_public_key(public_jwk).verify("
+        elif name.endswith("foundation_sdk/context_envelope.py"):
+            marker = b"_public_key(public_key_jwk).verify("
         elif name.endswith("/dist/jws.js") or name == "sdks/typescript/src/jws.ts":
             marker = b"ed25519.verify("
         elif name.endswith("/dist/identity-context.js") or name == "sdks/typescript/src/identity-context.ts":
+            marker = b"ed25519.verify("
+        elif name.endswith("/dist/context-envelope.js") or name == "sdks/typescript/src/context-envelope.ts":
             marker = b"ed25519.verify("
         if marker is not None and marker not in content:
             findings.append(_finding(artifact, "signature_verification_required", name, f"required cryptographic verification call is absent: {marker.decode()}"))
@@ -336,10 +492,17 @@ def inspect_sources(repository: Path = REPOSITORY) -> dict[str, Any]:
                 continue
             entries[relative] = path.read_bytes()
     required = {
+        "sdks/python/src/foundation_sdk/context_envelope.py",
+        "sdks/python/src/foundation_sdk/_generated/schemas/async-context-record.json",
+        "sdks/python/src/foundation_sdk/_generated/schemas/authorization-scope.json",
+        "sdks/python/src/foundation_sdk/_generated/schemas/context-envelope.json",
+        "sdks/python/src/foundation_sdk/_generated/schemas/request-binding.json",
         "sdks/python/src/foundation_sdk/manifest.py",
         "sdks/python/src/foundation_sdk/identity_context.py",
         "sdks/python/src/foundation_sdk/workload_jws.py",
         "sdks/typescript/src/identity-context.ts",
+        "sdks/typescript/src/context-envelope.ts",
+        "sdks/typescript/src/_generated/index.ts",
         "sdks/typescript/src/jws.ts",
         "sdks/typescript/src/manifest.ts",
     }
@@ -446,6 +609,30 @@ def inspect_artifacts(paths: dict[str, object]) -> dict[str, Any]:
             declarations = [name for name in entries if name.endswith("/dist/manifest.d.ts")]
             if len(declarations) != 1:
                 findings.append(_finding(artifact, "missing_manifest_artifact", "archive", f"expected one Manifest declaration file, got {declarations}"))
+        context_names = [
+            name for name in entries
+            if name.endswith("foundation_sdk/context_envelope.py")
+            or name.endswith("/dist/context-envelope.js")
+        ]
+        if len(context_names) != 1:
+            findings.append(_finding(artifact, "missing_context_artifact", "archive", f"expected one context runtime module, got {context_names}"))
+        if artifact == "typescript_tarball":
+            context_declarations = [name for name in entries if name.endswith("/dist/context-envelope.d.ts")]
+            if len(context_declarations) != 1:
+                findings.append(_finding(artifact, "missing_context_artifact", "archive", f"expected one context declaration file, got {context_declarations}"))
+            generated = [name for name in entries if name.endswith("/dist/_generated/index.js")]
+            if len(generated) != 1:
+                findings.append(_finding(artifact, "missing_context_schema", "archive", f"expected one generated schema module, got {generated}"))
+            elif any(marker not in entries[generated[0]] for marker in CONTEXT_TS_SCHEMA_MARKERS):
+                findings.append(_finding(artifact, "missing_context_schema", generated[0], "context schema titles are absent from the generated runtime"))
+        else:
+            schema_names = {
+                PurePosixPath(name).name for name in entries
+                if "/_generated/schemas/" in f"/{name}"
+            }
+            missing_schemas = sorted(CONTEXT_SCHEMA_FILES - schema_names)
+            if missing_schemas:
+                findings.append(_finding(artifact, "missing_context_schema", "archive", f"expected context schemas, missing {missing_schemas}"))
     for name, values in checks.items():
         inventory[name].update(values)
     return {"findings": findings, "inventory": inventory}
@@ -485,29 +672,52 @@ def _versions() -> dict[str, str]:
 PYTHON_CONSUMER = r'''
 import json
 import sys
+import base64
 from datetime import datetime, timezone
 from foundation_sdk import (
+    HTTPBody,
+    InMemoryNonceStore,
+    InMemoryReplayStore,
+    ReplayGuard,
     ContractError,
+    async_context_record_digest,
     actor_assertion_digest,
+    attenuate_authorization_scope,
+    authorization_scope_digest,
+    build_request_binding,
     canonicalize,
     check_manifest_submission,
+    context_envelope_digest,
     derive_approval_request,
     execution_context_digest,
     external_subject_digest,
     field_projection_digest,
+    http_body_digest,
+    normalize_semantic_headers,
     parse_time,
     principal_context_digest,
+    raw_envelope_digest,
     registration_facts_digest,
+    request_binding_digest,
+    restore_async_context_record,
+    resource_facts_digest,
+    semantic_headers_digest,
     sign_workload_registration_descriptor,
+    validate_action_invocation,
+    validate_authorization_scope,
     validate_effective_action,
     validate_actor_context,
     validate_delegation_chain,
     validate_manifest,
     validate_manifest_set,
     validate_namespace_ownership,
+    validate_resource_facts,
     validate_registration_facts,
     validate_urn,
+    verify_async_context_record,
     verify_actor_assertion,
+    verify_context_envelope,
+    verify_request_binding,
     verify_workload_registration_descriptor,
 )
 
@@ -710,7 +920,158 @@ assert len(identity_results) == 64
 assert len({item["vector_id"] for item in identity_results}) == 64
 identity_accepted = sum(item["accepted"] for item in identity_results)
 assert (identity_accepted, len(identity_results) - identity_accepted) == (14, 50)
-print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "registration_facts": {"vectors": 25, "accepted": registration_accepted, "rejected": 25 - registration_accepted}, "manifest": {"vectors": 103, "accepted": manifest_accepted, "rejected": 103 - manifest_accepted}, "identity_context": {"vectors": 64, "accepted": identity_accepted, "rejected": 64 - identity_accepted}}))
+
+context_document = json.load(open(sys.argv[5], encoding="utf-8"))
+class ContextTrust:
+    def __init__(self, value):
+        assert value["test_only"] is True
+        assert "not a production TrustBundle" in value["warning"]
+        self.value = value
+    def get_context_envelope_key(self, kid, *, issuer, workload_id, effective_now):
+        if issuer != self.value["issuer"] or workload_id != self.value["workload_id"]:
+            raise ContractError("unauthenticated", "context workload owner mismatch")
+        if kid not in self.value["keys"]:
+            raise ContractError("unauthenticated", "context key is not registered")
+        return self.value["keys"][kid]
+    def get_async_context_record_key(self, kid, *, workload_id, effective_now):
+        if workload_id != self.value["workload_id"]:
+            raise ContractError("unauthenticated", "async record workload owner mismatch")
+        if kid not in self.value["keys"]:
+            raise ContractError("unauthenticated", "async record key is not registered")
+        return self.value["keys"][kid]
+
+def context_options(inputs):
+    return {
+        "effective_action": inputs["effective_action"],
+        "resource_descriptor": inputs["resource_descriptor"],
+        "declared_fields": inputs["declared_fields"],
+        "expected_resource_instance_digest": inputs.get("expected_resource_instance_digest"),
+    }
+
+def context_projection(vector):
+    result = {"vector_id": vector["vector_id"], "canonical_hex": None, "digest": None, "accepted": False, "error_code": None}
+    if vector["operation"] == "context_envelope_validate":
+        result.update(jti=None, raw_envelope_digest=None, request_binding_digest=None, scope_digest=None, verified_kid=None)
+    elif vector["operation"] == "replay_consume":
+        result["jti"] = None
+    elif vector["operation"] in {"async_context_validate", "async_context_restore"}:
+        result.update(record_digest=None, verified_kid=None)
+    return result
+
+context_results = []
+for vector in context_document["vectors"]:
+    operation = vector["operation"]
+    inputs = vector["input"]
+    result = context_projection(vector)
+    try:
+        if operation == "semantic_headers_digest":
+            result.update(canonical_hex=canonicalize(normalize_semantic_headers(inputs["headers"])).hex(), digest=semantic_headers_digest(inputs["headers"]))
+        elif operation == "raw_envelope_digest":
+            result["digest"] = raw_envelope_digest(inputs["jws"])
+        elif operation == "http_body_digest":
+            raw = base64.b64decode(inputs["raw_base64"], validate=True)
+            body = HTTPBody.create(raw, content_type=inputs.get("content_type"))
+            assert body.digest == http_body_digest(raw)
+            result["digest"] = body.digest
+        elif operation in {"request_binding_build", "request_binding_validate"}:
+            raw = base64.b64decode(inputs["raw_base64"], validate=True)
+            request = {
+                "method": inputs["method"],
+                "uri": inputs["uri"],
+                "body": HTTPBody.create(raw, content_type=inputs.get("content_type")),
+                "semantic_headers": inputs["semantic_headers"],
+                "operation_digest": inputs["operation_digest"],
+            }
+            if operation == "request_binding_build":
+                binding = build_request_binding(**request)
+                result.update(canonical_hex=canonicalize(binding).hex(), digest=request_binding_digest(binding))
+            else:
+                result["digest"] = verify_request_binding(inputs["value"], **request)
+        elif operation == "resource_facts_validate":
+            facts = validate_resource_facts(inputs["value"], resource_descriptor=inputs["resource_descriptor"])
+            assert facts.digest == resource_facts_digest(inputs["value"], resource_descriptor=inputs["resource_descriptor"])
+            result.update(canonical_hex=facts.canonical.hex(), digest=facts.digest)
+        elif operation == "authorization_scope_validate":
+            scope = validate_authorization_scope(inputs["value"], **context_options(inputs))
+            result.update(canonical_hex=scope.canonical.hex(), digest=scope.digest)
+        elif operation == "action_invocation_validate":
+            checked = verify_context_envelope(
+                inputs["jws"], trust_view=ContextTrust(inputs["test_only_trust"]),
+                expected_issuer=inputs["expected_issuer"], expected_workload_id=inputs["expected_workload_id"],
+                expected_audience=inputs["expected_audience"], effective_now=parse_time(inputs["effective_now"]),
+                **context_options(inputs),
+            )
+            invocation = validate_action_invocation(
+                inputs["value"], expected_scope=checked.scope, **context_options(inputs)
+            )
+            assert invocation.scope_digest == checked.scope.digest
+            result.update(canonical_hex=checked.scope.canonical.hex(), digest=invocation.scope_digest)
+        elif operation == "scope_attenuate":
+            scope = attenuate_authorization_scope(inputs["parent"], inputs["child"], **context_options(inputs))
+            assert scope.digest == authorization_scope_digest(scope.value, **context_options(inputs))
+            result.update(canonical_hex=scope.canonical.hex(), digest=scope.digest)
+        elif operation == "context_envelope_validate":
+            checked = verify_context_envelope(
+                inputs["jws"], trust_view=ContextTrust(inputs["test_only_trust"]),
+                expected_issuer=inputs["expected_issuer"], expected_workload_id=inputs["expected_workload_id"],
+                expected_audience=inputs["expected_audience"], effective_now=parse_time(inputs["effective_now"]),
+                enforce_time=inputs.get("enforce_time", True), **context_options(inputs),
+            )
+            assert checked.payload_digest == context_envelope_digest(checked.payload)
+            result.update(jti=checked.payload["jti"], raw_envelope_digest=checked.raw_envelope_digest, request_binding_digest=checked.request_binding_digest, scope_digest=checked.scope.digest, verified_kid=checked.verified_kid)
+        elif operation == "replay_consume":
+            checked = verify_context_envelope(
+                inputs["jws"], trust_view=ContextTrust(inputs["test_only_trust"]),
+                expected_issuer=inputs["expected_issuer"], expected_workload_id=inputs["expected_workload_id"],
+                expected_audience=inputs["expected_audience"], effective_now=parse_time(inputs["effective_now"]),
+                **context_options(inputs),
+            )
+            store = InMemoryReplayStore(initial_records=inputs["records"], unavailable=inputs.get("store_unavailable", False))
+            record = ReplayGuard(store).consume(checked, effective_now=parse_time(inputs["effective_now"]))
+            if record is not None:
+                assert record.jti == checked.payload["jti"]
+                result["jti"] = record.jti
+        elif operation == "nonce_consume":
+            store = InMemoryNonceStore(initial_records=inputs["records"], unavailable=inputs.get("store_unavailable", False))
+            store.consume(purpose=inputs["purpose"], nonce=inputs["nonce"], valid_until=parse_time(inputs["valid_until"]), effective_now=parse_time(inputs["effective_now"]))
+        elif operation in {"async_context_validate", "async_context_restore"}:
+            arguments = {
+                "trust_view": ContextTrust(inputs["test_only_trust"]),
+                "expected_original_workload_id": inputs["expected_original_workload_id"],
+                "effective_now": parse_time(inputs["effective_now"]),
+                **context_options(inputs),
+            }
+            if operation == "async_context_restore":
+                checked = restore_async_context_record(
+                    inputs["value"], current_actor=inputs["current_actor"], **arguments
+                )
+            else:
+                checked = verify_async_context_record(inputs["value"], **arguments)
+            assert checked.digest == async_context_record_digest(checked.record)
+            result.update(canonical_hex=checked.canonical.hex(), digest=checked.digest, record_digest=checked.digest, verified_kid=checked.verified_kids[0])
+        else:
+            raise ContractError("invalid_request", "unsupported installed Context operation")
+        result["accepted"] = True
+    except ContractError as error:
+        result["error_code"] = error.error_code
+    except (KeyError, TypeError, ValueError):
+        result["error_code"] = "invalid_request"
+    finally:
+        if not result["accepted"]:
+            for field in ("canonical_hex", "digest", "jti", "raw_envelope_digest", "request_binding_digest", "scope_digest", "record_digest", "verified_kid"):
+                if field in result:
+                    result[field] = None
+    for field, value in vector["expected"].items():
+        assert result[field] == value, (vector["vector_id"], field, result[field], value)
+    if not result["accepted"]:
+        assert all(result[field] is None for field in result if field not in {"vector_id", "accepted", "error_code"}), vector["vector_id"]
+    assert vector["forbidden_side_effects"] == ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]
+    context_results.append(result)
+assert len(context_results) == 58
+assert len({item["vector_id"] for item in context_results}) == 58
+context_accepted = sum(item["accepted"] for item in context_results)
+assert (context_accepted, len(context_results) - context_accepted) == (16, 42)
+print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "registration_facts": {"vectors": 25, "accepted": registration_accepted, "rejected": 25 - registration_accepted}, "manifest": {"vectors": 103, "accepted": manifest_accepted, "rejected": 103 - manifest_accepted}, "identity_context": {"vectors": 64, "accepted": identity_accepted, "rejected": 64 - identity_accepted}, "context_envelope": {"vectors": 58, "accepted": context_accepted, "rejected": 58 - context_accepted}}))
 '''
 
 NODE_CONSUMER = r'''
@@ -718,17 +1079,35 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
   ContractError,
+  HttpBody,
+  InMemoryNonceStore,
+  InMemoryReplayStore,
+  ReplayGuard,
   actorAssertionMaterial,
+  asyncContextRecordDigest,
+  attenuateAuthorizationScope,
+  authorizationScopeDigest,
+  buildRequestBinding,
   canonicalize,
   checkManifestSubmission,
+  contextEnvelopeDigest,
   deriveApprovalRequest,
   executionContextDigest,
   executionContextMaterial,
   externalSubjectMaterial,
   fieldProjectionMaterial,
+  httpBodyDigest,
+  normalizeSemanticHeaders,
   principalContextMaterial,
+  rawEnvelopeDigest,
   registrationFactsDigest,
+  requestBindingDigest,
+  restoreAsyncContextRecord,
+  resourceFactsDigest,
+  semanticHeadersDigest,
   signWorkloadRegistrationDescriptor,
+  validateActionInvocation,
+  validateAuthorizationScope,
   validateEffectiveAction,
   validateActorContext,
   validateDelegationChain,
@@ -736,8 +1115,12 @@ import {
   validateManifestSet,
   validateNamespaceOwnership,
   validateRegistrationFacts,
+  validateResourceFacts,
   validateUrn,
+  verifyAsyncContextRecord,
   verifyActorAssertion,
+  verifyContextEnvelope,
+  verifyRequestBinding,
   verifyWorkloadRegistrationDescriptor,
 } from "@foundation/sdk-core";
 
@@ -967,12 +1350,199 @@ assert.equal(identityResults.length, 64);
 assert.equal(new Set(identityResults.map((item) => item.vector_id)).size, 64);
 const identityAccepted = identityResults.filter((item) => item.accepted).length;
 assert.equal(identityAccepted, 14);
-console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, registration_facts: { vectors: 25, accepted: registrationAccepted, rejected: 25 - registrationAccepted }, manifest: { vectors: 103, accepted: manifestAccepted, rejected: 103 - manifestAccepted }, identity_context: { vectors: 64, accepted: identityAccepted, rejected: 64 - identityAccepted } }));
+const contextDocument = JSON.parse(await readFile(process.argv[6], "utf8"));
+class ContextTrust {
+  constructor(value) {
+    assert.equal(value.test_only, true);
+    assert.match(value.warning, /not a production TrustBundle/);
+    this.value = value;
+  }
+  getContextEnvelopeKey(kid, context) {
+    assert.equal(context.issuer, this.value.issuer);
+    assert.equal(context.workloadId, this.value.workload_id);
+    const key = this.value.keys[kid];
+    if (key === undefined) throw new ContractError("unauthenticated", "context key is not registered");
+    return structuredClone(key);
+  }
+  getAsyncContextRecordKey(kid, context) {
+    assert.equal(context.workloadId, this.value.workload_id);
+    const key = this.value.keys[kid];
+    if (key === undefined) throw new ContractError("unauthenticated", "async record key is not registered");
+    return structuredClone(key);
+  }
+}
+function contextOptions(inputs) {
+  return {
+    effectiveAction: inputs.effective_action,
+    resourceDescriptor: inputs.resource_descriptor,
+    declaredFields: inputs.declared_fields,
+    ...(inputs.expected_resource_instance_digest === undefined
+      ? {}
+      : { expectedResourceInstanceDigest: inputs.expected_resource_instance_digest }),
+  };
+}
+function contextProjection(vector) {
+  const result = { vector_id: vector.vector_id, canonical_hex: null, digest: null, accepted: false, error_code: null };
+  if (vector.operation === "context_envelope_validate") {
+    Object.assign(result, { jti: null, raw_envelope_digest: null, request_binding_digest: null, scope_digest: null, verified_kid: null });
+  } else if (vector.operation === "replay_consume") {
+    result.jti = null;
+  } else if (vector.operation === "async_context_validate" || vector.operation === "async_context_restore") {
+    Object.assign(result, { record_digest: null, verified_kid: null });
+  }
+  return result;
+}
+const contextResults = [];
+for (const vector of contextDocument.vectors) {
+  const operation = vector.operation;
+  const inputs = vector.input;
+  const result = contextProjection(vector);
+  try {
+    if (operation === "semantic_headers_digest") {
+      Object.assign(result, {
+        canonical_hex: Buffer.from(canonicalize(normalizeSemanticHeaders(inputs.headers))).toString("hex"),
+        digest: semanticHeadersDigest(inputs.headers),
+      });
+    } else if (operation === "raw_envelope_digest") {
+      result.digest = rawEnvelopeDigest(inputs.jws);
+    } else if (operation === "http_body_digest") {
+      const raw = Buffer.from(inputs.raw_base64, "base64");
+      const body = HttpBody.create(raw, inputs.content_type);
+      assert.equal(body.digest, httpBodyDigest(raw));
+      result.digest = body.digest;
+    } else if (operation === "request_binding_build" || operation === "request_binding_validate") {
+      const request = {
+        method: inputs.method,
+        uri: inputs.uri,
+        body: HttpBody.create(Buffer.from(inputs.raw_base64, "base64"), inputs.content_type),
+        semanticHeaders: inputs.semantic_headers,
+        operationDigest: inputs.operation_digest,
+      };
+      if (operation === "request_binding_build") {
+        const binding = buildRequestBinding(request);
+        Object.assign(result, { canonical_hex: Buffer.from(canonicalize(binding)).toString("hex"), digest: requestBindingDigest(binding) });
+      } else {
+        result.digest = verifyRequestBinding(inputs.value, request);
+      }
+    } else if (operation === "resource_facts_validate") {
+      const facts = validateResourceFacts(inputs.value, { resourceDescriptor: inputs.resource_descriptor });
+      assert.equal(facts.digest, resourceFactsDigest(inputs.value, { resourceDescriptor: inputs.resource_descriptor }));
+      Object.assign(result, { canonical_hex: Buffer.from(facts.canonical).toString("hex"), digest: facts.digest });
+    } else if (operation === "authorization_scope_validate") {
+      const scope = validateAuthorizationScope(inputs.value, contextOptions(inputs));
+      assert.equal(scope.digest, authorizationScopeDigest(inputs.value, contextOptions(inputs)));
+      Object.assign(result, { canonical_hex: Buffer.from(scope.canonical).toString("hex"), digest: scope.digest });
+    } else if (operation === "action_invocation_validate") {
+      const checked = verifyContextEnvelope(inputs.jws, {
+        trustView: new ContextTrust(inputs.test_only_trust),
+        ...contextOptions(inputs),
+        expectedIssuer: inputs.expected_issuer,
+        expectedWorkloadId: inputs.expected_workload_id,
+        expectedAudience: inputs.expected_audience,
+        effectiveNow: new Date(inputs.effective_now),
+      });
+      const invocation = validateActionInvocation(inputs.value, { verifiedScope: checked.authorizationScope });
+      assert.equal(invocation.scopeDigest, checked.scope.digest);
+      Object.assign(result, { canonical_hex: Buffer.from(checked.scope.canonical).toString("hex"), digest: invocation.scopeDigest });
+    } else if (operation === "scope_attenuate") {
+      const scope = attenuateAuthorizationScope(inputs.parent, inputs.child, contextOptions(inputs));
+      assert.equal(scope.digest, authorizationScopeDigest(scope.value, contextOptions(inputs)));
+      Object.assign(result, { canonical_hex: Buffer.from(scope.canonical).toString("hex"), digest: scope.digest });
+    } else if (operation === "context_envelope_validate") {
+      const checked = verifyContextEnvelope(inputs.jws, {
+        trustView: new ContextTrust(inputs.test_only_trust),
+        ...contextOptions(inputs),
+        expectedIssuer: inputs.expected_issuer,
+        expectedWorkloadId: inputs.expected_workload_id,
+        expectedAudience: inputs.expected_audience,
+        effectiveNow: new Date(inputs.effective_now),
+        ...(inputs.enforce_time === undefined ? {} : { enforceTime: inputs.enforce_time }),
+      });
+      assert.equal(checked.payloadDigest, contextEnvelopeDigest(checked.payload));
+      Object.assign(result, {
+        jti: checked.payload.jti,
+        raw_envelope_digest: checked.rawEnvelopeDigest,
+        request_binding_digest: checked.requestBindingDigest,
+        scope_digest: checked.scope.digest,
+        verified_kid: checked.verifiedKid,
+      });
+    } else if (operation === "replay_consume") {
+      const effectiveNow = new Date(inputs.effective_now);
+      const checked = verifyContextEnvelope(inputs.jws, {
+        trustView: new ContextTrust(inputs.test_only_trust),
+        ...contextOptions(inputs),
+        expectedIssuer: inputs.expected_issuer,
+        expectedWorkloadId: inputs.expected_workload_id,
+        expectedAudience: inputs.expected_audience,
+        effectiveNow,
+      });
+      const store = new InMemoryReplayStore({ unavailable: inputs.store_unavailable === true, initialRecords: inputs.records });
+      const record = new ReplayGuard(store).consume(checked, { effectiveNow });
+      if (record !== undefined && record !== null) {
+        assert.equal(record.jti, checked.payload.jti);
+        result.jti = record.jti;
+      }
+    } else if (operation === "nonce_consume") {
+      const store = new InMemoryNonceStore({ unavailable: inputs.store_unavailable === true, initialRecords: inputs.records });
+      store.consume({
+        purpose: inputs.purpose,
+        nonce: inputs.nonce,
+        validUntil: new Date(inputs.valid_until),
+        effectiveNow: new Date(inputs.effective_now),
+      });
+    } else if (operation === "async_context_validate" || operation === "async_context_restore") {
+      const options = {
+        trustView: new ContextTrust(inputs.test_only_trust),
+        ...contextOptions(inputs),
+        expectedOriginalWorkloadId: inputs.expected_original_workload_id,
+        effectiveNow: new Date(inputs.effective_now),
+      };
+      const checked = operation === "async_context_restore"
+        ? restoreAsyncContextRecord(inputs.value, { ...options, currentActor: inputs.current_actor })
+        : verifyAsyncContextRecord(inputs.value, options);
+      assert.equal(checked.digest, asyncContextRecordDigest(checked.record));
+      Object.assign(result, {
+        canonical_hex: Buffer.from(checked.canonical).toString("hex"),
+        digest: checked.digest,
+        record_digest: checked.digest,
+        verified_kid: checked.verifiedKids[0],
+      });
+    } else {
+      throw new ContractError("invalid_request", "unsupported installed Context operation");
+    }
+    result.accepted = true;
+  } catch (error) {
+    if (!(error instanceof ContractError)) throw error;
+    result.error_code = error.error_code;
+  } finally {
+    if (!result.accepted) {
+      for (const field of ["canonical_hex", "digest", "jti", "raw_envelope_digest", "request_binding_digest", "scope_digest", "record_digest", "verified_kid"]) {
+        if (Object.hasOwn(result, field)) result[field] = null;
+      }
+    }
+  }
+  for (const [field, value] of Object.entries(vector.expected)) {
+    assert.deepEqual(result[field], value, `${vector.vector_id}:${field}`);
+  }
+  if (!result.accepted) {
+    for (const field of ["canonical_hex", "digest", "jti", "raw_envelope_digest", "request_binding_digest", "scope_digest", "record_digest", "verified_kid"]) {
+      if (Object.hasOwn(result, field)) assert.equal(result[field], null, `${vector.vector_id}:${field}`);
+    }
+  }
+  assert.deepEqual(vector.forbidden_side_effects, ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]);
+  contextResults.push(result);
+}
+assert.equal(contextResults.length, 58);
+assert.equal(new Set(contextResults.map((item) => item.vector_id)).size, 58);
+const contextAccepted = contextResults.filter((item) => item.accepted).length;
+assert.equal(contextAccepted, 16);
+console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, registration_facts: { vectors: 25, accepted: registrationAccepted, rejected: 25 - registrationAccepted }, manifest: { vectors: 103, accepted: manifestAccepted, rejected: 103 - manifestAccepted }, identity_context: { vectors: 64, accepted: identityAccepted, rejected: 64 - identityAccepted }, context_envelope: { vectors: 58, accepted: contextAccepted, rejected: 58 - contextAccepted } }));
 '''
 
 
 def _python_install(
-    artifact: str, path: Path, golden: Path, manifest: Path, identity: Path, temporary: Path
+    artifact: str, path: Path, golden: Path, manifest: Path, identity: Path, context: Path,
+    temporary: Path,
 ) -> dict[str, Any]:
     directory = temporary / artifact
     directory.mkdir()
@@ -985,14 +1555,16 @@ def _python_install(
     consumer.write_text(PYTHON_CONSUMER, encoding="utf-8")
     registration = golden.with_name("registration-facts.json")
     output = run(
-        [str(python), "-I", str(consumer), str(golden), str(registration), str(manifest), str(identity)],
+        [str(python), "-I", str(consumer), str(golden), str(registration), str(manifest), str(identity), str(context)],
         cwd=directory,
         env=environment,
     )
     return {"artifact": artifact, "sha256": sha256(path), "install_command": " ".join(command), "consumer": json.loads(output)}
 
 
-def _node_install(path: Path, golden: Path, manifest: Path, identity: Path, temporary: Path) -> dict[str, Any]:
+def _node_install(
+    path: Path, golden: Path, manifest: Path, identity: Path, context: Path, temporary: Path
+) -> dict[str, Any]:
     directory = temporary / "typescript_tarball"
     directory.mkdir()
     (directory / "package.json").write_text(json.dumps({"private": True, "type": "module"}), encoding="utf-8")
@@ -1003,7 +1575,7 @@ def _node_install(path: Path, golden: Path, manifest: Path, identity: Path, temp
     consumer.write_text(NODE_CONSUMER, encoding="utf-8")
     registration = golden.with_name("registration-facts.json")
     output = run(
-        ["node", str(consumer), str(golden), str(registration), str(manifest), str(identity)],
+        ["node", str(consumer), str(golden), str(registration), str(manifest), str(identity), str(context)],
         cwd=directory,
         env=environment,
     )
@@ -1014,12 +1586,13 @@ def verify_installations(artifacts: dict[str, object]) -> list[dict[str, Any]]:
     golden = REPOSITORY / "contract/generated/vectors/workload-registration-jws.json"
     manifest = REPOSITORY / "contract/generated/vectors/manifest.json"
     identity = REPOSITORY / "contract/generated/vectors/identity-context.json"
+    context = REPOSITORY / "contract/generated/vectors/context-envelope.json"
     with tempfile.TemporaryDirectory(prefix="fc04b-isolated-consumers-") as directory:
         temporary = Path(directory)
         return [
-            _python_install("python_wheel", Path(artifacts["python_wheel"]), golden, manifest, identity, temporary),
-            _python_install("python_sdist", Path(artifacts["python_sdist"]), golden, manifest, identity, temporary),
-            _node_install(Path(artifacts["typescript_tarball"]), golden, manifest, identity, temporary),
+            _python_install("python_wheel", Path(artifacts["python_wheel"]), golden, manifest, identity, context, temporary),
+            _python_install("python_sdist", Path(artifacts["python_sdist"]), golden, manifest, identity, context, temporary),
+            _node_install(Path(artifacts["typescript_tarball"]), golden, manifest, identity, context, temporary),
         ]
 
 
@@ -1053,11 +1626,14 @@ def main() -> int:
     manifest_accepted = sum(vector["expected"]["accepted"] for vector in manifest_document["vectors"])
     identity_document = json.loads((REPOSITORY / "contract/generated/vectors/identity-context.json").read_text(encoding="utf-8"))
     identity_accepted = sum(vector["expected"]["accepted"] for vector in identity_document["vectors"])
+    context_path = REPOSITORY / "contract/generated/vectors/context-envelope.json"
+    context_document = json.loads(context_path.read_text(encoding="utf-8"))
+    context_accepted = sum(vector["expected"]["accepted"] for vector in context_document["vectors"])
     # Isolation has a different report structure and deliberately declares no L0 report schema.
     report = {
         "status": "FAIL" if failed else "PASS",
-        "kit": {"name": "S03-L0", "level": "S03/OP304 L0"},
-        "scope": "Python/TypeScript Principal/Execution/Assertion/Delegation plus retained Manifest and T01 regression production sources, wheel/sdist/npm archives, dependencies, exports, forbidden material and isolated public-API consumers; no production admission",
+        "kit": {"name": "S04-L0", "level": "S04/OP305 L0"},
+        "scope": "Python/TypeScript ContextEnvelope/AuthorizationScope/ActionInvocation/RequestBinding/Replay-Nonce/AsyncContext plus retained identity, Manifest and T01 regression production sources, wheel/sdist/npm archives, dependencies, exports, forbidden material and isolated public-API consumers; no production admission",
         "git_head": run(["git", "rev-parse", "HEAD"], cwd=REPOSITORY).strip(),
         "catalog": {"path": str(catalog_path), "sha256": sha256(catalog_path), "catalog_version": catalog["catalog_version"], "catalog_digest": catalog["catalog_digest"]},
         "schemas": _schema_metadata(catalog),
@@ -1071,6 +1647,19 @@ def main() -> int:
             "vector_count": len(identity_document["vectors"]),
             "accepted_count": identity_accepted,
             "rejected_count": len(identity_document["vectors"]) - identity_accepted,
+            "executed_by_isolated_consumers": 3,
+        },
+        "context_envelope": {
+            "path": str(context_path),
+            "sha256": sha256(context_path),
+            "source_id": context_document["source_id"],
+            "catalog_digest": context_document["catalog_digest"],
+            "test_only": context_document["test_only"],
+            "production_trust_bundle": context_document["production_trust_bundle"],
+            "golden_marker_sha256": _context_golden_marker_digest(context_document),
+            "vector_count": len(context_document["vectors"]),
+            "accepted_count": context_accepted,
+            "rejected_count": len(context_document["vectors"]) - context_accepted,
             "executed_by_isolated_consumers": 3,
         },
         "implementations": {
@@ -1090,7 +1679,7 @@ def main() -> int:
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"status": report["status"], "findings": len(findings), "isolated_consumers": len(installations), "report": str(args.output), "sha256": sha256(args.output)}, ensure_ascii=False))
+    print(json.dumps({"status": report["status"], "findings": len(findings), "isolated_consumers": len(installations), "context": {"vectors": len(context_document["vectors"]), "accepted": context_accepted, "rejected": len(context_document["vectors"]) - context_accepted}, "report": str(args.output), "sha256": sha256(args.output)}, ensure_ascii=False))
     return 1 if failed else 0
 
 
@@ -1098,5 +1687,5 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except (RuntimeError, OSError, zipfile.BadZipFile, tarfile.TarError, json.JSONDecodeError) as error:
-        print(f"FC-04B isolation FAIL: {error}", file=sys.stderr)
+        print(f"S04 isolation FAIL: {error}", file=sys.stderr)
         raise SystemExit(1)

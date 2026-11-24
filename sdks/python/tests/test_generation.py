@@ -7,7 +7,11 @@ from typing import Literal, get_type_hints
 
 import pytest
 
-from foundation_sdk._generated import CATALOG_DIGEST, CATALOG_FILE_SHA256
+from foundation_sdk._generated import (
+    CATALOG_DIGEST,
+    CATALOG_FILE_SHA256,
+    CONTEXT_ENVELOPE_DIGEST_DOMAIN,
+)
 from foundation_sdk_generator import GenerationError, generate
 from foundation_sdk_generator.cli import main
 
@@ -59,8 +63,8 @@ def test_checked_in_generated_files_cover_complete_catalog(repository_root: Path
         if artifact["kind"] == "json-schema"
     }
     assert HISTORICAL <= generated_titles
-    assert len(generated["schemas"]) == 37
-    assert len(catalog_titles) == 37
+    assert len(generated["schemas"]) == 47
+    assert len(catalog_titles) == 47
     schema_titles = {
         json.loads((catalog_path.parent / artifact["path"]).read_bytes())["title"]
         for artifact in catalog["artifacts"]
@@ -122,6 +126,36 @@ def test_generation_is_reproducible_and_detects_drift(repository_root: Path, tmp
         "field_projection", "field_projection_digest", "not_before", "expires_at", "max_remaining_depth",
         "identity_revision", "policy_revision", "grant_digest", "proofs",
     })
+    assert namespace["ContextEnvelope"].__required_keys__ == frozenset({
+        "schema", "iss", "sub", "aud", "iat", "nbf", "exp", "not_after", "jti",
+        "actor", "assertion_digest", "authorization_scope", "request_binding",
+        "policy_revision", "trust_revision", "identity_revision", "fence_epoch", "hop",
+        "parent_envelope_digest", "traceparent", "extensions",
+    })
+    assert namespace["AuthorizationScope"].__required_keys__ == frozenset({
+        "schema", "contract_version", "action", "resource", "data_scope", "data_scope_digest",
+        "field_projection", "field_projection_digest", "effective_freshness_class",
+        "approval_required", "not_after", "operation_digest", "request_payload_digest",
+        "resource_attribute_digest", "parent_scope_digest",
+    })
+    assert namespace["ActionInvocation"].__required_keys__ == frozenset({
+        "action", "resource", "resource_facts", "operation_digest", "request_payload_digest",
+        "field_projection",
+    })
+    assert namespace["RequestBinding"].__required_keys__ == frozenset({
+        "method", "uri", "body_digest", "semantic_headers_digest", "operation_digest",
+    })
+    assert namespace["ResourceFacts"].__required_keys__ == frozenset({
+        "resource_id", "version", "attributes",
+    })
+    assert namespace["AsyncContextRecord"].__required_keys__ == frozenset({
+        "schema", "contract_version", "record_id", "record_issued_at", "actor",
+        "authorization_scope", "assertion_digest", "request_binding_digest",
+        "original_workload_id", "original_not_after", "approval_ref", "permit_ref",
+        "policy_revision", "trust_revision", "extensions", "record_digest",
+        "record_signatures",
+    })
+    assert CONTEXT_ENVELOPE_DIGEST_DOMAIN == "omni.foundation.context-envelope.v1"
     event_node = namespace["EventSchemaSchemaNode"]
     assert namespace["EventSchema"] is event_node
     assert get_type_hints(namespace["EventSchemaSchemaNodeVariant1"], globalns=namespace, localns=namespace)["items"] == event_node

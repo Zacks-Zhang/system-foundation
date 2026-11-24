@@ -359,7 +359,7 @@
   ],
   "title": "ExecutionContext",
   "type": "object",
-  "x-catalog-digest": "sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5",
+  "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
   "x-contract-version": "1.0",
   "x-source-id": "schema.execution-context.v1"
 }

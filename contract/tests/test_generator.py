@@ -147,7 +147,7 @@ def test_output_root_symlink_is_rejected(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "replacement",
     [
-        ('  "source_id": "catalog.s03.v1"', '  "source_id": "schema.problem.v1"'),
+        ('  "source_id": "catalog.s04.v1"', '  "source_id": "schema.problem.v1"'),
         ('  "kind": "catalog",', '  "kind": "unknown",'),
         ('  "kind": "catalog",', '  "kind": "catalog",\n  "unknown_key": true,'),
         ('  "contract_version": "1.0",\n  "kind": "catalog",', '  "kind": "catalog",'),
@@ -162,7 +162,7 @@ def test_output_root_symlink_is_rejected(tmp_path: Path) -> None:
             '"items": {"type": "string", "maxLength": 16384, "pattern": "^(?!.*[\\\\r\\\\n])[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+$"}',
             '"prefixItems": [{"type": "string", "maxLength": 16384, "pattern": "^(?!.*[\\\\r\\\\n])[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+\\\\.[A-Za-z0-9_-]+$"}],\n          "unevaluatedItems": true',
         ),
-        ('  "source_id": "catalog.s03.v1",', '  "source_id": "catalog.s03.v1",\n  "source_id": "duplicate",'),
+        ('  "source_id": "catalog.s04.v1",', '  "source_id": "catalog.s04.v1",\n  "source_id": "duplicate",'),
         ('"artifact": "json-schema/problem.json"', '"artifact": "../problem.json"'),
         ('"artifact": "json-schema/problem.json"', '"artifact": "/tmp/problem.json"'),
         ('"artifact": "vectors/jcs.json"', '"artifact": "vectors/workload-registration.json"'),
@@ -187,7 +187,7 @@ def test_final_catalog_validates(monkeypatch: pytest.MonkeyPatch) -> None:
     assert catalog["catalog_digest"].startswith("sha256:")
     assert "artifact content hashes are excluded" in catalog["digest_scope"]
     assert len(catalog["problem_errors"]) == 22
-    assert len(catalog["artifacts"]) == 46
+    assert len(catalog["artifacts"]) == 57
     assert catalog["manifest_digest_domain"] == "omni.foundation.manifest.v1"
     assert catalog["approval_request_operation_digest_domain"] == "omni.foundation.approval-request-operation.v1"
     assert all(path.is_file() for path in GENERATED.rglob("*.json"))
@@ -422,3 +422,77 @@ def test_generate_refuses_extra_file_before_any_write(tmp_path: Path) -> None:
         generate(source, output)
     assert _snapshot(source, output) == before
     assert (output / "user-owned.json").read_bytes() == b"{}"
+
+
+def test_context_schema_and_vector_slice_is_closed_and_complete() -> None:
+    specification = parse_specification(SOURCE.read_text(encoding="utf-8"))
+    names = {schema.name for schema in specification.schemas}
+    assert {
+        "ContextEnvelope",
+        "AuthorizationScope",
+        "FieldProjection",
+        "ResourceFacts",
+        "ActionInvocation",
+        "RequestBinding",
+        "SemanticHeaders",
+        "HTTPBody",
+        "ReplayRecord",
+        "NonceRecord",
+        "AsyncContextRecord",
+    } <= names
+    envelope = next(schema.schema for schema in specification.schemas if schema.name == "ContextEnvelope")
+    assert envelope["additionalProperties"] is False
+    assert "scope_digest" not in envelope["properties"]
+    async_record = next(schema.schema for schema in specification.schemas if schema.name == "AsyncContextRecord")
+    assert async_record["additionalProperties"] is False
+    assert "scope_digest" not in async_record["properties"]
+    invocation = next(schema.schema for schema in specification.schemas if schema.name == "ActionInvocation")
+    assert "expected_scope" not in invocation["properties"]
+    vectors = next(
+        block for block in specification.vector_blocks
+        if block.source_id == "vectors.context-envelope.v1"
+    )
+    assert len(vectors.vectors) == 58
+    assert sum(vector["expected"]["accepted"] for vector in vectors.vectors) == 16
+    assert {
+        "context.action-invocation.reject-self-reported-write",
+        "context.async-context.reject-add-assertion",
+        "context.async-context.reject-add-delegation",
+        "context.async-context.reject-delegation-depth-change",
+        "context.async-context.reject-session-revision-change",
+        "context.async-context.verify.accept",
+        "context.envelope.reject-camel-private-key",
+        "context.envelope.reject-extension-structural-credential-key",
+        "context.envelope.reject-numericdate-overflow",
+        "context.http-body.reject-content-type-over-256",
+        "context.semantic-headers.reject-auth-token-name",
+        "context.semantic-headers.reject-structural-credential-name",
+    } <= {vector["vector_id"] for vector in vectors.vectors}
+    artifact = json.loads((GENERATED / "vectors/context-envelope.json").read_bytes())
+    assert artifact["test_only"] is True
+    assert artifact["production_trust_bundle"] == "UNCOVERED"
+    assert artifact["production_trust_status"] == "UNVERIFIED/UNCOVERED"
+    openapi = json.loads((GENERATED / "openapi/foundation.json").read_bytes())
+    assert {
+        "ContextEnvelope",
+        "AuthorizationScope",
+        "ResourceFacts",
+        "ActionInvocation",
+        "RequestBinding",
+        "SemanticHeaders",
+        "HTTPBody",
+        "ReplayRecord",
+        "NonceRecord",
+        "AsyncContextRecord",
+    } <= set(openapi["components"]["schemas"])
+    catalog = json.loads(CATALOG.read_bytes())
+    for field, domain in {
+        "authorization_scope_digest_domain": "omni.foundation.authorization-scope.v1",
+        "resource_facts_digest_domain": "omni.foundation.resource-facts.v1",
+        "request_binding_digest_domain": "omni.foundation.request-binding.v1",
+        "semantic_headers_digest_domain": "omni.foundation.semantic-headers.v1",
+        "http_body_digest_domain": "omni.foundation.http-body.v1",
+        "async_context_record_digest_domain": "omni.foundation.async-context-record.v1",
+        "context_envelope_digest_domain": "omni.foundation.context-envelope.v1",
+    }.items():
+        assert catalog[field] == domain
