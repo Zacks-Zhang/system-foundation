@@ -1,0 +1,855 @@
+{
+  "$defs": {
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
+      "type": "string"
+    }
+  },
+  "$id": "https://omni.foundation/schemas/async-context-record.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Signed asynchronous persistence fact. It is not an Envelope or bearer. scope_digest is forbidden and must be recomputed from the complete authorization_scope.",
+  "properties": {
+    "actor": {
+      "additionalProperties": false,
+      "properties": {
+        "contract_version": {
+          "const": "1.0"
+        },
+        "execution": {
+          "additionalProperties": false,
+          "properties": {
+            "assertion_reference": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "actor_issuer": {
+                      "$ref": "#/$defs/uri"
+                    },
+                    "actor_issuer_key_thumbprint": {
+                      "$ref": "#/$defs/thumbprint"
+                    },
+                    "assertion_digest": {
+                      "$ref": "#/$defs/digest"
+                    }
+                  },
+                  "required": [
+                    "actor_issuer",
+                    "actor_issuer_key_thumbprint",
+                    "assertion_digest"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "contract_version": {
+              "const": "1.0"
+            },
+            "delegation": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "chain_digest": {
+                      "$ref": "#/$defs/digest"
+                    },
+                    "chain_refs": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "delegation_id": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "delegation_revision": {
+                            "$ref": "#/$defs/revision"
+                          },
+                          "state": {
+                            "enum": [
+                              "ACTIVE",
+                              "REVOKED",
+                              "DISABLED"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "delegation_id",
+                          "delegation_revision",
+                          "state"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 33,
+                      "minItems": 1,
+                      "type": "array",
+                      "uniqueItems": true
+                    },
+                    "leaf_delegation_id": {
+                      "$ref": "#/$defs/id"
+                    },
+                    "leaf_grant_digest": {
+                      "$ref": "#/$defs/digest"
+                    },
+                    "remaining_depth": {
+                      "maximum": 32,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "root_delegation_id": {
+                      "$ref": "#/$defs/id"
+                    }
+                  },
+                  "required": [
+                    "root_delegation_id",
+                    "leaf_delegation_id",
+                    "leaf_grant_digest",
+                    "remaining_depth",
+                    "chain_digest",
+                    "chain_refs"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "extensions": {
+              "$ref": "#/$defs/extensions"
+            },
+            "identity_epoch": {
+              "$ref": "#/$defs/revision"
+            },
+            "identity_revision": {
+              "$ref": "#/$defs/revision"
+            },
+            "principal_digest": {
+              "$ref": "#/$defs/digest"
+            },
+            "schema": {
+              "const": "omni.foundation.execution-context.v1"
+            },
+            "session": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "session_epoch": {
+                      "$ref": "#/$defs/revision"
+                    },
+                    "session_id": {
+                      "$ref": "#/$defs/id"
+                    },
+                    "session_revision": {
+                      "$ref": "#/$defs/revision"
+                    },
+                    "state": {
+                      "enum": [
+                        "ACTIVE",
+                        "REVOKED",
+                        "DISABLED"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "session_id",
+                    "session_epoch",
+                    "session_revision",
+                    "state"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "schema",
+            "contract_version",
+            "principal_digest",
+            "session",
+            "delegation",
+            "assertion_reference",
+            "identity_revision",
+            "identity_epoch",
+            "extensions"
+          ],
+          "type": "object"
+        },
+        "execution_context_digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "principal": {
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "actor_kind": {
+                    "const": "END_USER"
+                  }
+                },
+                "required": [
+                  "actor_kind"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "end_user": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "membership_id": {
+                        "$ref": "#/$defs/id"
+                      },
+                      "org_unit_ids": {
+                        "items": {
+                          "$ref": "#/$defs/id"
+                        },
+                        "maxItems": 256,
+                        "type": "array",
+                        "uniqueItems": true
+                      },
+                      "user_id": {
+                        "$ref": "#/$defs/id"
+                      }
+                    },
+                    "required": [
+                      "user_id",
+                      "membership_id",
+                      "org_unit_ids"
+                    ],
+                    "type": "object"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "actor_kind": {
+                    "const": "CALLER_ONLY"
+                  }
+                },
+                "required": [
+                  "actor_kind"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "end_user": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          ],
+          "properties": {
+            "actor_kind": {
+              "enum": [
+                "CALLER_ONLY",
+                "END_USER"
+              ]
+            },
+            "caller_id": {
+              "$ref": "#/$defs/id"
+            },
+            "client": {
+              "additionalProperties": false,
+              "properties": {
+                "client_id": {
+                  "$ref": "#/$defs/id"
+                },
+                "mapping_id": {
+                  "$ref": "#/$defs/id"
+                }
+              },
+              "required": [
+                "client_id",
+                "mapping_id"
+              ],
+              "type": "object"
+            },
+            "contract_version": {
+              "const": "1.0"
+            },
+            "end_user": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "membership_id": {
+                      "$ref": "#/$defs/id"
+                    },
+                    "org_unit_ids": {
+                      "items": {
+                        "$ref": "#/$defs/id"
+                      },
+                      "maxItems": 256,
+                      "type": "array",
+                      "uniqueItems": true
+                    },
+                    "user_id": {
+                      "$ref": "#/$defs/id"
+                    }
+                  },
+                  "required": [
+                    "user_id",
+                    "membership_id",
+                    "org_unit_ids"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "extensions": {
+              "$ref": "#/$defs/extensions"
+            },
+            "schema": {
+              "const": "omni.foundation.principal-context.v1"
+            },
+            "tenant_id": {
+              "$ref": "#/$defs/tenant_id"
+            }
+          },
+          "required": [
+            "schema",
+            "contract_version",
+            "tenant_id",
+            "caller_id",
+            "actor_kind",
+            "client",
+            "end_user",
+            "extensions"
+          ],
+          "type": "object"
+        },
+        "principal_digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "schema": {
+          "const": "omni.foundation.actor-context.v1"
+        }
+      },
+      "required": [
+        "schema",
+        "contract_version",
+        "principal",
+        "execution",
+        "principal_digest",
+        "execution_context_digest"
+      ],
+      "type": "object"
+    },
+    "approval_ref": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "grant_digest": {
+              "$ref": "#/$defs/digest"
+            },
+            "grant_id": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "grant_id",
+            "grant_digest"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "assertion_digest": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/digest"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "authorization_scope": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/action_urn"
+        },
+        "approval_required": {
+          "type": "boolean"
+        },
+        "contract_version": {
+          "const": "1.0",
+          "type": "string"
+        },
+        "data_scope": {
+          "type": "null"
+        },
+        "data_scope_digest": {
+          "type": "null"
+        },
+        "effective_freshness_class": {
+          "enum": [
+            "PUBLIC_NONSECURITY",
+            "LOCAL_READ",
+            "LOCAL_WRITE",
+            "FRESH_SENSITIVE",
+            "CRITICAL_APPROVAL"
+          ],
+          "type": "string"
+        },
+        "field_projection": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "fields": {
+                  "items": {
+                    "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,63}$",
+                    "type": "string"
+                  },
+                  "maxItems": 256,
+                  "type": "array",
+                  "uniqueItems": true,
+                  "x-unordered": true
+                }
+              },
+              "required": [
+                "fields"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "field_projection_digest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "not_after": {
+          "$ref": "#/$defs/time"
+        },
+        "operation_digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "parent_scope_digest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "request_payload_digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "resource": {
+          "additionalProperties": false,
+          "properties": {
+            "resource_type": {
+              "$ref": "#/$defs/resource_urn"
+            },
+            "selector": {
+              "additionalProperties": false,
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "kind": {
+                        "const": "COLLECTION"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "resource_instance_digest": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "kind": {
+                        "const": "INSTANCE"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "resource_instance_digest": {
+                        "$ref": "#/$defs/digest"
+                      }
+                    }
+                  }
+                }
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "COLLECTION",
+                    "INSTANCE"
+                  ],
+                  "type": "string"
+                },
+                "resource_instance_digest": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/digest"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "resource_instance_digest"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "resource_type",
+            "selector"
+          ],
+          "type": "object"
+        },
+        "resource_attribute_digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "schema": {
+          "const": "omni.foundation.authorization-scope.v1",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "contract_version",
+        "action",
+        "resource",
+        "data_scope",
+        "data_scope_digest",
+        "field_projection",
+        "field_projection_digest",
+        "effective_freshness_class",
+        "approval_required",
+        "not_after",
+        "operation_digest",
+        "request_payload_digest",
+        "resource_attribute_digest",
+        "parent_scope_digest"
+      ],
+      "type": "object"
+    },
+    "contract_version": {
+      "const": "1.0",
+      "type": "string"
+    },
+    "extensions": {
+      "$ref": "#/$defs/extensions"
+    },
+    "original_not_after": {
+      "$ref": "#/$defs/time"
+    },
+    "original_workload_id": {
+      "$ref": "#/$defs/id"
+    },
+    "permit_ref": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "permit_digest": {
+              "$ref": "#/$defs/digest"
+            },
+            "permit_id": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "permit_id",
+            "permit_digest"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "policy_revision": {
+      "$ref": "#/$defs/revision"
+    },
+    "record_digest": {
+      "$ref": "#/$defs/digest"
+    },
+    "record_id": {
+      "$ref": "#/$defs/id"
+    },
+    "record_issued_at": {
+      "$ref": "#/$defs/time"
+    },
+    "record_signatures": {
+      "items": {
+        "$ref": "#/$defs/jws"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    },
+    "request_binding_digest": {
+      "$ref": "#/$defs/digest"
+    },
+    "schema": {
+      "const": "omni.foundation.async-context-record.v1",
+      "type": "string"
+    },
+    "trust_revision": {
+      "$ref": "#/$defs/revision"
+    }
+  },
+  "required": [
+    "schema",
+    "contract_version",
+    "record_id",
+    "record_issued_at",
+    "actor",
+    "authorization_scope",
+    "assertion_digest",
+    "request_binding_digest",
+    "original_workload_id",
+    "original_not_after",
+    "approval_ref",
+    "permit_ref",
+    "policy_revision",
+    "trust_revision",
+    "extensions",
+    "record_digest",
+    "record_signatures"
+  ],
+  "title": "AsyncContextRecord",
+  "type": "object",
+  "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.async-context-record.v1"
+}

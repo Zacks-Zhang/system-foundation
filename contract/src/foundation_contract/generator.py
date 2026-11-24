@@ -17,7 +17,7 @@ from openapi_spec_validator import validate as validate_openapi
 from .errors import ContractError
 from .jsonio import canonicalize, parse_json
 
-GENERATOR_VERSION = "0.3.0"
+GENERATOR_VERSION = "0.4.0"
 CONTRACT_VERSION = "1.0"
 BEGIN_MARKER = "<!-- BEGIN GENERATED: foundation-contract -->"
 END_MARKER = "<!-- END GENERATED: foundation-contract -->"
@@ -63,6 +63,16 @@ IDENTITY_DIGEST_DOMAINS = {
     "delegation_grant_digest_domain",
     "delegation_chain_digest_domain",
 }
+CONTEXT_DIGEST_DOMAINS = {
+    "authorization_scope_digest_domain",
+    "resource_facts_digest_domain",
+    "request_binding_digest_domain",
+    "semantic_headers_digest_domain",
+    "http_body_digest_domain",
+    "async_context_record_digest_domain",
+    "context_envelope_digest_domain",
+}
+GENERATED_DIGEST_DOMAINS = IDENTITY_DIGEST_DOMAINS | CONTEXT_DIGEST_DOMAINS
 IDENTITY_DIGEST_OPERATIONS = {
     "principal_context_digest",
     "execution_context_digest",
@@ -374,6 +384,34 @@ def _apply_mutation(value: Any, mutation: dict[str, Any]) -> None:
         _fail(f"unknown vector mutation: {operation}")
 
 
+def _vector_object(
+    source_input: dict[str, Any],
+    values: dict[str, Any],
+    *,
+    name: str = "value",
+    required: bool = True,
+) -> Any | None:
+    reference_key = f"{name}_ref"
+    mutation_key = "mutations" if name == "value" else f"{name}_mutations"
+    choices = [key for key in (name, reference_key) if key in source_input]
+    if len(choices) > 1 or (required and not choices):
+        _fail(f"vector {name} requires exactly one inline value or reference")
+    if not choices:
+        return None
+    if choices[0] == name:
+        value = copy.deepcopy(source_input[name])
+        if mutation_key in source_input and name != "value":
+            _fail(f"{mutation_key} is only valid with {reference_key}")
+    else:
+        reference = source_input[reference_key]
+        if reference not in values:
+            _fail(f"unknown vector reference {reference_key}: {reference}")
+        value = copy.deepcopy(values[reference])
+    for mutation in source_input.get(mutation_key, []):
+        _apply_mutation(value, mutation)
+    return value
+
+
 def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects: list[str]) -> dict[str, Any]:
     _require_keys(
         vector,
@@ -407,6 +445,11 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
             "execution_digest",
             "remaining_depth",
             "verified_kid",
+            "scope_digest",
+            "request_binding_digest",
+            "jti",
+            "raw_envelope_digest",
+            "record_digest",
         },
     )
     if not isinstance(expected["accepted"], bool):
@@ -451,13 +494,42 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
             _fail(f"{operation} accepted vector requires independent canonical bytes and digest answers")
         if not expected["accepted"] and answers & expected.keys():
             _fail(f"{operation} rejected vector must not provide canonical bytes or digest answers")
-    if operation in {"manifest_validate", "manifest_set_validate", "effective_action_validate", "approval_request_derive"}:
+    CONTEXT_OBJECT_OPERATIONS = {
+        "authorization_scope_validate",
+        "resource_facts_validate",
+        "action_invocation_validate",
+        "request_binding_digest",
+        "context_envelope_validate",
+        "scope_attenuate",
+        "async_context_validate",
+    }
+    canonical_context_operations = CONTEXT_OBJECT_OPERATIONS - {"context_envelope_validate"}
+    if operation in {"manifest_validate", "manifest_set_validate", "effective_action_validate", "approval_request_derive"} | canonical_context_operations:
         answers = {"canonical_hex", "digest"}
         if expected["accepted"] and (
             not answers.issubset(expected)
             or not all(isinstance(expected[key], str) and expected[key] for key in answers)
         ):
             _fail(f"{operation} accepted vector requires independent canonical bytes and digest answers")
+    if operation == "context_envelope_validate" and expected["accepted"]:
+        if not all(
+            isinstance(expected.get(key), str) and expected[key]
+            for key in ("scope_digest", "request_binding_digest", "jti", "verified_kid", "raw_envelope_digest")
+        ):
+            _fail("context_envelope_validate accepted vector requires independent scope/request/jti/key/raw-JWS answers")
+    if operation in {"semantic_headers_digest", "request_binding_build", "request_binding_validate"} and expected["accepted"]:
+        answers = {"canonical_hex", "digest"}
+        if not answers.issubset(expected) or not all(isinstance(expected[key], str) and expected[key] for key in answers):
+            _fail(f"{operation} accepted vector requires independent canonical bytes and digest answers")
+    if operation in {"http_body_digest", "raw_envelope_digest"} and expected["accepted"]:
+        if not isinstance(expected.get("digest"), str) or not expected["digest"]:
+            _fail(f"{operation} accepted vector requires an independent digest answer")
+    if operation == "async_context_validate" and expected["accepted"]:
+        if not all(
+            isinstance(expected.get(key), str) and expected[key]
+            for key in ("canonical_hex", "digest", "record_digest", "verified_kid")
+        ):
+            _fail("async_context_validate accepted vector requires canonical body, record digest and verified kid")
     if operation in IDENTITY_DIGEST_OPERATIONS and expected["accepted"]:
         answers = {"canonical_hex", "digest"}
         if answers - expected.keys() or not all(isinstance(expected[key], str) and expected[key] for key in answers):
@@ -791,6 +863,185 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
                 if key in source_input
             },
         }
+    elif operation == "semantic_headers_digest":
+        headers = _vector_object(source_input, values, name="headers")
+        resolved["input"] = {"headers": headers}
+    elif operation == "raw_envelope_digest":
+        _require_keys(source_input, {"jws"})
+        resolved["input"] = {"jws": source_input["jws"]}
+    elif operation == "http_body_digest":
+        _require_keys(source_input, {"raw_base64"}, {"content_type"})
+        try:
+            base64.b64decode(source_input["raw_base64"], validate=True)
+        except (ValueError, TypeError) as error:
+            raise ContractError("invalid_request", "vector raw_base64 is invalid") from error
+        resolved["input"] = {
+            "raw_base64": source_input["raw_base64"],
+            **({"content_type": source_input["content_type"]} if "content_type" in source_input else {}),
+        }
+    elif operation == "request_binding_build":
+        headers = _vector_object(source_input, values, name="semantic_headers")
+        _require_keys(
+            source_input,
+            {"method", "uri", "raw_base64", "operation_digest"},
+            {"content_type", "semantic_headers", "semantic_headers_ref"},
+        )
+        resolved["input"] = {
+            "method": source_input["method"],
+            "uri": source_input["uri"],
+            "raw_base64": source_input["raw_base64"],
+            "semantic_headers": headers,
+            "operation_digest": source_input["operation_digest"],
+            **({"content_type": source_input["content_type"]} if "content_type" in source_input else {}),
+        }
+    elif operation == "request_binding_validate":
+        binding = _vector_object(source_input, values)
+        headers = _vector_object(source_input, values, name="semantic_headers")
+        _require_keys(source_input, {"method", "uri", "raw_base64", "operation_digest"}, {"content_type", "value", "value_ref", "mutations", "semantic_headers", "semantic_headers_ref"})
+        resolved["input"] = {
+            "value": binding,
+            "method": source_input["method"],
+            "uri": source_input["uri"],
+            "raw_base64": source_input["raw_base64"],
+            "semantic_headers": headers,
+            "operation_digest": source_input["operation_digest"],
+            **({"content_type": source_input["content_type"]} if "content_type" in source_input else {}),
+        }
+    elif operation == "resource_facts_validate":
+        facts = _vector_object(source_input, values)
+        descriptor = _vector_object(source_input, values, name="resource_descriptor")
+        resolved["input"] = {"value": facts, "resource_descriptor": descriptor}
+    elif operation == "authorization_scope_validate":
+        scope = _vector_object(source_input, values)
+        effective = _vector_object(source_input, values, name="effective_action")
+        descriptor = _vector_object(source_input, values, name="resource_descriptor")
+        _require_keys(source_input, {"declared_fields"}, {
+            "value", "value_ref", "mutations", "effective_action", "effective_action_ref",
+            "resource_descriptor", "resource_descriptor_ref", "expected_resource_instance_digest",
+        })
+        resolved["input"] = {
+            "value": scope,
+            "effective_action": effective,
+            "resource_descriptor": descriptor,
+            "declared_fields": copy.deepcopy(source_input["declared_fields"]),
+            **({"expected_resource_instance_digest": source_input["expected_resource_instance_digest"]} if "expected_resource_instance_digest" in source_input else {}),
+        }
+    elif operation == "action_invocation_validate":
+        invocation = _vector_object(source_input, values)
+        scope = _vector_object(source_input, values, name="expected_scope")
+        effective = _vector_object(source_input, values, name="effective_action")
+        descriptor = _vector_object(source_input, values, name="resource_descriptor")
+        _require_keys(source_input, {"declared_fields"}, {
+            "value", "value_ref", "mutations", "expected_scope", "expected_scope_ref", "expected_scope_mutations",
+            "effective_action", "effective_action_ref", "resource_descriptor", "resource_descriptor_ref",
+            "expected_resource_instance_digest",
+        })
+        resolved["input"] = {
+            "value": invocation,
+            "expected_scope": scope,
+            "effective_action": effective,
+            "resource_descriptor": descriptor,
+            "declared_fields": copy.deepcopy(source_input["declared_fields"]),
+            **({"expected_resource_instance_digest": source_input["expected_resource_instance_digest"]} if "expected_resource_instance_digest" in source_input else {}),
+        }
+    elif operation == "context_envelope_validate":
+        effective = _vector_object(source_input, values, name="effective_action")
+        descriptor = _vector_object(source_input, values, name="resource_descriptor")
+        _require_keys(source_input, {
+            "jws", "test_only_trust", "declared_fields", "expected_issuer",
+            "expected_workload_id", "expected_audience", "effective_now"
+        }, {
+            "effective_action", "effective_action_ref", "resource_descriptor", "resource_descriptor_ref",
+            "expected_resource_instance_digest", "enforce_time",
+        })
+        if not isinstance(source_input["test_only_trust"], dict):
+            _fail("context_envelope_validate requires a test-only trust fixture")
+        resolved["input"] = {
+            "jws": source_input["jws"],
+            "test_only_trust": copy.deepcopy(source_input["test_only_trust"]),
+            "effective_action": effective,
+            "resource_descriptor": descriptor,
+            "declared_fields": copy.deepcopy(source_input["declared_fields"]),
+            "expected_issuer": source_input["expected_issuer"],
+            "expected_workload_id": source_input["expected_workload_id"],
+            "expected_audience": source_input["expected_audience"],
+            "effective_now": source_input["effective_now"],
+            **{key: copy.deepcopy(source_input[key]) for key in ("expected_resource_instance_digest", "enforce_time") if key in source_input},
+        }
+    elif operation == "scope_attenuate":
+        parent = _vector_object(source_input, values, name="parent")
+        child = _vector_object(source_input, values, name="child")
+        effective = _vector_object(source_input, values, name="effective_action")
+        descriptor = _vector_object(source_input, values, name="resource_descriptor")
+        _require_keys(source_input, {"declared_fields"}, {
+            "parent", "parent_ref", "parent_mutations", "child", "child_ref", "child_mutations",
+            "effective_action", "effective_action_ref", "resource_descriptor", "resource_descriptor_ref",
+            "expected_resource_instance_digest",
+        })
+        resolved["input"] = {
+            "parent": parent,
+            "child": child,
+            "effective_action": effective,
+            "resource_descriptor": descriptor,
+            "declared_fields": copy.deepcopy(source_input["declared_fields"]),
+            **({"expected_resource_instance_digest": source_input["expected_resource_instance_digest"]} if "expected_resource_instance_digest" in source_input else {}),
+        }
+    elif operation == "replay_consume":
+        effective = _vector_object(source_input, values, name="effective_action")
+        descriptor = _vector_object(source_input, values, name="resource_descriptor")
+        _require_keys(source_input, {
+            "jws", "test_only_trust", "declared_fields", "expected_issuer", "expected_workload_id",
+            "expected_audience", "effective_now", "records"
+        }, {
+            "effective_action", "effective_action_ref", "resource_descriptor", "resource_descriptor_ref",
+            "expected_resource_instance_digest", "store_unavailable",
+        })
+        if not isinstance(source_input["test_only_trust"], dict):
+            _fail("replay_consume requires a test-only trust fixture")
+        resolved["input"] = {
+            "jws": source_input["jws"],
+            "test_only_trust": copy.deepcopy(source_input["test_only_trust"]),
+            "effective_action": effective,
+            "resource_descriptor": descriptor,
+            "declared_fields": copy.deepcopy(source_input["declared_fields"]),
+            "expected_issuer": source_input["expected_issuer"],
+            "expected_workload_id": source_input["expected_workload_id"],
+            "expected_audience": source_input["expected_audience"],
+            "effective_now": source_input["effective_now"],
+            "records": copy.deepcopy(source_input["records"]),
+            **{key: copy.deepcopy(source_input[key]) for key in ("expected_resource_instance_digest", "store_unavailable") if key in source_input},
+        }
+    elif operation == "nonce_consume":
+        _require_keys(source_input, {"purpose", "nonce", "valid_until", "effective_now"}, {"records", "store_unavailable"})
+        resolved["input"] = {
+            **copy.deepcopy(source_input),
+            "records": copy.deepcopy(source_input.get("records", [])),
+        }
+    elif operation == "async_context_validate":
+        record = _vector_object(source_input, values)
+        effective = _vector_object(source_input, values, name="effective_action")
+        descriptor = _vector_object(source_input, values, name="resource_descriptor")
+        current_actor = _vector_object(source_input, values, name="current_actor", required=False)
+        _require_keys(source_input, {
+            "declared_fields", "test_only_trust", "expected_original_workload_id", "effective_now"
+        }, {
+            "value", "value_ref", "mutations", "effective_action", "effective_action_ref",
+            "resource_descriptor", "resource_descriptor_ref", "current_actor", "current_actor_ref",
+            "current_actor_mutations", "expected_resource_instance_digest",
+        })
+        if not isinstance(source_input["test_only_trust"], dict):
+            _fail("async_context_validate requires a test-only trust fixture")
+        resolved["input"] = {
+            "value": record,
+            "test_only_trust": copy.deepcopy(source_input["test_only_trust"]),
+            "effective_action": effective,
+            "resource_descriptor": descriptor,
+            "declared_fields": copy.deepcopy(source_input["declared_fields"]),
+            "expected_original_workload_id": source_input["expected_original_workload_id"],
+            "effective_now": source_input["effective_now"],
+            "current_actor": current_actor,
+            **({"expected_resource_instance_digest": source_input["expected_resource_instance_digest"]} if "expected_resource_instance_digest" in source_input else {}),
+        }
     else:
         _fail(f"unknown vector operation: {operation}")
     resolved["forbidden_side_effects"] = list(side_effects)
@@ -806,6 +1057,14 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
         "actor_context_validate",
         "actor_assertion_verify",
         "delegation_validate",
+        *CONTEXT_OBJECT_OPERATIONS,
+        "semantic_headers_digest",
+        "http_body_digest",
+        "raw_envelope_digest",
+        "request_binding_build",
+        "request_binding_validate",
+        "replay_consume",
+        "nonce_consume",
     } and not expected["accepted"]:
         forbidden = {
             "canonical_hex",
@@ -821,6 +1080,11 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
             "execution_digest",
             "remaining_depth",
             "verified_kid",
+            "scope_digest",
+            "request_binding_digest",
+            "jti",
+            "raw_envelope_digest",
+            "record_digest",
         } & expected.keys()
         if forbidden:
             _fail(f"{operation} rejected vector must not provide derived outputs: {sorted(forbidden)}")
@@ -868,7 +1132,7 @@ def parse_specification(source: str) -> Specification:
                     "approval_request_payload_digest_domain",
                     "event_schema_digest_domain",
                     "uncovered",
-                } | IDENTITY_DIGEST_DOMAINS,
+                } | GENERATED_DIGEST_DOMAINS,
             )
             catalogs.append((source_id, payload))
         elif kind == "json-schema":
@@ -904,7 +1168,10 @@ def parse_specification(source: str) -> Specification:
             resolved = [_resolve_vector(vector, payload["values"], payload["forbidden_side_effects"]) for vector in payload["vectors"]]
             if any(
                 vector["operation"].startswith("workload_jws_")
-                or vector["operation"] in {"actor_assertion_verify", "delegation_validate"}
+                or vector["operation"] in {
+                    "actor_assertion_verify", "delegation_validate",
+                    "context_envelope_validate", "replay_consume", "async_context_validate",
+                }
                 for vector in resolved
             ) and payload.get("test_only") is not True:
                 _fail("JWS key, trust and golden vectors must be explicitly test_only")
@@ -956,7 +1223,7 @@ def _render_fragment(spec: Specification) -> str:
         "| --- | --- |",
         *(f"| `{path}` | `{source_id}` / Contract `{CONTRACT_VERSION}` |" for path, source_id in sorted(rows)),
         "",
-        f"catalog/schema/vector/generator SemVer：`{spec.catalog['catalog_version']}` / `{spec.catalog['schema_version']}` / `{spec.catalog['vector_version']}` / `{GENERATOR_VERSION}`。OpenAPI 覆盖本片 Manifest 提交/读取、revision 与 Workload registration 路径及共享 components；第 10 章其余路径仍为 UNCOVERED。",
+        f"catalog/schema/vector/generator SemVer：`{spec.catalog['catalog_version']}` / `{spec.catalog['schema_version']}` / `{spec.catalog['vector_version']}` / `{GENERATOR_VERSION}`。OpenAPI 覆盖本片 Manifest 提交/读取、revision 与 Workload registration 路径及共享 components；S04 Context/Scope/RequestBinding 只生成语言中立对象，不声明生产 HTTP 服务。第 10 章其余路径仍为 UNCOVERED。",
         "",
         "本纵切不覆盖：" + "；".join(spec.catalog["uncovered"]) + "。",
         "",
@@ -1034,11 +1301,12 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
         if block.test_only:
             vector_artifact["test_only"] = True
             vector_artifact["production_trust_bundle"] = "UNCOVERED"
+            vector_artifact["production_trust_status"] = "UNVERIFIED/UNCOVERED"
         contents[block.artifact] = _json_bytes(vector_artifact)
     openapi = {
         "openapi": "3.1.0",
         "info": {
-            "title": "Foundation Contract 1.0 Manifest/Resource/Action/URN slice",
+            "title": "Foundation Contract 1.0 contextual request binding slice",
             "version": catalog["catalog_version"],
             "x-source-id": spec.catalog_id,
             "x-contract-version": CONTRACT_VERSION,
@@ -1186,7 +1454,7 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
         "approval_request_operation_digest_domain": catalog["approval_request_operation_digest_domain"],
         "approval_request_payload_digest_domain": catalog["approval_request_payload_digest_domain"],
         "event_schema_digest_domain": catalog["event_schema_digest_domain"],
-        **{field: catalog[field] for field in sorted(IDENTITY_DIGEST_DOMAINS)},
+        **{field: catalog[field] for field in sorted(GENERATED_DIGEST_DOMAINS)},
         "uncovered": catalog["uncovered"],
         "problem_errors": spec.problem_errors,
         "artifacts": artifacts,

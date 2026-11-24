@@ -37,6 +37,7 @@ include = [
   "/pyproject.toml",
   "/src/foundation_sdk/__init__.py",
   "/src/foundation_sdk/contract.py",
+  "/src/foundation_sdk/context_envelope.py",
   "/src/foundation_sdk/identity_context.py",
   "/src/foundation_sdk/manifest.py",
   "/src/foundation_sdk/workload_jws.py",

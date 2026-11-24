@@ -41,7 +41,21 @@ S03 的语义边界是：
 - DelegationGrant 的 issuer/audience/proof 与 grantor principal 交叉绑定；proof trust lookup 同时返回经注册材料验证的实际 signer workload，非根 child 的每个 proof 必须等于 parent `delegate_workload_id`，同一 principal 下的另一 workload 不能拼接下一跳。Chain 必须 root→leaf 连续、无环、digest 一致，并且 action/resource/audience/字段投影/时间窗口/depth 只能收缩。当前状态引用由调用方提供，父节点撤销、禁用或过期使整链失效。
 - S03 不提供独立 `SERVER_SESSION` principal；PolicyExpr/DataScope 字段只接受 null，完整策略/数据范围缩权属于 S05，8.5 FenceEvidence 的独立 verification evidence domain 留后续实现。
 
-当前 catalog identity 为 `sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5`，catalog 文件 SHA-256 为 `sha256:1ddbe938a7a4c109c3bf66cf3827aea906af09ef07ed4124fac7e65a86686277`，OpenAPI SHA-256 为 `sha256:b25f55c62e5e9db8f3be98cf7163c89b2c55eed35dfa2ed267b69f66b590812c`，identity 向量文件 SHA-256 为 `sha256:51120d05001f4c12d59cbe370c40248debb8496231a916934c0f6ab67e74ce4f`。catalog 包含 37 个 schema、8 个向量文件和 1 个 OpenAPI，共 46 个制品；总向量 337 条（82 accepted / 255 rejected），其中 S03 为 64 条（14 accepted / 50 rejected）。
+S03 完成时 catalog identity 为 `sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5`，catalog 文件 SHA-256 为 `sha256:1ddbe938a7a4c109c3bf66cf3827aea906af09ef07ed4124fac7e65a86686277`，OpenAPI SHA-256 为 `sha256:b25f55c62e5e9db8f3be98cf7163c89b2c55eed35dfa2ed267b69f66b590812c`，identity 向量文件 SHA-256 为 `sha256:51120d05001f4c12d59cbe370c40248debb8496231a916934c0f6ab67e74ce4f`。catalog 包含 37 个 schema、8 个向量文件和 1 个 OpenAPI，共 46 个制品；总向量 337 条（82 accepted / 255 rejected），其中 S03 为 64 条（14 accepted / 50 rejected）。
+
+## S04 Context Envelope/Scope/RequestBinding/Replay/Async 初始全集补齐
+
+S04 继续在未冻结 Contract 1.0 初始全集中补齐，不建立已发布数据迁移、兼容读取层或默认值。新增 `ContextEnvelope`、`AuthorizationScope`、`ResourceFacts`、`ActionInvocation`、`RequestBinding`、`SemanticHeaders`、`HTTPBody`、`ReplayRecord`、`NonceRecord` 与 `AsyncContextRecord`，并复用 S03 `FieldProjection`。`contract_version`、reader minor 与既有 feature 集保持不变。
+
+S04 的语义边界是：
+
+- Context Envelope 只引用已验证 ActorContext 的 principal/execution facts，不复制原始身份、授权原文或凭证；`scope_digest`、重复身份/action 字段、原始 token/cookie/bearer/API Key、NaN 与未知字段均拒绝。Envelope 和 AsyncContextRecord 使用不同 JWS typ/用途，真实 Ed25519 验签通过注入 trust view 完成，并检查 issuer/workload/audience/key 状态、完整 payload 与签名用途；生产 TrustBundle/bootstrap 和当前 workload key/registration 状态仍不在本片。
+- AuthorizationScope 固定绑定 action、resource type、COLLECTION/INSTANCE selector、DataScope、字段投影、freshness、approval、deadline、operation、payload 与完整 ResourceFacts 摘要。最小权限只能机械结构衰减；action/resource/operation/payload/完整 facts 必须相等，不得把 collection 与 instance 混用或从派生 digest 反推 scope。`ActionInvocation.expected_scope` 必须由已验签 Envelope 或 SDK 派生结果独立提供，业务自报比较基准不接受。
+- RequestBinding 绑定大写 method、规范 absolute URI、原始 query 顺序、HTTP body 原始字节、semantic headers 与 operation digest。path/query/header/body 任一变化、content-type 与 body 不一致、重复或空 header 值、敏感 header、重复 query name、空 query item、userinfo/fragment/backslash/编码点段和 body 降级为 parsed JSON 均拒绝。HTTPBody 在内存中保留 raw bytes，只暴露 type、length 与 raw-byte digest。
+- ReplayStore owner 为 `(iss,aud,jti)`，NonceStore owner 为 `(purpose,nonce)`；两者不可互换，key 相同但 request binding 不同也拒绝。所有受保护请求（含 `LOCAL_READ`、`LOCAL_WRITE`、fresh 与审批）均消费 jti，只有经已验证 facts 证明的 `PUBLIC_NONSECURITY` 可豁免。业务幂等重试使用新 jti 和同 Idempotency-Key。当前 `InMemoryReplayStore`/`InMemoryNonceStore` 仅为 test adapter。
+- AsyncContextRecord 独立签名完整 actor、scope、原请求绑定、原 workload、原 deadline 与材料位置，不含派生 `scope_digest`、原始凭证或原 Envelope JWS。恢复时从 `authorization_scope` 重算摘要，按机械缩权、当前身份/注册状态和新 deadline 重新验证；伪造、篡改、跨 actor/operation/revision 或过期 continuation 均拒绝。
+
+当前 Wire source SHA-256 为 `sha256:cc2db996403231f4e4c1dc6696dd05a7f06f8c46a50a0407b5d5923c2e2f0dc0`，catalog identity 为 `sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596`，catalog 文件 SHA-256 为 `sha256:3a83230d562e66b1904eacc0f4cd17ae224a8ef31cb37c6cf7286e8fede5d9c4`，OpenAPI SHA-256 为 `sha256:a5d277ca2044f6c185b4cdf805626380dee5bb68ad0b1644ae09e2a48119dd37`，S04 向量文件 SHA-256 为 `sha256:f39e36abf1e2a405d51eff8b7ca161269cc82ba2ef63d93d82f3026d0b261ab8`。catalog 包含 47 个 schema、9 个向量文件和 1 个 OpenAPI，共 57 个制品；连同 catalog 文件共 58 个可复算文件。总向量 383 条（97 accepted / 286 rejected），其中历史六文件保持 337 条（82/255），S04 为 46 条（15/31）。Python wheel、sdist 与 npm tarball 的最终逐向量执行结果必须由同一 PR 的 conformance 证据给出，不能根据 Contract 计数推断。
 
 ## 线与执行语义
 
@@ -72,7 +86,7 @@ RegistrationFacts 是只含 `{manifest,workload}` 的闭合对象，不含 `micr
 - 完整 Contract 1.0 读者从初始全集起即必须支持 Manifest 四态；其他对象和 workload 状态语义不变。
 - 新 schema、OpenAPI components、catalog、双语言类型和语言中立向量必须由同一 Wire 机器块及各自固定生成器产生，不得手改生成物。
 
-RegistrationFacts 切片保持 25 条（7 accepted / 18 rejected），并包含在上面的 170 条历史回归中。Python wheel、Python sdist 和 npm tarball 的三个隔离消费者分别执行同一组历史回归、全部 103 条 Manifest 与全部 64 条身份上下文公共 API 向量。
+RegistrationFacts 切片保持 25 条（7 accepted / 18 rejected），并包含在历史回归中。Python wheel、Python sdist 和 npm tarball 的三个隔离消费者应实际执行当前 catalog 的全部可运行向量，包括 S04 的 46 条公共 API 向量；制品级通过数、失败明细和报告哈希以 conformance 日志为准。
 
 ## 验证与回退
 
@@ -82,13 +96,14 @@ RegistrationFacts 切片保持 25 条（7 accepted / 18 rejected），并包含�
 uv sync --project contract --frozen
 uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated
 uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated --check
+uv run --project contract --frozen foundation-contract validate --catalog contract/generated/catalog.json
 uv run --project contract --frozen pytest contract/tests
 ```
 
-SDK 生成/测试和跨语言 L0 使用根 [README](../../README.md) 与 [CONTRIBUTING](../../CONTRIBUTING.md) 中的完整命令；Manifest 示例入口为 `sdks/python/examples/manifest.py` 和 `sdks/typescript/examples/manifest.mjs`，T01 回归入口仍为 `examples/registration-facts`。回退本变更时必须从同一 Wire 源重新生成并复核完整生成 diff，不能只还旧 catalog digest、部分 schema 或单一语言实现。
+SDK 生成/测试和跨语言 L0 使用根 [README](../../README.md) 与 [CONTRIBUTING](../../CONTRIBUTING.md) 中的完整命令；S04 示例入口为 `sdks/python/examples/context-envelope.py` 和 `sdks/typescript/examples/context-envelope.mjs`。回退本变更时必须从同一 Wire 源重新生成并复核完整生成 diff，不能只还旧 catalog digest、部分 schema 或单一语言实现。
 
 ## 仍未覆盖
 
 `registration_revision` 的首次分配值、并发和恢复分配规则仍为 **UNCOVERED**。显式 revision 的 schema/golden 只证明语法与摘要，不选择首值 0/1、默认值或生产分配算法，并继续阻断生产注册分配。
 
-Envelope/AuthorizationScope、完整 Policy/DataScope、Trust/Fence/Approval 实装及 HTTP、Event、Audit、Usage 全量对象和路径仍不在 S03 内。真实 IdP/Foundation/RegistrationFacts/Fence/Core、生产 TrustBundle/bootstrap 和密钥管理、当前身份/委托撤销存储、注册分配、PEP、生产消费者、完整 L2/L3、生产部署与准入、安全、性能、灾备、供应链发布和 GA 均为 **UNCOVERED**。S03 L0 结果不能替代这些证据，也不能外推为 FC-ALL、FS-00、FP-00、Core/SDK GA 或 OP261 完成。
+ContextEnvelope/AsyncContextRecord 已完成本地真实 JWS 验签，但生产 TrustBundle/bootstrap、当前 workload key/registration 状态、持久 Replay/NonceStore、跨实例原子性、重启与灾备恢复、真实 HTTP/MCP/WebSocket 传输仍未覆盖。完整 Policy/RBAC/DataScope、Trust/Fence/Approval/Grant/Permit、真实 IdP/Foundation/Core/Postgres/Collector、Event/Audit/Usage 全量路径、完整 L2/L3、生产部署与准入、安全、性能、灾备、供应链发布和 GA 均为 **UNCOVERED**。S04 L0 结果不能替代这些证据，也不能外推为 FC-ALL、FS-00、FP-00、Core/SDK GA 或 OP261 完成。

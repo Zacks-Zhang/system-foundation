@@ -1,0 +1,25 @@
+{
+  "$id": "https://omni.foundation/schemas/semantic-headers.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": {
+    "items": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+    },
+    "maxItems": 16,
+    "minItems": 1,
+    "type": "array"
+  },
+  "maxProperties": 32,
+  "propertyNames": {
+    "pattern": "^(?!.*[\\r\\n])[!#$%&'*+.^_`|~0-9a-z-]+$",
+    "type": "string"
+  },
+  "title": "SemanticHeaders",
+  "type": "object",
+  "x-bounded-map": true,
+  "x-catalog-digest": "sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.semantic-headers.v1"
+}

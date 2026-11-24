@@ -35,6 +35,20 @@ function projectionFields(operation) {
   if (operation === "delegation_validate") {
     return [...baseFields, "chain_digest", "chain_refs", "remaining_depth"].sort();
   }
+  if (operation === "context_envelope_validate") {
+    return [
+      ...baseFields,
+      "jti",
+      "raw_envelope_digest",
+      "request_binding_digest",
+      "scope_digest",
+      "verified_kid",
+    ].sort();
+  }
+  if (operation === "replay_consume") return [...baseFields, "jti"].sort();
+  if (operation === "async_context_validate") {
+    return [...baseFields, "record_digest", "verified_kid"].sort();
+  }
   return [...baseFields].sort();
 }
 
@@ -91,6 +105,11 @@ for (const { path: vectorPath, document } of vectorSets) {
         "execution_digest",
         "remaining_depth",
         "verified_kid",
+        "jti",
+        "raw_envelope_digest",
+        "request_binding_digest",
+        "scope_digest",
+        "record_digest",
       ]) {
         if (Object.hasOwn(expected, field)) {
           assert.deepEqual(result[field], expected[field], vector.vector_id + ":" + field);
@@ -118,6 +137,11 @@ for (const { path: vectorPath, document } of vectorSets) {
           "execution_digest",
           "remaining_depth",
           "verified_kid",
+          "jti",
+          "raw_envelope_digest",
+          "request_binding_digest",
+          "scope_digest",
+          "record_digest",
         ]) {
           if (Object.hasOwn(result, field)) assert.equal(result[field], null, vector.vector_id + ":" + field);
         }

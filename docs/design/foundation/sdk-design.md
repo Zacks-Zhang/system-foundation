@@ -873,6 +873,8 @@ Wire Contract 第 9 章已冻结 Case、Grant、回调、操作摘要和错误�
 
 本章全部是待实测目标和验收方法，不表示任何性能、安全、互操作或灾备已经通过。未完成真实测试前，SDK 只能标记为候选，不得对外宣称“兼容”“生产就绪”“安全通过”或“高可用”。
 
+S04 当前局部 L0 支持面是：使用注入 trust view 验证 ContextEnvelope/AsyncContextRecord 的 Ed25519 JWS；校验 actor/execution、AuthorizationScope、ResourceFacts/ActionInvocation，以及原始 body 与 semantic headers 的请求绑定；验证机械缩权、Replay/Nonce owner 分离及 `LOCAL_READ` 消费 jti。内存 store、test-only trust 与示例只用于 test/conformance，不表示生产 TrustBundle、当前 workload key/registration 状态、HTTP/MCP/WS 适配、持久 Replay/Nonce、Policy、Trust、Fence、Grant/Permit 或真实 Core 互操作已交付。
+
 | 类别 | 待实测内容 | 目标/通过条件 | 失败判据 |
 |---|---|---|---|
 | 本地性能 | Python/TypeScript 纯同步 PEP 附加 p99、策略/DataScope 复杂度、内存上界 | 参考平台初始目标 p99≤5ms，按语言和策略形状分别报告；无正缓存时内存稳定 | 平均值代替 p99；测试含业务查询/外部副作用；连续负载内存无界 |

@@ -1,12 +1,13 @@
-# Foundation Python SDK（Contract 1.0 S03 身份领域纵切）
+# Foundation Python SDK（Contract 1.0 S04 上下文绑定纵切）
 
-本包提供 Python 3.12 的生成类型、JCS/摘要、Manifest/Resource/Action/URN、RegistrationFacts，以及 Principal/Execution/ActorAssertion/Delegation 身份领域语义。当前不是完整 SDK GA，不包含真实 IdP/Fence/Core、生产 TrustBundle、注册状态分配或本地 PEP。
+本包提供 Python 3.12 的生成类型、JCS/摘要、Manifest/Resource/Action/URN、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation，以及 ContextEnvelope、AuthorizationScope、ActionInvocation、RequestBinding、Replay/Nonce 与 AsyncContextRecord 语义。当前不是完整 SDK GA，不包含真实 IdP/Fence/Core、生产 TrustBundle、持久 replay 或本地 PEP。
 
-当前冻结 S03 catalog 包含 37 份 JSON Schema、46 个 artifacts 和 337 条向量（82 accepted / 255 rejected），其中身份领域 64 条（14 accepted / 50 rejected）。
+当前冻结 S04 catalog 包含 47 份 JSON Schema、57 个 artifacts 和 383 条向量（97 accepted / 286 rejected），其中身份领域 64 条（14 accepted / 50 rejected），上下文领域 46 条（15 accepted / 31 rejected）。
 
-- Catalog digest：`sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5`
-- Catalog file SHA-256：`1ddbe938a7a4c109c3bf66cf3827aea906af09ef07ed4124fac7e65a86686277`
-- Identity vector SHA-256：`51120d05001f4c12d59cbe370c40248debb8496231a916934c0f6ab67e74ce4f`
+- Catalog digest：`sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596`
+- Catalog file SHA-256：`3a83230d562e66b1904eacc0f4cd17ae224a8ef31cb37c6cf7286e8fede5d9c4`
+- Identity vector SHA-256：`0243b44e3a7ba8229e2318be2cb6d012b64756f39ed20e21557c16730869e0cf`
+- Context vector SHA-256：`f39e36abf1e2a405d51eff8b7ca161269cc82ba2ef63d93d82f3026d0b261ab8`
 
 ## 安装与生成
 
@@ -20,7 +21,7 @@ uv run --project sdks/python --frozen foundation-sdk-generate \
   --catalog contract/generated/catalog.json --check
 ```
 
-线类型只能从上述 catalog 及其 digest 绑定的 37 份 JSON Schema 生成。生成器支持当前 Contract 使用的 `$ref`、`$defs`、`oneOf`、`anyOf`、`allOf`、nullable/type 数组、`Literal` 和有界 map；未知或无法准确表达的结构直接失败，不用 `Any` 掩盖。若独立 schema 与同一闭合内联结构生成相同 Python 类型名，生成器只复用完全一致的字段与必填集合，其它碰撞仍失败。不要手改 `src/foundation_sdk/_generated`，也不要在业务代码中另建线对象默认值。
+线类型只能从上述 catalog 及其 digest 绑定的 47 份 JSON Schema 生成。生成器支持当前 Contract 使用的 `$ref`、`$defs`、`oneOf`、`anyOf`、`allOf`、nullable/type 数组、`Literal` 和有界 map；未知或无法准确表达的结构直接失败，不用 `Any` 掩盖。若独立 schema 与同一闭合内联结构生成相同 Python 类型名，生成器只复用完全一致的字段与必填集合，其它碰撞仍失败。不要手改 `src/foundation_sdk/_generated`，也不要在业务代码中另建线对象默认值。
 
 ## Manifest、Resource、Action 与 URN
 
@@ -134,6 +135,26 @@ delegation_grant_digest / delegation_chain_digest / validate_delegation_chain
 
 运行时验证只接受调用方提供的本地 actor/proof key view。测试和示例中的 `test_only` key fixture 只是 L0 材料，不是生产 TrustBundle；真实 JWKS/TrustBundle、bootstrap、key 轮换与当前撤销事实由后续 FS/FP 交付。
 
+## Context Envelope、请求绑定、重放与异步恢复
+
+公共入口导出 `ContextEnvelope`、`AsyncContextRecord`、`AuthorizationScope`、`ResourceFacts`、`ActionInvocation`、`RequestBinding` 和 `SemanticHeaders` 生成类型，以及以下运行 API：
+
+```text
+sign_context_envelope / verify_context_envelope
+validate_authorization_scope / attenuate_authorization_scope
+validate_resource_facts / validate_action_invocation
+HTTPBody / normalize_semantic_headers / build_request_binding / verify_request_binding
+ReplayGuard / InMemoryReplayStore / InMemoryNonceStore
+sign_async_context_record / verify_async_context_record
+```
+
+- Context Envelope 是绑定已验证 ActorContext、权威 AuthorizationScope、RequestBinding 和精确 EffectiveActionDescriptor 的 Compact Ed25519 JWS。签名 payload 必须是 RFC 8785 canonical bytes；原始 JWS bytes 单独计算 `raw_envelope_digest`，续链只能引用该原文摘要。Envelope 不携带 `scope_digest`，也不复制第二套 principal/action 事实。
+- AuthorizationScope 的 action/resource/instance/facts、字段投影和 operation/payload digest 都必须与实际 EffectiveActionDescriptor、ResourceDescriptor、ResourceFacts 和请求一致。字段只能机械缩窄；collection 不能替换 instance，derived digest 不能反向生成权限。
+- `HTTPBody.create` 只接受原始 bytes。RequestBinding 保留 query 顺序和 header 值顺序/重复，规范化 method、scheme/host/默认端口、dot segments 和 content-type；非法 percent encoding、重复 query name、重复 content-type、敏感 header、header/body/content-type 篡改和不安全空值都拒绝。
+- Replay owner 精确为 `(iss,aud,jti)`，record 绑定 request binding digest。`LOCAL_READ` 必须消费 jti；调用方不能声明豁免。只有完整已验证的 `PUBLIC_NONSECURITY` action/scope 且身份无 session/delegation/assertion 事实时可从权威 facts 派生免重放。Nonce owner 独立为 `(purpose,nonce)`，不与 jti 混用。
+- AsyncContextRecord 是可验签的完整 actor/scope/request digest 事实，不含 `scope_digest` 或原始凭证。恢复时校验 workload、key、时间、ACTIVE session/delegation、request binding 和 principal/execution continuation；worker 必须从未经摘要字段反向决定的新 context 构造续链 envelope。
+- `InMemoryReplayStore` 与 `InMemoryNonceStore` 是单进程 test adapters。测试和示例的 key view 不是生产 TrustBundle；跨进程原子性、故障恢复和持久化属于 UNCOVERED。
+
 ## Descriptor 公共 API
 
 既有 `validate_descriptor`、`descriptor_digest`、`canonicalize`、`parse_json`、`check_compatibility`、`map_error` 以及 workload JWS 签名/验签 API 保持可用。JWS 测试信任视图只用于 golden vectors，不是生产 TrustBundle 或 bootstrap。
@@ -184,10 +205,24 @@ uv run --project sdks/python --frozen python sdks/python/examples/identity-conte
   --vector contract/generated/vectors/identity-context.json
 ```
 
+上下文示例生成临时 Ed25519 测试 key，串联 ActorContext、scope/resource/request、ActionInvocation、LOCAL_READ replay、AsyncContextRecord 恢复和 worker 续链，并显式证明重复 jti 被拒绝：
+
+```bash
+uv run --project sdks/python --frozen python sdks/python/examples/context-envelope.py
+```
+
+同一示例执行全部上下文向量的 L0 探针，不读取 `expected` 控制计算：
+
+```bash
+uv run --project sdks/python --frozen python sdks/python/examples/context-envelope.py \
+  --catalog contract/generated/catalog.json \
+  --vector contract/generated/vectors/context-envelope.json
+```
+
 ## 验证与未覆盖边界
 
 ```bash
 uv run --project sdks/python --frozen pytest sdks/python/tests
 ```
 
-真实 IdP/Keycloak、Manifest 接受/激活服务、RegistrationFacts 服务、Fence/Core、生产信任材料、注册 revision 分配、PEP、Envelope、完整 Policy/DataScope、Trust、Fence、Approval/Permit、完整 HTTP/Event/Audit/Usage、真实组件、L2/L3 互操作和 SDK GA 均为 UNCOVERED。S03 只证明当前 Principal/Execution/ActorAssertion/Delegation 契约、Python 行为、制品与 L0 向量，不代表生产准入。
+真实 IdP/Keycloak、Manifest 接受/激活服务、RegistrationFacts 服务、Fence/Core、生产信任材料、注册 revision 分配、PEP、完整 Policy/DataScope、Trust、Fence、Approval/Permit、HTTP/MCP/WebSocket 生产服务与真实传输、持久 Replay/Nonce、Async worker 调度、真实 Event/Audit/Usage、L2/L3 互操作和生产准入仍为 UNCOVERED。S04 只证明当前 Context Envelope/Scope/RequestBinding/Replay/Async 契约、Python 行为、制品与 L0 向量。

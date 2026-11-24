@@ -6,6 +6,23 @@ import json
 
 import pytest
 
+from foundation_contract.context_envelope import (
+    HTTPBody,
+    InMemoryNonceStore,
+    InMemoryReplayStore,
+    ReplayGuard,
+    attenuate_authorization_scope,
+    build_request_binding,
+    normalize_semantic_headers,
+    semantic_headers_digest,
+    validate_action_invocation,
+    verify_async_context_record,
+    validate_authorization_scope,
+    verify_context_envelope,
+    validate_resource_facts,
+    verify_request_binding,
+    raw_envelope_digest,
+)
 from foundation_contract.errors import ContractError
 from foundation_contract.generator import FORBIDDEN_SIDE_EFFECTS
 from foundation_contract.identity_context import (
@@ -46,6 +63,34 @@ from conftest import GENERATED
 from test_only_trust import TestOnlyTrustView, parse_test_time
 
 
+class VectorContextTrust:
+    def __init__(self, value: dict) -> None:
+        self.value = value
+
+    def get_context_envelope_key(self, kid, *, issuer, workload_id, effective_now):
+        assert self.value["test_only"] is True
+        if issuer != self.value["issuer"] or workload_id != self.value["workload_id"]:
+            raise ContractError("unauthenticated", "context workload owner mismatch")
+        try:
+            return self.value["keys"][kid]
+        except KeyError as error:
+            raise ContractError("unauthenticated", "context key is not registered") from error
+
+
+class VectorAsyncTrust:
+    def __init__(self, value: dict) -> None:
+        self.value = value
+
+    def get_async_context_record_key(self, kid, *, workload_id, effective_now):
+        assert self.value["test_only"] is True
+        if workload_id != self.value["workload_id"]:
+            raise ContractError("unauthenticated", "async workload owner mismatch")
+        try:
+            return self.value["keys"][kid]
+        except KeyError as error:
+            raise ContractError("unauthenticated", "async key is not registered") from error
+
+
 def _value(vector: dict):
     if "value" in vector["input"]:
         return vector["input"]["value"]
@@ -56,6 +101,11 @@ def _expect_rejection(vector: dict, function) -> None:
     with pytest.raises(ContractError) as caught:
         function()
     assert caught.value.error_code == vector["expected"]["error_code"]
+
+
+def from_context_request_binding_digest(value: dict) -> str:
+    from foundation_contract.context_envelope import request_binding_digest
+    return request_binding_digest(value)
 
 
 def _run_vector(vector: dict, vectors: dict) -> None:
@@ -315,6 +365,208 @@ def _run_vector(vector: dict, vectors: dict) -> None:
         )
         if not expected["accepted"]:
             _expect_rejection(vector, run)
+    elif operation == "semantic_headers_digest":
+        headers = vector["input"]["headers"]
+        run = lambda: (normalize_semantic_headers(headers), semantic_headers_digest(headers))
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        normalized, digest = run()
+        assert canonicalize(normalized).hex() == expected["canonical_hex"]
+        assert digest == expected["digest"]
+    elif operation == "raw_envelope_digest":
+        run = lambda: raw_envelope_digest(vector["input"]["jws"])
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        assert run() == expected["digest"]
+    elif operation == "http_body_digest":
+        inputs = vector["input"]
+        raw = base64.b64decode(inputs["raw_base64"])
+        run = lambda: HTTPBody.create(raw, content_type=inputs.get("content_type"))
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        assert run().digest == expected["digest"]
+    elif operation in {"request_binding_build", "request_binding_validate"}:
+        inputs = vector["input"]
+        raw = base64.b64decode(inputs["raw_base64"])
+        body = lambda: HTTPBody.create(raw, content_type=inputs.get("content_type"))
+        if operation == "request_binding_build":
+            run = lambda: build_request_binding(
+                method=inputs["method"],
+                uri=inputs["uri"],
+                body=body(),
+                semantic_headers=inputs["semantic_headers"],
+                operation_digest=inputs["operation_digest"],
+            )
+        else:
+            run = lambda: verify_request_binding(
+                inputs["value"],
+                method=inputs["method"],
+                uri=inputs["uri"],
+                body=body(),
+                semantic_headers=inputs["semantic_headers"],
+                operation_digest=inputs["operation_digest"],
+            )
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        result = run()
+        if operation == "request_binding_build":
+            assert canonicalize(result).hex() == expected["canonical_hex"]
+            assert from_context_request_binding_digest(result) == expected["digest"]
+        else:
+            assert result == expected["digest"]
+    elif operation == "resource_facts_validate":
+        inputs = vector["input"]
+        run = lambda: validate_resource_facts(
+            inputs["value"], resource_descriptor=inputs["resource_descriptor"]
+        )
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        result = run()
+        assert result.canonical.hex() == expected["canonical_hex"]
+        assert result.digest == expected["digest"]
+    elif operation == "authorization_scope_validate":
+        inputs = vector["input"]
+        run = lambda: validate_authorization_scope(
+            inputs["value"],
+            effective_action=inputs["effective_action"],
+            resource_descriptor=inputs["resource_descriptor"],
+            declared_fields=inputs["declared_fields"],
+            expected_resource_instance_digest=inputs.get("expected_resource_instance_digest"),
+        )
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        result = run()
+        assert result.canonical.hex() == expected["canonical_hex"]
+        assert result.digest == expected["digest"]
+    elif operation == "action_invocation_validate":
+        inputs = vector["input"]
+        expected_scope = validate_authorization_scope(
+            inputs["expected_scope"],
+            effective_action=inputs["effective_action"],
+            resource_descriptor=inputs["resource_descriptor"],
+            declared_fields=inputs["declared_fields"],
+            expected_resource_instance_digest=inputs.get("expected_resource_instance_digest"),
+        )
+        run = lambda: validate_action_invocation(
+            inputs["value"],
+            expected_scope=inputs["expected_scope"],
+            effective_action=inputs["effective_action"],
+            resource_descriptor=inputs["resource_descriptor"],
+            declared_fields=inputs["declared_fields"],
+            expected_resource_instance_digest=inputs.get("expected_resource_instance_digest"),
+        )
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        result = run()
+        assert expected_scope.canonical.hex() == expected["canonical_hex"]
+        assert result.scope_digest == expected["digest"]
+    elif operation == "context_envelope_validate":
+        inputs = vector["input"]
+        def run():
+            return verify_context_envelope(
+                inputs["jws"],
+                trust_view=VectorContextTrust(inputs["test_only_trust"]),
+                effective_action=inputs["effective_action"],
+                resource_descriptor=inputs["resource_descriptor"],
+                declared_fields=inputs["declared_fields"],
+                expected_issuer=inputs["expected_issuer"],
+                expected_workload_id=inputs["expected_workload_id"],
+                expected_audience=inputs["expected_audience"],
+                effective_now=parse_time(inputs["effective_now"]),
+                expected_resource_instance_digest=inputs.get("expected_resource_instance_digest"),
+                enforce_time=inputs.get("enforce_time", True),
+            )
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        result = run()
+        assert result.scope.digest == expected["scope_digest"]
+        assert result.request_binding_digest == expected["request_binding_digest"]
+        assert result.payload["jti"] == expected["jti"]
+        assert result.verified_kid == expected["verified_kid"]
+        assert result.raw_envelope_digest == expected["raw_envelope_digest"]
+    elif operation == "scope_attenuate":
+        inputs = vector["input"]
+        run = lambda: attenuate_authorization_scope(
+            inputs["parent"],
+            inputs["child"],
+            effective_action=inputs["effective_action"],
+            resource_descriptor=inputs["resource_descriptor"],
+            declared_fields=inputs["declared_fields"],
+            expected_resource_instance_digest=inputs.get("expected_resource_instance_digest"),
+        )
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        result = run()
+        assert result.canonical.hex() == expected["canonical_hex"]
+        assert result.digest == expected["digest"]
+    elif operation == "replay_consume":
+        inputs = vector["input"]
+        verified = verify_context_envelope(
+            inputs["jws"],
+            trust_view=VectorContextTrust(inputs["test_only_trust"]),
+            effective_action=inputs["effective_action"],
+            resource_descriptor=inputs["resource_descriptor"],
+            declared_fields=inputs["declared_fields"],
+            expected_issuer=inputs["expected_issuer"],
+            expected_workload_id=inputs["expected_workload_id"],
+            expected_audience=inputs["expected_audience"],
+            effective_now=parse_time(inputs["effective_now"]),
+            expected_resource_instance_digest=inputs.get("expected_resource_instance_digest"),
+        )
+        store = InMemoryReplayStore(initial_records=inputs["records"], unavailable=inputs.get("store_unavailable", False))
+        run = lambda: ReplayGuard(store).consume(
+            verified,
+            effective_now=parse_time(inputs["effective_now"]),
+        )
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        result = run()
+        if "jti" in expected and result is not None:
+            assert result.jti == expected["jti"]
+    elif operation == "nonce_consume":
+        inputs = vector["input"]
+        store = InMemoryNonceStore(initial_records=inputs["records"], unavailable=inputs.get("store_unavailable", False))
+        run = lambda: store.consume(
+            purpose=inputs["purpose"],
+            nonce=inputs["nonce"],
+            valid_until=parse_time(inputs["valid_until"]),
+            effective_now=parse_time(inputs["effective_now"]),
+        )
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        run()
+    elif operation == "async_context_validate":
+        inputs = vector["input"]
+        run = lambda: verify_async_context_record(
+            inputs["value"],
+            trust_view=VectorAsyncTrust(inputs["test_only_trust"]),
+            effective_action=inputs["effective_action"],
+            resource_descriptor=inputs["resource_descriptor"],
+            declared_fields=inputs["declared_fields"],
+            expected_original_workload_id=inputs["expected_original_workload_id"],
+            effective_now=parse_time(inputs["effective_now"]),
+            current_actor=inputs.get("current_actor"),
+            expected_resource_instance_digest=inputs.get("expected_resource_instance_digest"),
+        )
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        result = run()
+        assert result.canonical.hex() == expected["canonical_hex"]
+        assert result.digest == expected["digest"]
+        assert result.digest == expected["record_digest"]
+        assert result.verified_kids == (expected["verified_kid"],)
     elif operation == "problem":
         inputs = vector["input"]
         run = lambda: problem_details(
@@ -397,6 +649,7 @@ def test_legacy_70_vectors_retain_exact_canonical_bytes(vectors: dict) -> None:
                 "urn.",
                 "namespace.",
                 "identity.",
+                "context.",
             )
         )
     }
@@ -437,6 +690,7 @@ def test_t01_170_vectors_are_preserved(vectors: dict) -> None:
                 "urn.",
                 "namespace.",
                 "identity.",
+                "context.",
             )
         )
     }
@@ -493,3 +747,32 @@ def test_manifest_vector_suite_is_complete(vectors: dict) -> None:
         "namespace_validate",
         "urn_validate",
     }
+
+
+def test_context_vector_suite_is_complete(vectors: dict) -> None:
+    selected = [vector for key, vector in vectors.items() if key.startswith("context.")]
+    assert len(selected) == 46
+    assert sum(vector["expected"]["accepted"] for vector in selected) == 15
+    assert sum(not vector["expected"]["accepted"] for vector in selected) == 31
+    assert {
+        vector["operation"] for vector in selected
+    } == {
+        "action_invocation_validate",
+        "async_context_validate",
+        "authorization_scope_validate",
+        "context_envelope_validate",
+        "http_body_digest",
+        "nonce_consume",
+        "replay_consume",
+        "request_binding_build",
+        "raw_envelope_digest",
+        "request_binding_validate",
+        "resource_facts_validate",
+        "scope_attenuate",
+        "semantic_headers_digest",
+    }
+    assert {
+        vector["expected"]["error_code"]
+        for vector in selected
+        if not vector["expected"]["accepted"]
+    } == {"invalid_request", "integrity_error", "forbidden", "context_mismatch", "unavailable", "unauthenticated"}

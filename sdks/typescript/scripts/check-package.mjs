@@ -21,6 +21,8 @@ const productionFiles = [
   "README.md",
   "dist/_generated/index.d.ts",
   "dist/_generated/index.js",
+  "dist/context-envelope.d.ts",
+  "dist/context-envelope.js",
   "dist/errors.d.ts",
   "dist/errors.js",
   "dist/identity-context.d.ts",
@@ -70,6 +72,11 @@ export async function checkPackage() {
       "utf8",
     ));
     assert.equal(identityDocument.vectors.length, 64);
+    const contextDocument = JSON.parse(await readFile(
+      path.resolve(packageRoot, "../../contract/generated/vectors/context-envelope.json"),
+      "utf8",
+    ));
+    assert.equal(contextDocument.vectors.length, 46);
     const packDirectory = path.join(temporary, "pack");
     const extractDirectory = path.join(temporary, "extract");
     const installDirectory = path.join(temporary, "install");
@@ -129,6 +136,8 @@ export async function checkPackage() {
       import path from "node:path";
       import {
         actorAssertionMaterial,
+        attenuateAuthorizationScope,
+        buildRequestBinding,
         canonicalize,
         checkManifestSubmission,
         ContractError,
@@ -138,19 +147,35 @@ export async function checkPackage() {
         executionContextMaterial,
         externalSubjectMaterial,
         fieldProjectionMaterial,
+        HttpBody,
+        InMemoryNonceStore,
+        InMemoryReplayStore,
+        normalizeSemanticHeaders,
         parseUrn,
         principalContextMaterial,
+        rawEnvelopeDigest,
+        ReplayGuard,
+        requestBindingDigest,
+        semanticHeadersDigest,
+        signAsyncContextRecord,
+        signContextEnvelope,
         signWorkloadRegistrationDescriptor,
         signDelegation,
+        validateActionInvocation,
         validateActorContext,
+        validateAuthorizationScope,
         validateDelegationChain,
         validateEffectiveAction,
         validateDescriptor,
         validateManifest,
         validateManifestSet,
         validateNamespaceOwnership,
+        validateResourceFacts,
         validateUrn,
         verifyActorAssertion,
+        verifyAsyncContextRecord,
+        verifyContextEnvelope,
+        verifyRequestBinding,
         verifyWorkloadRegistrationDescriptor,
       } from "@foundation/sdk-core";
       const golden = ${JSON.stringify(golden)};
@@ -422,6 +447,238 @@ export async function checkPackage() {
       const identityRejected = identityResults.length - identityAccepted;
       assert.equal(identityAccepted, 14);
       assert.equal(identityRejected, 50);
+      const contextDocument = ${JSON.stringify(contextDocument)};
+      class ConsumerContextTrust {
+        constructor(value) {
+          assert.equal(value.test_only, true);
+          assert.match(value.warning, /not a production TrustBundle/);
+          this.value = value;
+        }
+        getContextEnvelopeKey(kid, context) {
+          assert.equal(context.issuer, this.value.issuer);
+          assert.equal(context.workloadId, this.value.workload_id);
+          const key = this.value.keys[kid];
+          assert.ok(key);
+          return key;
+        }
+      }
+      class ConsumerAsyncContextTrust {
+        constructor(value) {
+          assert.equal(value.test_only, true);
+          assert.match(value.warning, /not a production TrustBundle/);
+          this.value = value;
+        }
+        getAsyncContextRecordKey(kid, context) {
+          assert.equal(context.workloadId, this.value.workload_id);
+          const key = this.value.keys[kid];
+          assert.ok(key);
+          return key;
+        }
+      }
+      const contextBody = (input) => {
+        const raw = Buffer.from(input.raw_base64, "base64");
+        const body = HttpBody.create(raw, input.content_type);
+        assert.equal(body.byteLength, raw.length);
+        assert.notEqual(body.raw, body.raw);
+        return body;
+      };
+      const contextScopeOptions = (input) => ({
+        effectiveAction: input.effective_action,
+        resourceDescriptor: input.resource_descriptor,
+        declaredFields: input.declared_fields,
+        ...(input.expected_resource_instance_digest === undefined
+          ? {}
+          : { expectedResourceInstanceDigest: input.expected_resource_instance_digest }),
+      });
+      const contextResults = [];
+      for (const vector of contextDocument.vectors) {
+        const input = vector.input;
+        const result = {
+          vector_id: vector.vector_id,
+          canonical_hex: null,
+          digest: null,
+          accepted: false,
+          error_code: null,
+          jti: null,
+          raw_envelope_digest: null,
+          request_binding_digest: null,
+          scope_digest: null,
+          record_digest: null,
+          verified_kid: null,
+        };
+        try {
+          if (vector.operation === "semantic_headers_digest") {
+            const normalized = normalizeSemanticHeaders(input.headers);
+            result.canonical_hex = Buffer.from(canonicalize(normalized)).toString("hex");
+            result.digest = semanticHeadersDigest(input.headers);
+          } else if (vector.operation === "raw_envelope_digest") {
+            result.digest = rawEnvelopeDigest(input.jws);
+          } else if (vector.operation === "http_body_digest") {
+            result.digest = contextBody(input).digest;
+          } else if (vector.operation === "request_binding_build") {
+            const binding = buildRequestBinding({
+              method: input.method,
+              uri: input.uri,
+              body: contextBody(input),
+              semanticHeaders: input.semantic_headers,
+              operationDigest: input.operation_digest,
+            });
+            result.canonical_hex = Buffer.from(canonicalize(binding)).toString("hex");
+            result.digest = requestBindingDigest(binding);
+          } else if (vector.operation === "request_binding_validate") {
+            const request = {
+              method: input.method,
+              uri: input.uri,
+              body: contextBody(input),
+              semanticHeaders: input.semantic_headers,
+              operationDigest: input.operation_digest,
+            };
+            result.digest = verifyRequestBinding(input.value, request);
+            result.canonical_hex = Buffer.from(canonicalize(buildRequestBinding(request))).toString("hex");
+          } else if (vector.operation === "resource_facts_validate") {
+            const material = validateResourceFacts(input.value, {
+              resourceDescriptor: input.resource_descriptor,
+            });
+            result.canonical_hex = Buffer.from(material.canonical).toString("hex");
+            result.digest = material.digest;
+          } else if (vector.operation === "authorization_scope_validate") {
+            const material = validateAuthorizationScope(input.value, contextScopeOptions(input));
+            result.canonical_hex = Buffer.from(material.canonical).toString("hex");
+            result.digest = material.digest;
+          } else if (vector.operation === "action_invocation_validate") {
+            const options = contextScopeOptions(input);
+            const scope = validateAuthorizationScope(input.expected_scope, options);
+            const invocation = validateActionInvocation(input.value, {
+              ...options,
+              expectedScope: input.expected_scope,
+            });
+            assert.equal(invocation.scopeDigest, scope.digest);
+            result.canonical_hex = Buffer.from(scope.canonical).toString("hex");
+            result.digest = invocation.scopeDigest;
+          } else if (vector.operation === "scope_attenuate") {
+            const material = attenuateAuthorizationScope(input.parent, input.child, contextScopeOptions(input));
+            result.canonical_hex = Buffer.from(material.canonical).toString("hex");
+            result.digest = material.digest;
+          } else if (vector.operation === "context_envelope_validate") {
+            const verified = verifyContextEnvelope(input.jws, {
+              trustView: new ConsumerContextTrust(input.test_only_trust),
+              ...contextScopeOptions(input),
+              expectedIssuer: input.expected_issuer,
+              expectedWorkloadId: input.expected_workload_id,
+              expectedAudience: input.expected_audience,
+              effectiveNow: new Date(input.effective_now),
+              ...(input.enforce_time === undefined ? {} : { enforceTime: input.enforce_time }),
+            });
+            result.jti = verified.payload.jti;
+            result.raw_envelope_digest = verified.rawEnvelopeDigest;
+            result.request_binding_digest = verified.requestBindingDigest;
+            result.scope_digest = verified.scope.digest;
+            result.verified_kid = verified.verifiedKid;
+          } else if (vector.operation === "replay_consume") {
+            const effectiveNow = new Date(input.effective_now);
+            const verified = verifyContextEnvelope(input.jws, {
+              trustView: new ConsumerContextTrust(input.test_only_trust),
+              ...contextScopeOptions(input),
+              expectedIssuer: input.expected_issuer,
+              expectedWorkloadId: input.expected_workload_id,
+              expectedAudience: input.expected_audience,
+              effectiveNow,
+            });
+            const store = new InMemoryReplayStore({
+              unavailable: input.store_unavailable === true,
+              initialRecords: input.records,
+            });
+            const record = new ReplayGuard(store).consume(verified, { effectiveNow });
+            result.jti = record?.jti ?? null;
+          } else if (vector.operation === "nonce_consume") {
+            const store = new InMemoryNonceStore({
+              unavailable: input.store_unavailable === true,
+              initialRecords: input.records,
+            });
+            store.consume({
+              purpose: input.purpose,
+              nonce: input.nonce,
+              validUntil: new Date(input.valid_until),
+              effectiveNow: new Date(input.effective_now),
+            });
+          } else if (vector.operation === "async_context_validate") {
+            const verified = verifyAsyncContextRecord(input.value, {
+              trustView: new ConsumerAsyncContextTrust(input.test_only_trust),
+              ...contextScopeOptions(input),
+              expectedOriginalWorkloadId: input.expected_original_workload_id,
+              effectiveNow: new Date(input.effective_now),
+              ...(input.current_actor === undefined ? {} : { currentActor: input.current_actor }),
+            });
+            result.canonical_hex = Buffer.from(verified.canonical).toString("hex");
+            result.digest = verified.digest;
+            result.record_digest = verified.digest;
+            result.verified_kid = verified.verifiedKids[0];
+          } else {
+            throw new ContractError("invalid_request", "unknown context operation");
+          }
+          result.accepted = true;
+        } catch (error) {
+          if (!(error instanceof ContractError)) throw error;
+          result.error_code = error.error_code;
+        }
+        const expected = vector.expected;
+        assert.equal(result.accepted, expected.accepted, vector.vector_id);
+        assert.equal(result.error_code, expected.error_code, vector.vector_id);
+        for (const field of [
+          "canonical_hex",
+          "digest",
+          "jti",
+          "raw_envelope_digest",
+          "request_binding_digest",
+          "scope_digest",
+          "record_digest",
+          "verified_kid",
+        ]) {
+          if (Object.hasOwn(expected, field)) assert.deepEqual(result[field], expected[field], vector.vector_id + ":" + field);
+        }
+        if (!result.accepted) {
+          for (const field of [
+            "canonical_hex",
+            "digest",
+            "jti",
+            "raw_envelope_digest",
+            "request_binding_digest",
+            "scope_digest",
+            "record_digest",
+            "verified_kid",
+          ]) {
+            assert.equal(result[field], null, vector.vector_id + ":" + field);
+          }
+        }
+        contextResults.push(result);
+      }
+      assert.equal(contextResults.length, 46);
+      assert.equal(new Set(contextResults.map((item) => item.vector_id)).size, 46);
+      const contextAccepted = contextResults.filter((item) => item.accepted).length;
+      const contextRejected = contextResults.length - contextAccepted;
+      assert.equal(contextAccepted, 15);
+      assert.equal(contextRejected, 31);
+      const contextAcceptedVector = contextDocument.vectors.find(
+        (vector) => vector.vector_id === "context.envelope.accept",
+      );
+      assert.ok(contextAcceptedVector);
+      const contextPayload = JSON.parse(Buffer.from(
+        contextAcceptedVector.input.jws.split(".")[1],
+        "base64url",
+      ).toString("utf8"));
+      assert.equal(signContextEnvelope(contextPayload, {
+        privateKeyJwk,
+        kid: "context-envelope-test1",
+      }), contextAcceptedVector.input.jws);
+      const asyncAcceptedVector = contextDocument.vectors.find(
+        (vector) => vector.vector_id === "context.async-context.accept",
+      );
+      assert.ok(asyncAcceptedVector);
+      const resignedAsync = signAsyncContextRecord(asyncAcceptedVector.input.value, {
+        privateKeyJwk,
+        kid: "async-record-test1",
+      });
+      assert.equal(resignedAsync.record_signatures[0], asyncAcceptedVector.input.value.record_signatures[0]);
       const delegationVector = identityDocument.vectors.find(
         (vector) => vector.vector_id === "identity.delegation.accept.two-hop",
       );
@@ -458,6 +715,11 @@ export async function checkPackage() {
           vectors: identityResults.length,
           accepted: identityAccepted,
           rejected: identityRejected,
+        },
+        context: {
+          vectors: contextResults.length,
+          accepted: contextAccepted,
+          rejected: contextRejected,
         },
         manifest: {
           vectors: manifestResults.length,

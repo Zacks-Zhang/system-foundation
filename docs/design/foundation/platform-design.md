@@ -932,11 +932,11 @@ Core 不含可执行 OA。因此在没有 Flowable 扩展时，`CRITICAL_APPROVA
 
 ## 15. 明确未实现与待实测项
 
-本文只定义平台设计，不表示以下任何实现或验证已经完成：
+本文定义平台目标；当前仓库已交付 S02–S04 的 Contract、Python/TypeScript L0 公共消费者、示例与隔离制品验证，但后端平台和真实组合证据仍未交付。下列生产组件、传输、持久化和验收结果不能由局部 L0 结果替代：
 
 - Foundation API/worker、数据库 migration、Keycloak realm/client 配置、签名/KMS 集成、Portal、Flowable 模板、Collector 后端和部署制品尚待工程实现。
-- 官方 Foundation SDK、独立包版本、Python/TypeScript 互操作、conformance kit、golden vectors 执行结果和业务 SDK 接入尚待对应交付物实现。
-- Manifest、Envelope、AuthorizationScope、`ResourceFacts`、AsyncContextRecord、完整合成 PolicyBundle、OrgUnitRecord、完整 RegistrationSnapshot/RegistrationFacts、PolicyAttestation/FenceAttestation、fresh fence、审批申请/执行分模、Permit 签发与恢复、审计、Usage 和错误线协议的最终可执行 schema 以冻结后的 Wire Contract 及其实现为准。
+- 当前 Python/TypeScript 包仍是本地候选制品，真实 Foundation/Keycloak/Postgres/Collector 互操作、正式版本与发布兼容矩阵、生产业务 SDK 接入尚未完成。S04 的 `InMemoryReplayStore`/`InMemoryNonceStore` 只用于 test/conformance，不提供跨实例、重启或灾备正确性。
+- S02–S04 已有 Manifest、ContextEnvelope、AuthorizationScope、`ResourceFacts`、RequestBinding、Replay/Nonce 记录、AsyncContextRecord 和错误等闭合 schema、双语言行为与语言中立向量；ContextEnvelope/AsyncContextRecord 已执行真实 Ed25519 JWS 验签并通过注入 trust view 校验密钥用途，但生产 TrustBundle/bootstrap、当前 workload key/registration 状态、持久 Replay/Nonce 和真实传输仍未实现。完整合成 PolicyBundle、OrgUnitRecord、完整 RegistrationSnapshot/RegistrationFacts、PolicyAttestation/FenceAttestation、fresh fence、审批申请/执行分模、Permit 签发与恢复、审计和 Usage 仍待后续交付或实测。
 - 策略签名、GLOBAL/tenant/caller 合成与跨 tenant 泄漏、DENY 优先、RBAC compiler owner/version/revision/input digest 跨实现确定性、OrgUnit 禁用、MANIFEST/WORKLOAD/MICROFRONTEND 撤销与 head/fence 同事务、1001+ 撤销后的冷启动、ResourceFacts 摘要/篡改、resource selector/operation/payload/ResourceFacts 跨 hop 全等与 collection→instance 拒绝、完整 execution preimage/assertion reference、申请 scope 派生、semantic headers 跨语言、Envelope/AsyncContextRecord 无派生 scope_digest 字段、完整 root pin/轮换/泄露、撤销、快照回滚、`effective_now` 回拨、重启在线门禁、缓存串上下文、IDOR/404 oracle、token confusion、principal/execution 混淆、scope 扩权、委托伪造、跨实例 nonce/jti 重放（含 `LOCAL_READ`）、FenceAttestation exact facts/schema 残留字段、无 Grant 的派生申请 scope 审批、EXHAUSTED 与有效 Permit 的组合、第二次 fence 前签发、首次响应丢失后的只读发现→新 fence→原 Permit 恢复、单 operation 第二 permit、审批重放、异步 permit 重用/重发、恶意 remote、Usage 更正链和审计泄露等攻击必须实测。
 - 本地 PEP 延迟、fresh 延迟、同步收敛、容量、背压、签名 DoS、NonceStore/ReplayStore 竞争、慢消费者、多实例 lease/fencing、滚动升级和故障注入必须实测。
 - 备份/PITR、签名恢复检查点、RPO 缺口中的撤销/nonce/replay/permit 丢失、identity/fence/replay/permit epoch 提升、fresh-sensitive quarantine、Keycloak/Flowable/业务对账以及 RPO/RTO 必须演练。

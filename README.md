@@ -2,7 +2,7 @@
 
 system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权、日志与审计，以及业务模块强制接入使用的 Foundation SDK。Foundation 不承载知识库、模型、Agent 等具体业务概念。
 
-> 当前交付为 S03/OP304 的 Principal/Execution/ActorAssertion/Delegation 局部绿色纵切，并保留 S02 Manifest/Resource/Action/URN 与 T01 RegistrationFacts 回归：包含机器可读契约、Python/TypeScript 公共消费者、可执行示例和跨语言制品验证。仓库尚无可部署的 Foundation Core、真实 IdP/RegistrationFacts 服务，也未实现生产接入所需的完整 Foundation SDK。
+> 当前交付为 S04/OP305 的 Context Envelope、AuthorizationScope、ResourceFacts/ActionInvocation、RequestBinding、Replay/Nonce 与 AsyncContextRecord 局部绿色纵切，并保留 S03 Principal/Execution/ActorAssertion/Delegation、S02 Manifest/Resource/Action/URN 与 T01 RegistrationFacts 回归：包含机器可读契约、Python/TypeScript 公共消费者、可执行示例和跨语言制品验证。仓库仍无可部署的 Foundation Core、真实 IdP/RegistrationFacts 服务，也未实现生产 TrustBundle/bootstrap、持久 Replay/Nonce 和完整 Foundation SDK。
 
 ## 当前内容
 
@@ -10,17 +10,19 @@ system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权�
 - [Foundation 平台设计](docs/design/foundation/platform-design.md)：身份组织、策略、审批、审计观测、Portal、存储与部署。
 - [Foundation SDK 设计](docs/design/foundation/sdk-design.md)：Python、TypeScript Node/Web 的公共 API、运行时和发布契约。
 - [Wire Contract 与兼容性](docs/design/foundation/wire-contract.md)：跨进程、跨语言的 schema、签名、摘要、事件、错误和兼容规则。
-- [契约工具](contract/README.md)：从 Wire 机器块生成 catalog、37 份 closed schema、局部 OpenAPI 和八份向量，并提供 JCS、digest、RegistrationFacts、Manifest、Principal/Execution/ActorAssertion/Delegation、Descriptor JWS、兼容性和 Problem 校验。
-- [Python SDK](sdks/python/README.md)：Python 3.12 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN 与身份上下文公共 API，Descriptor JWS 签名/验签和 Problem 能力。
-- [TypeScript SDK](sdks/typescript/README.md)：Node.js 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN 与身份上下文公共 API，Descriptor JWS 签名/验签和 Problem 能力；当前不包含 Web 运行时。
+- [契约工具](contract/README.md)：从 Wire 机器块生成 catalog、47 份 closed schema、局部 OpenAPI 和九份向量，并提供 JCS/digest、RegistrationFacts、Manifest、Principal/Execution/ActorAssertion/Delegation、Context/Scope/RequestBinding、Replay/Nonce、AsyncContextRecord、Descriptor JWS、兼容性和 Problem 校验。
+- [Python SDK](sdks/python/README.md)：Python 3.12 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力。
+- [TypeScript SDK](sdks/typescript/README.md)：Node.js 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力；当前不包含 Web 运行时。
 - [L0 conformance](conformance/README.md)：按 catalog source/operation 路由，比较 Python、TypeScript 与 source expected 三方结果，并验证 wheel、sdist 和 npm tarball 的内容及隔离安装。
-- [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts、S02 初始全集与 S03 身份上下文补齐、无数据迁移的前提和未覆盖边界。
+- [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts、S02、S03 与 S04 初始全集补齐、无数据迁移的前提和未覆盖边界。
 
-当前 catalog identity 为 `sha256:831eecf2517f62e1b90554c643192bb4b173d40f27e1e864912bf3e7bb53cbf5`，catalog 文件 SHA-256 为 `sha256:1ddbe938a7a4c109c3bf66cf3827aea906af09ef07ed4124fac7e65a86686277`，OpenAPI SHA-256 为 `sha256:b25f55c62e5e9db8f3be98cf7163c89b2c55eed35dfa2ed267b69f66b590812c`。
+当前 Wire source SHA-256 为 `sha256:cc2db996403231f4e4c1dc6696dd05a7f06f8c46a50a0407b5d5923c2e2f0dc0`，catalog identity 为 `sha256:ddcdaf7848ad99152e7e1106422c8fdb2ee24ac3bb9b5c17640b698721fff596`，catalog 文件 SHA-256 为 `sha256:3a83230d562e66b1904eacc0f4cd17ae224a8ef31cb37c6cf7286e8fede5d9c4`，OpenAPI SHA-256 为 `sha256:a5d277ca2044f6c185b4cdf805626380dee5bb68ad0b1644ae09e2a48119dd37`，S04 向量文件 SHA-256 为 `sha256:f39e36abf1e2a405d51eff8b7ca161269cc82ba2ef63d93d82f3026d0b261ab8`。
 
-按当前机器源复算，八份向量合计 337 条，包含 82 accepted 和 255 rejected。历史六文件保持 170 条（41/129），其中 RegistrationFacts 为 25 条（7/18）；S02 Manifest/Resource/Action/URN 为 103 条（27/76）；S03 身份上下文为 64 条（14/50）。S03 覆盖稳定 `principal_digest`、完整 `execution_context_digest`、Principal/Execution/ActorContext 闭合投影、ActorAssertion body-only 签名与验签后 reference 单向合成、ExternalSubject、DelegationGrant proof（public key、signer principal、实际 signer workload）与 root→leaf 结构衰减/撤销；非根 child 的每个 proof workload 必须等于父 grant 的 delegate_workload_id。session、delegation 和角色变化不能改变 principal；issuer、实际 key thumbprint、assertion digest/reference 任一错绑、原始凭证或重复身份副本、委托扩权、断链和 digest 错配均拒绝。Manifest 校验继续固定 module namespace 与事件同域、EventSchema 属性位置和 full-segment 文法、严格三位毫秒 UTC、reader minor/feature 兼容、Foundation action 最低风险、重复签名 `kid`、可选/重复 key thumbprint 和 Hook 冲突；JWS header 仅接受已注册 `crit:["b64"]` 与 `b64:true`，拒绝 `b64:false` 和未知 crit。RegistrationFacts 的 Manifest 四态均可读取，只有 Manifest/workload 双方 ACTIVE 可执行；workload 三态不变。三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并执行历史回归、全部 103 条 Manifest 与全部 64 条身份向量。以上范围只证明所记录契约与制品的 L0 行为，不构成真实服务、生产互操作或准入证明。
+按当前机器源复算，九份向量合计 383 条，包含 97 accepted 和 286 rejected。历史六文件保持 337 条（82/255）；S02 Manifest/Resource/Action/URN 为 103 条（27/76）；S03 身份上下文为 64 条（14/50）；S04 调用绑定为 46 条（15/31）。S04 新增 `ContextEnvelope`、`AuthorizationScope`、`ResourceFacts`、`ActionInvocation`、`RequestBinding`、`SemanticHeaders`、`HTTPBody`、`ReplayRecord`、`NonceRecord` 与 `AsyncContextRecord`，复用 S03 `FieldProjection`。大对象不复制身份或原始凭证；scope/action/resource/operation/payload/完整 ResourceFacts 与请求原始字节逐项绑定，派生的 `scope_digest` 不进入线对象。ContextEnvelope 与 AsyncContextRecord 通过注入 trust view 执行真实 Ed25519 JWS 验签；Replay owner 固定为 `(iss,aud,jti)`，Nonce owner 固定为 `(purpose,nonce)`，`LOCAL_READ` 必须消费 jti。`InMemoryReplayStore`/`InMemoryNonceStore` 只是本片 test adapter，不证明持久、跨实例或重启防重放。
 
-当前未发布正式版本。Python 和 TypeScript 命令构建的是本地产物，TypeScript 包仍标记为 `private`。Envelope/AuthorizationScope/Policy/Trust/Fence/HTTP 实装、真实 IdP/Foundation/RegistrationFacts/Fence/Core、生产 TrustBundle/bootstrap 与真实密钥管理、当前身份/委托撤销存储、`registration_revision` 首次分配值及并发/恢复分配规则、生产消费者、完整 L2/L3、生产部署、安全、性能、灾备、供应链发布、生产准入和 GA 均为 **UNCOVERED**。S03 的 `PolicyExpr`/`DataScope` 约束只接受 null，完整缩权语义留给 S05；独立 `SERVER_SESSION` principal 形态也未在本片提供。
+S03 继续覆盖稳定 `principal_digest`、完整 `execution_context_digest`、ActorAssertion 验签后 reference 单向合成、ExternalSubject 与 DelegationGrant root→leaf 结构衰减；session、delegation 和角色变化不能改变 principal，issuer、实际 key thumbprint、assertion digest/reference 错绑和委托扩权、断链均拒绝。S02 继续固定 Manifest namespace/event/风险/审批边界，T01 继续固定 Manifest 四态与只有双方 ACTIVE 可执行。以上范围只证明当前契约、双语言公共消费者和三个隔离安装制品的 L0 行为，不构成真实服务、生产互操作或准入证明。
+
+当前未发布正式版本。Python 和 TypeScript 命令构建的是本地产物，TypeScript 包仍标记为 `private`。真实 ContextEnvelope/AsyncRecord JWS 验签已实现，但生产 TrustBundle/bootstrap、当前 workload key/registration 状态、Policy/Trust/Fence/Approval、生产 HTTP/MCP/WebSocket、真实 IdP/Foundation/Core、持久 Replay/Nonce 及其跨实例与灾备语义、`registration_revision` 首次分配值及并发/恢复分配规则、完整 L2/L3、部署、安全、性能、供应链发布、生产准入和 GA 仍为 **UNCOVERED**。DataScope 与 `PolicyExpr` 仍只接受 null，完整缩权语义留给 S05；独立 `SERVER_SESSION` principal 形态也未在本片提供。
 
 ## 工具链与安装
 
@@ -67,9 +69,9 @@ uv run --project contract --frozen foundation-contract validate --catalog contra
 uv run --project contract --frozen pytest contract/tests
 ```
 
-Wire Markdown 机器块是唯一机器输入；`contract/generated` 和 Wire 中标记包围的生成片段均由生成器维护。`--check` 检测 source/artifact drift、漏文件和手改，不写回。Workload 与 RegistrationFacts canonical bytes/digest、四态读取和仅 ACTIVE 执行、RFC 8785、重复键、domain separator、版本/feature 和 Problem 的正负语义测试均由该项目执行，`scripts/check_docs.py` 不再维护另一套近似实现。
+Wire Markdown 机器块是唯一机器输入；`contract/generated` 和 Wire 中标记包围的生成片段均由生成器维护。`--check` 检测 source/artifact drift、漏文件和手改，不写回。Workload 与 RegistrationFacts canonical bytes/digest、四态读取和仅 ACTIVE 执行、RFC 8785、重复键、domain separator、版本/feature、S04 scope/request/async/replay/nonce 和 Problem 的正负语义测试均由该项目执行，`scripts/check_docs.py` 不再维护另一套近似实现。
 
-局部 OpenAPI 包含 37 个本片与历史 components，以及 Manifest 提交/读取和 Workload Registration 的四条实际路径。全部 components 通过标准 Draft 2020-12 metaschema 校验，且均不保留 `$id`；含非空 fragment 的 `$id` 或非法 component schema 会由 conformance 拒绝。第 10 章其余 API、HTTP 行为、真实服务以及 Envelope/Policy/Trust/Fence 组件仍未实现，不能当作完整 Foundation API。
+局部 OpenAPI 包含 47 个本片与历史 components，以及 Manifest 提交/读取和 Workload Registration 的四条实际路径。全部 components 通过标准 Draft 2020-12 metaschema 校验，且均不保留 `$id`；含非空 fragment 的 `$id` 或非法 component schema 会由 conformance 拒绝。Context Envelope 等 S04 对象只有语言中立 schema 和 SDK 本地校验，没有生产 HTTP/MCP/WebSocket 路径；第 10 章其余 API、真实服务以及 Policy/Trust/Fence 组件仍未实现，不能当作完整 Foundation API。
 
 ## Python SDK 验证与构建
 
@@ -80,6 +82,7 @@ uv run --project sdks/python --frozen pytest sdks/python/tests
 uv run --project sdks/python --frozen python sdks/python/examples/registration-facts.py
 uv run --project sdks/python --frozen python sdks/python/examples/manifest.py
 uv run --project sdks/python --frozen python sdks/python/examples/identity-context.py
+uv run --project sdks/python --frozen python sdks/python/examples/context-envelope.py
 uv build --project sdks/python --out-dir "$(mktemp -d)"
 ```
 
@@ -96,6 +99,7 @@ npm run build --prefix sdks/typescript
 node sdks/typescript/examples/registration-facts.mjs
 node sdks/typescript/examples/manifest.mjs
 node sdks/typescript/examples/identity-context.mjs
+node sdks/typescript/examples/context-envelope.mjs
 node sdks/typescript/scripts/check-package.mjs
 ```
 
@@ -110,7 +114,7 @@ bash conformance/run-l0.sh
 bash conformance/check-isolation.sh
 ```
 
-两个入口默认在操作系统临时目录重新构建三种制品。L0 执行当前 337 条向量（82/255），其中历史 170 条、RegistrationFacts 25 条、Manifest 103 条、身份上下文 64 条；三个隔离消费者分别执行历史回归、全部 Manifest 与全部身份上下文向量。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；详细路由、报告和显式制品参数见 [conformance/README.md](conformance/README.md)。
+两个入口默认在操作系统临时目录重新构建三种制品。L0 执行当前 383 条向量（97/286），其中历史 337 条、S04 调用绑定 46 条；三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并执行双语言公共入口可运行的当前 catalog 向量。最终制品级计数、逐向量结果和报告哈希以本 PR 的实际 conformance 证据为准。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；详细路由、报告和显式制品参数见 [conformance/README.md](conformance/README.md)。
 
 CI 对上述 docs、contract、Python、TypeScript 和 conformance 五类检查分别提供真实信号。五类检查全绿和非作者独立审查是项目合并约定，不代表 GitHub branch protection 已配置，平台边界见 [docs/governance.md](docs/governance.md)。
 
@@ -120,7 +124,7 @@ CI 对上述 docs、contract、Python、TypeScript 和 conformance 五类检查�
 2. 并行实现最小 Foundation Core 与生产 SDK，并完成真实组件联合验证。
 3. 在兼容矩阵明确后发布 Core 和 SDK，再接入业务模块。
 
-上述均为后续工程事项；S03 局部 L0 结果不得外推为 FC-ALL、FS-00、FP-00、Core/SDK GA、完整协议互操作、真实 IdP/TrustBundle、安全、性能或灾备结论。
+上述均为后续工程事项；S04 局部 L0 结果不得外推为 FC-ALL、FS-00、FP-00、Core/SDK GA、完整协议互操作、真实 IdP/TrustBundle、安全、性能或灾备结论。
 
 ## 贡献
 
