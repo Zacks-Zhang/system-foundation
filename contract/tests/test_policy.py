@@ -10,15 +10,19 @@ from foundation_contract.jsonio import canonicalize
 from foundation_contract.policy import (
     attenuate_data_scope,
     compile_data_scope,
+    compile_policy_bundle,
     compile_policy_fragment,
     data_scope_digest,
     evaluate_policy_expr,
     normalize_policy_expr,
     policy_composition_material,
+    policy_expr_digest,
+    policy_fragment_digest,
     policy_rbac_inputs_material,
     policy_source_material,
     resolve_data_scope,
     rbac_input_digest,
+    run_policy_operation,
     validate_data_scope,
     validate_delegation_constraints,
     validate_hook_expression,
@@ -61,12 +65,23 @@ def expr(op: str, *args: dict) -> dict:
     return {"op": op, "args": list(args)}
 
 
-def data_scope(expression: dict, *, revision: str = "1") -> dict:
+def data_scope(
+    expression: dict,
+    *,
+    revision: str = "1",
+    required_features: list[str] | None = None,
+) -> dict:
+    if required_features is None:
+        required_features = []
+        if "RESOURCE_ATTRIBUTE" in json.dumps(expression):
+            required_features.append("resource-attributes-v1")
+        if "RESOURCE_INSTANCE" in json.dumps(expression):
+            required_features.append("resource-instance-digest-v1")
     body = {
         "scope_id": "scope-one",
         "resource_type": RESOURCE,
         "expression": expression,
-        "required_features": ["resource-attributes-v1"],
+        "required_features": required_features,
         "attribute_schema_digest": D1,
         "policy_revision": revision,
     }
@@ -161,14 +176,43 @@ def test_policy_expr_rejects_unknown_noncanonical_and_type_errors() -> None:
     unsorted = sorted([left, right], key=canonicalize)[::-1]
     with pytest.raises(ContractError):
         validate_policy_expr(expr("AND", *unsorted))
+    assert run_policy_operation(
+        "policy_expr_validate", expr("AND", *unsorted)
+    )["error_code"] == "invalid_request"
     with pytest.raises(ContractError):
         validate_policy_expr(expr("AND", left, left))
+    assert run_policy_operation(
+        "policy_expr_validate", expr("AND", left, left)
+    )["error_code"] == "invalid_request"
     with pytest.raises(ContractError):
         evaluate_policy_expr(
             expr("EQ", attr("RESOURCE_ATTRIBUTE", "missing"), lit("STRING", "x")),
             ENV,
             resource_attribute_types={"missing": "STRING"},
         )
+
+
+def test_string_set_uses_complete_element_jcs_order_before_digest() -> None:
+    value = expr("IN", attr("ACTOR", "user_id"), lit("STRING_SET", ["Z", "\n"]))
+    reordered = expr("IN", attr("ACTOR", "user_id"), lit("STRING_SET", ["\n", "Z"]))
+    assert normalize_policy_expr(value) == value
+    assert validate_policy_expr(value) == value
+    assert validate_policy_expr(reordered) == value
+    assert normalize_policy_expr(reordered) == value
+    assert policy_expr_digest(value) == policy_expr_digest(reordered)
+    result = run_policy_operation("policy_expr_validate", reordered)
+    assert result["accepted"] is True
+    assert result["canonical_hex"] == canonicalize(value).hex()
+
+    scope = data_scope(
+        expr("IN", attr("TENANT", "tenant_id"), lit("STRING_SET", ["Z", "\n"]))
+    )
+    reordered_scope = copy.deepcopy(scope)
+    reordered_scope["expression"]["args"][1]["value"] = ["\n", "Z"]
+    assert validate_data_scope(reordered_scope) == scope
+    result = run_policy_operation("data_scope_validate", reordered_scope)
+    assert result["accepted"] is True
+    assert result["canonical_hex"] == canonicalize(scope).hex()
 
 
 def test_policy_expr_budget_boundaries() -> None:
@@ -229,6 +273,35 @@ def test_data_scope_is_compiled_before_any_executor_call() -> None:
             executor=execute,
         )
     assert calls == []
+
+
+@pytest.mark.parametrize(
+    ("expression", "expected", "irrelevant"),
+    [
+        (expr("EQ", attr("TENANT", "tenant_id"), lit("STRING", "acme")), [], "resource-attributes-v1"),
+        (
+            expr("EQ", attr("RESOURCE_ATTRIBUTE", "owner_id"), lit("STRING", "u1")),
+            ["resource-attributes-v1"],
+            "approval-grant-v1",
+        ),
+        (
+            expr("EQ", attr("RESOURCE_INSTANCE", "digest"), lit("STRING", D1)),
+            ["resource-instance-digest-v1"],
+            "resource-attributes-v1",
+        ),
+    ],
+)
+def test_data_scope_required_features_are_derived_exactly(
+    expression: dict, expected: list[str], irrelevant: str
+) -> None:
+    attribute_types = {"owner_id": "STRING"} if "RESOURCE_ATTRIBUTE" in json.dumps(expression) else {}
+    assert validate_data_scope(
+        data_scope(expression), resource_attribute_types=attribute_types
+    )["required_features"] == expected
+    mismatched = data_scope(expression, required_features=[irrelevant])
+    with pytest.raises(ContractError) as caught:
+        validate_data_scope(mismatched, resource_attribute_types=attribute_types)
+    assert caught.value.error_code == "integrity_error"
 
 
 def test_data_scope_attenuation_requires_direct_parent_member() -> None:
@@ -333,11 +406,108 @@ def test_hook_and_delegation_and_authorization_accept_s05_non_null_paths() -> No
         validate_delegation_constraints(full, None, scope["scope_digest"])
 
 
+def test_policy_fragment_digest_is_a_closed_dispatcher_operation() -> None:
+    fragment = compile_policy_fragment(
+        scope=SCOPE,
+        policy_revision="1",
+        role_definitions=[role(SCOPE)],
+        role_bindings=[binding(SCOPE)],
+        effective_now="2026-11-25T00:00:00.000Z",
+    ).value
+    result = run_policy_operation("policy_fragment_digest", fragment)
+    assert result["accepted"] is True
+    assert result["canonical_hex"] == canonicalize(fragment).hex()
+    assert result["digest"] == policy_fragment_digest(fragment)
+    with_extra = copy.deepcopy(fragment)
+    with_extra["unknown"] = True
+    assert run_policy_operation("policy_fragment_digest", with_extra)["error_code"] == "invalid_request"
+    duplicate = copy.deepcopy(fragment)
+    duplicate["rules"].append(copy.deepcopy(duplicate["rules"][0]))
+    assert run_policy_operation("policy_fragment_digest", duplicate)["error_code"] == "invalid_request"
+
+
+def test_policy_bundle_compile_input_closes_resource_type_and_attribute_type_fields() -> None:
+    policy_document = json.loads((GENERATED / "vectors/policy.json").read_bytes())
+    vector = next(
+        item for item in policy_document["vectors"]
+        if item["vector_id"] == "policy.bundle.accept.compile"
+    )
+    payload = copy.deepcopy(vector["input"]["value"])
+    payload["resource_attribute_types"] = [RESOURCE]
+    payload["resource_attribute_type_map"] = {}
+    assert compile_policy_bundle(payload).value["schema"] == "omni.foundation.policy-bundle.v1"
+    for invalid_resource_types in (
+        None,
+        {},
+        RESOURCE,
+        [RESOURCE, RESOURCE],
+    ):
+        mutated = copy.deepcopy(payload)
+        mutated["resource_attribute_types"] = invalid_resource_types
+        with pytest.raises(ContractError) as caught:
+            compile_policy_bundle(mutated)
+        assert caught.value.error_code == "invalid_request"
+    unknown_resource_type = copy.deepcopy(payload)
+    unknown_resource_type["resource_attribute_types"] = [
+        "urn:omni:resource:acme.report:unknown"
+    ]
+    with pytest.raises(ContractError) as caught:
+        compile_policy_bundle(unknown_resource_type)
+    assert caught.value.error_code == "integrity_error"
+    for invalid_type_map in (
+        None,
+        "owner_id",
+        ["owner_id"],
+        {"owner_id": "UNKNOWN"},
+        {"Owner_id": "STRING"},
+    ):
+        mutated = copy.deepcopy(payload)
+        mutated["resource_attribute_type_map"] = invalid_type_map
+        with pytest.raises(ContractError) as caught:
+            compile_policy_bundle(mutated)
+        assert caught.value.error_code == "invalid_request"
+    for missing_field in ("resource_attribute_types", "resource_attribute_type_map"):
+        mutated = copy.deepcopy(payload)
+        mutated.pop(missing_field)
+        with pytest.raises(ContractError) as caught:
+            compile_policy_bundle(mutated)
+        assert caught.value.error_code == "invalid_request"
+    extra_input_field = copy.deepcopy(payload)
+    extra_input_field["unexpected"] = True
+    with pytest.raises(ContractError) as caught:
+        compile_policy_bundle(extra_input_field)
+    assert caught.value.error_code == "invalid_request"
+    missing_resource_type = copy.deepcopy(payload)
+    missing_resource_type["resource_attribute_types"] = []
+    with pytest.raises(ContractError) as caught:
+        compile_policy_bundle(missing_resource_type)
+    assert caught.value.error_code == "integrity_error"
+    extra_resource_type = copy.deepcopy(payload)
+    extra_resource_type["resource_attribute_types"].append(
+        "urn:omni:resource:acme.report:audit"
+    )
+    with pytest.raises(ContractError) as caught:
+        compile_policy_bundle(extra_resource_type)
+    assert caught.value.error_code == "integrity_error"
+    extra_attribute_type = copy.deepcopy(payload)
+    extra_attribute_type["resource_attribute_type_map"] = {"owner_id": "STRING"}
+    with pytest.raises(ContractError) as caught:
+        compile_policy_bundle(extra_attribute_type)
+    assert caught.value.error_code == "integrity_error"
+    missing_attribute_type = copy.deepcopy(payload)
+    missing_attribute_type["fragments"][0]["rules"][0]["conditions"] = expr(
+        "EQ", attr("RESOURCE_ATTRIBUTE", "owner_id"), lit("STRING", "u1")
+    )
+    with pytest.raises(ContractError) as caught:
+        compile_policy_bundle(missing_attribute_type)
+    assert caught.value.error_code == "integrity_error"
+
+
 def test_generated_policy_schema_and_vector_inventory() -> None:
     catalog = json.loads((CATALOG).read_bytes())
     names = {
         "DataScope", "PolicyScope", "PolicyDependency", "PolicyFragment", "PolicyRule",
-        "PolicyBundle", "RolePermission", "RoleDefinition", "RoleBinding", "PolicyHead",
+        "PolicyBundle", "PolicyCompileInput", "RolePermission", "RoleDefinition", "RoleBinding", "PolicyHead",
         "PolicyExpr", "PolicySource", "PolicyComposition", "PolicyRBACInput", "PolicyRBACInputs",
     }
     titles = {
@@ -345,7 +515,20 @@ def test_generated_policy_schema_and_vector_inventory() -> None:
         for path in (GENERATED / "json-schema").glob("*.json")
     }
     assert names <= titles
+    compile_schema = json.loads(
+        (GENERATED / "json-schema/policy-compile-input.json").read_bytes()
+    )
+    assert compile_schema["additionalProperties"] is False
+    assert compile_schema["properties"]["resource_attribute_types"]["type"] == "array"
+    assert compile_schema["properties"]["resource_attribute_types"]["items"] == {
+        "$ref": "#/$defs/resource_urn"
+    }
+    assert compile_schema["$defs"]["resource_urn"]["pattern"].startswith(
+        "^(?!.*[\\r\\n])urn:omni:resource:"
+    )
+    assert compile_schema["properties"]["resource_attribute_type_map"]["type"] == "object"
+    assert compile_schema["properties"]["resource_attribute_type_map"]["x-bounded-map"] is True
     policy_document = json.loads((GENERATED / "vectors/policy.json").read_bytes())
-    assert len(policy_document["vectors"]) == 76
-    assert sum(vector["expected"]["accepted"] for vector in policy_document["vectors"]) == 25
-    assert sum(not vector["expected"]["accepted"] for vector in policy_document["vectors"]) == 51
+    assert len(policy_document["vectors"]) == 92
+    assert sum(vector["expected"]["accepted"] for vector in policy_document["vectors"]) == 32
+    assert sum(not vector["expected"]["accepted"] for vector in policy_document["vectors"]) == 60

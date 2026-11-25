@@ -21,6 +21,7 @@ import {
   evaluatePolicyExpr,
   normalizePolicyExpr,
   policyCompositionMaterial,
+  policyExprDigest,
   policyFragmentDigest,
   policyRbacInputsMaterial,
   policyRbacInputsDigest,
@@ -116,12 +117,16 @@ function callerExpression() {
   };
 }
 
-function dataScope(expressionValue = tenantExpression(), scopeId = "scope-tenant") {
+function dataScope(
+  expressionValue = tenantExpression(),
+  scopeId = "scope-tenant",
+  requiredFeatures = [],
+) {
   const body = {
     scope_id: scopeId,
     resource_type: RESOURCE_TYPE,
     expression: expressionValue,
-    required_features: [],
+    required_features: requiredFeatures,
     attribute_schema_digest: ZERO_DIGEST,
     policy_revision: "7",
   };
@@ -166,7 +171,7 @@ function directRule(effect, sourceScope) {
   };
 }
 
-function policyBundle(effects) {
+function policyCompilePayload(effects) {
   const scopes = [scope("GLOBAL"), scope("TENANT"), scope("CALLER")];
   const fragments = scopes.map((sourceScope, index) => ({
     scope: sourceScope,
@@ -194,7 +199,7 @@ function policyBundle(effects) {
     valid_until: "2024-01-01T00:05:00.000Z",
     max_stale_ms: 300000,
   };
-  return compilePolicyBundle({
+  return {
     schema: "omni.foundation.policy-compile-input.v1",
     contract_version: "1.0",
     bundle_id: "bundle-caller",
@@ -214,9 +219,14 @@ function policyBundle(effects) {
     manifest_actions: {
       [ACTION]: authorizationVector.input.effective_action.manifest_digest,
     },
-    resource_attribute_types: {},
+    resource_attribute_types: [RESOURCE_TYPE],
+    resource_attribute_type_map: {},
     content_signatures: [DUMMY_SIGNATURE],
-  }).value;
+  };
+}
+
+function policyBundle(effects) {
+  return compilePolicyBundle(policyCompilePayload(effects)).value;
 }
 
 function refreshBundleContentDigest(bundle) {
@@ -335,8 +345,72 @@ test("PolicyScope and PolicyExpr enforce exact variants and fail closed", () => 
   );
 });
 
+test("STRING_SET is normalized before digest while AND and OR ordering stay strict", () => {
+  const stringSetExpression = (values) => ({
+    op: "CONTAINS",
+    args: [
+      { kind: "LITERAL", type: "STRING_SET", value: values },
+      { kind: "LITERAL", type: "STRING", value: "Z" },
+    ],
+  });
+  const cases = [
+    { canonical: ["Z", "\n"], input: ["\n", "Z"] },
+    { canonical: ["Z", "\\n"], input: ["\\n", "Z"] },
+    { canonical: ["a-z", "a_z", "ab"], input: ["ab", "a_z", "a-z"] },
+    { canonical: ["é", "\uE000", "😀"], input: ["😀", "\uE000", "é"] },
+  ];
+  for (const item of cases) {
+    const canonical = normalizePolicyExpr(stringSetExpression(item.canonical));
+    const reversed = normalizePolicyExpr(stringSetExpression(item.input));
+    assert.deepEqual(canonical.args[0].value, item.canonical);
+    assert.deepEqual(reversed, canonical);
+    assert.equal(policyExprDigest(stringSetExpression(item.input)), policyExprDigest(stringSetExpression(item.canonical)));
+    const result = runPolicyOperation("policy_expr_validate", stringSetExpression(item.input));
+    assert.equal(result.accepted, true);
+    assert.equal(result.canonical_hex, canonicalHex(canonical));
+
+    const dataScopeExpression = (values) => ({
+      op: "IN",
+      args: [
+        { kind: "ATTR", source: "CALLER", name: "caller_id" },
+        { kind: "LITERAL", type: "STRING_SET", value: values },
+      ],
+    });
+    const canonicalScope = dataScope(dataScopeExpression(item.canonical), "scope-string-set");
+    const reorderedScope = dataScope(dataScopeExpression(item.input), "scope-string-set");
+    reorderedScope.scope_digest = canonicalScope.scope_digest;
+    const dataScopeResult = runPolicyOperation("data_scope_digest", reorderedScope);
+    assert.equal(dataScopeResult.accepted, true);
+    assert.equal(dataScopeResult.digest, canonicalScope.scope_digest);
+    assert.equal(dataScopeResult.canonical_hex, canonicalHex(canonicalScope));
+  }
+
+  const left = {
+    op: "CONTAINS",
+    args: [
+      { kind: "LITERAL", type: "STRING_SET", value: ["\n", "Z"] },
+      { kind: "LITERAL", type: "STRING", value: "Z" },
+    ],
+  };
+  const right = tenantExpression();
+  for (const op of ["AND", "OR"]) {
+    const canonical = normalizePolicyExpr({ op, args: [left, right] });
+    assert.doesNotThrow(() => validatePolicyExpr(canonical));
+    const unsorted = { op, args: [...canonical.args].reverse() };
+    assert.throws(
+      () => validatePolicyExpr(unsorted),
+      (error) => error.error_code === "invalid_request",
+    );
+    const duplicate = { op, args: [normalizePolicyExpr(left), left] };
+    assert.throws(
+      () => validatePolicyExpr(duplicate),
+      (error) => error.error_code === "invalid_request",
+    );
+  }
+});
+
 test("all language-neutral Policy vectors execute through the public API", () => {
-  assert.equal(policyVectors.vectors.length, 76);
+  assert.equal(policyVectors.vectors.length, 92);
   for (const vector of policyVectors.vectors) {
     const result = runPolicyOperation(vector.operation, vector.input.value);
     assert.deepEqual(Object.keys(result).sort(), ["accepted", "canonical_hex", "digest", "error_code"]);
@@ -410,6 +484,142 @@ test("PolicyBundle recomputes source, feature, manifest, and RBAC provenance", (
   assert.throws(
     () => validatePolicyBundle(bundle, { rbacInputs: rbacInputs.slice(0, -1) }),
     (error) => error.error_code === "integrity_error",
+  );
+});
+
+test("PolicyBundle compile separates resource type coverage from attribute types", () => {
+  const payload = policyCompilePayload(["ALLOW", "ALLOW", "ALLOW"]);
+  assert.doesNotThrow(() => compilePolicyBundle(payload));
+  assert.equal(runPolicyOperation("policy_bundle_compile", payload).accepted, true);
+
+  const unorderedPayload = structuredClone(payload);
+  const unorderedFragment = unorderedPayload.fragments[0];
+  const secondAction = "urn:omni:action:acme.report:list";
+  const secondResourceType = "urn:omni:resource:acme.report:audit";
+  const secondDescriptor = structuredClone(unorderedFragment.effective_actions[0]);
+  secondDescriptor.action = secondAction;
+  secondDescriptor.resource_type = secondResourceType;
+  delete secondDescriptor.action_descriptor_digest;
+  secondDescriptor.action_descriptor_digest = domainDigest(
+    generatedCatalog.effective_action_digest_domain,
+    secondDescriptor,
+  );
+  unorderedFragment.effective_actions.push(secondDescriptor);
+  unorderedPayload.manifest_actions[secondAction] = secondDescriptor.manifest_digest;
+  const secondRule = structuredClone(unorderedFragment.rules[0]);
+  secondRule.rule_id = "rule-global-list";
+  secondRule.actions = [secondAction];
+  secondRule.resource_types = [secondResourceType];
+  delete secondRule.source_digest;
+  secondRule.source_digest = policySourceMaterial({
+    scope: secondRule.source_scope,
+    sourceKind: "DIRECT",
+    directRule: secondRule,
+  }).digest;
+  unorderedFragment.rules.push(secondRule);
+  unorderedPayload.policy_dependencies[0].digest = policyFragmentDigest(unorderedFragment);
+  unorderedPayload.resource_attribute_types = [RESOURCE_TYPE, secondResourceType];
+  assert.doesNotThrow(() => compilePolicyBundle(unorderedPayload));
+
+  const legacyPayload = structuredClone(payload);
+  legacyPayload.resource_attribute_types = { owner_id: "STRING" };
+  delete legacyPayload.resource_attribute_type_map;
+  assert.deepEqual(
+    runPolicyOperation("policy_bundle_compile", legacyPayload),
+    { accepted: false, error_code: "invalid_request", canonical_hex: null, digest: null },
+  );
+
+  const invalidRequests = [
+    { ...structuredClone(payload), resource_attribute_types: null },
+    { ...structuredClone(payload), resource_attribute_types: {} },
+    { ...structuredClone(payload), resource_attribute_types: RESOURCE_TYPE },
+    { ...structuredClone(payload), resource_attribute_types: [RESOURCE_TYPE, RESOURCE_TYPE] },
+    { ...structuredClone(payload), resource_attribute_types: ["not-a-resource-urn"] },
+    { ...structuredClone(payload), resource_attribute_type_map: null },
+    { ...structuredClone(payload), resource_attribute_type_map: [] },
+    { ...structuredClone(payload), resource_attribute_type_map: "STRING" },
+    { ...structuredClone(payload), resource_attribute_type_map: { BadName: "STRING" } },
+    { ...structuredClone(payload), resource_attribute_type_map: { owner_id: "UNKNOWN" } },
+    { ...structuredClone(payload), extra_compile_field: true },
+  ];
+  for (const invalid of invalidRequests) {
+    assert.throws(
+      () => compilePolicyBundle(invalid),
+      (error) => error.error_code === "invalid_request",
+    );
+  }
+
+  for (const resourceTypes of [
+    [],
+    ["urn:omni:resource:other.team:document"],
+  ]) {
+    assert.throws(
+      () => compilePolicyBundle({ ...structuredClone(payload), resource_attribute_types: resourceTypes }),
+      (error) => error.error_code === "integrity_error",
+    );
+  }
+  assert.throws(
+    () => compilePolicyBundle({
+      ...structuredClone(payload),
+      resource_attribute_type_map: { owner_id: "STRING" },
+    }),
+    (error) => error.error_code === "integrity_error",
+  );
+
+  const resourceAttributePayload = structuredClone(payload);
+  const fragment = resourceAttributePayload.fragments[0];
+  const rule = fragment.rules[0];
+  rule.conditions = {
+    op: "EQ",
+    args: [
+      { kind: "ATTR", source: "RESOURCE_ATTRIBUTE", name: "owner_id" },
+      { kind: "LITERAL", type: "STRING", value: "user-doc" },
+    ],
+  };
+  rule.required_features = ["policy-ast-v1", "resource-attributes-v1"];
+  delete rule.source_digest;
+  rule.source_digest = policySourceMaterial({
+    scope: fragment.scope,
+    sourceKind: "DIRECT",
+    directRule: rule,
+  }).digest;
+  resourceAttributePayload.policy_dependencies[0].digest = policyFragmentDigest(fragment);
+  resourceAttributePayload.resource_attribute_type_map = { owner_id: "STRING" };
+  assert.doesNotThrow(() => compilePolicyBundle(resourceAttributePayload));
+  assert.throws(
+    () => compilePolicyBundle({
+      ...structuredClone(resourceAttributePayload),
+      resource_attribute_type_map: {},
+    }),
+    (error) => error.error_code === "integrity_error",
+  );
+});
+
+test("policy_fragment_digest is exposed through the closed operation dispatcher", () => {
+  const compileVector = policyVectors.vectors.find(
+    (vector) => vector.operation === "policy_bundle_compile" && vector.expected.accepted,
+  );
+  const fragment = compileVector.input.value.fragments[0];
+  const dependency = compileVector.input.value.policy_dependencies[0];
+  const result = runPolicyOperation("policy_fragment_digest", fragment);
+  assert.equal(result.accepted, true);
+  assert.equal(result.error_code, null);
+  assert.equal(result.digest, dependency.digest);
+  assert.equal(result.digest, policyFragmentDigest(fragment));
+  assert.match(result.canonical_hex, /^[0-9a-f]+$/);
+
+  const conflicting = structuredClone(fragment);
+  const duplicate = structuredClone(conflicting.rules[0]);
+  duplicate.effect = duplicate.effect === "ALLOW" ? "DENY" : "ALLOW";
+  conflicting.rules.push(duplicate);
+  assert.deepEqual(
+    runPolicyOperation("policy_fragment_digest", conflicting),
+    { accepted: false, error_code: "invalid_request", canonical_hex: null, digest: null },
+  );
+  const extra = { ...structuredClone(fragment), extra: true };
+  assert.deepEqual(
+    runPolicyOperation("policy_fragment_digest", extra),
+    { accepted: false, error_code: "invalid_request", canonical_hex: null, digest: null },
   );
 });
 
@@ -504,6 +714,90 @@ test("DataScope compiles before any executor can run", () => {
       operations: ["list"],
     }),
     { accepted: false, error_code: "invalid_request", canonical_hex: null, digest: null },
+  );
+});
+
+test("DataScope required_features exactly match its expression source and operator closure", () => {
+  const resourceAttributeExpression = {
+    op: "EQ",
+    args: [
+      { kind: "ATTR", source: "RESOURCE_ATTRIBUTE", name: "owner_id" },
+      { kind: "LITERAL", type: "STRING", value: "user-doc" },
+    ],
+  };
+  const resourceInstanceExpression = {
+    op: "EQ",
+    args: [
+      { kind: "ATTR", source: "RESOURCE_INSTANCE", name: "digest" },
+      { kind: "LITERAL", type: "STRING", value: "sha256:" + "1".repeat(64) },
+    ],
+  };
+  const resourceAttributeTypes = { owner_id: "STRING" };
+  const attributeScope = dataScope(
+    resourceAttributeExpression,
+    "scope-attribute",
+    ["resource-attributes-v1"],
+  );
+  assert.doesNotThrow(() => validateDataScope(attributeScope, { resourceAttributeTypes }));
+
+  for (const declaredFeatures of [[], ["approval-grant-v1"], ["resource-instance-digest-v1"]]) {
+    const mismatched = dataScope(
+      resourceAttributeExpression,
+      "scope-mismatched",
+      declaredFeatures,
+    );
+    assert.throws(
+      () => validateDataScope(mismatched, { resourceAttributeTypes }),
+      (error) => error.error_code === "integrity_error",
+      declaredFeatures.join(","),
+    );
+  }
+
+  const instanceScope = dataScope(
+    resourceInstanceExpression,
+    "scope-instance",
+    ["resource-instance-digest-v1"],
+  );
+  assert.doesNotThrow(() => validateDataScope(instanceScope));
+
+  const combinedExpression = normalizePolicyExpr({
+    op: "AND",
+    args: [resourceAttributeExpression, resourceInstanceExpression],
+  }, resourceAttributeTypes);
+  const combinedScope = dataScope(
+    combinedExpression,
+    "scope-combined",
+    ["resource-attributes-v1", "resource-instance-digest-v1"],
+  );
+  assert.doesNotThrow(() => validateDataScope(combinedScope, { resourceAttributeTypes }));
+  const missingOneSource = dataScope(
+    combinedExpression,
+    "scope-combined",
+    ["resource-attributes-v1"],
+  );
+  assert.throws(
+    () => validateDataScope(missingOneSource, { resourceAttributeTypes }),
+    (error) => error.error_code === "integrity_error",
+  );
+
+  const operatorOnly = {
+    op: "IN",
+    args: [
+      { kind: "LITERAL", type: "STRING", value: "tenant-doc" },
+      { kind: "LITERAL", type: "STRING_SET", value: ["tenant-doc", "tenant-other"] },
+    ],
+  };
+  assert.doesNotThrow(() => validateDataScope(dataScope(operatorOnly, "scope-operator")));
+  assert.throws(
+    () => validateDataScope(dataScope(operatorOnly, "scope-operator", ["approval-grant-v1"])),
+    (error) => error.error_code === "integrity_error",
+  );
+  assert.throws(
+    () => validateDataScope(dataScope({
+      op: "EXISTS",
+      args: [{ kind: "ATTR", source: "TENANT", name: "tenant_id" }],
+    }, "scope-unsupported-operator")),
+    (error) => error.error_code === "invalid_request",
   );
 });
 

@@ -74,6 +74,7 @@ POLICY_OPERATIONS = {
     "policy_composition_digest",
     "policy_decision",
     "policy_expr_validate",
+    "policy_fragment_digest",
     "policy_head_validate",
     "policy_rbac_compile",
     "policy_rbac_inputs_digest",
@@ -1664,14 +1665,14 @@ def inspect_catalog(repository: Path = REPOSITORY) -> dict[str, Any]:
 
 
 def check_policy_semantics(vectors: list[dict[str, Any]]) -> None:
-    if len(vectors) != 76:
-        raise ComparisonError(f"Policy expected 76 vectors, got {len(vectors)}")
+    if len(vectors) != 92:
+        raise ComparisonError(f"Policy expected 92 vectors, got {len(vectors)}")
     ids = [vector.get("vector_id") for vector in vectors]
     if any(not isinstance(value, str) or not value for value in ids) or len(ids) != len(set(ids)):
-        raise ComparisonError("Policy vector IDs must be 76 unique non-empty strings")
+        raise ComparisonError("Policy vector IDs must be 92 unique non-empty strings")
     accepted = sum(vector["expected"]["accepted"] for vector in vectors)
-    if (accepted, len(vectors) - accepted) != (25, 51):
-        raise ComparisonError("Policy inventory differs from 76=25/51")
+    if (accepted, len(vectors) - accepted) != (32, 60):
+        raise ComparisonError("Policy inventory differs from 92=32/60")
     required = {
         "policy.scope.accept.caller",
         "hook.accept.legacy-true",
@@ -1928,11 +1929,11 @@ def main() -> int:
         raise ComparisonError("RegistrationFacts inventory differs from 25=7/18")
     if (len(context_vectors), context_accepted, len(context_vectors) - context_accepted) != (58, 16, 42):
         raise ComparisonError("ContextEnvelope inventory differs from 58=16/42")
-    if (len(policy_vectors), policy_accepted, len(policy_vectors) - policy_accepted) != (76, 25, 51):
-        raise ComparisonError("Policy inventory differs from 76=25/51")
-    if (len(all_vectors), accepted_count, rejected_count) != (471, 123, 348):
+    if (len(policy_vectors), policy_accepted, len(policy_vectors) - policy_accepted) != (92, 32, 60):
+        raise ComparisonError("Policy inventory differs from 92=32/60")
+    if (len(all_vectors), accepted_count, rejected_count) != (487, 130, 357):
         raise ComparisonError(
-            f"catalog vector inventory differs from 471=123/348: {len(all_vectors)}={accepted_count}/{rejected_count}"
+            f"catalog vector inventory differs from 487=130/357: {len(all_vectors)}={accepted_count}/{rejected_count}"
         )
     if len(comparisons) != len(all_vectors):
         raise ComparisonError(f"expected {len(all_vectors)} executed comparisons, got {len(comparisons)}")
@@ -2103,7 +2104,7 @@ def main() -> int:
         "implementations": implementations,
         "git_head": run(["git", "rev-parse", "HEAD"], cwd=REPOSITORY).strip(),
         "test_profile": {
-            "name": "foundation-s05-policy-rbac-datascope-cross-language-l0-v7",
+            "name": "foundation-s05-policy-rbac-datascope-cross-language-l0-v8",
             "requirement": "S05/OP320",
             "level": "L0",
             "source_sha256": inspected["source"]["actual_sha256"],

@@ -10,19 +10,21 @@ system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权�
 - [Foundation 平台设计](docs/design/foundation/platform-design.md)：身份组织、策略、审批、审计观测、Portal、存储与部署。
 - [Foundation SDK 设计](docs/design/foundation/sdk-design.md)：Python、TypeScript Node/Web 的公共 API、运行时和发布契约。
 - [Wire Contract 与兼容性](docs/design/foundation/wire-contract.md)：跨进程、跨语言的 schema、签名、摘要、事件、错误和兼容规则。
-- [契约工具](contract/README.md)：从 Wire 机器块生成 catalog、62 份 closed schema、局部 OpenAPI 和 10 份语言中立向量，并提供 Policy/RBAC/AST/DataScope、JCS/digest、RegistrationFacts、Manifest、身份、Context、Replay/Nonce、Descriptor JWS、兼容性和 Problem 校验。
+- [契约工具](contract/README.md)：从 Wire 机器块生成 catalog、63 份 closed schema、局部 OpenAPI 和 10 份语言中立向量，并提供 Policy/RBAC/AST/DataScope、JCS/digest、RegistrationFacts、Manifest、身份、Context、Replay/Nonce、Descriptor JWS、兼容性和 Problem 校验。
 - [Python SDK](sdks/python/README.md)：Python 3.12 的生成类型，PolicyBundle/RBAC/PolicyExpr/DataScope、RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力。
 - [TypeScript SDK](sdks/typescript/README.md)：Node.js 的生成类型，PolicyBundle/RBAC/PolicyExpr/DataScope、RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力；当前不包含 Web 运行时。
 - [L0 conformance](conformance/README.md)：按 catalog source/operation 路由，比较 Python、TypeScript 与 source expected 三方结果，并验证 wheel、sdist 和 npm tarball 的内容及隔离安装。
 - [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts、S02–S05 初始全集补齐、无数据迁移的前提和未覆盖边界。
 
-当前 Wire source SHA-256 为 `sha256:eaba7aecfb38a65dc2e3dfcde54769fce636c737003a51dc3fa3cca598a26587`，catalog identity 为 `sha256:79bba66fbabc1a5045e39344b030a2c06adac5f8c91f85c9270da8d52384d1fb`，catalog 文件 SHA-256 为 `sha256:b10b939c85b46e60ed89d2ef0b9a9aca876d05c5f6b1036493d7784247247052`，OpenAPI SHA-256 为 `sha256:e5a0efb0a4508585e8382487e7e9457ca22a3515fc739054ec4f9d42459bda1a`，Policy 向量文件 SHA-256 为 `sha256:82ce3458bf49b70daf4d559742755c4e4e20f2e1640130583c9668fe1dfd563e`。
+当前 Wire source SHA-256 为 `sha256:30659f2210756f223f2e4a8bbb364ed0de42eecf93b16916fefc79bd11c10de1`，catalog identity 为 `sha256:968b973b5018dae944a52b21c8229d818345ebe023d4ad7e259471128a73461d`，catalog 文件 SHA-256 为 `sha256:e3c031a35c1de5fb690c815c68e56fed87a29cae2a58e436068ab8695d48b2e5`，OpenAPI SHA-256 为 `sha256:0f5212d1d9d016ded2155857a4705c253ff8d2bb2409d436f492fe8cf82d256a`，Policy 向量文件 SHA-256 为 `sha256:b0b2a3689759c341dfab4fba1a3e479a281318ec667a2ce227c3dcab35e9285e`。
 
-当前 catalog 为 62 份 JSON Schema（60 个顶层 object）、10 个向量文件、73 个 artifacts（连同 catalog 共 74 个生成 JSON 文件）；向量为 471 条（123 accepted / 348 rejected），其中 Policy 76 条（25 accepted / 51 rejected）、历史六文件 170 条（41/129）、Manifest 103 条（27/76）、身份上下文 64 条（14/50）、S04 调用绑定 58 条（16/42）、独立 Descriptor JWS 75 条（6/69）。第 2 轮新增 22 条 Policy 向量，accepted +4、rejected +18。
+当前 catalog 为 63 份 JSON Schema（61 个顶层 object）、10 个向量文件、74 个 artifacts（连同 catalog 共 75 个生成 JSON 文件）；向量为 487 条（130 accepted / 357 rejected），其中 Policy 92 条（32 accepted / 60 rejected）、历史六文件 170 条（41/129）、Manifest 103 条（27/76）、身份上下文 64 条（14/50）、S04 调用绑定 58 条（16/42）、独立 Descriptor JWS 75 条（6/69）。第 3 轮新增 16 条 Policy 向量，accepted +7、rejected +9。
 
 S05 新增 `PolicyScope`、`PolicyBundle`、`PolicyDependency`、`PolicyFragment`、`PolicyRule`、`RoleDefinition`、`RolePermission`、`RoleBinding`、`PolicyHead`、`PolicyExpr`、`DataScope` 及摘要 preimage 语义。双语言公共入口支持确定性 RBAC 编译、GLOBAL→TENANT→CALLER 合成、DENY 优先、PolicyHead 恢复检查、受限 AST 求值、DataScope 在业务查询前编译，以及 Hook legacy `{operator:"TRUE"}`/完整 PolicyExpr、DelegationGrant 非空约束和 AuthorizationScope 非空 DataScope 的成对摘要校验。
 
 第 1 轮独立审查后的硬化语义要求双语言在 SDK 内重算 DIRECT `source_digest` 并核对 revision；拒绝重复或冲突的 RBAC role/binding；所有集合按 RFC 8785 canonical bytes 排序；逐项绑定 RBAC dependency scope/digest；常规 validate/decision 也从 bundle 重算 `manifest_set_digest` 并拒绝额外 action；从实际内容推导 `required_features` 且拒绝未知 feature；PolicyHead 保持同 scope 与非降级 compiler provenance；编译要求显式有效时间；运行期拒绝非规范 AND/OR；selector 对 null/缺失 tenant 稳定 DENY；无序 feature 先规范化且 compile input 闭合；dispatcher 将缺字段统一映射为 `invalid_request`。文件系统与测试只证明这些本地语义，不代表生产 Policy 服务。
+
+第 3 轮继续闭合输入规范化与 provenance：`STRING_SET` 按每个完整元素的 JCS UTF-8 字节排序，逆序输入在 canonical/digest 前稳定规范化为同一结果；`AND`/`OR` 仍严格要求发布和运行期写值均为 canonical。DataScope `required_features` 从实际 source、算子和字段映射精确推导。PolicyFragment 拒绝重复且相同或冲突的 rule/effective-action identity。非 ACTIVE、过期或已撤销 binding 只作为历史 RBAC input digest 材料，不解析其 stale role revision，也不生成规则；ACTIVE stale revision 仍整次失败。`PolicyCompileInput` 同时要求 `resource_attribute_types` 的 resource-type URN 数组与 `resource_attribute_type_map` 的 attribute-name→type 映射，并由 JSON Schema 和 Contract 双层闭合，禁止旧单字段或模糊替代。
 
 S04 继续提供 `ContextEnvelope`、`AuthorizationScope`、`ResourceFacts`、`ActionInvocation`、`RequestBinding`、`SemanticHeaders`、`HTTPBody`、`ReplayRecord`、`NonceRecord` 与 `AsyncContextRecord` 的已实现契约和双语言 L0 行为；S03 身份、S02 Manifest/Resource/Action/URN 与 T01 四态保持回归。
 
@@ -77,7 +79,7 @@ uv run --project contract --frozen pytest contract/tests
 
 Wire Markdown 机器块是唯一机器输入；`contract/generated` 和 Wire 中标记包围的生成片段均由生成器维护。`--check` 检测 source/artifact drift、漏文件和手改，不写回。Policy/RBAC/AST/DataScope、Workload 与 RegistrationFacts canonical bytes/digest、四态读取和仅 ACTIVE 执行、RFC 8785、重复键、domain separator、版本/feature、S04 scope/request/async/replay/nonce 和 Problem 的正负语义测试均由该项目执行，`scripts/check_docs.py` 只校验文档状态与生成计数，不维护第二套安全语义。
 
-局部 OpenAPI 包含 62 个本片与历史 components，以及 Manifest 提交/读取和 Workload Registration 的四条实际路径。全部 components 通过标准 Draft 2020-12 metaschema 校验，且均不保留 `$id`；含非空 fragment 的 `$id` 或非法 component schema 会由 conformance 拒绝。Policy 与 Context 对象只有语言中立 schema、SDK 本地语义和 L0 验证，没有生产 HTTP/MCP/WebSocket 路径；真实 Policy 服务、Trust/Fence 以及第 10 章其余 API 仍未实现，不能当作完整 Foundation API。
+局部 OpenAPI 包含 63 个本片与历史 components，以及 Manifest 提交/读取和 Workload Registration 的四条实际路径。全部 components 通过标准 Draft 2020-12 metaschema 校验，且均不保留 `$id`；含非空 fragment 的 `$id` 或非法 component schema 会由 conformance 拒绝。Policy 与 Context 对象只有语言中立 schema、SDK 本地语义和 L0 验证，没有生产 HTTP/MCP/WebSocket 路径；真实 Policy 服务、Trust/Fence 以及第 10 章其余 API 仍未实现，不能当作完整 Foundation API。
 
 ## Python SDK 验证与构建
 
@@ -122,7 +124,7 @@ bash conformance/run-l0.sh
 bash conformance/check-isolation.sh
 ```
 
-两个入口默认在操作系统临时目录重新构建三种制品。L0 执行当前 471 条向量（123/348），其中历史六文件 170 条、Manifest 103 条、身份 64 条、S04 Context 58 条和 S05 Policy 76 条；三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并分别执行 76 条 Policy 向量（25/51）。`sdks/typescript/scripts/check-package.mjs` 只负责 npm tarball 的 Manifest、身份和 Context consumer，Policy 三制品执行责任属于 `conformance/check-isolation.sh`。最终制品级计数、逐向量结果和报告哈希以本 PR 的实际 conformance 证据为准。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；详细路由、报告和显式制品参数见 [conformance/README.md](conformance/README.md)。
+两个入口默认在操作系统临时目录重新构建三种制品。L0 执行当前 487 条向量（130/357），其中历史六文件 170 条、Manifest 103 条、身份 64 条、S04 Context 58 条和 S05 Policy 92 条；三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并分别执行 92 条 Policy 向量（32/60）。`sdks/typescript/scripts/check-package.mjs` 只负责 npm tarball 的 Manifest、身份和 Context consumer，Policy 三制品执行责任属于 `conformance/check-isolation.sh`。最终制品级计数、逐向量结果和报告哈希以本 PR 的实际 conformance 证据为准。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；详细路由、报告和显式制品参数见 [conformance/README.md](conformance/README.md)。
 
 CI 对上述 docs、contract、Python、TypeScript 和 conformance 五类检查分别提供真实信号。五类检查全绿和非作者独立审查是项目合并约定，不代表 GitHub branch protection 已配置，平台边界见 [docs/governance.md](docs/governance.md)。
 

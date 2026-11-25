@@ -35,9 +35,9 @@ test("generated schemas cover the complete catalog and preserve RegistrationFact
     .filter((artifact) => artifact.kind === "json-schema")
     .map((artifact) => artifact.path)
     .sort();
-  assert.equal(schemaPaths.length, 62);
+  assert.equal(schemaPaths.length, 63);
   assert.deepEqual(Object.keys(schemasByPath).sort(), schemaPaths);
-  assert.equal(Object.keys(schemasByTitle).length, 62);
+  assert.equal(Object.keys(schemasByTitle).length, 63);
   assert.equal(schemasByTitle.Manifest.title, "Manifest");
   assert.equal(schemasByTitle.ManifestSet.title, "ManifestSet");
   assert.equal(schemasByTitle.EffectiveActionDescriptor.title, "EffectiveActionDescriptor");
@@ -94,7 +94,7 @@ test("generated CommonTypes time schema rejects year zero and requires milliseco
 test("OpenAPI components are self-contained without root $id fields", async () => {
   assert.equal(
     sourceDigests.catalog.sha256,
-    "sha256:b10b939c85b46e60ed89d2ef0b9a9aca876d05c5f6b1036493d7784247247052",
+    "sha256:e3c031a35c1de5fb690c815c68e56fed87a29cae2a58e436068ab8695d48b2e5",
   );
   const artifact = generatedCatalog.artifacts.find((candidate) => candidate.kind === "openapi");
   const identityArtifact = generatedCatalog.artifacts.find(
@@ -102,15 +102,15 @@ test("OpenAPI components are self-contained without root $id fields", async () =
   );
   assert.ok(artifact);
   assert.ok(identityArtifact);
-  assert.equal(artifact.sha256, "sha256:e5a0efb0a4508585e8382487e7e9457ca22a3515fc739054ec4f9d42459bda1a");
-  assert.equal(identityArtifact.sha256, "sha256:2c848f35a7517576720a07b74aabb73ad7195d6993ce8cca798154cd070eea0c");
+  assert.equal(artifact.sha256, "sha256:0f5212d1d9d016ded2155857a4705c253ff8d2bb2409d436f492fe8cf82d256a");
+  assert.equal(identityArtifact.sha256, "sha256:c27a13c98ae74c3111e97ffcdba66d4ba2b261f58d40564973f53878b28d30e2");
   const document = JSON.parse(await readFile(
     path.join(repositoryRoot, "contract/generated", artifact.path),
     "utf8",
   ));
   const components = document.components.schemas;
-  assert.equal(Object.keys(components).length, 62);
-  assert.equal(Object.values(components).filter((schema) => Object.hasOwn(schema, "$defs")).length, 52);
+  assert.equal(Object.keys(components).length, 63);
+  assert.equal(Object.values(components).filter((schema) => Object.hasOwn(schema, "$defs")).length, 53);
   assert.equal(Object.values(components).filter((schema) => Object.hasOwn(schema, "$id")).length, 0);
 });
 

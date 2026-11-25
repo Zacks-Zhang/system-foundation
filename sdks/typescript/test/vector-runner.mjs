@@ -12,6 +12,7 @@ const POLICY_OPERATIONS = new Set([
   "policy_composition_digest",
   "policy_decision",
   "policy_expr_validate",
+  "policy_fragment_digest",
   "policy_head_validate",
   "policy_rbac_compile",
   "policy_rbac_inputs_digest",

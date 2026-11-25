@@ -109,7 +109,7 @@
       "properties": {
         "path": {"type": "string", "minLength": 1}, "sha256": {"$ref": "#/$defs/hash"},
         "source_id": {"const": "vectors.policy.v1"}, "catalog_digest": {"$ref": "#/$defs/prefixedHash"},
-        "vector_count": {"const": 76}, "accepted_count": {"const": 25}, "rejected_count": {"const": 51},
+        "vector_count": {"const": 92}, "accepted_count": {"const": 32}, "rejected_count": {"const": 60},
         "operation_counts": {"$ref": "#/$defs/operationCounts"}
       }
     },
@@ -153,11 +153,11 @@
       "type": "object", "additionalProperties": false,
       "required": ["name", "requirement", "level", "source_sha256", "vector_count", "accepted_count", "rejected_count", "context_vector_count", "context_accepted_count", "context_rejected_count", "policy_vector_count", "policy_accepted_count", "policy_rejected_count", "closed_projections"],
       "properties": {
-        "name": {"const": "foundation-s05-policy-rbac-datascope-cross-language-l0-v7"}, "requirement": {"const": "S05/OP320"}, "level": {"const": "L0"},
+        "name": {"const": "foundation-s05-policy-rbac-datascope-cross-language-l0-v8"}, "requirement": {"const": "S05/OP320"}, "level": {"const": "L0"},
         "source_sha256": {"$ref": "#/$defs/hash"}, "vector_count": {"type": "integer", "minimum": 1},
         "accepted_count": {"type": "integer", "minimum": 0}, "rejected_count": {"type": "integer", "minimum": 0},
         "context_vector_count": {"const": 58}, "context_accepted_count": {"const": 16}, "context_rejected_count": {"const": 42},
-        "policy_vector_count": {"const": 76}, "policy_accepted_count": {"const": 25}, "policy_rejected_count": {"const": 51},
+        "policy_vector_count": {"const": 92}, "policy_accepted_count": {"const": 32}, "policy_rejected_count": {"const": 60},
         "closed_projections": {
           "type": "object", "additionalProperties": false,
           "required": ["standard", "jws", "approval_request_derive", "actor_context_validate", "actor_assertion_verify", "delegation_validate", "manifest_submission", "context_envelope_validate", "replay_consume", "async_context_validate", "async_context_restore", "problem"],

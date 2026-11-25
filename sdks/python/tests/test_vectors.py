@@ -123,6 +123,7 @@ _POLICY_OPERATIONS = {
     "policy_composition_digest",
     "policy_decision",
     "policy_expr_validate",
+    "policy_fragment_digest",
     "policy_head_validate",
     "policy_rbac_compile",
     "policy_rbac_inputs_digest",
@@ -250,9 +251,9 @@ def test_all_vectors_and_rejection_zero_side_effects(
     monkeypatch.setattr("http.client.HTTPConnection.request", forbidden_effect)
     monkeypatch.setattr("http.client.HTTPSConnection.request", forbidden_effect)
     results = {vector_id: _run_vector(vector) for vector_id, vector in vectors.items()}
-    assert len(results) == 471
-    assert sum(result["accepted"] for result in results.values()) == 123
-    assert sum(not result["accepted"] for result in results.values()) == 348
+    assert len(results) == 487
+    assert sum(result["accepted"] for result in results.values()) == 130
+    assert sum(not result["accepted"] for result in results.values()) == 357
     registration = [
         result for vector_id, result in results.items()
         if vector_id.startswith("registration.")
@@ -293,9 +294,9 @@ def test_all_vectors_and_rejection_zero_side_effects(
         result for vector_id, result in results.items()
         if vectors[vector_id]["operation"] in _POLICY_OPERATIONS
     ]
-    assert len(policy) == 76
-    assert sum(result["accepted"] for result in policy) == 25
-    assert sum(not result["accepted"] for result in policy) == 51
+    assert len(policy) == 92
+    assert sum(result["accepted"] for result in policy) == 32
+    assert sum(not result["accepted"] for result in policy) == 60
     for vector_id, result in results.items():
         _assert_result(vectors[vector_id], result, vectors)
 
@@ -351,7 +352,7 @@ def test_probe_cli_emits_stable_json_for_every_file(
             assert set(result) >= {"vector_id", "canonical_hex", "digest", "accepted", "error_code"}
             _assert_result(vector, result, vectors)
             seen.append(result["vector_id"])
-    assert len(seen) == 471
+    assert len(seen) == 487
     assert "manifest.reject.event-schema-empty-node" in seen
     assert set(seen) == set(vectors)
 

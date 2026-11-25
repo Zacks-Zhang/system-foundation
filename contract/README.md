@@ -2,7 +2,7 @@
 
 本包从 `docs/design/foundation/wire-contract.md` 的 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量。当前交付是 Foundation FC/FS-00 的 S05 Policy/RBAC/AST/DataScope 领域纵切，并保留 S04 Context、S03 身份、S02 Manifest 与 T01 RegistrationFacts 全部行为；它不是真实 Policy 服务、Foundation Core、生产许可或 SDK GA。
 
-当前 source binding：Wire `sha256:eaba7aecfb38a65dc2e3dfcde54769fce636c737003a51dc3fa3cca598a26587`；catalog identity `sha256:79bba66fbabc1a5045e39344b030a2c06adac5f8c91f85c9270da8d52384d1fb`；catalog 文件 `sha256:b10b939c85b46e60ed89d2ef0b9a9aca876d05c5f6b1036493d7784247247052`；OpenAPI `sha256:e5a0efb0a4508585e8382487e7e9457ca22a3515fc739054ec4f9d42459bda1a`；Policy vectors `sha256:82ce3458bf49b70daf4d559742755c4e4e20f2e1640130583c9668fe1dfd563e`。
+当前 source binding：Wire `sha256:30659f2210756f223f2e4a8bbb364ed0de42eecf93b16916fefc79bd11c10de1`；catalog identity `sha256:968b973b5018dae944a52b21c8229d818345ebe023d4ad7e259471128a73461d`；catalog 文件 `sha256:e3c031a35c1de5fb690c815c68e56fed87a29cae2a58e436068ab8695d48b2e5`；OpenAPI `sha256:0f5212d1d9d016ded2155857a4705c253ff8d2bb2409d436f492fe8cf82d256a`；Policy vectors `sha256:b0b2a3689759c341dfab4fba1a3e479a281318ec667a2ce227c3dcab35e9285e`。
 
 ## 安装与生成
 
@@ -26,12 +26,13 @@ Wire Markdown 机器块是唯一机器输入。生成器维护 Wire 中 `BEGIN/E
 
 ## S05 对象与 schema
 
-当前 catalog 为 62 份 JSON Schema（60 个顶层 object）、10 个向量文件、73 个 artifacts（连同 catalog 共 74 个生成 JSON 文件）。S05 在 T01/S02/S03/S04 基线上新增：
+当前 catalog 为 63 份 JSON Schema（61 个顶层 object）、10 个向量文件、74 个 artifacts（连同 catalog 共 75 个生成 JSON 文件）。S05 在 T01/S02/S03/S04 基线上新增：
 
 - PolicyScope、PolicyBundle、PolicyDependency、PolicyFragment、PolicyRule、PolicyHead；
 - RoleDefinition、RolePermission、RoleBinding；
 - PolicyExpr、DataScope；
-- PolicySource、PolicyComposition、PolicyRBACInput/PolicyRBACInputs 摘要对象。
+- PolicySource、PolicyComposition、PolicyRBACInput/PolicyRBACInputs 摘要对象；
+- PolicyCompileInput。
 
 S04 继续提供：
 
@@ -85,14 +86,16 @@ OpenAPI 继续包含既有最小路径：Manifest 提交、Manifest revision 读
 `foundation_contract.policy` 提供 S05 纯编译、摘要和求值 API：
 
 - `validate_policy_scope` / `policy_scope_rank`：验证 GLOBAL/TENANT/CALLER 条件组和 Foundation 生成的 `scope_key`，并给出固定合成顺序。
-- `normalize_policy_expr` / `validate_policy_expr` / `evaluate_policy_expr` / `policy_expr_digest` / `validate_hook_expression`：闭合算子/来源/字段、规范 AND/OR、发布与运行预算及类型化求值；Hook 同时接受 legacy `{operator:"TRUE"}` 与完整 PolicyExpr。
-- `validate_data_scope` / `data_scope_digest` / `compile_data_scope` / `resolve_data_scope` / `attenuate_data_scope`：校验映射、字段/类型/feature/digest，生成语言无关查询计划，并只允许父级等值或 `AND[parent,extra]`。
+- `normalize_policy_expr` / `validate_policy_expr` / `evaluate_policy_expr` / `policy_expr_digest` / `validate_hook_expression`：闭合算子/来源/字段、发布与运行预算及类型化求值；AND/OR 必须在发布和运行两处保持 canonical，`STRING_SET` 按完整元素 JCS bytes 排序且逆序输入在 digest 前稳定规范化；Hook 同时接受 legacy `{operator:"TRUE"}` 与完整 PolicyExpr。
+- `validate_data_scope` / `data_scope_digest` / `compile_data_scope` / `resolve_data_scope` / `attenuate_data_scope`：校验映射、字段/类型/feature/digest，精确推导 `required_features`，生成语言无关查询计划，并只允许父级等值或 `AND[parent,extra]`。
 - `policy_source_material` / `policy_source_digest` / `policy_composition_material` / `policy_composition_digest` / `rbac_input_digest` / `policy_rbac_inputs_material` / `policy_rbac_inputs_digest`：返回可独立复算的摘要 preimage 与 digest。
-- `validate_role_permission` / `validate_role_definition` / `validate_role_binding` / `compile_policy_fragment` / `policy_fragment_digest`：过滤非 ACTIVE/时间窗外输入，验证 role/binding revision，逐 binding×permission 生成稳定规则并构造单 scope fragment。
+- `validate_role_permission` / `validate_role_definition` / `validate_role_binding` / `compile_policy_fragment` / `policy_fragment_digest`：过滤非 ACTIVE/时间窗外输入，验证 active role/binding revision，逐 binding×permission 生成稳定规则并构造单 scope fragment；fragment 的重复 rule/effective-action identity 整体拒绝，inactive binding 只保留为历史 RBAC input digest 材料且不解析 stale revision。
 - `compile_policy_bundle` / `validate_policy_bundle` / `evaluate_policy_bundle` / `validate_policy_head`：按 GLOBAL→TENANT→CALLER 合成完整策略，检查依赖/composition/RBAC/ManifestSet/content digest、DENY 优先求值和 head 单调/恢复检查点。
 - `validate_delegation_constraints`：验证 DelegationGrant 的 PolicyExpr/DataScope 与摘要成对关系并执行父级收窄。
 
 第 1 轮独立审查后的 Policy 契约边界进一步固定为：DIRECT 规则 source digest 必须从完整 source preimage 重算并与 revision 一致；完整重复或 revision identity 冲突的 RoleDefinition/RoleBinding 拒绝；所有集合按 RFC 8785 canonical bytes 排序；bundle `rbac_inputs` 逐项绑定 dependency scope/per-source RBAC digest；`manifest_set_digest` 始终从 bundle 的 rules/effective actions 重算，显式 action map 必须精确相等；`required_features` 从 ROLE_BINDING、PolicyExpr 与 effective actions 推导，未知 feature 拒绝；PolicyHead previous/current 必须同 scope，compiler owner/version/revision 与恢复字段不得降级；RBAC 编译/dispatcher 要求显式 `effective_now`；运行期拒绝未排序、重复或额外的 AND/OR；null/缺失 tenant 的 principal selector 稳定按不匹配处理；无序 feature 先规范化且 public compile input 保持 fallback-free 闭合；dispatcher 的缺字段统一为 `invalid_request`。
+
+第 3 轮进一步固定：`STRING_SET` 以完整元素的 canonical JCS bytes 排序，线值逆序先规范化为相同集合，AND/OR 则仍拒绝非 canonical 写值；DataScope features 必须从实际 source、算子和字段映射精确推导；fragment 的重复 identity 不能借摘要去重掩盖；inactive binding 只进入历史 RBAC input digest，不得解析 stale role revision；`PolicyCompileInput` 是生成 schema，`resource_attribute_types` 为 resource-type URN 数组，`resource_attribute_type_map` 为 attribute-name→type 映射，两字段同时必填并接受 Schema 与 Contract 双层闭合，旧单字段输入无效。
 
 `foundation_contract.context_envelope` 提供 S04 上下文与传输绑定纯函数/测试 adapter：
 
@@ -118,7 +121,7 @@ OpenAPI 继续包含既有最小路径：Manifest 提交、Manifest revision 读
 
 ## 向量与回归
 
-`contract/generated/vectors/` 当前执行 471 条向量（123 accepted / 348 rejected）：历史六文件 170 条（41/129）、Manifest 103 条（27/76）、S03 64 条（14/50）、S04 58 条（16/42），Policy 76 条（25 accepted / 51 rejected）。第 2 轮在 Policy 第 1 轮 54 条基础上新增 22 条，accepted +4、rejected +18。独立 Descriptor JWS 制品为 75 条（6/69）。S05 `policy_scope_validate`、`policy_expr_validate`、`hook_expression_validate`、`data_scope_digest`、`data_scope_compile`、`delegation_constraints_validate`、`policy_source_digest`、`policy_composition_digest`、`policy_rbac_inputs_digest`、`policy_rbac_compile`、`policy_bundle_compile`、`policy_bundle_validate`、`policy_decision`、`policy_head_validate` 与 `authorization_data_scope_validate` 继续执行同一语言的公共语义。
+`contract/generated/vectors/` 当前执行 487 条向量（130 accepted / 357 rejected）：历史六文件 170 条（41/129）、Manifest 103 条（27/76）、S03 64 条（14/50）、S04 58 条（16/42），Policy 92 条（32 accepted / 60 rejected）。第 3 轮新增 16 条 Policy 向量，accepted +7、rejected +9。独立 Descriptor JWS 制品为 75 条（6/69）。S05 `policy_scope_validate`、`policy_expr_validate`、`hook_expression_validate`、`data_scope_digest`、`data_scope_compile`、`delegation_constraints_validate`、`policy_source_digest`、`policy_fragment_digest`、`policy_composition_digest`、`policy_rbac_inputs_digest`、`policy_rbac_compile`、`policy_bundle_compile`、`policy_bundle_validate`、`policy_decision`、`policy_head_validate` 与 `authorization_data_scope_validate` 继续执行同一语言的公共语义。
 
 下游 runner 的输入和输出形状固定如下；`value_ref` 已由生成器展开为 `value`，跨语言实现不需要读取 Wire 的引用语法：
 
@@ -140,13 +143,13 @@ OpenAPI 继续包含既有最小路径：Manifest 提交、Manifest revision 读
 | `actor_assertion_verify` | assertion、test-only key fixture、expected issuer/audience、effective time | assertion digest、实际 key reference、完整 execution/actor context digest |
 | `delegation_validate` | signed grants、test-only proof keys、expected audience、current state references、principal bindings、effective time、revoked IDs | chain canonical bytes/digest、chain refs 和 remaining depth |
 | `policy_scope_validate` | PolicyScope | canonical bytes 与 scope rank |
-| `policy_expr_validate` / `policy_expr_digest` | PolicyExpr、可选 attribute types | canonical bytes 与 digest |
+| `policy_expr_validate` / `policy_expr_digest` | PolicyExpr、资源类型与 attribute-name→type 映射 | canonical bytes 与 digest；STRING_SET 按完整元素 JCS bytes canonicalize |
 | `hook_expression_validate` | legacy TRUE 或完整 PolicyExpr | canonical expression |
-| `data_scope_digest` / `data_scope_compile` | DataScope、字段映射/feature/expected resource/revision | canonical bytes、digest 与语言无关 query plan |
+| `data_scope_digest` / `data_scope_compile` | DataScope、字段映射/feature/expected resource/revision | canonical bytes、digest 与语言无关 query plan；features 精确推导 |
 | `delegation_constraints_validate` | resource_constraints/DataScope 及可选 parent | 校验后 canonical bytes 与 digest |
 | `policy_source_digest` / `policy_composition_digest` / `policy_rbac_inputs_digest` | 对应闭合 preimage 输入 | canonical bytes 与 digest |
-| `policy_rbac_compile` | scope、roles、bindings、effective actions、effective time | fragment/rule canonical bytes 与 digest |
-| `policy_bundle_compile` / `policy_bundle_validate` | fragments、RBAC inputs、Manifest action 映射、目标 scope | 完整 PolicyBundle canonical bytes 与 content digest |
+| `policy_rbac_compile` | scope、roles、bindings、effective actions、effective time | fragment/rule canonical bytes 与 digest；重复 identity 拒绝，inactive stale revision 不解析 |
+| `policy_bundle_compile` / `policy_bundle_validate` | 闭合 PolicyCompileInput、Manifest action 映射、目标 scope | 完整 PolicyBundle canonical bytes 与 content digest |
 | `policy_decision` | PolicyBundle、求值环境、effective time | Decision、matched rule IDs、约束与决策 digest；ERROR 映射 DENY |
 | `policy_head_validate` | current/previous head、bundle、恢复检查点 | canonical bytes 与 head digest |
 | `authorization_data_scope_validate` | AuthorizationScope、EffectiveActionDescriptor、ResourceDescriptor、映射 | canonical bytes 与 digest；null/null 或成对非空 |
@@ -166,7 +169,7 @@ OpenAPI 继续包含既有最小路径：Manifest 提交、Manifest revision 读
 
 `approval_request_derive` 的 `canonical_hex` 是固定三字段 `ApprovalRequestOperation` 的 JCS 字节；payload canonical bytes 由完整 ApprovalOperation 重算，向量用 `payload_digest` 给出答案。拒绝向量不得返回任何 canonical/digest/status 字段。`manifest.reject.event-schema-empty-node` 明确覆盖空 JSON Schema 节点 `{}`，Contract 要求每个事件 schema 节点声明 `type`。`HookDescriptor.expression` 在 S05 同时接受 legacy `{operator:"TRUE"}` 和完整 PolicyExpr；legacy 形态不得由 SDK 转换或扩展。
 
-每个 Machine vector 都带相同的 `forbidden_side_effects` 列表。Contract 测试直接调用上述实现并独立重算 accepted canonical bytes/digests；拒绝向量不得携带伪造派生输出。identity-context 向量制品显式标注 `test_only`，其 key/trust fixture 不构成生产 TrustBundle。S04 Envelope 与 Async record 向量使用真实 Ed25519 test-only key/trust fixture；生产 trust 明确为 `UNVERIFIED/UNCOVERED`。S05 Policy 向量由 Contract、Python、TypeScript 与 conformance 实际执行，wheel、sdist、npm tarball 三个隔离消费者各运行 76 条 Policy 向量并必须得到 25 accepted / 51 rejected 后，S05 才可声明跨语言绿色。
+每个 Machine vector 都带相同的 `forbidden_side_effects` 列表。Contract 测试直接调用上述实现并独立重算 accepted canonical bytes/digests；拒绝向量不得携带伪造派生输出。identity-context 向量制品显式标注 `test_only`，其 key/trust fixture 不构成生产 TrustBundle。S04 Envelope 与 Async record 向量使用真实 Ed25519 test-only key/trust fixture；生产 trust 明确为 `UNVERIFIED/UNCOVERED`。S05 Policy 向量由 Contract、Python、TypeScript 与 conformance 实际执行，wheel、sdist、npm tarball 三个隔离消费者各运行 92 条 Policy 向量并必须得到 32 accepted / 60 rejected 后，S05 才可声明跨语言绿色。
 
 ## 未覆盖边界
 

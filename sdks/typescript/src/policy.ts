@@ -84,6 +84,7 @@ const RESOURCE_ATTRIBUTE_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 const TIME_VALUE = /^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 const REVISION = /^(?:0|[1-9][0-9]*)$/;
+const RESOURCE_TYPE_URN = /^(?!.*[\r\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\/[a-z][a-z0-9-]{0,62}){0,7}$/;
 const REVOCATION_CURSOR = /^rev:(?:global|tenant:[a-z][a-z0-9-]{0,55}|caller:[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9_-]{0,127}):(0|[1-9][0-9]*)$/;
 const MAX_REVISION = 18446744073709551615n;
 const encoder = new TextEncoder();
@@ -234,6 +235,10 @@ const POLICY_OPERATION_FIELDS: Readonly<Record<string, {
     required: ["scope", "rbac_compiler_owner", "rbac_compiler_version", "rbac_compiler_revision", "policy_dependencies"],
     allowed: ["scope", "rbac_compiler_owner", "rbac_compiler_version", "rbac_compiler_revision", "policy_dependencies"],
   },
+  policy_fragment_digest: {
+    required: ["scope", "policy_revision", "rules", "effective_actions"],
+    allowed: ["scope", "policy_revision", "rules", "effective_actions"],
+  },
   policy_rbac_inputs_digest: {
     required: ["inputs"],
     allowed: ["inputs", "resource_attribute_types"],
@@ -243,8 +248,8 @@ const POLICY_OPERATION_FIELDS: Readonly<Record<string, {
     allowed: ["scope", "policy_revision", "role_definitions", "role_bindings", "effective_actions", "effective_now", "resource_attribute_types"],
   },
   policy_bundle_compile: {
-    required: ["schema", "contract_version", "bundle_id", "scope", "policy_revision", "created_at", "not_before", "valid_until", "max_stale_ms", "rbac_compiler_owner", "rbac_compiler_version", "rbac_compiler_revision", "fragments", "policy_dependencies", "rbac_inputs", "input_windows", "manifest_actions", "resource_attribute_types", "content_signatures"],
-    allowed: ["schema", "contract_version", "bundle_id", "scope", "policy_revision", "created_at", "not_before", "valid_until", "max_stale_ms", "rbac_compiler_owner", "rbac_compiler_version", "rbac_compiler_revision", "fragments", "policy_dependencies", "rbac_inputs", "input_windows", "manifest_actions", "resource_attribute_types", "content_signatures"],
+    required: ["schema", "contract_version", "bundle_id", "scope", "policy_revision", "created_at", "not_before", "valid_until", "max_stale_ms", "rbac_compiler_owner", "rbac_compiler_version", "rbac_compiler_revision", "fragments", "policy_dependencies", "rbac_inputs", "input_windows", "manifest_actions", "resource_attribute_types", "resource_attribute_type_map", "content_signatures"],
+    allowed: ["schema", "contract_version", "bundle_id", "scope", "policy_revision", "created_at", "not_before", "valid_until", "max_stale_ms", "rbac_compiler_owner", "rbac_compiler_version", "rbac_compiler_revision", "fragments", "policy_dependencies", "rbac_inputs", "input_windows", "manifest_actions", "resource_attribute_types", "resource_attribute_type_map", "content_signatures"],
   },
   policy_bundle_validate: {
     required: ["value"],
@@ -671,7 +676,7 @@ function walkExpression(
     const maximum = op === "AND" || op === "OR" ? fanoutBudget : 2;
     if (args.length < minimum || args.length > maximum) throw invalidRequest(op + " has an invalid argument count");
     if ((op === "AND" || op === "OR") && enforceCanonical) {
-      const keys = args.map(canonicalHex);
+      const keys = args.map((child) => canonicalHex(normalizeExpression(child, resourceAttributeTypes, scopeMode)));
       const sorted = sortCanonical(keys);
       if (keys.some((key, index) => key !== sorted[index]) || new Set(keys).size !== keys.length) {
         throw invalidRequest(op + " arguments must be sorted and unique");
@@ -718,11 +723,12 @@ export function validatePolicyExpr(
     readonly enforceCanonical?: boolean | undefined;
   } = {},
 ): RecordValue {
-  const normalized = normalizeExpression(value, options.resourceAttributeTypes, false);
-  walkExpression(normalized, options.resourceAttributeTypes, false, options.enforceCanonical !== false);
-  if (options.enforceCanonical !== false && !canonicalEqual(value, normalized)) {
-    throw invalidRequest("PolicyExpr is not canonical");
+  const strict = validateSchema(value, "PolicyExpr");
+  if (options.enforceCanonical !== false) {
+    walkExpression(strict, options.resourceAttributeTypes, false, true);
   }
+  const normalized = normalizeExpression(strict, options.resourceAttributeTypes, false);
+  walkExpression(normalized, options.resourceAttributeTypes, false, options.enforceCanonical !== false);
   return normalized;
 }
 
@@ -921,6 +927,13 @@ function normalizeDataScope(
   scope.expression = expression;
   scope.required_features = sortCanonical(stringArray(scope.required_features, "required_features"));
   for (const feature of scope.required_features as readonly string[]) assertFeature(feature);
+  const derivedFeatures = sortCanonical([...derivedDataScopeFeatures(expression)]);
+  if (!canonicalEqual(scope.required_features, derivedFeatures)) {
+    throw new ContractError(
+      "integrity_error",
+      "DataScope required_features do not match its actual expression semantics",
+    );
+  }
   const expected = domainDigest(catalogDomain("data_scope_digest_domain"), dataScopeBody(scope));
   if (scope.scope_digest !== expected) {
     throw new ContractError("integrity_error", "DataScope scope_digest does not match its body");
@@ -936,9 +949,6 @@ export function validateDataScope(
   } = {},
 ): RecordValue {
   const scope = normalizeDataScope(value, options.resourceAttributeTypes);
-  if (options.enforceCanonical !== false && !canonicalEqual(value, scope)) {
-    throw invalidRequest("DataScope is not canonical");
-  }
   return scope;
 }
 
@@ -1116,6 +1126,12 @@ export function runPolicyOperation(operation: string, value: unknown): PolicyOpe
         rbacCompilerRevision: stringField(input, "rbac_compiler_revision"),
         policyDependencies: arrayValue(input.policy_dependencies, "policy_dependencies"),
       });
+    } else if (operation === "policy_fragment_digest") {
+      const fragment = normalizePolicyFragment(input);
+      material = {
+        canonical: canonicalize(fragment),
+        digest: domainDigest(catalogDomain("policy_fragment_digest_domain"), fragment),
+      };
     } else if (operation === "policy_rbac_inputs_digest") {
       material = policyRbacInputsMaterial(
         arrayValue(input.inputs, "inputs"),
@@ -1227,6 +1243,67 @@ function policyAttributeTypes(value: unknown): Readonly<Record<string, PolicyVal
     result[name] = rawType as PolicyValueType;
   }
   return result;
+}
+
+function policyResourceTypes(value: unknown): string[] {
+  const resourceTypes = stringArray(value, "resource_attribute_types");
+  for (const resourceType of resourceTypes) {
+    if (!RESOURCE_TYPE_URN.test(resourceType)) {
+      throw invalidRequest("resource_attribute_types contains an invalid resource type URN");
+    }
+  }
+  if (new Set(resourceTypes).size !== resourceTypes.length) {
+    throw invalidRequest("resource_attribute_types must contain unique resource type URNs");
+  }
+  return sortCanonical(resourceTypes);
+}
+
+function actualPolicyResourceTypes(
+  rules: readonly RecordValue[],
+  effectiveActions: readonly RecordValue[],
+): string[] {
+  const result = new Set(effectiveActions.map((item) => stringField(item, "resource_type")));
+  for (const rule of rules) {
+    for (const resourceType of stringArray(rule.resource_types, "rule.resource_types")) {
+      result.add(resourceType);
+    }
+  }
+  return sortCanonical([...result]);
+}
+
+function resourceAttributeNamesInExpression(expression: unknown): string[] {
+  const result: string[] = [];
+  for (const node of expressionNodes(expression)) {
+    if (node.source === "RESOURCE_ATTRIBUTE") result.push(stringField(node, "name"));
+  }
+  return result;
+}
+
+function resourceAttributeNamesInRulesAndInputs(
+  rules: readonly RecordValue[],
+  inputs: readonly RecordValue[],
+): string[] {
+  const result = new Set<string>();
+  const collectRule = (rule: RecordValue): void => {
+    for (const name of resourceAttributeNamesInExpression(rule.conditions)) result.add(name);
+    if (isRecord(rule.data_scope)) {
+      for (const name of resourceAttributeNamesInExpression(rule.data_scope.expression)) result.add(name);
+    }
+  };
+  for (const rule of rules) collectRule(rule);
+  for (const input of inputs) {
+    for (const rawRole of arrayValue(input.role_definitions, "role_definitions")) {
+      if (!isRecord(rawRole)) throw invalidRequest("RoleDefinition must be an object");
+      for (const rawPermission of arrayValue(rawRole.permissions, "permissions")) {
+        if (!isRecord(rawPermission)) throw invalidRequest("RolePermission must be an object");
+        for (const name of resourceAttributeNamesInExpression(rawPermission.conditions)) result.add(name);
+        if (isRecord(rawPermission.data_scope)) {
+          for (const name of resourceAttributeNamesInExpression(rawPermission.data_scope.expression)) result.add(name);
+        }
+      }
+    }
+  }
+  return sortCanonical([...result]);
 }
 
 function arrayValue(value: unknown, label: string): readonly unknown[] {
@@ -1517,6 +1594,29 @@ function featuresInExpression(expression: unknown): string[] {
   return [...features];
 }
 
+function derivedDataScopeFeatures(expression: RecordValue): Set<string> {
+  const features = new Set<string>();
+  const visit = (value: RecordValue): void => {
+    if (value.kind === "ATTR") {
+      if (value.source === "RESOURCE_ATTRIBUTE") features.add("resource-attributes-v1");
+      if (value.source === "RESOURCE_INSTANCE") features.add("resource-instance-digest-v1");
+      return;
+    }
+    if (value.kind === "LITERAL") return;
+    const op = value.op;
+    const args = value.args;
+    if (typeof op !== "string" || !DATA_SCOPE_OPERATORS.has(op) || !Array.isArray(args)) {
+      throw invalidRequest("DataScope expression contains an unsupported operator");
+    }
+    for (const child of args) {
+      if (!isRecord(child)) throw invalidRequest("DataScope expression operand must be an object");
+      visit(child);
+    }
+  };
+  visit(expression);
+  return features;
+}
+
 function derivedRuleFeatures(rule: RecordValue): Set<string> {
   const features = new Set<string>();
   if (rule.rule_origin === "ROLE_BINDING") features.add("policy-rbac-v1");
@@ -1677,7 +1777,7 @@ export function compilePolicyFragment(options: CompilePolicyFragmentOptions): Po
   };
 }
 
-export function policyFragmentDigest(value: unknown): string {
+function normalizePolicyFragment(value: unknown): RecordValue {
   const fragment = validateSchema(value, "PolicyFragment");
   fragment.scope = validatePolicyScope(fragment.scope);
   const rules = fragment.rules;
@@ -1691,7 +1791,11 @@ export function policyFragmentDigest(value: unknown): string {
   if (new Set(ruleKeys).size !== ruleKeys.length) {
     throw invalidRequest("PolicyFragment contains duplicate rule identities");
   }
-  return domainDigest(catalogDomain("policy_fragment_digest_domain"), fragment);
+  return fragment;
+}
+
+export function policyFragmentDigest(value: unknown): string {
+  return domainDigest(catalogDomain("policy_fragment_digest_domain"), normalizePolicyFragment(value));
 }
 
 function mergeEffectiveActions(values: readonly unknown[]): RecordValue[] {
@@ -1809,7 +1913,8 @@ export function compilePolicyBundle(payload: unknown): PolicyMaterial {
     "schema", "contract_version", "bundle_id", "scope", "policy_revision", "created_at",
     "not_before", "valid_until", "max_stale_ms", "rbac_compiler_owner", "rbac_compiler_version",
     "rbac_compiler_revision", "fragments", "policy_dependencies", "rbac_inputs",
-    "input_windows", "manifest_actions", "resource_attribute_types", "content_signatures",
+    "input_windows", "manifest_actions", "resource_attribute_types", "resource_attribute_type_map",
+    "content_signatures",
   ];
   const allowed = new Set(required);
   if (required.some((field) => !Object.hasOwn(payload, field))
@@ -1820,8 +1925,9 @@ export function compilePolicyBundle(payload: unknown): PolicyMaterial {
     throw invalidRequest("PolicyBundle compile input schema or contract_version is invalid");
   }
   const scope = validatePolicyScope(payload.scope);
-  const attributeTypes = policyAttributeTypes(payload.resource_attribute_types);
-  if (attributeTypes === undefined) throw invalidRequest("resource_attribute_types must be an object");
+  const resourceTypes = policyResourceTypes(payload.resource_attribute_types);
+  const attributeTypes = policyAttributeTypes(payload.resource_attribute_type_map);
+  if (attributeTypes === undefined) throw invalidRequest("resource_attribute_type_map must be an object");
   const dependencies = validateDependencies(scope, payload.policy_dependencies);
   if (!Array.isArray(payload.fragments)) throw invalidRequest("fragments must be an array");
   const fragments = payload.fragments.map((item) => validateSchema(item, "PolicyFragment"));
@@ -1835,12 +1941,7 @@ export function compilePolicyBundle(payload: unknown): PolicyMaterial {
     }
   });
   if (!Array.isArray(payload.rbac_inputs)) throw invalidRequest("rbac_inputs must be an array");
-  const rbacMaterial = policyRbacInputsMaterial(payload.rbac_inputs, attributeTypes);
-  const parsedInputs = rbacMaterial.value.inputs;
-  if (!Array.isArray(parsedInputs) || parsedInputs.length !== dependencies.length) {
-    throw invalidRequest("rbac_inputs must correspond exactly to policy_dependencies");
-  }
-  assertRbacInputsMatchDependencies(parsedInputs, dependencies, attributeTypes);
+  const schemaInputs = payload.rbac_inputs.map((item) => validateSchema(item, "PolicyRBACInput"));
   if (!Array.isArray(payload.input_windows) || payload.input_windows.length === 0) {
     throw invalidRequest("input_windows must be a nonempty array");
   }
@@ -1875,10 +1976,34 @@ export function compilePolicyBundle(payload: unknown): PolicyMaterial {
   if (rules.length > 4096 || new Set(identities).size !== rules.length) {
     throw invalidRequest("PolicyBundle rules exceed the limit or contain duplicate source-scope identities");
   }
-  const effectiveActions = mergeEffectiveActions(fragments.flatMap((fragment) => {
+  const actionInputs = fragments.flatMap((fragment) => {
     if (!Array.isArray(fragment.effective_actions)) throw invalidRequest("fragment effective_actions must be an array");
     return fragment.effective_actions;
-  }));
+  }).map((item) => {
+    if (!isRecord(item)) throw invalidRequest("EffectiveActionDescriptor must be an object");
+    return item;
+  });
+  if (!canonicalEqual(resourceTypes, actualPolicyResourceTypes(rules, actionInputs))) {
+    throw new ContractError(
+      "integrity_error",
+      "resource_attribute_types must exactly cover fragment rules and effective action resource types",
+    );
+  }
+  const effectiveActions = mergeEffectiveActions(actionInputs);
+  const usedAttributes = resourceAttributeNamesInRulesAndInputs(rules, schemaInputs);
+  const declaredAttributes = sortCanonical(Object.keys(attributeTypes));
+  if (!canonicalEqual(usedAttributes, declaredAttributes)) {
+    throw new ContractError(
+      "integrity_error",
+      "resource_attribute_type_map must exactly cover statically referenced resource attributes",
+    );
+  }
+  const rbacMaterial = policyRbacInputsMaterial(schemaInputs, attributeTypes);
+  const parsedInputs = rbacMaterial.value.inputs;
+  if (!Array.isArray(parsedInputs) || parsedInputs.length !== dependencies.length) {
+    throw invalidRequest("rbac_inputs must correspond exactly to policy_dependencies");
+  }
+  assertRbacInputsMatchDependencies(parsedInputs, dependencies, attributeTypes);
   if (!isRecord(payload.manifest_actions)) throw invalidRequest("manifest_actions must map action URNs to Manifest digests");
   for (const [action, digest] of Object.entries(payload.manifest_actions)) {
     if (!action || typeof digest !== "string") throw invalidRequest("manifest_actions must map action URNs to Manifest digests");

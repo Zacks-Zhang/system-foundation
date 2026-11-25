@@ -2,15 +2,15 @@
 
 本包提供 Python 3.12 的生成类型、JCS/摘要、PolicyBundle/RBAC/PolicyExpr/DataScope、Manifest/Resource/Action/URN、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation，以及 ContextEnvelope、AuthorizationScope、ActionInvocation、RequestBinding、Replay/Nonce 与 AsyncContextRecord 语义。当前不是完整 SDK GA，不包含真实 Policy 服务、真实 IdP/Fence/Core、生产 TrustBundle、持久 replay 或完整本地 PEP。
 
-当前 catalog 为 62 份 JSON Schema（60 个顶层 object）、10 个向量文件、73 个 artifacts（连同 catalog 共 74 个生成 JSON 文件）；向量为 471 条（123 accepted / 348 rejected），其中 Policy 76 条（25 accepted / 51 rejected）、历史六文件 170 条（41 accepted / 129 rejected）、Manifest 103 条（27 accepted / 76 rejected）、身份领域 64 条（14 accepted / 50 rejected）、上下文领域 58 条（16 accepted / 42 rejected）、Descriptor JWS 75 条（6 accepted / 69 rejected）。第 2 轮相对 Policy 第 1 轮新增 22 条，accepted +4、rejected +18。
+当前 catalog 为 63 份 JSON Schema（61 个顶层 object）、10 个向量文件、74 个 artifacts（连同 catalog 共 75 个生成 JSON 文件）；向量为 487 条（130 accepted / 357 rejected），其中 Policy 92 条（32 accepted / 60 rejected）、历史六文件 170 条（41 accepted / 129 rejected）、Manifest 103 条（27 accepted / 76 rejected）、身份领域 64 条（14 accepted / 50 rejected）、上下文领域 58 条（16 accepted / 42 rejected）、Descriptor JWS 75 条（6 accepted / 69 rejected）。第 3 轮相对 Policy 第 2 轮新增 16 条，accepted +7、rejected +9。
 
-- Catalog digest：`sha256:79bba66fbabc1a5045e39344b030a2c06adac5f8c91f85c9270da8d52384d1fb`
-- Catalog file SHA-256：`b10b939c85b46e60ed89d2ef0b9a9aca876d05c5f6b1036493d7784247247052`
-- Wire source SHA-256：`eaba7aecfb38a65dc2e3dfcde54769fce636c737003a51dc3fa3cca598a26587`
-- OpenAPI SHA-256：`e5a0efb0a4508585e8382487e7e9457ca22a3515fc739054ec4f9d42459bda1a`
-- Identity vector SHA-256：`2c848f35a7517576720a07b74aabb73ad7195d6993ce8cca798154cd070eea0c`
-- Context vector SHA-256：`183e614460c283c50dc35796a65db05baccc74cfcba5dd99d67faed122ba3484`
-- Policy vector SHA-256：`82ce3458bf49b70daf4d559742755c4e4e20f2e1640130583c9668fe1dfd563e`
+- Catalog digest：`sha256:968b973b5018dae944a52b21c8229d818345ebe023d4ad7e259471128a73461d`
+- Catalog file SHA-256：`e3c031a35c1de5fb690c815c68e56fed87a29cae2a58e436068ab8695d48b2e5`
+- Wire source SHA-256：`30659f2210756f223f2e4a8bbb364ed0de42eecf93b16916fefc79bd11c10de1`
+- OpenAPI SHA-256：`0f5212d1d9d016ded2155857a4705c253ff8d2bb2409d436f492fe8cf82d256a`
+- Identity vector SHA-256：`63447fa6d4aa7b0ac547ac9cb04c999c4389e877db27f65a8fbba2cdf55afc78`
+- Context vector SHA-256：`92be56afae74f26c9a64b5cdfbfc91d1b32e81ad694fbfcacba976919123d4d6`
+- Policy vector SHA-256：`b0b2a3689759c341dfab4fba1a3e479a281318ec667a2ce227c3dcab35e9285e`
 
 ## 安装与生成
 
@@ -24,7 +24,7 @@ uv run --project sdks/python --frozen foundation-sdk-generate \
   --catalog contract/generated/catalog.json --check
 ```
 
-线类型只能从上述 catalog 及其 digest 绑定的 62 份 JSON Schema 生成。生成器支持当前 Contract 使用的 `$ref`、`$defs`、`oneOf`、`anyOf`、`allOf`、nullable/type 数组、`Literal` 和有界 map；未知或无法准确表达的结构直接失败，不用 `Any` 掩盖。若独立 schema 与同一闭合内联结构生成相同 Python 类型名，生成器只复用完全一致的字段与必填集合，其它碰撞仍失败。不要手改 `src/foundation_sdk/_generated`，也不要在业务代码中另建线对象默认值。
+线类型只能从上述 catalog 及其 digest 绑定的 63 份 JSON Schema 生成。生成器支持当前 Contract 使用的 `$ref`、`$defs`、`oneOf`、`anyOf`、`allOf`、nullable/type 数组、`Literal` 和有界 map；未知或无法准确表达的结构直接失败，不用 `Any` 掩盖。若独立 schema 与同一闭合内联结构生成相同 Python 类型名，生成器只复用完全一致的字段与必填集合，其它碰撞仍失败。不要手改 `src/foundation_sdk/_generated`，也不要在业务代码中另建线对象默认值。
 
 ## Manifest、Resource、Action 与 URN
 
@@ -184,6 +184,7 @@ validate_delegation_constraints / validate_authorization_data_scope
 - `PolicyDecision` 固定 DENY 优先，`APPROVAL_REQUIRED` 不算 ALLOW，求值错误和无规则均为 DENY。`PolicyHead` 绑定 compiler provenance、依赖、composition 与内容摘要，同 revision 不同 digest、回退、缺口和检查点不一致均拒绝。
 - `HookDescriptor.expression` 同时接受 legacy `{operator:"TRUE"}` 和完整 PolicyExpr。DelegationGrant/AuthorizationScope 的 DataScope 与 digest 必须 null/null 或同时非空且摘要一致。
 - 第 1 轮独立审查后的附加门禁：validate/decision 重算 DIRECT source digest；拒绝冲突 RBAC input；集合按 RFC 8785 canonical bytes 排序；`rbac_inputs` 逐项绑定 dependency scope/digest；常规验证重算 manifest set；从内容推导并拒绝未知 feature；PolicyHead 保持同 scope 与非降级 compiler provenance；RBAC 编译要求显式有效时间；运行期拒绝非规范 AST；selector 对 null tenant 稳定 DENY；无序 feature 先规范化且 compile input 保持闭合；dispatcher 缺字段稳定映射 `invalid_request`。
+- 第 3 轮进一步固定：`STRING_SET` 使用完整元素的 JCS bytes 排序，逆序输入在 canonical/digest 前规范化，AND/OR 仍严格 canonical；DataScope `required_features` 从实际 source、算子和字段映射精确推导；fragment 重复 identity 拒绝；inactive binding 只进入历史 RBAC digest，不解析 stale revision；`PolicyCompileInput` 同时要求 `resource_attribute_types` URN 数组与 `resource_attribute_type_map` name→type 映射，并由 Schema 与 Contract 双重闭合。
 
 ## Descriptor 公共 API
 
@@ -255,7 +256,7 @@ Policy 示例展示 RBAC 合成、DENY 优先、Evaluation ERROR→DENY、DataSc
 uv run --project sdks/python --frozen python sdks/python/examples/policy.py
 ```
 
-同一示例可以执行全部 76 条 Policy 向量：
+同一示例可以执行全部 92 条 Policy 向量：
 
 ```bash
 uv run --project sdks/python --frozen python sdks/python/examples/policy.py \

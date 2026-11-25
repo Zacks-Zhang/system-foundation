@@ -1,6 +1,6 @@
 # @foundation/sdk-core
 
-FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其 catalog 指定的全部 JSON Schema 动态生成；不维护第二套手写字段模型。当前 S02–S05 使用 Wire source SHA-256 `sha256:eaba7aecfb38a65dc2e3dfcde54769fce636c737003a51dc3fa3cca598a26587`、catalog identity `sha256:79bba66fbabc1a5045e39344b030a2c06adac5f8c91f85c9270da8d52384d1fb`、catalog file SHA-256 `sha256:b10b939c85b46e60ed89d2ef0b9a9aca876d05c5f6b1036493d7784247247052`、OpenAPI SHA-256 `sha256:e5a0efb0a4508585e8382487e7e9457ca22a3515fc739054ec4f9d42459bda1a` 和 Policy vectors SHA-256 `sha256:82ce3458bf49b70daf4d559742755c4e4e20f2e1640130583c9668fe1dfd563e`，生成 62 份 JSON Schema/73 个 artifacts（连同 catalog 共 74 个生成 JSON 文件），并提供 Policy/RBAC/AST/DataScope、RFC 8785、Manifest/ManifestSet、EffectiveAction、审批请求摘要、URN/namespace、RegistrationFacts、身份、Descriptor digest、Context Envelope/RequestBinding/Replay/Async Context 与 Ed25519 Compact JWS 语义。
+FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其 catalog 指定的全部 JSON Schema 动态生成；不维护第二套手写字段模型。当前 S02–S05 使用 Wire source SHA-256 `sha256:30659f2210756f223f2e4a8bbb364ed0de42eecf93b16916fefc79bd11c10de1`、catalog identity `sha256:968b973b5018dae944a52b21c8229d818345ebe023d4ad7e259471128a73461d`、catalog file SHA-256 `sha256:e3c031a35c1de5fb690c815c68e56fed87a29cae2a58e436068ab8695d48b2e5`、OpenAPI SHA-256 `sha256:0f5212d1d9d016ded2155857a4705c253ff8d2bb2409d436f492fe8cf82d256a` 和 Policy vectors SHA-256 `sha256:b0b2a3689759c341dfab4fba1a3e479a281318ec667a2ce227c3dcab35e9285e`，生成 63 份 JSON Schema/74 个 artifacts（连同 catalog 共 75 个生成 JSON 文件），并提供 Policy/RBAC/AST/DataScope、RFC 8785、Manifest/ManifestSet、EffectiveAction、审批请求摘要、URN/namespace、RegistrationFacts、身份、Descriptor digest、Context Envelope/RequestBinding/Replay/Async Context 与 Ed25519 Compact JWS 语义。
 
 ## 安装与配置
 
@@ -47,7 +47,7 @@ npm run build
 node scripts/check-package.mjs
 ```
 
-当前 10 份向量文件共 471 条（123 条接受、348 条拒绝）；其中 Policy 76 条（25 条接受、51 条拒绝）、Manifest 103 条（27 条接受、76 条拒绝）、身份 64 条（14 条接受、50 条拒绝）、S04 Context 58 条（16 条接受、42 条拒绝）、Descriptor JWS 75 条（6 条接受、69 条拒绝）、RegistrationFacts 25 条（7 条接受、18 条拒绝），历史 T01 为 170 条（41 条接受、129 条拒绝）。第 2 轮相对 Policy 第 1 轮新增 22 条，accepted +4、rejected +18。`dist/conformance.js` 是本地 probe：
+当前 10 份向量文件共 487 条（130 条接受、357 条拒绝）；其中 Policy 92 条（32 条接受、60 条拒绝）、Manifest 103 条（27 条接受、76 条拒绝）、身份 64 条（14 条接受、50 条拒绝）、S04 Context 58 条（16 条接受、42 条拒绝）、Descriptor JWS 75 条（6 条接受、69 条拒绝）、RegistrationFacts 25 条（7 条接受、18 条拒绝），历史 T01 为 170 条（41 条接受、129 条拒绝）。第 3 轮相对 Policy 第 2 轮新增 16 条，accepted +7、rejected +9。`dist/conformance.js` 是本地 probe：
 
 ```sh
 node dist/conformance.js \
@@ -57,7 +57,7 @@ node dist/conformance.js \
 
 TypeScript 使用 NodeNext ESM 和 `tsc`，构建输出 `dist`，包含声明文件且不包含 source map。npm 生产 tarball 固定为 24 个文件，包含 `dist/policy.js`、`dist/policy.d.ts`、`dist/manifest.js`、`dist/manifest.d.ts`、`dist/identity-context.js`、`dist/identity-context.d.ts`、`dist/context-envelope.js` 与 `dist/context-envelope.d.ts`，不包含 probe、test-only trust 适配器、生成器、测试、向量、fixture 或上游 contract 文件，也不暴露 conformance bin 或 export。
 
-`scripts/check-package.mjs` 使用真实 tarball 在空目录安装，核对固定文件集、依赖和公共导出，并执行 Manifest、身份与 Context consumer 路径；它不导入 Policy API，也不执行 Policy 向量。Policy 的 wheel、sdist、npm tarball 三制品验证由 `conformance/check-isolation.sh` 完成：三个隔离消费者必须分别执行 76 条 Policy 向量，并各得到 25 accepted / 51 rejected。
+`scripts/check-package.mjs` 使用真实 tarball 在空目录安装，核对固定文件集、依赖和公共导出，并执行 Manifest、身份与 Context consumer 路径；它不导入 Policy API，也不执行 Policy 向量。Policy 的 wheel、sdist、npm tarball 三制品验证由 `conformance/check-isolation.sh` 完成：三个隔离消费者必须分别执行 92 条 Policy 向量，并各得到 32 accepted / 60 rejected。
 
 ## Principal / Execution / ActorAssertion / Delegation API
 
@@ -207,7 +207,9 @@ node examples/context-envelope.mjs \
 10. principal selector 对缺失或 null tenant 返回稳定的不匹配/ERROR→DENY，不泄漏属性异常。
 11. 无序 feature 集合先规范化；Public compile input schema 对空 map 与缺字段语义一致，拒绝缺失的闭合输入。
 12. Policy dispatcher 对缺字段、错误参数形状和内部 unpack 失败统一返回 `invalid_request`，不泄漏原生 Python 异常或无部分输出。
-13. 包文档必须区分 `check-package.mjs` 的 Manifest/身份/Context consumer 覆盖与 `check-isolation.sh` 的三制品 Policy 覆盖；npm tarball 固定为 24 个文件，每端 Policy 覆盖为 76 条（25 accepted / 51 rejected）。
+13. 包文档必须区分 `check-package.mjs` 的 Manifest/身份/Context consumer 覆盖与 `check-isolation.sh` 的三制品 Policy 覆盖；npm tarball 固定为 24 个文件，每端 Policy 覆盖为 92 条（32 accepted / 60 rejected）。
+
+第 3 轮输入与 provenance 闭合进一步要求：`STRING_SET` 按完整元素的 JCS bytes 排序，逆序输入在 canonical/digest 前稳定规范化，AND/OR 仍严格 canonical；DataScope features 从实际 source、算子和映射精确推导；PolicyFragment 拒绝重复 identity；inactive binding 只参与历史 RBAC digest，不解析 stale revision；新增 `PolicyCompileInput`，`resource_attribute_types` 是 resource-type URN 数组，`resource_attribute_type_map` 是 attribute-name→type 映射，两字段必填并由生成 Schema 与 Contract 双重闭合。
 
 构建后运行 policy 示例，展示 RBAC 合成、DENY 优先、错误映射 DENY、DataScope plan、legacy TRUE 和完整表达式：
 

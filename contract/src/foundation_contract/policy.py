@@ -72,6 +72,16 @@ DATA_SCOPE_OPERATORS = POLICY_OPERATORS - {"EXISTS", "TIME_BEFORE", "TIME_AFTER"
 DATA_SCOPE_SOURCES = {"TENANT", "CALLER", "RESOURCE_ATTRIBUTE", "RESOURCE_INSTANCE", "REQUEST"}
 DATA_SCOPE_REQUEST_FIELDS = {"operation_digest"}
 DATA_SCOPE_INSTANCE_FIELDS = {"digest"}
+DATA_SCOPE_SOURCE_FEATURES = {
+    "TENANT": frozenset(),
+    "CALLER": frozenset(),
+    "RESOURCE_ATTRIBUTE": frozenset({"resource-attributes-v1"}),
+    "RESOURCE_INSTANCE": frozenset({"resource-instance-digest-v1"}),
+    "REQUEST": frozenset(),
+}
+DATA_SCOPE_OPERATOR_FEATURES = {operator: frozenset() for operator in DATA_SCOPE_OPERATORS}
+POLICY_VALUE_TYPES = frozenset({"STRING", "NUMBER", "BOOLEAN", "TIME", "STRING_SET"})
+RESOURCE_ATTRIBUTE_NAME = re.compile(r"[a-z][a-z0-9_.-]{0,127}", re.ASCII)
 LOWERCASE_FEATURE = re.compile(r"[a-z][a-z0-9._-]{0,127}", re.ASCII)
 TIME_VALUE = re.compile(
     r"(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z",
@@ -183,6 +193,44 @@ def _feature(value: str) -> str:
     return value
 
 
+def _resource_attribute_type_map(value: Any) -> dict[str, str] | None:
+    if value is None:
+        return None
+    if not isinstance(value, Mapping):
+        raise _invalid("resource_attribute_type_map must be an object")
+    normalized: dict[str, str] = {}
+    for name, declared_type in value.items():
+        if not isinstance(name, str) or RESOURCE_ATTRIBUTE_NAME.fullmatch(name) is None:
+            raise _invalid("resource_attribute_type_map contains an invalid attribute name")
+        if not isinstance(declared_type, str) or declared_type not in POLICY_VALUE_TYPES:
+            raise _invalid("resource_attribute_type_map contains an unsupported type")
+        normalized[name] = declared_type
+    return {name: normalized[name] for name in _canonical_sorted(normalized)}
+
+
+def _resource_type_urns(value: Any) -> list[str]:
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise _invalid("resource_attribute_types must be an array of resource type URNs")
+    if len(value) != len(set(value)):
+        raise _invalid("resource_attribute_types contains duplicate resource type URNs")
+    return _canonical_sorted(value)
+
+
+def _resource_attribute_names(expression: Any) -> set[str]:
+    if not isinstance(expression, dict):
+        return set()
+    if expression.get("kind") == "ATTR":
+        return (
+            {expression["name"]}
+            if expression.get("source") == "RESOURCE_ATTRIBUTE"
+            else set()
+        )
+    names: set[str] = set()
+    for operand in expression.get("args", []):
+        names.update(_resource_attribute_names(operand))
+    return names
+
+
 @dataclass(frozen=True)
 class PolicyMaterial:
     value: dict[str, Any]
@@ -254,7 +302,7 @@ def _validate_attribute_reference(
         if resource_attribute_types is None or name not in resource_attribute_types:
             raise _invalid(f"RESOURCE_ATTRIBUTE is not declared: {name}")
         value_type = resource_attribute_types[name]
-        if value_type not in {"STRING", "NUMBER", "BOOLEAN", "TIME", "STRING_SET"}:
+        if value_type not in POLICY_VALUE_TYPES:
             raise _invalid(f"RESOURCE_ATTRIBUTE has unsupported type: {name}")
         return value_type
     if source not in POLICY_SOURCES or name not in POLICY_SOURCES[source]:
@@ -383,13 +431,31 @@ def _normalize_expr(
             _literal_type(raw)
             normalized = copy.deepcopy(raw)
             if normalized["type"] == "STRING_SET":
-                normalized["value"] = sorted(normalized["value"])
+                normalized["value"] = _canonical_sorted(normalized["value"])
             args.append(normalized)
         else:
             raise _invalid("Operand is not one of the closed forms")
     if op in {"AND", "OR"}:
         args = _ordered_unique(args)
     return {"op": op, "args": args}
+
+
+def _normalize_string_set_order(value: Any) -> Any:
+    if isinstance(value, list):
+        return [_normalize_string_set_order(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    normalized = {
+        key: _normalize_string_set_order(item)
+        for key, item in value.items()
+    }
+    if (
+        normalized.get("kind") == "LITERAL"
+        and normalized.get("type") == "STRING_SET"
+        and isinstance(normalized.get("value"), list)
+    ):
+        normalized["value"] = _canonical_sorted(normalized["value"])
+    return normalized
 
 
 def _walk_expr(
@@ -480,14 +546,22 @@ def validate_policy_expr(
     resource_attribute_types: Mapping[str, str] | None = None,
     enforce_canonical: bool = True,
 ) -> dict[str, Any]:
-    parsed = _normalize_expr(value, resource_attribute_types, scope_mode=False)
+    strict = _validate_schema(value, "PolicyExpr", None)
+    if enforce_canonical:
+        _walk_expr(
+            strict,
+            resource_attribute_types,
+            scope_mode=False,
+            enforce_canonical=True,
+        )
+    parsed = _normalize_expr(strict, resource_attribute_types, scope_mode=False)
     _walk_expr(
         parsed,
         resource_attribute_types,
         scope_mode=False,
         enforce_canonical=enforce_canonical,
     )
-    if enforce_canonical and canonicalize(value) != canonicalize(parsed):
+    if enforce_canonical and canonicalize(_normalize_string_set_order(strict)) != canonicalize(parsed):
         raise _invalid("PolicyExpr is not canonical")
     return parsed
 
@@ -697,9 +771,15 @@ def _normalize_data_scope(
         enforce_canonical=True,
     )
     scope["expression"] = expression
-    scope["required_features"] = sorted(scope["required_features"])
+    scope["required_features"] = _canonical_sorted(scope["required_features"])
     for feature in scope["required_features"]:
         _feature(feature)
+    required_features = _data_scope_features(expression)
+    if set(scope["required_features"]) != required_features:
+        raise _invalid(
+            "DataScope required_features do not match its actual expression semantics",
+            "integrity_error",
+        )
     body = {key: copy.deepcopy(item) for key, item in scope.items() if key != "scope_digest"}
     expected = _digest("omni.foundation.data-scope.v1", body)
     if scope["scope_digest"] != expected:
@@ -715,7 +795,7 @@ def validate_data_scope(
     catalog_path: Path | None = None,
 ) -> dict[str, Any]:
     scope = _normalize_data_scope(value, resource_attribute_types=resource_attribute_types)
-    if enforce_canonical and canonicalize(value) != canonicalize(scope):
+    if enforce_canonical and canonicalize(_normalize_string_set_order(value)) != canonicalize(scope):
         raise _invalid("DataScope is not canonical")
     return scope
 
@@ -1279,6 +1359,16 @@ def policy_fragment_digest(value: Any) -> str:
     return _digest("omni.foundation.policy-fragment.v1", normalized)
 
 
+def _data_scope_features(expression: dict[str, Any]) -> set[str]:
+    features = set(DATA_SCOPE_OPERATOR_FEATURES[expression["op"]])
+    for operand in expression["args"]:
+        if "op" in operand:
+            features.update(_data_scope_features(operand))
+        elif operand.get("kind") == "ATTR":
+            features.update(DATA_SCOPE_SOURCE_FEATURES[operand["source"]])
+    return features
+
+
 def _merge_effective_actions(values: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
     by_action: dict[str, dict[str, Any]] = {}
     for descriptor in values:
@@ -1373,33 +1463,48 @@ def _validate_dependencies(scope: dict[str, Any], values: Sequence[Any]) -> list
 
 
 def compile_policy_bundle(payload: Any) -> PolicyMaterial:
-    if not isinstance(payload, dict):
-        raise _invalid("PolicyBundle compile input must be an object")
-    required = {
-        "schema",
-        "contract_version",
-        "bundle_id",
-        "scope",
-        "policy_revision",
-        "created_at",
-        "not_before",
-        "valid_until",
-        "max_stale_ms",
-        "rbac_compiler_owner",
-        "rbac_compiler_version",
-        "rbac_compiler_revision",
-        "fragments",
-        "policy_dependencies",
-        "rbac_inputs",
-        "input_windows",
-        "manifest_actions",
-        "resource_attribute_types",
-        "content_signatures",
+    payload = _validate_schema(payload, "PolicyCompileInput", None)
+    declared_resource_types = set(_resource_type_urns(payload["resource_attribute_types"]))
+    actual_resource_types = {
+        resource_type
+        for fragment in payload["fragments"]
+        for rule in fragment["rules"]
+        for resource_type in rule["resource_types"]
     }
-    if set(payload) != required:
-        raise _invalid("PolicyBundle compile input is not closed")
-    if payload["schema"] != "omni.foundation.policy-compile-input.v1" or payload["contract_version"] != "1.0":
-        raise _invalid("PolicyBundle compile input schema or contract_version is invalid")
+    actual_resource_types.update(
+        descriptor["resource_type"]
+        for fragment in payload["fragments"]
+        for descriptor in fragment["effective_actions"]
+    )
+    if declared_resource_types != actual_resource_types:
+        raise _invalid(
+            "resource_attribute_types does not exactly cover fragment resource types",
+            "integrity_error",
+        )
+    resource_attribute_types = _resource_attribute_type_map(payload["resource_attribute_type_map"])
+    if resource_attribute_types is None:
+        raise _invalid("PolicyBundle compile input requires resource_attribute_type_map")
+    actual_attribute_names: set[str] = set()
+    for fragment in payload["fragments"]:
+        for rule in fragment["rules"]:
+            actual_attribute_names.update(_resource_attribute_names(rule["conditions"]))
+            if rule["data_scope"] is not None:
+                actual_attribute_names.update(
+                    _resource_attribute_names(rule["data_scope"]["expression"])
+                )
+    for rbac_input in payload["rbac_inputs"]:
+        for role in rbac_input["role_definitions"]:
+            for permission in role["permissions"]:
+                actual_attribute_names.update(_resource_attribute_names(permission["conditions"]))
+                if permission["data_scope"] is not None:
+                    actual_attribute_names.update(
+                        _resource_attribute_names(permission["data_scope"]["expression"])
+                    )
+    if set(resource_attribute_types) != actual_attribute_names:
+        raise _invalid(
+            "resource_attribute_type_map does not exactly cover resource attribute references",
+            "integrity_error",
+        )
     scope = validate_policy_scope(payload["scope"])
     dependencies = _validate_dependencies(scope, payload["policy_dependencies"])
     fragments = [_validate_schema(item, "PolicyFragment", None) for item in payload["fragments"]]
@@ -1422,7 +1527,7 @@ def compile_policy_bundle(payload: Any) -> PolicyMaterial:
         parsed_input["scope"] = validate_policy_scope(parsed_input["scope"])
         parsed_input["role_definitions"] = [
             validate_role_definition(
-                role, resource_attribute_types=payload["resource_attribute_types"]
+                role, resource_attribute_types=resource_attribute_types
             )
             for role in parsed_input["role_definitions"]
         ]
@@ -1443,7 +1548,7 @@ def compile_policy_bundle(payload: Any) -> PolicyMaterial:
             scope=item["scope"],
             role_definitions=item["role_definitions"],
             role_bindings=item["role_bindings"],
-            resource_attribute_types=payload["resource_attribute_types"],
+            resource_attribute_types=resource_attribute_types,
         )
         if digest != dependency["rbac_input_digest"]:
             raise _invalid("PolicyDependency rbac_input_digest does not match its source inputs", "integrity_error")
@@ -1525,7 +1630,7 @@ def compile_policy_bundle(payload: Any) -> PolicyMaterial:
         fragments=fragments,
         rbac_inputs=parsed_inputs,
         manifest_actions=manifest_actions,
-        resource_attribute_types=payload["resource_attribute_types"],
+        resource_attribute_types=resource_attribute_types,
     )
 
 
@@ -1537,6 +1642,7 @@ def validate_policy_bundle(
     manifest_actions: Mapping[str, str] | None = None,
     resource_attribute_types: Mapping[str, str] | None = None,
 ) -> PolicyMaterial:
+    resource_attribute_types = _resource_attribute_type_map(resource_attribute_types)
     bundle = _validate_schema(value, "PolicyBundle", None)
     scope = validate_policy_scope(bundle["scope"])
     dependencies = _validate_dependencies(scope, bundle["policy_dependencies"])
@@ -2038,6 +2144,16 @@ def run_policy_operation(operation: str, value: Any) -> dict[str, Any]:
             material = compile_data_scope(**value)
         elif operation == "policy_source_digest":
             material = policy_source_material(**value)
+        elif operation == "policy_fragment_digest":
+            fragment = _validate_schema(value, "PolicyFragment", None)
+            fragment["scope"] = validate_policy_scope(fragment["scope"])
+            fragment["rules"] = _canonical_sorted(fragment["rules"])
+            fragment["effective_actions"] = _canonical_sorted(fragment["effective_actions"])
+            material = PolicyMaterial(
+                fragment,
+                canonicalize(fragment),
+                policy_fragment_digest(value),
+            )
         elif operation == "policy_composition_digest":
             material = policy_composition_material(**value)
         elif operation == "policy_rbac_inputs_digest":

@@ -348,7 +348,7 @@
   ],
   "title": "EventDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:79bba66fbabc1a5045e39344b030a2c06adac5f8c91f85c9270da8d52384d1fb",
+  "x-catalog-digest": "sha256:968b973b5018dae944a52b21c8229d818345ebe023d4ad7e259471128a73461d",
   "x-contract-version": "1.0",
   "x-source-id": "schema.event-descriptor.v1"
 }

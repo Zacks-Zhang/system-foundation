@@ -865,6 +865,8 @@ Context Envelope 的 `iat`/`nbf`/`exp` 保持 schema 的 NumericDate 上界；�
 
 `PolicyBundle` 是不可变内容，且必须是**目标 scope 的完整有效合成策略**，不是单 scope 规则碎片。Foundation 只允许按目标 scope 合成适用输入：目标 `GLOBAL` 仅包含 GLOBAL 输入；目标 `TENANT` 包含适用 GLOBAL 与目标 tenant 输入；目标 `CALLER` 包含适用 GLOBAL、目标 tenant 与目标 caller 输入。不得把其他 tenant 或其他 caller 的 role、binding、permission、condition、DataScope、模板或 source 标识写入目标 bundle；合成不得改变 7.2 的决策优先级，任何来源的适用 `DENY` 仍然优先于 caller/tenant `ALLOW`。
 
+`PolicyCompileInput` 是产生 `PolicyBundle` 的闭合内部请求，字段固定为 `{schema,contract_version,bundle_id,scope,policy_revision,created_at,not_before,valid_until,max_stale_ms,rbac_compiler_owner,rbac_compiler_version,rbac_compiler_revision,fragments,policy_dependencies,rbac_inputs,input_windows,manifest_actions,resource_attribute_types,resource_attribute_type_map,content_signatures}`。`fragments`、`policy_dependencies` 与 `rbac_inputs` 各为 1..3 项且逐项对应；`input_windows` 非空并用于计算目标时间窗交集；`manifest_actions` 是 action URN 到 Manifest digest 的有界映射。`resource_attribute_types` 是无序唯一 resource type URN 数组，必须精确等于 fragments 的规则 `resource_types` 与 `effective_actions.resource_type` 并集；`resource_attribute_type_map` 是受资源属性名约束、值只能是 `STRING`,`NUMBER`,`BOOLEAN`,`TIME`,`STRING_SET` 的有界映射，必须精确覆盖 fragments 和 RBAC 输入表达式中实际出现的 `RESOURCE_ATTRIBUTE.name`。二者分别保留资源类型复算和静态表达式类型信息，不发生数组到映射的隐式转换。Schema 先拒绝额外/缺失字段和错误内层类型，Contract 再校验跨对象 scope、集合精确覆盖、顺序、摘要、feature 与时间语义。
+
 | 字段 | 类型 | 约束 |
 | --- | --- | --- |
 | `schema` | string const | `omni.foundation.policy-bundle.v1` |
@@ -1341,7 +1343,7 @@ WORKLOAD 的 `subject_digest` 只绑定撤销目标的闭合 `WorkloadRegistrati
 | 属性引用 | `{kind:"ATTR",source,name}` | `source` 枚举见 7.3；`name` 必须在该来源白名单内 |
 | 字面量 | `{kind:"LITERAL",type,value}` | `type` 为 `STRING`,`NUMBER`,`BOOLEAN`,`TIME`,`STRING_SET`；`value` 与其类型严格一致 |
 
-`LITERAL` 的 `value`：`STRING` 为 UTF-8 字符串，`NUMBER` 为有限 JSON number，`BOOLEAN` 为 JSON boolean，`TIME` 为第 1 章 `time`，`STRING_SET` 为非空、无序去重的 string[]。数组元素类型不一致或含非字符串时整条规则报错。
+`LITERAL` 的 `value`：`STRING` 为 UTF-8 字符串，`NUMBER` 为有限 JSON number，`BOOLEAN` 为 JSON boolean，`TIME` 为第 1 章 `time`，`STRING_SET` 为非空、无序去重的 string[]。数组元素类型不一致或含非字符串时整条规则报错；排序键是各完整元素的 canonical JCS UTF-8 字节，不是宿主语言默认字符串顺序。
 
 `ATTR` 的 `source` 不是自由字符串：`ACTOR`,`DELEGATION`,`RESOURCE_ATTRIBUTE`,`RESOURCE_INSTANCE`,`TENANT`,`CALLER`,`REQUEST`。`REQUEST` 只暴露 Manifest 声明的语义字段，如 `action`、`resource_type`、`operation_digest`；不得暴露 header、body 原文或任意路径。`RESOURCE_INSTANCE` 只暴露签名 `AuthorizationScope.resource` 中的稳定 `digest`，不得暴露业务行号、原始 ID 或可变展示名。
 
@@ -1422,7 +1424,7 @@ SDK Decision 的固定最小投影为 `{decision,policy_revision,content_digest,
 | `policy_revision` | `revision` | 生成该范围的策略 revision |
 | `scope_digest` | `digest` | 去除本字段后按 `omni.foundation.data-scope.v1` 计算 |
 
-DataScope 允许的算子为 `AND`,`OR`,`NOT`,`EQ`,`NE`,`IN`,`NOT_IN`,`LT`,`LE`,`GT`,`GE`,`STARTS_WITH`,`ENDS_WITH`,`CONTAINS`；来源只允许 `TENANT`,`CALLER`,`RESOURCE_ATTRIBUTE`,`RESOURCE_INSTANCE.digest` 和请求中的稳定 `operation_digest`。不得引用用户角色、审批记录、session 原文或未声明字段。
+DataScope 允许的算子为 `AND`,`OR`,`NOT`,`EQ`,`NE`,`IN`,`NOT_IN`,`LT`,`LE`,`GT`,`GE`,`STARTS_WITH`,`ENDS_WITH`,`CONTAINS`；来源只允许 `TENANT`,`CALLER`,`RESOURCE_ATTRIBUTE`,`RESOURCE_INSTANCE.digest` 和请求中的稳定 `operation_digest`。不得引用用户角色、审批记录、session 原文或未声明字段。`RESOURCE_ATTRIBUTE` 实际出现时 `required_features` 必须精确包含 `resource-attributes-v1`，`RESOURCE_INSTANCE.digest` 实际出现时必须精确包含 `resource-instance-digest-v1`；其他来源和上述算子不增加 feature。声明集合必须等于表达式实际推导集合，多声明、漏声明或以其他受支持 feature 冒充表达式能力均在摘要验收时按 `integrity_error` 拒绝。
 
 业务必须在分页、计数、聚合、导出、排序和逐条读取之前，把自己的字段映射与算子白名单应用于 DataScope。编译失败、字段不存在、类型不兼容、算子不支持、映射 digest 不符或属性缺失时，拒绝整个查询；不得先查询再过滤、先返回再截断，也不得用客户端提供的值补字段。
 
@@ -34413,6 +34415,191 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
 }
 ```
 
+```foundation-contract
+{
+  "source_id": "schema.policy-compile-input.v1",
+  "contract_version": "1.0",
+  "kind": "json-schema",
+  "payload": {
+    "name": "PolicyCompileInput",
+    "artifact": "json-schema/policy-compile-input.json",
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "https://omni.foundation/schemas/policy-compile-input.json",
+      "title": "PolicyCompileInput",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "contract_version",
+        "bundle_id",
+        "scope",
+        "policy_revision",
+        "created_at",
+        "not_before",
+        "valid_until",
+        "max_stale_ms",
+        "rbac_compiler_owner",
+        "rbac_compiler_version",
+        "rbac_compiler_revision",
+        "fragments",
+        "policy_dependencies",
+        "rbac_inputs",
+        "input_windows",
+        "manifest_actions",
+        "resource_attribute_types",
+        "resource_attribute_type_map",
+        "content_signatures"
+      ],
+      "properties": {
+        "schema": {
+          "type": "string",
+          "const": "omni.foundation.policy-compile-input.v1"
+        },
+        "contract_version": {
+          "type": "string",
+          "const": "1.0"
+        },
+        "bundle_id": {
+          "$ref": "schema://CommonTypes#/$defs/id"
+        },
+        "scope": {
+          "$ref": "schema://PolicyScope"
+        },
+        "policy_revision": {
+          "$ref": "schema://CommonTypes#/$defs/revision"
+        },
+        "created_at": {
+          "$ref": "schema://CommonTypes#/$defs/time"
+        },
+        "not_before": {
+          "$ref": "schema://CommonTypes#/$defs/time"
+        },
+        "valid_until": {
+          "$ref": "schema://CommonTypes#/$defs/time"
+        },
+        "max_stale_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300000
+        },
+        "rbac_compiler_owner": {
+          "$ref": "schema://CommonTypes#/$defs/id"
+        },
+        "rbac_compiler_version": {
+          "type": "string",
+          "const": "rbac-to-policy.v1"
+        },
+        "rbac_compiler_revision": {
+          "$ref": "schema://CommonTypes#/$defs/revision"
+        },
+        "fragments": {
+          "type": "array",
+          "items": {
+            "$ref": "schema://PolicyFragment"
+          },
+          "minItems": 1,
+          "maxItems": 3
+        },
+        "policy_dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "schema://PolicyDependency"
+          },
+          "minItems": 1,
+          "maxItems": 3
+        },
+        "rbac_inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "schema://PolicyRBACInput"
+          },
+          "minItems": 1,
+          "maxItems": 3
+        },
+        "input_windows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "not_before",
+              "valid_until",
+              "max_stale_ms"
+            ],
+            "properties": {
+              "not_before": {
+                "$ref": "schema://CommonTypes#/$defs/time"
+              },
+              "valid_until": {
+                "$ref": "schema://CommonTypes#/$defs/time"
+              },
+              "max_stale_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 300000
+              }
+            }
+          },
+          "minItems": 1
+        },
+        "manifest_actions": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 4096,
+          "propertyNames": {
+            "$ref": "schema://CommonTypes#/$defs/action_urn"
+          },
+          "additionalProperties": {
+            "$ref": "schema://CommonTypes#/$defs/digest"
+          },
+          "x-bounded-map": true
+        },
+        "resource_attribute_types": {
+          "type": "array",
+          "items": {
+            "$ref": "schema://CommonTypes#/$defs/resource_urn"
+          },
+          "maxItems": 4096,
+          "uniqueItems": true,
+          "x-unordered": true
+        },
+        "resource_attribute_type_map": {
+          "type": "object",
+          "maxProperties": 4096,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_.-]{0,127}$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "STRING",
+              "NUMBER",
+              "BOOLEAN",
+              "TIME",
+              "STRING_SET"
+            ]
+          },
+          "x-bounded-map": true
+        },
+        "content_signatures": {
+          "type": "array",
+          "items": {
+            "$ref": "schema://CommonTypes#/$defs/jws"
+          },
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true
+        }
+      }
+    }
+  }
+}
+```
+
+
+
 
 
 ```foundation-contract
@@ -35184,9 +35371,10 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "manifest_actions": {
           "urn:omni:action:acme.report:read": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
         },
-        "resource_attribute_types": {
-          "owner_id": "STRING"
-        },
+        "resource_attribute_types": [
+          "urn:omni:resource:acme.report:report"
+        ],
+        "resource_attribute_type_map": {},
         "content_signatures": [
           "A.B.C"
         ]
@@ -43412,6 +43600,977 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "resource_attribute_types": {
           "owner_id": "STRING"
         }
+      },
+      "ds_string": {
+        "scope_id": "string-set-scope",
+        "resource_type": "urn:omni:resource:acme.report:report",
+        "expression": {
+          "op": "IN",
+          "args": [
+            {
+              "kind": "ATTR",
+              "source": "CALLER",
+              "name": "caller_id"
+            },
+            {
+              "kind": "LITERAL",
+              "type": "STRING_SET",
+              "value": [
+                "Z",
+                "\n",
+                "\u0000",
+                "a-z",
+                "a_z",
+                "é",
+                "é",
+                "中",
+                "👩‍💻",
+                "😀"
+              ]
+            }
+          ]
+        },
+        "required_features": [],
+        "attribute_schema_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "policy_revision": "1",
+        "scope_digest": "sha256:39aced96ce08e42ca5d5f54494324943057a97692a2a8a7a4e94e31151b12744"
+      },
+      "ds_string_reordered": {
+        "scope_id": "string-set-scope",
+        "resource_type": "urn:omni:resource:acme.report:report",
+        "expression": {
+          "op": "IN",
+          "args": [
+            {
+              "kind": "ATTR",
+              "source": "CALLER",
+              "name": "caller_id"
+            },
+            {
+              "kind": "LITERAL",
+              "type": "STRING_SET",
+              "value": [
+                "😀",
+                "👩‍💻",
+                "中",
+                "é",
+                "é",
+                "a_z",
+                "a-z",
+                "\u0000",
+                "\n",
+                "Z"
+              ]
+            }
+          ]
+        },
+        "required_features": [],
+        "attribute_schema_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "policy_revision": "1",
+        "scope_digest": "sha256:39aced96ce08e42ca5d5f54494324943057a97692a2a8a7a4e94e31151b12744"
+      },
+      "ds_compile_instance": {
+        "value": {
+          "scope_id": "instance-scope",
+          "resource_type": "urn:omni:resource:acme.report:report",
+          "expression": {
+            "op": "EQ",
+            "args": [
+              {
+                "kind": "ATTR",
+                "source": "RESOURCE_INSTANCE",
+                "name": "digest"
+              },
+              {
+                "kind": "LITERAL",
+                "type": "STRING",
+                "value": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+              }
+            ]
+          },
+          "required_features": [
+            "resource-instance-digest-v1"
+          ],
+          "attribute_schema_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "policy_revision": "1",
+          "scope_digest": "sha256:f6d684c41059dc5967e65a2cf6666e8ec96d0ffc80fa21fa2199e07adc532a4a"
+        },
+        "field_mapping": {
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "fields": {}
+        },
+        "resource_attribute_types": {},
+        "available_features": [
+          "resource-instance-digest-v1"
+        ],
+        "expected_resource_type": "urn:omni:resource:acme.report:report",
+        "expected_policy_revision": "1",
+        "operations": [
+          "list",
+          "get"
+        ]
+      },
+      "ds_compile_bad_feature": {
+        "value": {
+          "scope_id": "owner-scope",
+          "resource_type": "urn:omni:resource:acme.report:report",
+          "expression": {
+            "op": "EQ",
+            "args": [
+              {
+                "kind": "ATTR",
+                "source": "RESOURCE_ATTRIBUTE",
+                "name": "owner_id"
+              },
+              {
+                "kind": "LITERAL",
+                "type": "STRING",
+                "value": "u1"
+              }
+            ]
+          },
+          "required_features": [
+            "approval-grant-v1"
+          ],
+          "attribute_schema_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "policy_revision": "1",
+          "scope_digest": "sha256:56f4381029f49b3d31750ec3d106396aa9c3c1a79ffe9cbdefcda2d1347c07e4"
+        },
+        "field_mapping": {
+          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "fields": {
+            "owner_id": "STRING"
+          }
+        },
+        "resource_attribute_types": {
+          "owner_id": "STRING"
+        },
+        "available_features": [
+          "approval-grant-v1"
+        ],
+        "expected_resource_type": "urn:omni:resource:acme.report:report",
+        "expected_policy_revision": "1",
+        "operations": [
+          "list",
+          "get"
+        ]
+      },
+      "fragment_base": {
+        "scope": {
+          "scope_type": "TENANT",
+          "tenant_id": "acme",
+          "caller_id": null,
+          "scope_key": "tenant:acme"
+        },
+        "policy_revision": "1",
+        "rules": [
+          {
+            "rule_id": "rb-50a7bbbbbef08fdaf71d1c5aba81fee632f08e66775fa57e1afb1b47db8cec45",
+            "rule_revision": "1",
+            "rule_origin": "ROLE_BINDING",
+            "effect": "ALLOW",
+            "principal_selector": {
+              "kind": "USER_ID",
+              "value": "u1"
+            },
+            "module_ids": [],
+            "actions": [
+              "urn:omni:action:acme.report:read"
+            ],
+            "resource_types": [
+              "urn:omni:resource:acme.report:report"
+            ],
+            "conditions": {
+              "op": "EQ",
+              "args": [
+                {
+                  "kind": "ATTR",
+                  "source": "TENANT",
+                  "name": "tenant_id"
+                },
+                {
+                  "kind": "LITERAL",
+                  "type": "STRING",
+                  "value": "acme"
+                }
+              ]
+            },
+            "data_scope": null,
+            "field_projection": null,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "source_role_binding_id": "bind-read",
+            "source_role_binding_revision": "1",
+            "source_role_definition_revision": "1",
+            "source_permission_id": "read",
+            "source_scope": {
+              "scope_type": "TENANT",
+              "tenant_id": "acme",
+              "caller_id": null,
+              "scope_key": "tenant:acme"
+            },
+            "source_revision": "1",
+            "source_digest": "sha256:d97171f3e5482a189106422c72c57c5a088150b338f70660d7817a072ea55ce4",
+            "not_before": null,
+            "expires_at": null,
+            "required_features": [
+              "policy-ast-v1",
+              "policy-rbac-v1"
+            ]
+          }
+        ],
+        "effective_actions": [
+          {
+            "schema": "omni.foundation.effective-action-descriptor.v1",
+            "contract_version": "1.0",
+            "action": "urn:omni:action:acme.report:read",
+            "resource_type": "urn:omni:resource:acme.report:report",
+            "declared_category": "LOCAL_READ",
+            "effective_category": "LOCAL_READ",
+            "effective_max_stale_ms": 1000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "oa_capability": null,
+            "approval_request_action": null,
+            "approval_request_field_projection": null,
+            "action_descriptor_digest": "sha256:013086a045f58615f742dbb4ce17ba25690c6e5f20faf409a3e60255ccaf73ec",
+            "manifest_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "effective_revision": "1"
+          }
+        ]
+      },
+      "fragment_duplicate_identical": {
+        "scope": {
+          "scope_type": "TENANT",
+          "tenant_id": "acme",
+          "caller_id": null,
+          "scope_key": "tenant:acme"
+        },
+        "policy_revision": "1",
+        "rules": [
+          {
+            "rule_id": "rb-50a7bbbbbef08fdaf71d1c5aba81fee632f08e66775fa57e1afb1b47db8cec45",
+            "rule_revision": "1",
+            "rule_origin": "ROLE_BINDING",
+            "effect": "ALLOW",
+            "principal_selector": {
+              "kind": "USER_ID",
+              "value": "u1"
+            },
+            "module_ids": [],
+            "actions": [
+              "urn:omni:action:acme.report:read"
+            ],
+            "resource_types": [
+              "urn:omni:resource:acme.report:report"
+            ],
+            "conditions": {
+              "op": "EQ",
+              "args": [
+                {
+                  "kind": "ATTR",
+                  "source": "TENANT",
+                  "name": "tenant_id"
+                },
+                {
+                  "kind": "LITERAL",
+                  "type": "STRING",
+                  "value": "acme"
+                }
+              ]
+            },
+            "data_scope": null,
+            "field_projection": null,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "source_role_binding_id": "bind-read",
+            "source_role_binding_revision": "1",
+            "source_role_definition_revision": "1",
+            "source_permission_id": "read",
+            "source_scope": {
+              "scope_type": "TENANT",
+              "tenant_id": "acme",
+              "caller_id": null,
+              "scope_key": "tenant:acme"
+            },
+            "source_revision": "1",
+            "source_digest": "sha256:d97171f3e5482a189106422c72c57c5a088150b338f70660d7817a072ea55ce4",
+            "not_before": null,
+            "expires_at": null,
+            "required_features": [
+              "policy-ast-v1",
+              "policy-rbac-v1"
+            ]
+          },
+          {
+            "rule_id": "rb-50a7bbbbbef08fdaf71d1c5aba81fee632f08e66775fa57e1afb1b47db8cec45",
+            "rule_revision": "1",
+            "rule_origin": "ROLE_BINDING",
+            "effect": "ALLOW",
+            "principal_selector": {
+              "kind": "USER_ID",
+              "value": "u1"
+            },
+            "module_ids": [],
+            "actions": [
+              "urn:omni:action:acme.report:read"
+            ],
+            "resource_types": [
+              "urn:omni:resource:acme.report:report"
+            ],
+            "conditions": {
+              "op": "EQ",
+              "args": [
+                {
+                  "kind": "ATTR",
+                  "source": "TENANT",
+                  "name": "tenant_id"
+                },
+                {
+                  "kind": "LITERAL",
+                  "type": "STRING",
+                  "value": "acme"
+                }
+              ]
+            },
+            "data_scope": null,
+            "field_projection": null,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "source_role_binding_id": "bind-read",
+            "source_role_binding_revision": "1",
+            "source_role_definition_revision": "1",
+            "source_permission_id": "read",
+            "source_scope": {
+              "scope_type": "TENANT",
+              "tenant_id": "acme",
+              "caller_id": null,
+              "scope_key": "tenant:acme"
+            },
+            "source_revision": "1",
+            "source_digest": "sha256:d97171f3e5482a189106422c72c57c5a088150b338f70660d7817a072ea55ce4",
+            "not_before": null,
+            "expires_at": null,
+            "required_features": [
+              "policy-ast-v1",
+              "policy-rbac-v1"
+            ]
+          }
+        ],
+        "effective_actions": [
+          {
+            "schema": "omni.foundation.effective-action-descriptor.v1",
+            "contract_version": "1.0",
+            "action": "urn:omni:action:acme.report:read",
+            "resource_type": "urn:omni:resource:acme.report:report",
+            "declared_category": "LOCAL_READ",
+            "effective_category": "LOCAL_READ",
+            "effective_max_stale_ms": 1000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "oa_capability": null,
+            "approval_request_action": null,
+            "approval_request_field_projection": null,
+            "action_descriptor_digest": "sha256:013086a045f58615f742dbb4ce17ba25690c6e5f20faf409a3e60255ccaf73ec",
+            "manifest_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "effective_revision": "1"
+          }
+        ]
+      },
+      "fragment_duplicate_conflict": {
+        "scope": {
+          "scope_type": "TENANT",
+          "tenant_id": "acme",
+          "caller_id": null,
+          "scope_key": "tenant:acme"
+        },
+        "policy_revision": "1",
+        "rules": [
+          {
+            "rule_id": "rb-50a7bbbbbef08fdaf71d1c5aba81fee632f08e66775fa57e1afb1b47db8cec45",
+            "rule_revision": "1",
+            "rule_origin": "ROLE_BINDING",
+            "effect": "ALLOW",
+            "principal_selector": {
+              "kind": "USER_ID",
+              "value": "u1"
+            },
+            "module_ids": [],
+            "actions": [
+              "urn:omni:action:acme.report:read"
+            ],
+            "resource_types": [
+              "urn:omni:resource:acme.report:report"
+            ],
+            "conditions": {
+              "op": "EQ",
+              "args": [
+                {
+                  "kind": "ATTR",
+                  "source": "TENANT",
+                  "name": "tenant_id"
+                },
+                {
+                  "kind": "LITERAL",
+                  "type": "STRING",
+                  "value": "acme"
+                }
+              ]
+            },
+            "data_scope": null,
+            "field_projection": null,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "source_role_binding_id": "bind-read",
+            "source_role_binding_revision": "1",
+            "source_role_definition_revision": "1",
+            "source_permission_id": "read",
+            "source_scope": {
+              "scope_type": "TENANT",
+              "tenant_id": "acme",
+              "caller_id": null,
+              "scope_key": "tenant:acme"
+            },
+            "source_revision": "1",
+            "source_digest": "sha256:d97171f3e5482a189106422c72c57c5a088150b338f70660d7817a072ea55ce4",
+            "not_before": null,
+            "expires_at": null,
+            "required_features": [
+              "policy-ast-v1",
+              "policy-rbac-v1"
+            ]
+          },
+          {
+            "rule_id": "rb-50a7bbbbbef08fdaf71d1c5aba81fee632f08e66775fa57e1afb1b47db8cec45",
+            "rule_revision": "1",
+            "rule_origin": "ROLE_BINDING",
+            "effect": "DENY",
+            "principal_selector": {
+              "kind": "USER_ID",
+              "value": "u1"
+            },
+            "module_ids": [],
+            "actions": [
+              "urn:omni:action:acme.report:read"
+            ],
+            "resource_types": [
+              "urn:omni:resource:acme.report:report"
+            ],
+            "conditions": {
+              "op": "EQ",
+              "args": [
+                {
+                  "kind": "ATTR",
+                  "source": "TENANT",
+                  "name": "tenant_id"
+                },
+                {
+                  "kind": "LITERAL",
+                  "type": "STRING",
+                  "value": "acme"
+                }
+              ]
+            },
+            "data_scope": null,
+            "field_projection": null,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "source_role_binding_id": "bind-read",
+            "source_role_binding_revision": "1",
+            "source_role_definition_revision": "1",
+            "source_permission_id": "read",
+            "source_scope": {
+              "scope_type": "TENANT",
+              "tenant_id": "acme",
+              "caller_id": null,
+              "scope_key": "tenant:acme"
+            },
+            "source_revision": "1",
+            "source_digest": "sha256:d97171f3e5482a189106422c72c57c5a088150b338f70660d7817a072ea55ce4",
+            "not_before": null,
+            "expires_at": null,
+            "required_features": [
+              "policy-ast-v1",
+              "policy-rbac-v1"
+            ]
+          }
+        ],
+        "effective_actions": [
+          {
+            "schema": "omni.foundation.effective-action-descriptor.v1",
+            "contract_version": "1.0",
+            "action": "urn:omni:action:acme.report:read",
+            "resource_type": "urn:omni:resource:acme.report:report",
+            "declared_category": "LOCAL_READ",
+            "effective_category": "LOCAL_READ",
+            "effective_max_stale_ms": 1000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "oa_capability": null,
+            "approval_request_action": null,
+            "approval_request_field_projection": null,
+            "action_descriptor_digest": "sha256:013086a045f58615f742dbb4ce17ba25690c6e5f20faf409a3e60255ccaf73ec",
+            "manifest_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "effective_revision": "1"
+          }
+        ]
+      },
+      "disabled_stale_compile": {
+        "scope": {
+          "scope_type": "CALLER",
+          "tenant_id": "acme",
+          "caller_id": "portal",
+          "scope_key": "caller:acme:portal"
+        },
+        "policy_revision": "1",
+        "role_definitions": [
+          {
+            "role_id": "reader",
+            "role_revision": "1",
+            "scope": {
+              "scope_type": "CALLER",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "scope_key": "caller:acme:portal"
+            },
+            "state": "ACTIVE",
+            "permissions": [
+              {
+                "permission_id": "read",
+                "actions": [
+                  "urn:omni:action:acme.report:read"
+                ],
+                "resource_types": [
+                  "urn:omni:resource:acme.report:report"
+                ],
+                "conditions": {
+                  "op": "EQ",
+                  "args": [
+                    {
+                      "kind": "ATTR",
+                      "source": "TENANT",
+                      "name": "tenant_id"
+                    },
+                    {
+                      "kind": "LITERAL",
+                      "type": "STRING",
+                      "value": "acme"
+                    }
+                  ]
+                },
+                "data_scope": null,
+                "field_projection": null
+              }
+            ],
+            "not_before": null,
+            "expires_at": null
+          }
+        ],
+        "role_bindings": [
+          {
+            "role_binding_id": "bind-read",
+            "role_binding_revision": "1",
+            "role_id": "reader",
+            "role_definition_revision": "999",
+            "scope": {
+              "scope_type": "CALLER",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "scope_key": "caller:acme:portal"
+            },
+            "state": "DISABLED",
+            "principal_selector": {
+              "kind": "USER_ID",
+              "value": "u1"
+            },
+            "not_before": null,
+            "expires_at": null
+          }
+        ],
+        "effective_actions": [
+          {
+            "schema": "omni.foundation.effective-action-descriptor.v1",
+            "contract_version": "1.0",
+            "action": "urn:omni:action:acme.report:read",
+            "resource_type": "urn:omni:resource:acme.report:report",
+            "declared_category": "LOCAL_READ",
+            "effective_category": "LOCAL_READ",
+            "effective_max_stale_ms": 1000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "oa_capability": null,
+            "approval_request_action": null,
+            "approval_request_field_projection": null,
+            "action_descriptor_digest": "sha256:013086a045f58615f742dbb4ce17ba25690c6e5f20faf409a3e60255ccaf73ec",
+            "manifest_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "effective_revision": "1"
+          }
+        ],
+        "effective_now": "2026-11-25T00:00:00.000Z"
+      },
+      "revoked_stale_compile": {
+        "scope": {
+          "scope_type": "CALLER",
+          "tenant_id": "acme",
+          "caller_id": "portal",
+          "scope_key": "caller:acme:portal"
+        },
+        "policy_revision": "1",
+        "role_definitions": [],
+        "role_bindings": [
+          {
+            "role_binding_id": "bind-read",
+            "role_binding_revision": "1",
+            "role_id": "reader",
+            "role_definition_revision": "999",
+            "scope": {
+              "scope_type": "CALLER",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "scope_key": "caller:acme:portal"
+            },
+            "state": "REVOKED",
+            "principal_selector": {
+              "kind": "USER_ID",
+              "value": "u1"
+            },
+            "not_before": null,
+            "expires_at": null
+          }
+        ],
+        "effective_actions": [
+          {
+            "schema": "omni.foundation.effective-action-descriptor.v1",
+            "contract_version": "1.0",
+            "action": "urn:omni:action:acme.report:read",
+            "resource_type": "urn:omni:resource:acme.report:report",
+            "declared_category": "LOCAL_READ",
+            "effective_category": "LOCAL_READ",
+            "effective_max_stale_ms": 1000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "oa_capability": null,
+            "approval_request_action": null,
+            "approval_request_field_projection": null,
+            "action_descriptor_digest": "sha256:013086a045f58615f742dbb4ce17ba25690c6e5f20faf409a3e60255ccaf73ec",
+            "manifest_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "effective_revision": "1"
+          }
+        ],
+        "effective_now": "2026-11-25T00:00:00.000Z"
+      },
+      "active_stale_compile": {
+        "scope": {
+          "scope_type": "CALLER",
+          "tenant_id": "acme",
+          "caller_id": "portal",
+          "scope_key": "caller:acme:portal"
+        },
+        "policy_revision": "1",
+        "role_definitions": [
+          {
+            "role_id": "reader",
+            "role_revision": "1",
+            "scope": {
+              "scope_type": "CALLER",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "scope_key": "caller:acme:portal"
+            },
+            "state": "ACTIVE",
+            "permissions": [
+              {
+                "permission_id": "read",
+                "actions": [
+                  "urn:omni:action:acme.report:read"
+                ],
+                "resource_types": [
+                  "urn:omni:resource:acme.report:report"
+                ],
+                "conditions": {
+                  "op": "EQ",
+                  "args": [
+                    {
+                      "kind": "ATTR",
+                      "source": "TENANT",
+                      "name": "tenant_id"
+                    },
+                    {
+                      "kind": "LITERAL",
+                      "type": "STRING",
+                      "value": "acme"
+                    }
+                  ]
+                },
+                "data_scope": null,
+                "field_projection": null
+              }
+            ],
+            "not_before": null,
+            "expires_at": null
+          }
+        ],
+        "role_bindings": [
+          {
+            "role_binding_id": "bind-read",
+            "role_binding_revision": "1",
+            "role_id": "reader",
+            "role_definition_revision": "999",
+            "scope": {
+              "scope_type": "CALLER",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "scope_key": "caller:acme:portal"
+            },
+            "state": "ACTIVE",
+            "principal_selector": {
+              "kind": "USER_ID",
+              "value": "u1"
+            },
+            "not_before": null,
+            "expires_at": null
+          }
+        ],
+        "effective_actions": [
+          {
+            "schema": "omni.foundation.effective-action-descriptor.v1",
+            "contract_version": "1.0",
+            "action": "urn:omni:action:acme.report:read",
+            "resource_type": "urn:omni:resource:acme.report:report",
+            "declared_category": "LOCAL_READ",
+            "effective_category": "LOCAL_READ",
+            "effective_max_stale_ms": 1000,
+            "approval_template_id": null,
+            "approval_template_revision": null,
+            "oa_capability": null,
+            "approval_request_action": null,
+            "approval_request_field_projection": null,
+            "action_descriptor_digest": "sha256:013086a045f58615f742dbb4ce17ba25690c6e5f20faf409a3e60255ccaf73ec",
+            "manifest_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "effective_revision": "1"
+          }
+        ],
+        "effective_now": "2026-11-25T00:00:00.000Z"
+      },
+      "inactive_history_inputs": {
+        "inputs": [
+          {
+            "scope": {
+              "scope_type": "GLOBAL",
+              "tenant_id": null,
+              "caller_id": null,
+              "scope_key": "global"
+            },
+            "role_definitions": [
+              {
+                "role_id": "reader",
+                "role_revision": "1",
+                "scope": {
+                  "scope_type": "GLOBAL",
+                  "tenant_id": null,
+                  "caller_id": null,
+                  "scope_key": "global"
+                },
+                "state": "ACTIVE",
+                "permissions": [
+                  {
+                    "permission_id": "read",
+                    "actions": [
+                      "urn:omni:action:acme.report:read"
+                    ],
+                    "resource_types": [
+                      "urn:omni:resource:acme.report:report"
+                    ],
+                    "conditions": {
+                      "op": "EQ",
+                      "args": [
+                        {
+                          "kind": "ATTR",
+                          "source": "TENANT",
+                          "name": "tenant_id"
+                        },
+                        {
+                          "kind": "LITERAL",
+                          "type": "STRING",
+                          "value": "acme"
+                        }
+                      ]
+                    },
+                    "data_scope": null,
+                    "field_projection": null
+                  }
+                ],
+                "not_before": null,
+                "expires_at": null
+              }
+            ],
+            "role_bindings": [
+              {
+                "role_binding_id": "bind-read",
+                "role_binding_revision": "1",
+                "role_id": "reader",
+                "role_definition_revision": "1",
+                "scope": {
+                  "scope_type": "GLOBAL",
+                  "tenant_id": null,
+                  "caller_id": null,
+                  "scope_key": "global"
+                },
+                "state": "ACTIVE",
+                "principal_selector": {
+                  "kind": "USER_ID",
+                  "value": "u1"
+                },
+                "not_before": null,
+                "expires_at": null
+              }
+            ]
+          },
+          {
+            "scope": {
+              "scope_type": "TENANT",
+              "tenant_id": "acme",
+              "caller_id": null,
+              "scope_key": "tenant:acme"
+            },
+            "role_definitions": [
+              {
+                "role_id": "reader",
+                "role_revision": "1",
+                "scope": {
+                  "scope_type": "TENANT",
+                  "tenant_id": "acme",
+                  "caller_id": null,
+                  "scope_key": "tenant:acme"
+                },
+                "state": "ACTIVE",
+                "permissions": [
+                  {
+                    "permission_id": "read",
+                    "actions": [
+                      "urn:omni:action:acme.report:read"
+                    ],
+                    "resource_types": [
+                      "urn:omni:resource:acme.report:report"
+                    ],
+                    "conditions": {
+                      "op": "EQ",
+                      "args": [
+                        {
+                          "kind": "ATTR",
+                          "source": "TENANT",
+                          "name": "tenant_id"
+                        },
+                        {
+                          "kind": "LITERAL",
+                          "type": "STRING",
+                          "value": "acme"
+                        }
+                      ]
+                    },
+                    "data_scope": null,
+                    "field_projection": null
+                  }
+                ],
+                "not_before": null,
+                "expires_at": null
+              }
+            ],
+            "role_bindings": [
+              {
+                "role_binding_id": "bind-read",
+                "role_binding_revision": "1",
+                "role_id": "reader",
+                "role_definition_revision": "1",
+                "scope": {
+                  "scope_type": "TENANT",
+                  "tenant_id": "acme",
+                  "caller_id": null,
+                  "scope_key": "tenant:acme"
+                },
+                "state": "ACTIVE",
+                "principal_selector": {
+                  "kind": "USER_ID",
+                  "value": "u1"
+                },
+                "not_before": null,
+                "expires_at": null
+              }
+            ]
+          },
+          {
+            "scope": {
+              "scope_type": "CALLER",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "scope_key": "caller:acme:portal"
+            },
+            "role_definitions": [
+              {
+                "role_id": "reader",
+                "role_revision": "1",
+                "scope": {
+                  "scope_type": "CALLER",
+                  "tenant_id": "acme",
+                  "caller_id": "portal",
+                  "scope_key": "caller:acme:portal"
+                },
+                "state": "ACTIVE",
+                "permissions": [
+                  {
+                    "permission_id": "read",
+                    "actions": [
+                      "urn:omni:action:acme.report:read"
+                    ],
+                    "resource_types": [
+                      "urn:omni:resource:acme.report:report"
+                    ],
+                    "conditions": {
+                      "op": "EQ",
+                      "args": [
+                        {
+                          "kind": "ATTR",
+                          "source": "TENANT",
+                          "name": "tenant_id"
+                        },
+                        {
+                          "kind": "LITERAL",
+                          "type": "STRING",
+                          "value": "acme"
+                        }
+                      ]
+                    },
+                    "data_scope": null,
+                    "field_projection": null
+                  }
+                ],
+                "not_before": null,
+                "expires_at": null
+              }
+            ],
+            "role_bindings": [
+              {
+                "role_binding_id": "bind-read",
+                "role_binding_revision": "1",
+                "role_id": "reader",
+                "role_definition_revision": "999",
+                "scope": {
+                  "scope_type": "CALLER",
+                  "tenant_id": "acme",
+                  "caller_id": "portal",
+                  "scope_key": "caller:acme:portal"
+                },
+                "state": "DISABLED",
+                "principal_selector": {
+                  "kind": "USER_ID",
+                  "value": "u1"
+                },
+                "not_before": null,
+                "expires_at": null
+              }
+            ]
+          }
+        ]
       }
     },
     "forbidden_side_effects": [
@@ -46796,6 +47955,264 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
           "error_code": "invalid_request"
         },
         "provenance": "S05 policy conformance"
+      },
+      {
+        "vector_id": "policy.ds.accept.string-set-jcs-canonical",
+        "operation": "data_scope_digest",
+        "input": {
+          "value_ref": "ds_string"
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b226174747269627574655f736368656d615f646967657374223a227368613235363a31313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131222c2265787072657373696f6e223a7b2261726773223a5b7b226b696e64223a2241545452222c226e616d65223a2263616c6c65725f6964222c22736f75726365223a2243414c4c4552227d2c7b226b696e64223a224c49544552414c222c2274797065223a22535452494e475f534554222c2276616c7565223a5b225a222c225c6e222c225c7530303030222c22612d7a222c22615f7a222c2265cc81222c22c3a9222c22e4b8ad222c22f09f91a9e2808df09f92bb222c22f09f9880225d7d5d2c226f70223a22494e227d2c22706f6c6963795f7265766973696f6e223a2231222c2272657175697265645f6665617475726573223a5b5d2c227265736f757263655f74797065223a2275726e3a6f6d6e693a7265736f757263653a61636d652e7265706f72743a7265706f7274222c2273636f70655f646967657374223a227368613235363a33396163656439366365303865343263613564356635343439343332343934333035376139373639326132613861376134653934653331313531623132373434222c2273636f70655f6964223a22737472696e672d7365742d73636f7065227d",
+          "digest": "sha256:39aced96ce08e42ca5d5f54494324943057a97692a2a8a7a4e94e31151b12744"
+        },
+        "provenance": "S05 policy conformance"
+      },
+      {
+        "vector_id": "policy.ds.accept.string-set-jcs-reordered",
+        "operation": "data_scope_digest",
+        "input": {
+          "value_ref": "ds_string_reordered"
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b226174747269627574655f736368656d615f646967657374223a227368613235363a31313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131313131222c2265787072657373696f6e223a7b2261726773223a5b7b226b696e64223a2241545452222c226e616d65223a2263616c6c65725f6964222c22736f75726365223a2243414c4c4552227d2c7b226b696e64223a224c49544552414c222c2274797065223a22535452494e475f534554222c2276616c7565223a5b225a222c225c6e222c225c7530303030222c22612d7a222c22615f7a222c2265cc81222c22c3a9222c22e4b8ad222c22f09f91a9e2808df09f92bb222c22f09f9880225d7d5d2c226f70223a22494e227d2c22706f6c6963795f7265766973696f6e223a2231222c2272657175697265645f6665617475726573223a5b5d2c227265736f757263655f74797065223a2275726e3a6f6d6e693a7265736f757263653a61636d652e7265706f72743a7265706f7274222c2273636f70655f646967657374223a227368613235363a33396163656439366365303865343263613564356635343439343332343934333035376139373639326132613861376134653934653331313531623132373434222c2273636f70655f6964223a22737472696e672d7365742d73636f7065227d",
+          "digest": "sha256:39aced96ce08e42ca5d5f54494324943057a97692a2a8a7a4e94e31151b12744"
+        },
+        "provenance": "S05 policy conformance"
+      },
+      {
+        "vector_id": "policy.ds.compile.accept.feature-source-instance",
+        "operation": "data_scope_compile",
+        "input": {
+          "value_ref": "ds_compile_instance"
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b226f7065726174696f6e73223a5b22676574222c226c697374225d2c22706f6c6963795f7265766973696f6e223a2231222c22707265646963617465223a7b2261726773223a5b7b226b696e64223a2241545452222c226e616d65223a22646967657374222c22736f75726365223a225245534f555243455f494e5354414e4345227d2c7b226b696e64223a224c49544552414c222c2274797065223a22535452494e47222c2276616c7565223a227368613235363a33333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333227d5d2c226f70223a224551227d2c227265736f757263655f74797065223a2275726e3a6f6d6e693a7265736f757263653a61636d652e7265706f72743a7265706f7274222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e646174612d73636f70652d706c616e2e7631222c2273636f70655f646967657374223a227368613235363a66366436383463343130353964633539363765363561326366363636366538656339366430666663383066613231666132313939653037616463353332613461227d",
+          "digest": "sha256:9e34dabe23bb7ad6949595c4660ded9b250dfe708d8a900904ce33d1d079adaf"
+        },
+        "provenance": "S05 policy conformance"
+      },
+      {
+        "vector_id": "policy.ds.compile.reject-feature-semantic-mismatch",
+        "operation": "data_scope_compile",
+        "input": {
+          "value_ref": "ds_compile_bad_feature"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "integrity_error"
+        },
+        "provenance": "S05 policy conformance"
+      },
+      {
+        "vector_id": "policy.fragment.accept.digest",
+        "operation": "policy_fragment_digest",
+        "input": {
+          "value_ref": "fragment_base"
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b226566666563746976655f616374696f6e73223a5b7b22616374696f6e223a2275726e3a6f6d6e693a616374696f6e3a61636d652e7265706f72743a72656164222c22616374696f6e5f64657363726970746f725f646967657374223a227368613235363a30313330383661303435663538363135663734326462623463653137626132353639306336653566323066616634303961336536303235356363616637336563222c22617070726f76616c5f726571756573745f616374696f6e223a6e756c6c2c22617070726f76616c5f726571756573745f6669656c645f70726f6a656374696f6e223a6e756c6c2c22617070726f76616c5f74656d706c6174655f6964223a6e756c6c2c22617070726f76616c5f74656d706c6174655f7265766973696f6e223a6e756c6c2c22636f6e74726163745f76657273696f6e223a22312e30222c226465636c617265645f63617465676f7279223a224c4f43414c5f52454144222c226566666563746976655f63617465676f7279223a224c4f43414c5f52454144222c226566666563746976655f6d61785f7374616c655f6d73223a313030302c226566666563746976655f7265766973696f6e223a2231222c226d616e69666573745f646967657374223a227368613235363a32323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232222c226f615f6361706162696c697479223a6e756c6c2c227265736f757263655f74797065223a2275726e3a6f6d6e693a7265736f757263653a61636d652e7265706f72743a7265706f7274222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e6566666563746976652d616374696f6e2d64657363726970746f722e7631227d5d2c22706f6c6963795f7265766973696f6e223a2231222c2272756c6573223a5b7b22616374696f6e73223a5b2275726e3a6f6d6e693a616374696f6e3a61636d652e7265706f72743a72656164225d2c22617070726f76616c5f74656d706c6174655f6964223a6e756c6c2c22617070726f76616c5f74656d706c6174655f7265766973696f6e223a6e756c6c2c22636f6e646974696f6e73223a7b2261726773223a5b7b226b696e64223a2241545452222c226e616d65223a2274656e616e745f6964222c22736f75726365223a2254454e414e54227d2c7b226b696e64223a224c49544552414c222c2274797065223a22535452494e47222c2276616c7565223a2261636d65227d5d2c226f70223a224551227d2c22646174615f73636f7065223a6e756c6c2c22656666656374223a22414c4c4f57222c22657870697265735f6174223a6e756c6c2c226669656c645f70726f6a656374696f6e223a6e756c6c2c226d6f64756c655f696473223a5b5d2c226e6f745f6265666f7265223a6e756c6c2c227072696e636970616c5f73656c6563746f72223a7b226b696e64223a22555345525f4944222c2276616c7565223a227531227d2c2272657175697265645f6665617475726573223a5b22706f6c6963792d6173742d7631222c22706f6c6963792d726261632d7631225d2c227265736f757263655f7479706573223a5b2275726e3a6f6d6e693a7265736f757263653a61636d652e7265706f72743a7265706f7274225d2c2272756c655f6964223a2272622d35306137626262626265663038666461663731643163356162613831666565363332663038653636373735666135376531616662316234376462386365633435222c2272756c655f6f726967696e223a22524f4c455f42494e44494e47222c2272756c655f7265766973696f6e223a2231222c22736f757263655f646967657374223a227368613235363a64393731373166336535343832613138393130363432326337326335376335613038383135306233333866373036363064373831376130373265613535636534222c22736f757263655f7065726d697373696f6e5f6964223a2272656164222c22736f757263655f7265766973696f6e223a2231222c22736f757263655f726f6c655f62696e64696e675f6964223a2262696e642d72656164222c22736f757263655f726f6c655f62696e64696e675f7265766973696f6e223a2231222c22736f757263655f726f6c655f646566696e6974696f6e5f7265766973696f6e223a2231222c22736f757263655f73636f7065223a7b2263616c6c65725f6964223a6e756c6c2c2273636f70655f6b6579223a2274656e616e743a61636d65222c2273636f70655f74797065223a2254454e414e54222c2274656e616e745f6964223a2261636d65227d7d5d2c2273636f7065223a7b2263616c6c65725f6964223a6e756c6c2c2273636f70655f6b6579223a2274656e616e743a61636d65222c2273636f70655f74797065223a2254454e414e54222c2274656e616e745f6964223a2261636d65227d7d",
+          "digest": "sha256:1d703721403b2704358c824fe93c98e9f39ae8a13acfddc0d81a09646011e5a1"
+        },
+        "provenance": "S05 policy conformance"
+      },
+      {
+        "vector_id": "policy.fragment.reject-duplicate-identical",
+        "operation": "policy_fragment_digest",
+        "input": {
+          "value_ref": "fragment_duplicate_identical"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "S05 policy conformance"
+      },
+      {
+        "vector_id": "policy.fragment.reject-duplicate-conflict",
+        "operation": "policy_fragment_digest",
+        "input": {
+          "value_ref": "fragment_duplicate_conflict"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "S05 policy conformance"
+      },
+      {
+        "vector_id": "policy.rbac.compile.accept.disabled-stale-revision",
+        "operation": "policy_rbac_compile",
+        "input": {
+          "value_ref": "disabled_stale_compile"
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b226566666563746976655f616374696f6e73223a5b7b22616374696f6e223a2275726e3a6f6d6e693a616374696f6e3a61636d652e7265706f72743a72656164222c22616374696f6e5f64657363726970746f725f646967657374223a227368613235363a30313330383661303435663538363135663734326462623463653137626132353639306336653566323066616634303961336536303235356363616637336563222c22617070726f76616c5f726571756573745f616374696f6e223a6e756c6c2c22617070726f76616c5f726571756573745f6669656c645f70726f6a656374696f6e223a6e756c6c2c22617070726f76616c5f74656d706c6174655f6964223a6e756c6c2c22617070726f76616c5f74656d706c6174655f7265766973696f6e223a6e756c6c2c22636f6e74726163745f76657273696f6e223a22312e30222c226465636c617265645f63617465676f7279223a224c4f43414c5f52454144222c226566666563746976655f63617465676f7279223a224c4f43414c5f52454144222c226566666563746976655f6d61785f7374616c655f6d73223a313030302c226566666563746976655f7265766973696f6e223a2231222c226d616e69666573745f646967657374223a227368613235363a32323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232222c226f615f6361706162696c697479223a6e756c6c2c227265736f757263655f74797065223a2275726e3a6f6d6e693a7265736f757263653a61636d652e7265706f72743a7265706f7274222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e6566666563746976652d616374696f6e2d64657363726970746f722e7631227d5d2c22706f6c6963795f7265766973696f6e223a2231222c2272756c6573223a5b5d2c2273636f7065223a7b2263616c6c65725f6964223a22706f7274616c222c2273636f70655f6b6579223a2263616c6c65723a61636d653a706f7274616c222c2273636f70655f74797065223a2243414c4c4552222c2274656e616e745f6964223a2261636d65227d7d",
+          "digest": "sha256:309a1e720131d01b9303a319fc5a41c964d7dec524b8ab72ab10d8d4146638b1"
+        },
+        "provenance": "S05 policy conformance"
+      },
+      {
+        "vector_id": "policy.rbac.compile.accept.revoked-missing-revision",
+        "operation": "policy_rbac_compile",
+        "input": {
+          "value_ref": "revoked_stale_compile"
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b226566666563746976655f616374696f6e73223a5b7b22616374696f6e223a2275726e3a6f6d6e693a616374696f6e3a61636d652e7265706f72743a72656164222c22616374696f6e5f64657363726970746f725f646967657374223a227368613235363a30313330383661303435663538363135663734326462623463653137626132353639306336653566323066616634303961336536303235356363616637336563222c22617070726f76616c5f726571756573745f616374696f6e223a6e756c6c2c22617070726f76616c5f726571756573745f6669656c645f70726f6a656374696f6e223a6e756c6c2c22617070726f76616c5f74656d706c6174655f6964223a6e756c6c2c22617070726f76616c5f74656d706c6174655f7265766973696f6e223a6e756c6c2c22636f6e74726163745f76657273696f6e223a22312e30222c226465636c617265645f63617465676f7279223a224c4f43414c5f52454144222c226566666563746976655f63617465676f7279223a224c4f43414c5f52454144222c226566666563746976655f6d61785f7374616c655f6d73223a313030302c226566666563746976655f7265766973696f6e223a2231222c226d616e69666573745f646967657374223a227368613235363a32323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232222c226f615f6361706162696c697479223a6e756c6c2c227265736f757263655f74797065223a2275726e3a6f6d6e693a7265736f757263653a61636d652e7265706f72743a7265706f7274222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e6566666563746976652d616374696f6e2d64657363726970746f722e7631227d5d2c22706f6c6963795f7265766973696f6e223a2231222c2272756c6573223a5b5d2c2273636f7065223a7b2263616c6c65725f6964223a22706f7274616c222c2273636f70655f6b6579223a2263616c6c65723a61636d653a706f7274616c222c2273636f70655f74797065223a2243414c4c4552222c2274656e616e745f6964223a2261636d65227d7d",
+          "digest": "sha256:309a1e720131d01b9303a319fc5a41c964d7dec524b8ab72ab10d8d4146638b1"
+        },
+        "provenance": "S05 policy conformance"
+      },
+      {
+        "vector_id": "policy.rbac.compile.reject.active-stale-revision",
+        "operation": "policy_rbac_compile",
+        "input": {
+          "value_ref": "active_stale_compile"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "S05 policy conformance"
+      },
+      {
+        "vector_id": "policy.rbac-inputs.accept.inactive-history",
+        "operation": "policy_rbac_inputs_digest",
+        "input": {
+          "value_ref": "inactive_history_inputs"
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "5b7b22726f6c655f62696e64696e6773223a5b7b22657870697265735f6174223a6e756c6c2c226e6f745f6265666f7265223a6e756c6c2c227072696e636970616c5f73656c6563746f72223a7b226b696e64223a22555345525f4944222c2276616c7565223a227531227d2c22726f6c655f62696e64696e675f6964223a2262696e642d72656164222c22726f6c655f62696e64696e675f7265766973696f6e223a2231222c22726f6c655f646566696e6974696f6e5f7265766973696f6e223a2231222c22726f6c655f6964223a22726561646572222c2273636f7065223a7b2263616c6c65725f6964223a6e756c6c2c2273636f70655f6b6579223a22676c6f62616c222c2273636f70655f74797065223a22474c4f42414c222c2274656e616e745f6964223a6e756c6c7d2c227374617465223a22414354495645227d5d2c22726f6c655f646566696e6974696f6e73223a5b7b22657870697265735f6174223a6e756c6c2c226e6f745f6265666f7265223a6e756c6c2c227065726d697373696f6e73223a5b7b22616374696f6e73223a5b2275726e3a6f6d6e693a616374696f6e3a61636d652e7265706f72743a72656164225d2c22636f6e646974696f6e73223a7b2261726773223a5b7b226b696e64223a2241545452222c226e616d65223a2274656e616e745f6964222c22736f75726365223a2254454e414e54227d2c7b226b696e64223a224c49544552414c222c2274797065223a22535452494e47222c2276616c7565223a2261636d65227d5d2c226f70223a224551227d2c22646174615f73636f7065223a6e756c6c2c226669656c645f70726f6a656374696f6e223a6e756c6c2c227065726d697373696f6e5f6964223a2272656164222c227265736f757263655f7479706573223a5b2275726e3a6f6d6e693a7265736f757263653a61636d652e7265706f72743a7265706f7274225d7d5d2c22726f6c655f6964223a22726561646572222c22726f6c655f7265766973696f6e223a2231222c2273636f7065223a7b2263616c6c65725f6964223a6e756c6c2c2273636f70655f6b6579223a22676c6f62616c222c2273636f70655f74797065223a22474c4f42414c222c2274656e616e745f6964223a6e756c6c7d2c227374617465223a22414354495645227d5d2c2273636f7065223a7b2263616c6c65725f6964223a6e756c6c2c2273636f70655f6b6579223a22676c6f62616c222c2273636f70655f74797065223a22474c4f42414c222c2274656e616e745f6964223a6e756c6c7d7d2c7b22726f6c655f62696e64696e6773223a5b7b22657870697265735f6174223a6e756c6c2c226e6f745f6265666f7265223a6e756c6c2c227072696e636970616c5f73656c6563746f72223a7b226b696e64223a22555345525f4944222c2276616c7565223a227531227d2c22726f6c655f62696e64696e675f6964223a2262696e642d72656164222c22726f6c655f62696e64696e675f7265766973696f6e223a2231222c22726f6c655f646566696e6974696f6e5f7265766973696f6e223a2231222c22726f6c655f6964223a22726561646572222c2273636f7065223a7b2263616c6c65725f6964223a6e756c6c2c2273636f70655f6b6579223a2274656e616e743a61636d65222c2273636f70655f74797065223a2254454e414e54222c2274656e616e745f6964223a2261636d65227d2c227374617465223a22414354495645227d5d2c22726f6c655f646566696e6974696f6e73223a5b7b22657870697265735f6174223a6e756c6c2c226e6f745f6265666f7265223a6e756c6c2c227065726d697373696f6e73223a5b7b22616374696f6e73223a5b2275726e3a6f6d6e693a616374696f6e3a61636d652e7265706f72743a72656164225d2c22636f6e646974696f6e73223a7b2261726773223a5b7b226b696e64223a2241545452222c226e616d65223a2274656e616e745f6964222c22736f75726365223a2254454e414e54227d2c7b226b696e64223a224c49544552414c222c2274797065223a22535452494e47222c2276616c7565223a2261636d65227d5d2c226f70223a224551227d2c22646174615f73636f7065223a6e756c6c2c226669656c645f70726f6a656374696f6e223a6e756c6c2c227065726d697373696f6e5f6964223a2272656164222c227265736f757263655f7479706573223a5b2275726e3a6f6d6e693a7265736f757263653a61636d652e7265706f72743a7265706f7274225d7d5d2c22726f6c655f6964223a22726561646572222c22726f6c655f7265766973696f6e223a2231222c2273636f7065223a7b2263616c6c65725f6964223a6e756c6c2c2273636f70655f6b6579223a2274656e616e743a61636d65222c2273636f70655f74797065223a2254454e414e54222c2274656e616e745f6964223a2261636d65227d2c227374617465223a22414354495645227d5d2c2273636f7065223a7b2263616c6c65725f6964223a6e756c6c2c2273636f70655f6b6579223a2274656e616e743a61636d65222c2273636f70655f74797065223a2254454e414e54222c2274656e616e745f6964223a2261636d65227d7d2c7b22726f6c655f62696e64696e6773223a5b7b22657870697265735f6174223a6e756c6c2c226e6f745f6265666f7265223a6e756c6c2c227072696e636970616c5f73656c6563746f72223a7b226b696e64223a22555345525f4944222c2276616c7565223a227531227d2c22726f6c655f62696e64696e675f6964223a2262696e642d72656164222c22726f6c655f62696e64696e675f7265766973696f6e223a2231222c22726f6c655f646566696e6974696f6e5f7265766973696f6e223a22393939222c22726f6c655f6964223a22726561646572222c2273636f7065223a7b2263616c6c65725f6964223a22706f7274616c222c2273636f70655f6b6579223a2263616c6c65723a61636d653a706f7274616c222c2273636f70655f74797065223a2243414c4c4552222c2274656e616e745f6964223a2261636d65227d2c227374617465223a2244495341424c4544227d5d2c22726f6c655f646566696e6974696f6e73223a5b7b22657870697265735f6174223a6e756c6c2c226e6f745f6265666f7265223a6e756c6c2c227065726d697373696f6e73223a5b7b22616374696f6e73223a5b2275726e3a6f6d6e693a616374696f6e3a61636d652e7265706f72743a72656164225d2c22636f6e646974696f6e73223a7b2261726773223a5b7b226b696e64223a2241545452222c226e616d65223a2274656e616e745f6964222c22736f75726365223a2254454e414e54227d2c7b226b696e64223a224c49544552414c222c2274797065223a22535452494e47222c2276616c7565223a2261636d65227d5d2c226f70223a224551227d2c22646174615f73636f7065223a6e756c6c2c226669656c645f70726f6a656374696f6e223a6e756c6c2c227065726d697373696f6e5f6964223a2272656164222c227265736f757263655f7479706573223a5b2275726e3a6f6d6e693a7265736f757263653a61636d652e7265706f72743a7265706f7274225d7d5d2c22726f6c655f6964223a22726561646572222c22726f6c655f7265766973696f6e223a2231222c2273636f7065223a7b2263616c6c65725f6964223a22706f7274616c222c2273636f70655f6b6579223a2263616c6c65723a61636d653a706f7274616c222c2273636f70655f74797065223a2243414c4c4552222c2274656e616e745f6964223a2261636d65227d2c227374617465223a22414354495645227d5d2c2273636f7065223a7b2263616c6c65725f6964223a22706f7274616c222c2273636f70655f6b6579223a2263616c6c65723a61636d653a706f7274616c222c2273636f70655f74797065223a2243414c4c4552222c2274656e616e745f6964223a2261636d65227d7d5d",
+          "digest": "sha256:af00ca981ce1c94296bd52ebcc49096a4f8778eab901e111a4c8350d07d08452"
+        },
+        "provenance": "S05 policy conformance"
+      },
+      {
+        "vector_id": "policy.bundle.reject-resource-types-null",
+        "operation": "policy_bundle_compile",
+        "input": {
+          "value_ref": "compile",
+          "mutations": [
+            {
+              "op": "set",
+              "path": [
+                "resource_attribute_types"
+              ],
+              "value": null
+            }
+          ]
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "S05 policy conformance"
+      },
+      {
+        "vector_id": "policy.bundle.reject-resource-types-object",
+        "operation": "policy_bundle_compile",
+        "input": {
+          "value_ref": "compile",
+          "mutations": [
+            {
+              "op": "set",
+              "path": [
+                "resource_attribute_types"
+              ],
+              "value": {
+                "owner_id": "STRING"
+              }
+            }
+          ]
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "S05 policy conformance"
+      },
+      {
+        "vector_id": "policy.bundle.reject-resource-types-string",
+        "operation": "policy_bundle_compile",
+        "input": {
+          "value_ref": "compile",
+          "mutations": [
+            {
+              "op": "set",
+              "path": [
+                "resource_attribute_types"
+              ],
+              "value": "urn:omni:resource:acme.report:report"
+            }
+          ]
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "S05 policy conformance"
+      },
+      {
+        "vector_id": "policy.bundle.reject-resource-types-unknown",
+        "operation": "policy_bundle_compile",
+        "input": {
+          "value_ref": "compile",
+          "mutations": [
+            {
+              "op": "set",
+              "path": [
+                "resource_attribute_types"
+              ],
+              "value": [
+                "urn:omni:resource:acme.report:unknown"
+              ]
+            }
+          ]
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "integrity_error"
+        },
+        "provenance": "S05 policy conformance"
+      },
+      {
+        "vector_id": "policy.bundle.reject-resource-types-duplicate",
+        "operation": "policy_bundle_compile",
+        "input": {
+          "value_ref": "compile",
+          "mutations": [
+            {
+              "op": "set",
+              "path": [
+                "resource_attribute_types"
+              ],
+              "value": [
+                "urn:omni:resource:acme.report:report",
+                "urn:omni:resource:acme.report:report"
+              ]
+            }
+          ]
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "S05 policy conformance"
       }
     ],
     "test_only": false
@@ -46841,6 +48258,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
 | `json-schema/namespace-ownership.json` | `schema.namespace-ownership.v1` / Contract `1.0` |
 | `json-schema/nonce-record.json` | `schema.nonce-record.v1` / Contract `1.0` |
 | `json-schema/policy-bundle.json` | `schema.policy-bundle.v1` / Contract `1.0` |
+| `json-schema/policy-compile-input.json` | `schema.policy-compile-input.v1` / Contract `1.0` |
 | `json-schema/policy-composition.json` | `schema.policy-composition.v1` / Contract `1.0` |
 | `json-schema/policy-dependency.json` | `schema.policy-dependency.v1` / Contract `1.0` |
 | `json-schema/policy-expr.json` | `schema.policy-expr.v1` / Contract `1.0` |

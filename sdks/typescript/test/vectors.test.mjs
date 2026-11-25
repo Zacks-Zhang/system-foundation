@@ -67,16 +67,16 @@ test("RegistrationFacts binding grammar precedes integrity comparisons", () => {
   }
 });
 
-test("catalog supplies all 471 vectors and preserves the T01 regression subset", (context) => {
-  assert.equal(vectors.length, 471);
-  assert.equal(vectorById.size, 471);
-  assert.equal(catalog.catalog_digest, "sha256:79bba66fbabc1a5045e39344b030a2c06adac5f8c91f85c9270da8d52384d1fb");
+test("catalog supplies all 487 vectors and preserves the T01 regression subset", (context) => {
+  assert.equal(vectors.length, 487);
+  assert.equal(vectorById.size, 487);
+  assert.equal(catalog.catalog_digest, "sha256:968b973b5018dae944a52b21c8229d818345ebe023d4ad7e259471128a73461d");
   const jws = vectors.filter((vector) => vector.operation.startsWith("workload_jws_"));
   assert.equal(jws.length, 75);
   assert.equal(jws.filter((vector) => vector.expected.accepted).length, 6);
   assert.equal(jws.filter((vector) => !vector.expected.accepted).length, 69);
-  assert.equal(vectors.filter((vector) => vector.expected.accepted).length, 123);
-  assert.equal(vectors.filter((vector) => !vector.expected.accepted).length, 348);
+  assert.equal(vectors.filter((vector) => vector.expected.accepted).length, 130);
+  assert.equal(vectors.filter((vector) => !vector.expected.accepted).length, 357);
   assert.deepEqual(
     Object.fromEntries(["invalid_request", "unauthenticated", "integrity_error"].map((code) => [
       code,
@@ -84,7 +84,7 @@ test("catalog supplies all 471 vectors and preserves the T01 regression subset",
     ])),
     { invalid_request: 49, unauthenticated: 11, integrity_error: 9 },
   );
-  assert.equal(vectors.length - jws.length, 396);
+  assert.equal(vectors.length - jws.length, 412);
   assert.deepEqual(Object.fromEntries(allVectorSets.map(({ document }) => [
     document.source_id,
     {
@@ -98,7 +98,7 @@ test("catalog supplies all 471 vectors and preserves the T01 regression subset",
     "vectors.identity-context.v1": { count: 64, accepted: 14, rejected: 50 },
     "vectors.jcs.v1": { count: 16, accepted: 9, rejected: 7 },
     "vectors.manifest.v1": { count: 103, accepted: 27, rejected: 76 },
-    "vectors.policy.v1": { count: 76, accepted: 25, rejected: 51 },
+    "vectors.policy.v1": { count: 92, accepted: 32, rejected: 60 },
     "vectors.problem.v1": { count: 15, accepted: 5, rejected: 10 },
     "vectors.registration-facts.v1": { count: 25, accepted: 7, rejected: 18 },
     "vectors.workload-registration-jws.v1": { count: 75, accepted: 6, rejected: 69 },
@@ -144,14 +144,14 @@ test("catalog supplies all 471 vectors and preserves the T01 regression subset",
     "authorization_data_scope_validate", "data_scope_compile", "data_scope_digest",
     "delegation_constraints_validate", "hook_expression_validate", "policy_bundle_compile",
     "policy_bundle_validate", "policy_composition_digest", "policy_decision",
-    "policy_expr_validate", "policy_head_validate", "policy_rbac_compile",
+    "policy_expr_validate", "policy_fragment_digest", "policy_head_validate", "policy_rbac_compile",
     "policy_rbac_inputs_digest", "policy_scope_validate", "policy_source_digest",
   ];
   assert.deepEqual(
     [...new Set(vectors.map((vector) => vector.operation))].sort(),
     [...Object.keys(VECTOR_OPERATIONS), ...policyOperations].sort(),
   );
-  context.diagnostic("catalog loaded: 471 vectors (123 accepted, 348 rejected); policy 76 (25 accepted, 51 rejected); legacy 170 (41 accepted, 129 rejected); Manifest 103 (27 accepted, 76 rejected); context 58 (16 accepted, 42 rejected); identity 64 (14 accepted, 50 rejected); JWS 75 (6 accepted, 69 rejected); RegistrationFacts 25 (7 accepted, 18 rejected)");
+  context.diagnostic("catalog loaded: 487 vectors (130 accepted, 357 rejected); policy 92 (32 accepted, 60 rejected); legacy 170 (41 accepted, 129 rejected); Manifest 103 (27 accepted, 76 rejected); context 58 (16 accepted, 42 rejected); identity 64 (14 accepted, 50 rejected); JWS 75 (6 accepted, 69 rejected); RegistrationFacts 25 (7 accepted, 18 rejected)");
   for (const vector of vectors) {
     assert.deepEqual(vector.forbidden_side_effects, forbiddenSideEffects, vector.vector_id);
     assert.equal(Object.hasOwn(vector.expected, "accepted"), true, vector.vector_id);

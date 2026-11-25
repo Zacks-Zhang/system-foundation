@@ -1202,11 +1202,11 @@ for vector in policy_document["vectors"]:
         assert result["canonical_hex"] is None and result["digest"] is None, vector["vector_id"]
     assert vector["forbidden_side_effects"] == ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]
     policy_results.append(result)
-assert len(policy_results) == 76
-assert len({item["vector_id"] for item in policy_results}) == 76
+assert len(policy_results) == 92
+assert len({item["vector_id"] for item in policy_results}) == 92
 policy_accepted = sum(item["accepted"] for item in policy_results)
-assert (policy_accepted, len(policy_results) - policy_accepted) == (25, 51)
-print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "registration_facts": {"vectors": 25, "accepted": registration_accepted, "rejected": 25 - registration_accepted}, "manifest": {"vectors": 103, "accepted": manifest_accepted, "rejected": 103 - manifest_accepted}, "identity_context": {"vectors": 64, "accepted": identity_accepted, "rejected": 64 - identity_accepted}, "context_envelope": {"vectors": 58, "accepted": context_accepted, "rejected": 58 - context_accepted}, "policy": {"vectors": 76, "accepted": policy_accepted, "rejected": 76 - policy_accepted}}))
+assert (policy_accepted, len(policy_results) - policy_accepted) == (32, 60)
+print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "registration_facts": {"vectors": 25, "accepted": registration_accepted, "rejected": 25 - registration_accepted}, "manifest": {"vectors": 103, "accepted": manifest_accepted, "rejected": 103 - manifest_accepted}, "identity_context": {"vectors": 64, "accepted": identity_accepted, "rejected": 64 - identity_accepted}, "context_envelope": {"vectors": 58, "accepted": context_accepted, "rejected": 58 - context_accepted}, "policy": {"vectors": 92, "accepted": policy_accepted, "rejected": 92 - policy_accepted}}))
 '''
 
 NODE_CONSUMER = r'''
@@ -1684,11 +1684,11 @@ for (const vector of policyDocument.vectors) {
   assert.deepEqual(vector.forbidden_side_effects, ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]);
   policyResults.push(result);
 }
-assert.equal(policyResults.length, 76);
-assert.equal(new Set(policyResults.map((item) => item.vector_id)).size, 76);
+assert.equal(policyResults.length, 92);
+assert.equal(new Set(policyResults.map((item) => item.vector_id)).size, 92);
 const policyAccepted = policyResults.filter((item) => item.accepted).length;
-assert.equal(policyAccepted, 25);
-console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, registration_facts: { vectors: 25, accepted: registrationAccepted, rejected: 25 - registrationAccepted }, manifest: { vectors: 103, accepted: manifestAccepted, rejected: 103 - manifestAccepted }, identity_context: { vectors: 64, accepted: identityAccepted, rejected: 64 - identityAccepted }, context_envelope: { vectors: 58, accepted: contextAccepted, rejected: 58 - contextAccepted }, policy: { vectors: 76, accepted: policyAccepted, rejected: 76 - policyAccepted } }));
+assert.equal(policyAccepted, 32);
+console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, registration_facts: { vectors: 25, accepted: registrationAccepted, rejected: 25 - registrationAccepted }, manifest: { vectors: 103, accepted: manifestAccepted, rejected: 103 - manifestAccepted }, identity_context: { vectors: 64, accepted: identityAccepted, rejected: 64 - identityAccepted }, context_envelope: { vectors: 58, accepted: contextAccepted, rejected: 58 - contextAccepted }, policy: { vectors: 92, accepted: policyAccepted, rejected: 92 - policyAccepted } }));
 '''
 
 

@@ -70,8 +70,9 @@ S05 的语义边界是：
 - PolicyExpr 只接受闭合白名单算子/来源，执行类型、null、规范 AND/OR、节点、深度、fanout、字符串、序列化、属性和指令预算；DataScope 是其更小预算的子集。业务必须在分页、计数、聚合、排序、导出和逐条读取前编译并校验 mapping digest/字段/类型/feature，失败不得先查询后过滤。
 - HookDescriptor 同时接受 legacy `{operator:"TRUE"}` 和完整 PolicyExpr。DelegationGrant 的 `resource_constraints`、`data_scope`/`data_scope_digest` 与 AuthorizationScope 的 `data_scope`/`data_scope_digest` 支持 null/null 或同时非空；非空摘要必须精确匹配，跨 hop 只允许父级等值或 `AND[parent,extra]`。
 - 第 1 轮审查后的补强要求 DIRECT source digest、manifest-set、RBAC dependency/input 和 feature closure 在双 SDK validate/decision 内重算；canonical 集合排序不依赖 locale；冲突 RBAC 输入拒绝；Head 保持同 scope 且 compiler provenance 不降级；编译要求显式有效时间；运行期 AST 必须已规范；selector 与 dispatcher 的缺字段/null 错误稳定映射。
+- 第 3 轮新增 `PolicyCompileInput`：`resource_attribute_types` 是 resource-type URN 数组，`resource_attribute_type_map` 是 attribute-name→type 映射，两字段同时必填并由生成 JSON Schema 与 Contract 双重闭合；旧单字段形输入拒绝。`STRING_SET` 按完整元素 JCS bytes 排序，逆序写值在 canonical/digest 前稳定规范化，AND/OR 仍严格 canonical；DataScope features 精确推导；fragment 重复 identity 拒绝；inactive binding 只作为历史 RBAC digest 材料，不解析 stale role revision。
 
-当前 Wire source SHA-256 为 `sha256:eaba7aecfb38a65dc2e3dfcde54769fce636c737003a51dc3fa3cca598a26587`，catalog identity 为 `sha256:79bba66fbabc1a5045e39344b030a2c06adac5f8c91f85c9270da8d52384d1fb`，catalog 文件 SHA-256 为 `sha256:b10b939c85b46e60ed89d2ef0b9a9aca876d05c5f6b1036493d7784247247052`，OpenAPI SHA-256 为 `sha256:e5a0efb0a4508585e8382487e7e9457ca22a3515fc739054ec4f9d42459bda1a`，Policy 向量文件 SHA-256 为 `sha256:82ce3458bf49b70daf4d559742755c4e4e20f2e1640130583c9668fe1dfd563e`。当前 catalog 为 62 份 JSON Schema（60 个顶层 object）、10 个向量文件、73 个 artifacts（连同 catalog 共 74 个生成 JSON 文件）、471 条向量（123 accepted / 348 rejected），其中历史六文件 170 条（41/129）、Manifest 103 条（27/76）、身份 64 条（14/50）、S04 58 条（16/42）、S05 Policy 76 条（25/51）。第 2 轮相对 Policy 第 1 轮新增 22 条，accepted +4、rejected +18；Python wheel、sdist 与 npm tarball 三个隔离消费者必须分别执行 76 条 Policy 向量并各得到 25 accepted / 51 rejected。
+当前 Wire source SHA-256 为 `sha256:30659f2210756f223f2e4a8bbb364ed0de42eecf93b16916fefc79bd11c10de1`，catalog identity 为 `sha256:968b973b5018dae944a52b21c8229d818345ebe023d4ad7e259471128a73461d`，catalog 文件 SHA-256 为 `sha256:e3c031a35c1de5fb690c815c68e56fed87a29cae2a58e436068ab8695d48b2e5`，OpenAPI SHA-256 为 `sha256:0f5212d1d9d016ded2155857a4705c253ff8d2bb2409d436f492fe8cf82d256a`，Policy 向量文件 SHA-256 为 `sha256:b0b2a3689759c341dfab4fba1a3e479a281318ec667a2ce227c3dcab35e9285e`。当前 catalog 为 63 份 JSON Schema（61 个顶层 object）、10 个向量文件、74 个 artifacts（连同 catalog 共 75 个生成 JSON 文件）、487 条向量（130 accepted / 357 rejected），其中历史六文件 170 条（41/129）、Manifest 103 条（27/76）、身份 64 条（14/50）、S04 58 条（16/42）、S05 Policy 92 条（32/60）。第 3 轮相对 Policy 第 2 轮新增 16 条，accepted +7、rejected +9；Python wheel、sdist 与 npm tarball 三个隔离消费者必须分别执行 92 条 Policy 向量并各得到 32 accepted / 60 rejected。
 
 ## 线与执行语义
 
@@ -102,7 +103,7 @@ RegistrationFacts 是只含 `{manifest,workload}` 的闭合对象，不含 `micr
 - 完整 Contract 1.0 读者从初始全集起即必须支持 Manifest 四态；其他对象和 workload 状态语义不变。
 - 新 schema、OpenAPI components、catalog、双语言类型和语言中立向量必须由同一 Wire 机器块及各自固定生成器产生，不得手改生成物。
 
-RegistrationFacts 切片保持 25 条（7 accepted / 18 rejected），并包含在历史回归中。Python wheel、Python sdist 和 npm tarball 的三个隔离消费者分别执行当前 catalog 的全部可运行向量，包括 S05 的 76 条 Policy 公共 API 向量；每端必须得到 25 accepted / 51 rejected。制品级失败明细和报告哈希以 conformance 日志为准。
+RegistrationFacts 切片保持 25 条（7 accepted / 18 rejected），并包含在历史回归中。Python wheel、Python sdist 和 npm tarball 的三个隔离消费者分别执行当前 catalog 的全部可运行向量，包括 S05 的 92 条 Policy 公共 API 向量；每端必须得到 32 accepted / 60 rejected。制品级失败明细和报告哈希以 conformance 日志为准。
 
 ## 验证与回退
 

@@ -197,7 +197,7 @@ def test_policy_identity_and_context_three_artifact_execution_are_exact(artifact
     assert (len(context_document["vectors"]), context_accepted, len(context_document["vectors"]) - context_accepted) == (58, 16, 42)
     policy_document = json.loads((REPOSITORY / "contract/generated/vectors/policy.json").read_text())
     policy_accepted = sum(vector["expected"]["accepted"] for vector in policy_document["vectors"])
-    assert (len(policy_document["vectors"]), policy_accepted, len(policy_document["vectors"]) - policy_accepted) == (76, 25, 51)
+    assert (len(policy_document["vectors"]), policy_accepted, len(policy_document["vectors"]) - policy_accepted) == (92, 32, 60)
     installations = verify_installations(artifacts)
     assert len(installations) == 3
     for installation in installations:
@@ -206,7 +206,7 @@ def test_policy_identity_and_context_three_artifact_execution_are_exact(artifact
         context = installation["consumer"]["context_envelope"]
         assert context == {"vectors": 58, "accepted": 16, "rejected": 42}
         policy = installation["consumer"]["policy"]
-        assert policy == {"vectors": 76, "accepted": 25, "rejected": 51}
+        assert policy == {"vectors": 92, "accepted": 32, "rejected": 60}
 
 
 def test_forbidden_production_samples_fail_without_mutating_original(artifacts, tmp_path, artifact, entry, content, rule):

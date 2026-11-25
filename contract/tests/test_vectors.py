@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import copy
 import hashlib
 import json
 
@@ -72,6 +73,7 @@ from foundation_contract.semantics import (
     PREIMAGE_FIELDS,
     check_compatibility,
     descriptor_digest,
+    domain_separated_digest,
     problem_details,
     validate_descriptor,
     validate_registration_facts,
@@ -154,6 +156,15 @@ def _policy_vector(vector: dict) -> PolicyMaterial:
         return compile_data_scope(**value)
     if operation == "policy_source_digest":
         return policy_source_material(**value)
+    if operation == "policy_fragment_digest":
+        result = run_policy_operation(operation, value)
+        if not result["accepted"]:
+            raise ContractError(result["error_code"] or "invalid_request", "policy vector rejected")
+        return PolicyMaterial(
+            {},
+            bytes.fromhex(result["canonical_hex"]),
+            result["digest"],
+        )
     if operation == "policy_composition_digest":
         return policy_composition_material(**value)
     if operation == "policy_rbac_inputs_digest":
@@ -887,3 +898,38 @@ def test_context_vector_suite_is_complete(vectors: dict) -> None:
     for vector in selected:
         if vector["operation"] in {"action_invocation_validate", "async_context_restore"}:
             assert "expected_scope" not in vector["input"]
+
+
+def test_string_set_vector_normalization_uses_jcs_element_order() -> None:
+    policy = json.loads((GENERATED / "vectors/policy.json").read_bytes())
+    vector = next(item for item in policy["vectors"] if item["vector_id"] == "policy.ds.accept.digest")
+    scope = copy.deepcopy(vector["input"]["value"])
+    scope["expression"] = {
+        "op": "IN",
+        "args": [
+            {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+            {"kind": "LITERAL", "type": "STRING_SET", "value": ["Z", "\n"]},
+        ],
+    }
+    scope["required_features"] = []
+    scope.pop("scope_digest")
+    scope["scope_digest"] = domain_separated_digest("omni.foundation.data-scope.v1", scope)
+    assert validate_data_scope(scope) == scope
+    reordered = copy.deepcopy(scope)
+    reordered["expression"]["args"][1]["value"] = ["\n", "Z"]
+    assert canonicalize(validate_data_scope(reordered, enforce_canonical=False)) == canonicalize(scope)
+
+
+def test_data_scope_vector_rejects_feature_unrelated_to_expression() -> None:
+    policy = json.loads((GENERATED / "vectors/policy.json").read_bytes())
+    vector = next(item for item in policy["vectors"] if item["vector_id"] == "policy.ds.compile.accept")
+    value = copy.deepcopy(vector["input"]["value"])
+    value["value"]["required_features"] = ["approval-grant-v1"]
+    value["available_features"] = ["approval-grant-v1"]
+    value["value"].pop("scope_digest")
+    value["value"]["scope_digest"] = domain_separated_digest(
+        "omni.foundation.data-scope.v1", value["value"]
+    )
+    with pytest.raises(ContractError) as caught:
+        compile_data_scope(**value)
+    assert caught.value.error_code == "integrity_error"

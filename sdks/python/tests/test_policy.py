@@ -22,18 +22,21 @@ from foundation_sdk import (
     evaluate_policy_bundle,
     evaluate_policy_expr,
     normalize_policy_expr,
+    policy_fragment_digest,
     policy_composition_material,
     policy_expr_digest,
+    rbac_input_digest,
     resolve_data_scope,
     run_policy_operation,
     sign_delegation_grant,
     validate_manifest,
     validate_policy_bundle,
+    validate_policy_expr,
     validate_policy_head,
 )
 
 
-POLICY_OPERATIONS = {
+POLICY_VECTOR_OPERATIONS = {
     "authorization_data_scope_validate",
     "data_scope_compile",
     "data_scope_digest",
@@ -44,12 +47,14 @@ POLICY_OPERATIONS = {
     "policy_composition_digest",
     "policy_decision",
     "policy_expr_validate",
+    "policy_fragment_digest",
     "policy_head_validate",
     "policy_rbac_compile",
     "policy_rbac_inputs_digest",
     "policy_scope_validate",
     "policy_source_digest",
 }
+POLICY_OPERATIONS = POLICY_VECTOR_OPERATIONS
 
 
 def _policy_vectors(repository_root: Path) -> list[dict]:
@@ -96,6 +101,29 @@ def _rehash_head(head: dict) -> None:
     ).hexdigest()
 
 
+def _bundle_compile_input(repository_root: Path) -> dict:
+    value = copy.deepcopy(
+        _vector(repository_root, "policy.bundle.accept.compile")["input"]["value"]
+    )
+    value.pop("resource_attribute_types")
+    value["resource_attribute_type_map"] = {}
+    value["resource_attribute_types"] = sorted(
+        {
+            resource_type
+            for fragment in value["fragments"]
+            for rule in fragment["rules"]
+            for resource_type in rule["resource_types"]
+        }
+        | {
+            action["resource_type"]
+            for fragment in value["fragments"]
+            for action in fragment["effective_actions"]
+        },
+        key=canonicalize,
+    )
+    return value
+
+
 def _private_jwk() -> dict[str, str]:
     private = Ed25519PrivateKey.generate()
     public = private.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
@@ -109,10 +137,11 @@ def _private_jwk() -> dict[str, str]:
 
 def test_policy_vectors_execute_through_the_public_dispatcher(repository_root: Path) -> None:
     vectors = _policy_vectors(repository_root)
-    assert len(vectors) == 76
-    assert sum(vector["expected"]["accepted"] for vector in vectors) == 25
-    assert {vector["operation"] for vector in vectors} == POLICY_OPERATIONS
-    assert len({vector["vector_id"] for vector in vectors}) == 76
+    assert len(vectors) == 92
+    assert sum(vector["expected"]["accepted"] for vector in vectors) == 32
+    assert {vector["operation"] for vector in vectors} == POLICY_VECTOR_OPERATIONS
+    assert "policy_fragment_digest" in POLICY_OPERATIONS
+    assert len({vector["vector_id"] for vector in vectors}) == 92
 
     for vector in vectors:
         result = run_policy_operation(vector["operation"], vector["input"]["value"])
@@ -359,37 +388,125 @@ def test_rbac_duplicate_identity_and_scope_binding_are_closed(repository_root: P
     assert run_policy_operation("policy_rbac_compile", cross_scope)["error_code"] == "integrity_error"
 
 
-def test_jcs_order_and_runtime_expression_canonicality(repository_root: Path) -> None:
-    expression = {
-        "op": "EQ",
-        "args": [
-            {"kind": "LITERAL", "type": "STRING_SET", "value": ["\n", "Z"]},
-            {"kind": "LITERAL", "type": "STRING_SET", "value": ["Z"]},
-        ],
-    }
-    normalized = normalize_policy_expr(expression)
-    assert normalized["args"][0]["value"] == ["Z", "\n"]
+def test_policy_fragment_digest_rejects_duplicate_rule_identities(
+    repository_root: Path,
+) -> None:
+    accepted = _vector(repository_root, "policy.rbac.compile.accept")["input"]["value"]
+    fragment = run_policy_operation("policy_rbac_compile", accepted)
+    parsed = json.loads(bytes.fromhex(fragment["canonical_hex"]))
+    assert policy_fragment_digest(parsed) == fragment["digest"]
+    routed = run_policy_operation("policy_fragment_digest", parsed)
+    assert routed["accepted"] is True
+    assert bytes.fromhex(routed["canonical_hex"]) == canonicalize(parsed)
+    assert routed["digest"] == fragment["digest"]
+    assert len(parsed["rules"]) == 1
 
-    unsorted = {
-        "op": "AND",
-        "args": [
-            {"op": "EQ", "args": [
-                {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
-                {"kind": "LITERAL", "type": "STRING", "value": "acme"},
-            ]},
-            {"op": "EQ", "args": [
-                {"kind": "ATTR", "source": "CALLER", "name": "caller_id"},
-                {"kind": "LITERAL", "type": "STRING", "value": "portal"},
-            ]},
-        ],
+    exact_duplicate = copy.deepcopy(parsed)
+    exact_duplicate["rules"].append(copy.deepcopy(exact_duplicate["rules"][0]))
+    conflicting_duplicate = copy.deepcopy(parsed)
+    conflict = copy.deepcopy(conflicting_duplicate["rules"][0])
+    conflict["effect"] = "DENY"
+    conflicting_duplicate["rules"].append(conflict)
+
+    for duplicate in (exact_duplicate, conflicting_duplicate):
+        with pytest.raises(ContractError) as caught:
+            policy_fragment_digest(duplicate)
+        assert caught.value.error_code == "invalid_request"
+
+
+@pytest.mark.parametrize("state", ["DISABLED", "REVOKED"])
+@pytest.mark.parametrize("missing_role", [False, True])
+def test_inactive_binding_remains_in_history_without_compiling(
+    repository_root: Path,
+    state: str,
+    missing_role: bool,
+) -> None:
+    value = copy.deepcopy(_vector(repository_root, "policy.rbac.compile.accept")["input"]["value"])
+    value["role_bindings"][0]["state"] = state
+    value["role_bindings"][0]["role_definition_revision"] = "999"
+    if missing_role:
+        value["role_definitions"] = []
+
+    assert rbac_input_digest(
+        scope=value["scope"],
+        role_definitions=value["role_definitions"],
+        role_bindings=value["role_bindings"],
+    ).startswith("sha256:")
+    result = run_policy_operation("policy_rbac_compile", value)
+    assert result["accepted"] is True
+    fragment = json.loads(bytes.fromhex(result["canonical_hex"]))
+    assert fragment["rules"] == []
+
+
+def test_active_binding_with_stale_role_revision_is_rejected(repository_root: Path) -> None:
+    value = copy.deepcopy(_vector(repository_root, "policy.rbac.compile.accept")["input"]["value"])
+    value["role_bindings"][0]["role_definition_revision"] = "999"
+    result = run_policy_operation("policy_rbac_compile", value)
+    assert result == {
+        "canonical_hex": None,
+        "digest": None,
+        "accepted": False,
+        "error_code": "invalid_request",
     }
-    assert run_policy_operation("policy_expr_validate", unsorted)["error_code"] == "invalid_request"
-    with pytest.raises(ContractError) as caught:
-        evaluate_policy_expr(
-            unsorted,
-            {"tenant": {"tenant_id": "acme"}, "caller": {"caller_id": "portal"}},
-        )
-    assert caught.value.error_code == "invalid_request"
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        ["Z", "\n"],
+        ["a-z", "a_z", "a0"],
+        ["é", "e\u0301", "中", "😀", "👩‍💻", "\u0000"],
+    ],
+)
+def test_string_set_element_order_is_normalized_before_validation_and_digest(
+    values: list[str],
+) -> None:
+    def expression(items: list[str]) -> dict:
+        return {
+            "op": "IN",
+            "args": [
+                {"kind": "LITERAL", "type": "STRING", "value": values[0]},
+                {"kind": "LITERAL", "type": "STRING_SET", "value": items},
+            ],
+        }
+
+    canonical_values = sorted(values, key=canonicalize)
+    canonical_expr = expression(canonical_values)
+    reversed_expr = expression(list(reversed(canonical_values)))
+    assert normalize_policy_expr(reversed_expr)["args"][1]["value"] == canonical_values
+    assert run_policy_operation("policy_expr_validate", reversed_expr)["accepted"] is True
+    assert policy_expr_digest(canonical_expr) == policy_expr_digest(reversed_expr)
+
+    duplicate = copy.deepcopy(reversed_expr)
+    duplicate["args"][1]["value"].append(duplicate["args"][1]["value"][0])
+    assert run_policy_operation("policy_expr_validate", duplicate)["error_code"] == "invalid_request"
+
+
+@pytest.mark.parametrize("operator", ["AND", "OR"])
+def test_boolean_set_operators_still_require_sorted_unique_arguments(operator: str) -> None:
+    def comparison(source: str, field: str, value: str) -> dict:
+        return {
+            "op": "EQ",
+            "args": [
+                {"kind": "ATTR", "source": source, "name": field},
+                {"kind": "LITERAL", "type": "STRING", "value": value},
+            ],
+        }
+
+    ordered = sorted(
+        [comparison("TENANT", "tenant_id", "acme"), comparison("CALLER", "caller_id", "portal")],
+        key=canonicalize,
+    )
+    unsorted_expr = {"op": operator, "args": [ordered[1], ordered[0]]}
+    duplicate_expr = {"op": operator, "args": [ordered[0], ordered[0]]}
+    environment = {"tenant": {"tenant_id": "acme"}, "caller": {"caller_id": "portal"}}
+
+    assert run_policy_operation("policy_expr_validate", {"op": operator, "args": ordered})["accepted"] is True
+    for invalid in (unsorted_expr, duplicate_expr):
+        assert run_policy_operation("policy_expr_validate", invalid)["error_code"] == "invalid_request"
+        with pytest.raises(ContractError) as caught:
+            evaluate_policy_expr(invalid, environment)
+        assert caught.value.error_code == "invalid_request"
 
 
 def test_manifest_set_digest_is_recomputed_and_external_map_is_exact(repository_root: Path) -> None:
@@ -486,3 +603,68 @@ def test_dispatcher_missing_fields_and_type_errors_have_no_partial_output(
             "accepted": False,
             "error_code": "invalid_request",
         }
+
+
+def test_policy_bundle_compile_requires_dual_resource_type_fields(
+    repository_root: Path,
+) -> None:
+    value = _bundle_compile_input(repository_root)
+    result = run_policy_operation("policy_bundle_compile", value)
+    assert result["accepted"] is True
+
+    legacy = copy.deepcopy(value)
+    legacy.pop("resource_attribute_type_map")
+    assert run_policy_operation("policy_bundle_compile", legacy)["error_code"] == "invalid_request"
+
+
+def test_policy_bundle_compile_resource_type_array_is_closed(repository_root: Path) -> None:
+    value = _bundle_compile_input(repository_root)
+    resource_type = value["resource_attribute_types"][0]
+    invalid_values = [None, {}, resource_type, ["not-a-resource-urn"], [resource_type, resource_type]]
+    for invalid in invalid_values:
+        broken = copy.deepcopy(value)
+        broken["resource_attribute_types"] = invalid
+        assert run_policy_operation("policy_bundle_compile", broken)["error_code"] == "invalid_request"
+
+    unknown = copy.deepcopy(value)
+    unknown["resource_attribute_types"] = ["urn:omni:resource:acme.report:secret"]
+    assert run_policy_operation("policy_bundle_compile", unknown)["error_code"] == "integrity_error"
+
+    missing = copy.deepcopy(value)
+    missing["resource_attribute_types"] = []
+    assert run_policy_operation("policy_bundle_compile", missing)["error_code"] == "integrity_error"
+
+
+def test_policy_bundle_compile_attribute_type_map_is_closed(repository_root: Path) -> None:
+    value = _bundle_compile_input(repository_root)
+    for invalid in (
+        None,
+        {"owner_id": []},
+        {"owner_id": "OBJECT"},
+        {"Owner": "STRING"},
+    ):
+        broken = copy.deepcopy(value)
+        broken["resource_attribute_type_map"] = invalid
+        assert run_policy_operation("policy_bundle_compile", broken)["error_code"] == "invalid_request"
+
+    extra = copy.deepcopy(value)
+    extra["resource_attribute_type_map"] = {"unused_attribute": "STRING"}
+    assert run_policy_operation("policy_bundle_compile", extra)["error_code"] == "integrity_error"
+
+    extra_field = copy.deepcopy(value)
+    extra_field["unknown"] = True
+    assert run_policy_operation("policy_bundle_compile", extra_field)["error_code"] == "invalid_request"
+
+
+def test_standalone_policy_expr_keeps_attribute_type_parameter() -> None:
+    expression = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "source": "RESOURCE_ATTRIBUTE", "name": "owner_id"},
+            {"kind": "LITERAL", "type": "STRING", "value": "u1"},
+        ],
+    }
+    assert validate_policy_expr(
+        expression,
+        resource_attribute_types={"owner_id": "STRING"},
+    ) == expression

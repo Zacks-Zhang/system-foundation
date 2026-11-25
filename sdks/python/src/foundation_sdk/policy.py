@@ -189,10 +189,33 @@ def _attribute_types(value: Mapping[str, str] | None) -> dict[str, str] | None:
     for name, declared_type in value.items():
         if not isinstance(name, str) or RESOURCE_ATTRIBUTE_NAME.fullmatch(name) is None:
             raise _invalid("resource_attribute_types contains an invalid attribute name")
-        if declared_type not in POLICY_VALUE_TYPES:
+        if not isinstance(declared_type, str) or declared_type not in POLICY_VALUE_TYPES:
             raise _invalid("resource_attribute_types contains an unsupported type")
         normalized[name] = declared_type
     return {name: normalized[name] for name in sorted(normalized, key=canonicalize)}
+
+
+def _resource_type_urns(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        raise _invalid("resource_attribute_types must be an array of resource URNs")
+    if len(value) > 4096:
+        raise _invalid("resource_attribute_types exceeds 4096 entries")
+    from .manifest import validate_urn
+
+    normalized: list[str] = []
+    seen: set[str] = set()
+    for item in value:
+        if not isinstance(item, str):
+            raise _invalid("resource_attribute_types entries must be resource URNs")
+        try:
+            validate_urn("resource", item)
+        except ContractError as error:
+            raise _invalid("resource_attribute_types entries must be resource URNs") from error
+        if item in seen:
+            raise _invalid("resource_attribute_types entries must be unique")
+        seen.add(item)
+        normalized.append(item)
+    return sorted(normalized, key=canonicalize)
 
 
 @dataclass(frozen=True)
@@ -404,6 +427,24 @@ def _normalize_expr(
     return {"op": op, "args": args}
 
 
+def _normalize_string_set_order(value: Any) -> Any:
+    if isinstance(value, list):
+        return [_normalize_string_set_order(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    normalized = {
+        key: _normalize_string_set_order(item)
+        for key, item in value.items()
+    }
+    if (
+        normalized.get("kind") == "LITERAL"
+        and normalized.get("type") == "STRING_SET"
+        and isinstance(normalized.get("value"), list)
+    ):
+        normalized["value"] = sorted(normalized["value"], key=canonicalize)
+    return normalized
+
+
 def _walk_expr(
     expression: dict[str, Any],
     resource_attribute_types: Mapping[str, str] | None,
@@ -501,7 +542,10 @@ def validate_policy_expr(
         scope_mode=False,
         enforce_canonical=enforce_canonical,
     )
-    if enforce_canonical and canonicalize(value) != canonicalize(parsed):
+    if (
+        enforce_canonical
+        and canonicalize(_normalize_string_set_order(value)) != canonicalize(parsed)
+    ):
         raise _invalid("PolicyExpr is not canonical")
     return parsed
 
@@ -733,7 +777,10 @@ def validate_data_scope(
     catalog_path: Path | None = None,
 ) -> dict[str, Any]:
     scope = _normalize_data_scope(value, resource_attribute_types=resource_attribute_types)
-    if enforce_canonical and canonicalize(value) != canonicalize(scope):
+    if (
+        enforce_canonical
+        and canonicalize(_normalize_string_set_order(value)) != canonicalize(scope)
+    ):
         raise _invalid("DataScope is not canonical")
     return scope
 
@@ -1106,6 +1153,8 @@ def _validate_rbac_graph(
         for role in roles
     }
     for binding in bindings:
+        if binding["state"] != "ACTIVE":
+            continue
         if (binding["role_id"], binding["role_definition_revision"]) not in revisions:
             raise _invalid(
                 "RoleBinding does not reference one exact RoleDefinition revision"
@@ -1223,6 +1272,14 @@ def _expr_nodes(value: Any) -> Iterable[dict[str, Any]]:
     elif isinstance(value, list):
         for child in value:
             yield from _expr_nodes(child)
+
+
+def _resource_attribute_names(value: Any) -> set[str]:
+    return {
+        node["name"]
+        for node in _expr_nodes(value)
+        if node.get("source") == "RESOURCE_ATTRIBUTE"
+    }
 
 
 def _features_in_expr(expr: dict[str, Any] | None) -> set[str]:
@@ -1378,13 +1435,27 @@ def compile_policy_fragment(
     )
 
 
-def policy_fragment_digest(value: Any) -> str:
+def _policy_fragment_material(value: Any) -> PolicyMaterial:
     fragment = _validate_schema(value, "PolicyFragment", None)
     normalized = copy.deepcopy(fragment)
     normalized["scope"] = validate_policy_scope(fragment["scope"])
     normalized["rules"] = sorted(fragment["rules"], key=canonicalize)
     normalized["effective_actions"] = sorted(fragment["effective_actions"], key=canonicalize)
-    return _digest("omni.foundation.policy-fragment.v1", normalized)
+    rule_keys = [
+        (rule["source_scope"]["scope_key"], rule["rule_id"])
+        for rule in normalized["rules"]
+    ]
+    if len(rule_keys) != len(set(rule_keys)):
+        raise _invalid("PolicyFragment contains duplicate rule identities")
+    return PolicyMaterial(
+        normalized,
+        canonicalize(normalized),
+        _digest("omni.foundation.policy-fragment.v1", normalized),
+    )
+
+
+def policy_fragment_digest(value: Any) -> str:
+    return _policy_fragment_material(value).digest
 
 
 def _merge_effective_actions(values: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1499,15 +1570,17 @@ def compile_policy_bundle(payload: Any) -> PolicyMaterial:
         "input_windows",
         "manifest_actions",
         "resource_attribute_types",
+        "resource_attribute_type_map",
         "content_signatures",
     }
     if set(payload) != required:
         raise _invalid("PolicyBundle compile input is not closed")
     if payload["schema"] != "omni.foundation.policy-compile-input.v1" or payload["contract_version"] != "1.0":
         raise _invalid("PolicyBundle compile input schema or contract_version is invalid")
-    attribute_types = _attribute_types(payload["resource_attribute_types"])
+    resource_type_urns = _resource_type_urns(payload["resource_attribute_types"])
+    attribute_types = _attribute_types(payload["resource_attribute_type_map"])
     if attribute_types is None:
-        raise _invalid("PolicyBundle compilation requires resource_attribute_types")
+        raise _invalid("PolicyBundle compilation requires resource_attribute_type_map")
     scope = validate_policy_scope(payload["scope"])
     dependencies = _validate_dependencies(scope, payload["policy_dependencies"])
     fragments = [_validate_schema(item, "PolicyFragment", None) for item in payload["fragments"]]
@@ -1595,6 +1668,39 @@ def compile_policy_bundle(payload: Any) -> PolicyMaterial:
     )
     if len(effective_actions) > 4096:
         raise _invalid("PolicyBundle effective_actions exceed 4096")
+    actual_resource_types = {
+        resource_type
+        for rule in rules
+        for resource_type in rule["resource_types"]
+    }
+    actual_resource_types.update(item["resource_type"] for item in effective_actions)
+    if set(resource_type_urns) != actual_resource_types:
+        raise _invalid(
+            "resource_attribute_types must exactly cover fragment and action resource types",
+            "integrity_error",
+        )
+    referenced_attribute_names: set[str] = set()
+    for fragment in fragments:
+        for rule in fragment["rules"]:
+            referenced_attribute_names.update(_resource_attribute_names(rule["conditions"]))
+            if rule["data_scope"] is not None:
+                referenced_attribute_names.update(
+                    _resource_attribute_names(rule["data_scope"]["expression"])
+                )
+    for role in (role for item in parsed_inputs for role in item["role_definitions"]):
+        for permission in role["permissions"]:
+            referenced_attribute_names.update(
+                _resource_attribute_names(permission["conditions"])
+            )
+            if permission["data_scope"] is not None:
+                referenced_attribute_names.update(
+                    _resource_attribute_names(permission["data_scope"]["expression"])
+                )
+    if set(attribute_types) != referenced_attribute_names:
+        raise _invalid(
+            "resource_attribute_type_map must exactly cover referenced resource attributes",
+            "integrity_error",
+        )
     manifest_actions = payload["manifest_actions"]
     if not isinstance(manifest_actions, Mapping) or not all(isinstance(k, str) and isinstance(v, str) for k, v in manifest_actions.items()):
         raise _invalid("manifest_actions must map action URNs to Manifest digests")
@@ -2213,6 +2319,8 @@ def run_policy_operation(operation: str, value: dict[str, Any]) -> dict[str, Any
             material = compile_data_scope(**value)
         elif operation == "policy_source_digest":
             material = policy_source_material(**value)
+        elif operation == "policy_fragment_digest":
+            material = _policy_fragment_material(value)
         elif operation == "policy_composition_digest":
             material = policy_composition_material(**value)
         elif operation == "policy_rbac_inputs_digest":
