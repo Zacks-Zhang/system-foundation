@@ -9,11 +9,11 @@ from typing import Any
 from .canonical import decode_base64, encode_base64
 from .errors import FixtureError
 from .loader import load_documents, validate_case_document, validate_matrix_document
-from .reference import evaluate
+from .reference import FeatureCatalog, evaluate, load_feature_catalog
 
 
 HERE = Path(__file__).resolve().parent
-FROZEN_MATRIX_SHA256 = "sha256:97ead5b46aa744c13e4f3ff798021baceacae79a29c05f37adcbf6c34a653167"
+FROZEN_MATRIX_SHA256 = "sha256:4001e465fb3df81f433773e95b0d57641af73d9c976de4a65b6cb9f268660804"
 
 
 class RunFailure(RuntimeError):
@@ -30,9 +30,15 @@ def _projection(result: Any) -> dict[str, Any]:
     }
 
 
-def run_document(cases: dict[str, Any], matrix: dict[str, Any]) -> dict[str, Any]:
+def run_document(
+    cases: dict[str, Any],
+    matrix: dict[str, Any],
+    *,
+    feature_catalog: FeatureCatalog | None = None,
+) -> dict[str, Any]:
     cases = validate_case_document(cases)
     validate_matrix_document(matrix, cases)
+    catalog = feature_catalog or load_feature_catalog()
     accepted = 0
     by_family: dict[str, dict[str, int]] = {}
     for case in cases["cases"]:
@@ -40,7 +46,7 @@ def run_document(cases: dict[str, Any], matrix: dict[str, Any]) -> dict[str, Any
             payload = json.loads(decode_base64(case["input_base64"]))
         except (UnicodeDecodeError, json.JSONDecodeError) as error:
             raise RunFailure(f"{case['case_id']}: input bytes are not UTF-8 JSON") from error
-        result = evaluate(case["operation"], payload)
+        result = evaluate(case["operation"], payload, feature_catalog=catalog)
         actual = _projection(result)
         if actual != case["expected"]:
             fields = sorted(
@@ -61,6 +67,11 @@ def run_document(cases: dict[str, Any], matrix: dict[str, Any]) -> dict[str, Any
         "rejected": len(cases["cases"]) - accepted,
         "by_family": by_family,
         "side_effect_count": 0,
+        "feature_catalog": {
+            "contract_version": catalog.contract_version,
+            "sha256": catalog.sha256,
+            "supported_features": sorted(catalog.supported_features),
+        },
     }
 
 

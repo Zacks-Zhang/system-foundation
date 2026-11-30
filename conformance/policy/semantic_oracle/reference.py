@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import copy
+import json
 import math
+from pathlib import Path
 import re
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping
 
-from .canonical import canonical_bytes, domain_digest
+from .canonical import canonical_bytes, domain_digest, sha256_bytes
 from .errors import OracleError
 
 
@@ -15,16 +18,11 @@ POLICY_SCOPE_DOMAIN = "omni.foundation.policy-scope.v1"
 POLICY_EXPR_DOMAIN = "omni.foundation.policy-expr.v1"
 DATA_SCOPE_DOMAIN = "omni.foundation.data-scope.v1"
 DATA_SCOPE_PLAN_DOMAIN = "omni.foundation.data-scope-plan.v1"
+DEFAULT_CATALOG = Path(__file__).resolve().parents[3] / "contract/generated/catalog.json"
+POLICY_EXPR_MAX_INSTRUCTIONS = 4096
+DATA_SCOPE_MAX_INSTRUCTIONS = 2048
+MAX_DURATION_MS = 10
 
-KNOWN_FEATURES = frozenset(
-    {
-        "approval-grant-v1",
-        "policy-ast-v1",
-        "policy-rbac-v1",
-        "resource-attributes-v1",
-        "resource-instance-digest-v1",
-    }
-)
 POLICY_VALUE_TYPES = frozenset({"STRING", "NUMBER", "BOOLEAN", "TIME", "STRING_SET"})
 POLICY_SOURCES = {
     "ACTOR": {
@@ -80,7 +78,7 @@ DATA_SCOPE_SOURCE_FEATURES = {
     "REQUEST": frozenset(),
 }
 DATA_SCOPE_OPERATOR_FEATURES = {operator: frozenset() for operator in DATA_SCOPE_OPERATORS}
-RESOURCE_ATTRIBUTE_NAME = re.compile(r"[a-z][a-z0-9_.-]{0,127}", re.ASCII)
+RESOURCE_ATTRIBUTE_NAME = re.compile(r"[a-z][a-z0-9_]{0,63}", re.ASCII)
 FEATURE_NAME = re.compile(r"[a-z][a-z0-9._-]{0,127}", re.ASCII)
 TENANT_ID = re.compile(r"[a-z][a-z0-9-]{0,55}", re.ASCII)
 CALLER_ID = re.compile(r"[a-z][a-z0-9_-]{0,127}", re.ASCII)
@@ -109,6 +107,27 @@ class ReferenceResult:
     side_effect_count: int = 0
 
 
+@dataclass(frozen=True)
+class FeatureCatalog:
+    path: str
+    sha256: str
+    contract_version: str
+    supported_features: frozenset[str]
+
+
+@dataclass(frozen=True)
+class RuntimeEvaluation:
+    value: bool
+    instructions: int
+
+
+@dataclass(frozen=True)
+class FeatureDerivation:
+    required: frozenset[str]
+    operators: frozenset[str]
+    sources: frozenset[str]
+
+
 def _invalid(message: str, code: str = "invalid_request") -> OracleError:
     return OracleError(code, message)
 
@@ -117,6 +136,33 @@ def _object(value: Any, fields: set[str], label: str) -> dict[str, Any]:
     if not isinstance(value, dict) or set(value) != fields:
         raise _invalid(f"{label} must contain exactly {sorted(fields)}")
     return value
+
+
+def load_feature_catalog(path: Path | None = None) -> FeatureCatalog:
+    catalog_path = (path or DEFAULT_CATALOG).resolve()
+    try:
+        raw = catalog_path.read_bytes()
+        catalog = json.loads(raw)
+    except (OSError, json.JSONDecodeError) as error:
+        raise _invalid(f"cannot load authoritative feature catalog: {catalog_path}") from error
+    if not isinstance(catalog, dict):
+        raise _invalid("authoritative catalog must be an object")
+    contract_version = catalog.get("contract_version")
+    features = catalog.get("features")
+    if not isinstance(contract_version, str) or not contract_version:
+        raise _invalid("authoritative catalog has no contract_version")
+    if (
+        not isinstance(features, list)
+        or any(not isinstance(item, str) or FEATURE_NAME.fullmatch(item) is None for item in features)
+        or len(features) != len(set(features))
+    ):
+        raise _invalid("authoritative catalog features must be unique canonical names")
+    return FeatureCatalog(
+        path=str(catalog_path),
+        sha256=sha256_bytes(raw),
+        contract_version=contract_version,
+        supported_features=frozenset(features),
+    )
 
 
 def _string(value: Any, label: str, *, maximum: int = 2048) -> str:
@@ -139,11 +185,11 @@ def _revision(value: Any) -> str:
     return value
 
 
-def _time(value: Any, label: str) -> None:
+def _time(value: Any, label: str) -> datetime:
     if not isinstance(value, str) or TIME_VALUE.fullmatch(value) is None:
         raise _invalid(f"{label} must be exact UTC RFC 3339 with milliseconds")
     try:
-        datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
+        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
     except ValueError as error:
         raise _invalid(f"{label} is outside the representable calendar") from error
 
@@ -201,6 +247,8 @@ def _attribute_type(
     if scope_mode and source not in DATA_SCOPE_SOURCES:
         raise _invalid(f"DataScope source is not allowed: {source}")
     if source == "RESOURCE_ATTRIBUTE":
+        if RESOURCE_ATTRIBUTE_NAME.fullmatch(name) is None:
+            raise _invalid("RESOURCE_ATTRIBUTE name does not match the Wire grammar")
         if name not in resource_attribute_types:
             raise _invalid(f"RESOURCE_ATTRIBUTE is not declared: {name}")
         return resource_attribute_types[name]
@@ -387,17 +435,49 @@ def validate_policy_expr(
     return normalized
 
 
-def _derived_features(expression: dict[str, Any]) -> set[str]:
-    features = set(DATA_SCOPE_OPERATOR_FEATURES[expression["op"]])
+def resource_attribute_names(expression: dict[str, Any]) -> set[str]:
+    names: set[str] = set()
     for operand in expression["args"]:
         if set(operand) == {"op", "args"}:
-            features.update(_derived_features(operand))
+            names.update(resource_attribute_names(operand))
+        elif operand.get("kind") == "ATTR" and operand.get("source") == "RESOURCE_ATTRIBUTE":
+            names.add(operand["name"])
+    return names
+
+
+def derive_feature_trace(expression: dict[str, Any], catalog: FeatureCatalog) -> FeatureDerivation:
+    operator = expression["op"]
+    features = set(DATA_SCOPE_OPERATOR_FEATURES[operator])
+    operators = {operator}
+    sources: set[str] = set()
+    for operand in expression["args"]:
+        if set(operand) == {"op", "args"}:
+            child = derive_feature_trace(operand, catalog)
+            features.update(child.required)
+            operators.update(child.operators)
+            sources.update(child.sources)
         elif operand.get("kind") == "ATTR":
-            features.update(DATA_SCOPE_SOURCE_FEATURES[operand["source"]])
-    return features
+            source = operand["source"]
+            sources.add(source)
+            features.update(DATA_SCOPE_SOURCE_FEATURES[source])
+    missing = features - catalog.supported_features
+    if missing:
+        raise _invalid(
+            "DataScope derivation requires features absent from the authoritative catalog: "
+            + ", ".join(sorted(missing, key=canonical_bytes))
+        )
+    return FeatureDerivation(
+        required=frozenset(features),
+        operators=frozenset(operators),
+        sources=frozenset(sources),
+    )
 
 
-def _feature_list(value: Any, label: str) -> list[str]:
+def derived_features(expression: dict[str, Any], catalog: FeatureCatalog) -> set[str]:
+    return set(derive_feature_trace(expression, catalog).required)
+
+
+def _feature_list(value: Any, label: str, catalog: FeatureCatalog) -> list[str]:
     if not isinstance(value, list):
         raise _invalid(f"{label} must be an array")
     if len(value) != len(set(value)):
@@ -405,7 +485,7 @@ def _feature_list(value: Any, label: str) -> list[str]:
     for feature in value:
         if not isinstance(feature, str) or FEATURE_NAME.fullmatch(feature) is None:
             raise _invalid(f"{label} contains an invalid feature name")
-        if feature not in KNOWN_FEATURES:
+        if feature not in catalog.supported_features:
             raise _invalid(f"{label} contains an unknown feature: {feature}")
     return sorted(value, key=canonical_bytes)
 
@@ -414,7 +494,9 @@ def validate_data_scope(
     value: Any,
     *,
     resource_attribute_types: Mapping[str, str] | None = None,
+    feature_catalog: FeatureCatalog | None = None,
 ) -> dict[str, Any]:
+    catalog = feature_catalog or load_feature_catalog()
     scope = copy.deepcopy(
         _object(
             value,
@@ -439,8 +521,8 @@ def validate_data_scope(
         resource_attribute_types=resource_attribute_types or {},
         scope_mode=True,
     )
-    declared_features = _feature_list(scope["required_features"], "required_features")
-    expected_features = _derived_features(scope["expression"])
+    declared_features = _feature_list(scope["required_features"], "required_features", catalog)
+    expected_features = derived_features(scope["expression"], catalog)
     if set(declared_features) != expected_features:
         raise _invalid(
             "DataScope required_features do not match actual source/operator semantics",
@@ -467,7 +549,11 @@ def _operation_list(value: Any) -> list[str]:
     return sorted(value, key=canonical_bytes)
 
 
-def compile_data_scope(payload: dict[str, Any]) -> dict[str, Any]:
+def compile_data_scope(
+    payload: dict[str, Any],
+    *,
+    feature_catalog: FeatureCatalog | None = None,
+) -> dict[str, Any]:
     _object(
         payload,
         {
@@ -481,11 +567,19 @@ def compile_data_scope(payload: dict[str, Any]) -> dict[str, Any]:
         },
         "data_scope_compile input",
     )
+    catalog = feature_catalog or load_feature_catalog()
     attribute_types = _resource_attribute_types(payload["resource_attribute_types"])
     scope = validate_data_scope(
         payload["value"],
         resource_attribute_types=attribute_types,
+        feature_catalog=catalog,
     )
+    referenced_attributes = resource_attribute_names(scope["expression"])
+    if set(attribute_types) != referenced_attributes:
+        raise _invalid(
+            "resource_attribute_types must exactly match the attributes used by the expression",
+            "integrity_error",
+        )
     if scope["resource_type"] != payload["expected_resource_type"]:
         raise _invalid("DataScope resource_type differs from the target action")
     if scope["policy_revision"] != payload["expected_policy_revision"]:
@@ -493,12 +587,20 @@ def compile_data_scope(payload: dict[str, Any]) -> dict[str, Any]:
     field_mapping = _object(payload["field_mapping"], {"digest", "fields"}, "field_mapping")
     if field_mapping["digest"] != scope["attribute_schema_digest"]:
         raise _invalid("field_mapping digest differs from attribute_schema_digest", "integrity_error")
-    if not isinstance(field_mapping["fields"], dict) or field_mapping["fields"] != attribute_types:
+    if (
+        not isinstance(field_mapping["fields"], dict)
+        or set(field_mapping["fields"]) != referenced_attributes
+        or field_mapping["fields"] != attribute_types
+    ):
         raise _invalid(
-            "field_mapping fields must exactly match declared resource attributes",
+            "field_mapping fields must exactly match the attributes used by the expression",
             "integrity_error",
         )
-    available_features = _feature_list(payload["available_features"], "available_features")
+    available_features = _feature_list(
+        payload["available_features"],
+        "available_features",
+        catalog,
+    )
     if not set(scope["required_features"]).issubset(available_features):
         raise _invalid("DataScope requires an unavailable feature")
     operations = _operation_list(payload["operations"])
@@ -513,7 +615,220 @@ def compile_data_scope(payload: dict[str, Any]) -> dict[str, Any]:
     return plan
 
 
-def evaluate(operation: str, payload: Any) -> ReferenceResult:
+def _runtime_value(value: Any, declared_type: str, label: str) -> Any:
+    if declared_type == "STRING":
+        if not isinstance(value, str) or len(value.encode("utf-8")) > 2048:
+            raise _invalid(f"{label} is not a bounded STRING")
+        return value
+    if declared_type == "NUMBER":
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise _invalid(f"{label} is not a finite NUMBER")
+        return value
+    if declared_type == "BOOLEAN":
+        if not isinstance(value, bool):
+            raise _invalid(f"{label} is not a BOOLEAN")
+        return value
+    if declared_type == "TIME":
+        _time(value, label)
+        return value
+    if declared_type == "STRING_SET":
+        if (
+            not isinstance(value, list)
+            or not value
+            or any(not isinstance(item, str) or len(item.encode("utf-8")) > 2048 for item in value)
+            or len(value) != len(set(value))
+        ):
+            raise _invalid(f"{label} is not a canonical STRING_SET")
+        return tuple(sorted(value, key=canonical_bytes))
+    raise _invalid(f"{label} has an unsupported declared type")
+
+
+def _runtime_attribute(environment: Mapping[str, Any], operand: dict[str, Any]) -> Any:
+    section = environment.get(operand["source"].lower())
+    if not isinstance(section, Mapping) or operand["name"] not in section:
+        raise _invalid(f"attribute value is missing: {operand['source']}.{operand['name']}")
+    value = section[operand["name"]]
+    if value is None:
+        raise _invalid(f"attribute value is null: {operand['source']}.{operand['name']}")
+    return copy.deepcopy(value)
+
+
+def _validate_runtime_budget(
+    max_instructions: int,
+    max_duration_ms: float,
+    instruction_limit: int,
+) -> None:
+    if (
+        isinstance(max_instructions, bool)
+        or not isinstance(max_instructions, int)
+        or not 1 <= max_instructions <= instruction_limit
+    ):
+        raise _invalid(f"max_instructions must be an integer from 1 through {instruction_limit}")
+    if (
+        isinstance(max_duration_ms, bool)
+        or not isinstance(max_duration_ms, (int, float))
+        or not math.isfinite(max_duration_ms)
+        or not 0 < max_duration_ms <= MAX_DURATION_MS
+    ):
+        raise _invalid(f"max_duration_ms must be greater than 0 and at most {MAX_DURATION_MS}")
+
+
+def _evaluate_expression(
+    expression: dict[str, Any],
+    environment: Mapping[str, Any],
+    resource_attribute_types: Mapping[str, str],
+    *,
+    scope_mode: bool,
+    instruction_limit: int,
+    max_instructions: int,
+    max_duration_ms: float,
+    clock: Callable[[], int],
+) -> RuntimeEvaluation:
+    _validate_runtime_budget(max_instructions, max_duration_ms, instruction_limit)
+    if not isinstance(environment, Mapping):
+        raise _invalid("PolicyExpr environment must be an object")
+    started = clock()
+    deadline_ns = started + int(max_duration_ms * 1_000_000)
+    instructions = 0
+
+    def tick() -> None:
+        nonlocal instructions
+        instructions += 1
+        if instructions > max_instructions:
+            raise _invalid("PolicyExpr exceeded the runtime instruction budget")
+        if clock() > deadline_ns:
+            raise _invalid("PolicyExpr exceeded the runtime time budget")
+
+    attribute_types = _resource_attribute_types(resource_attribute_types)
+
+    def eval_operand(operand: dict[str, Any]) -> tuple[Any, str]:
+        tick()
+        if set(operand) == {"op", "args"}:
+            return eval_expression(operand), "BOOLEAN"
+        if operand.get("kind") == "ATTR":
+            declared_type = _attribute_type(
+                operand["source"],
+                operand["name"],
+                attribute_types,
+                scope_mode=scope_mode,
+            )
+            return _runtime_value(
+                _runtime_attribute(environment, operand),
+                declared_type,
+                f"{operand['source']}.{operand['name']}",
+            ), declared_type
+        declared_type = _literal_type(operand)
+        return _runtime_value(operand["value"], declared_type, "literal"), declared_type
+
+    def eval_expression(node: dict[str, Any]) -> bool:
+        tick()
+        operator = node["op"]
+        operands = node["args"]
+        if operator == "AND":
+            values = [eval_operand(item)[0] for item in operands]
+            return all(values)
+        if operator == "OR":
+            values = [eval_operand(item)[0] for item in operands]
+            return any(values)
+        if operator == "NOT":
+            return not eval_operand(operands[0])[0]
+        if operator == "EXISTS":
+            tick()
+            try:
+                _runtime_attribute(environment, operands[0])
+                return True
+            except OracleError:
+                return False
+        left, left_type = eval_operand(operands[0])
+        right, right_type = eval_operand(operands[1])
+        if operator == "EQ":
+            return left == right
+        if operator == "NE":
+            return left != right
+        if operator in {"IN", "NOT_IN"}:
+            present = left in right
+            return present if operator == "IN" else not present
+        if operator in {"LT", "LE", "GT", "GE"}:
+            if left_type == "TIME":
+                left = _time(left, "left TIME")
+                right = _time(right, "right TIME")
+            return {"LT": left < right, "LE": left <= right, "GT": left > right, "GE": left >= right}[operator]
+        if operator == "TIME_BEFORE":
+            return _time(left, "left TIME") < _time(right, "right TIME")
+        if operator == "TIME_AFTER":
+            return _time(left, "left TIME") > _time(right, "right TIME")
+        if operator == "STARTS_WITH":
+            return left.startswith(right)
+        if operator == "ENDS_WITH":
+            return left.endswith(right)
+        if operator == "CONTAINS":
+            return right in left
+        raise _invalid(f"operator is not evaluable: {operator}")
+
+    value = eval_expression(expression)
+    return RuntimeEvaluation(value=value, instructions=instructions)
+
+
+def evaluate_policy_expr(
+    value: Any,
+    environment: Mapping[str, Any],
+    *,
+    resource_attribute_types: Mapping[str, str] | None = None,
+    max_instructions: int = POLICY_EXPR_MAX_INSTRUCTIONS,
+    max_duration_ms: float = MAX_DURATION_MS,
+    clock: Callable[[], int] = time.monotonic_ns,
+) -> RuntimeEvaluation:
+    normalized = validate_policy_expr(
+        value,
+        resource_attribute_types=resource_attribute_types,
+        scope_mode=False,
+    )
+    return _evaluate_expression(
+        normalized,
+        environment,
+        resource_attribute_types or {},
+        scope_mode=False,
+        instruction_limit=POLICY_EXPR_MAX_INSTRUCTIONS,
+        max_instructions=max_instructions,
+        max_duration_ms=max_duration_ms,
+        clock=clock,
+    )
+
+
+def evaluate_data_scope(
+    value: Any,
+    environment: Mapping[str, Any],
+    *,
+    resource_attribute_types: Mapping[str, str] | None = None,
+    feature_catalog: FeatureCatalog | None = None,
+    max_instructions: int = DATA_SCOPE_MAX_INSTRUCTIONS,
+    max_duration_ms: float = MAX_DURATION_MS,
+    clock: Callable[[], int] = time.monotonic_ns,
+) -> RuntimeEvaluation:
+    catalog = feature_catalog or load_feature_catalog()
+    scope = validate_data_scope(
+        value,
+        resource_attribute_types=resource_attribute_types,
+        feature_catalog=catalog,
+    )
+    return _evaluate_expression(
+        scope["expression"],
+        environment,
+        resource_attribute_types or {},
+        scope_mode=True,
+        instruction_limit=DATA_SCOPE_MAX_INSTRUCTIONS,
+        max_instructions=max_instructions,
+        max_duration_ms=max_duration_ms,
+        clock=clock,
+    )
+
+
+def evaluate(
+    operation: str,
+    payload: Any,
+    *,
+    feature_catalog: FeatureCatalog | None = None,
+) -> ReferenceResult:
     try:
         if operation == "policy_scope_validate":
             _object(payload, {"value"}, "policy_scope_validate input")
@@ -541,11 +856,25 @@ def evaluate(operation: str, payload: Any) -> ReferenceResult:
             material = validate_data_scope(
                 payload["value"],
                 resource_attribute_types=payload["resource_attribute_types"],
+                feature_catalog=feature_catalog,
             )
             canonical = canonical_bytes(material)
-            digest = domain_digest(DATA_SCOPE_DOMAIN, material)
+            digest = material["scope_digest"]
+        elif operation == "data_scope_digest":
+            _object(
+                payload,
+                {"value", "resource_attribute_types"},
+                "data_scope_digest input",
+            )
+            material = validate_data_scope(
+                payload["value"],
+                resource_attribute_types=payload["resource_attribute_types"],
+                feature_catalog=feature_catalog,
+            )
+            canonical = canonical_bytes(material)
+            digest = material["scope_digest"]
         elif operation == "data_scope_compile":
-            material = compile_data_scope(payload)
+            material = compile_data_scope(payload, feature_catalog=feature_catalog)
             canonical = canonical_bytes(material)
             digest = domain_digest(DATA_SCOPE_PLAN_DOMAIN, material)
         else:

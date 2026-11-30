@@ -3,11 +3,11 @@
   "source_id": "s05.semantic-oracle.matrix.v1",
   "case_schema": {
     "path": "case.schema.json",
-    "sha256": "sha256:51ef2c913041834c197ce95fa71e094729b3facc17251493c3d01c83deac18dd"
+    "sha256": "sha256:241470a0a9496f47506ef6cdbb45c08b822e3d40c28f74f9cfc909add9ceaf6c"
   },
   "cases": {
     "path": "cases.json",
-    "sha256": "sha256:311186dbdd855df709651214a325741b7f39035d91f64e53467ec877be1da79f"
+    "sha256": "sha256:24a76c81dec4a7a8b888dd482369223253819500b1e1cef12c8e822695bde3a6"
   },
   "matrices": [
     {
@@ -44,8 +44,12 @@
         "expr.and.operand-type-mutation",
         "expr.and.relation-order-mutation",
         "expr.or.fanout-plus-one",
-        "expr.string-set.canonical-elements",
-        "expr.string-set.element-permutation"
+        "expr.string-set.noncanonical-input",
+        "expr.string-set.canonical-permutation",
+        "expr.resource-attribute.max-name",
+        "expr.resource-attribute.hyphen-mutation",
+        "expr.resource-attribute.dot-mutation",
+        "expr.resource-attribute.over-boundary"
       ]
     },
     {
@@ -60,11 +64,15 @@
       ],
       "case_ids": [
         "data-scope.validate.accepted-control",
+        "data-scope.digest.accepted-control",
         "data-scope.validate.required-feature-mutation",
-        "data-scope.compile.mapping-type-mutation",
+        "data-scope.compile.mapping-extra-mutation",
+        "data-scope.validate.resource-attribute-hyphen",
+        "data-scope.validate.resource-attribute-dot",
+        "data-scope.validate.resource-attribute-over-boundary",
         "data-scope.validate.fanout-plus-one",
-        "data-scope.validate.string-set-canonical",
-        "data-scope.validate.string-set-permutation",
+        "data-scope.validate.string-set-noncanonical-input",
+        "data-scope.validate.string-set-canonical-permutation",
         "data-scope.compile.accepted-plan"
       ]
     }

@@ -5,6 +5,7 @@
     {
       "case_id": "scope.global.accepted",
       "operation": "policy_scope_validate",
+      "result_kind": "POLICY_SCOPE",
       "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV90eXBlIjoiR0xPQkFMIiwidGVuYW50X2lkIjpudWxsLCJjYWxsZXJfaWQiOm51bGwsInNjb3BlX2tleSI6Imdsb2JhbCJ9fQ==",
       "input_sha256": "sha256:d6d23ead577dd8aaaf91cbc230b2df2f0fb86bd177fafa25b2b36d607093a644",
       "expected": {
@@ -19,7 +20,8 @@
       ],
       "source_refs": [
         "brief:S05-SEM-01.must-implement",
-        "github:Zacks-Zhang/system-foundation#4"
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
       ],
       "coverage": "ACCEPTED_CONTROL",
       "zero_side_effects": true
@@ -27,6 +29,7 @@
     {
       "case_id": "scope.tenant.max-boundary.accepted",
       "operation": "policy_scope_validate",
+      "result_kind": "POLICY_SCOPE",
       "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV90eXBlIjoiVEVOQU5UIiwidGVuYW50X2lkIjoidHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHQiLCJjYWxsZXJfaWQiOm51bGwsInNjb3BlX2tleSI6InRlbmFudDp0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dCJ9fQ==",
       "input_sha256": "sha256:1a19bf8020d1e959794e49554bd3dcbb4a2b185d00d23af18604677b6409b417",
       "expected": {
@@ -41,7 +44,8 @@
       ],
       "source_refs": [
         "brief:S05-SEM-01.must-implement",
-        "github:Zacks-Zhang/system-foundation#4"
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
       ],
       "coverage": "BUDGET_BOUNDARY",
       "zero_side_effects": true
@@ -49,6 +53,7 @@
     {
       "case_id": "scope.tenant.scope-key-mutation",
       "operation": "policy_scope_validate",
+      "result_kind": "POLICY_SCOPE",
       "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV90eXBlIjoiVEVOQU5UIiwidGVuYW50X2lkIjoiYWNtZSIsImNhbGxlcl9pZCI6bnVsbCwic2NvcGVfa2V5IjoidGVuYW50Om90aGVyIn19",
       "input_sha256": "sha256:c12e671ad8870e3f13913e01bb86191d291fb122acb6894d01dbafab9678c4d7",
       "expected": {
@@ -63,7 +68,8 @@
       ],
       "source_refs": [
         "brief:S05-SEM-01.must-implement",
-        "github:Zacks-Zhang/system-foundation#4"
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
       ],
       "coverage": "SINGLE_FIELD_MUTATION",
       "zero_side_effects": true
@@ -71,6 +77,7 @@
     {
       "case_id": "scope.caller.cross-scope-mapping",
       "operation": "policy_scope_validate",
+      "result_kind": "POLICY_SCOPE",
       "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV90eXBlIjoiVEVOQU5UIiwidGVuYW50X2lkIjoiYWNtZSIsImNhbGxlcl9pZCI6InBvcnRhbCIsInNjb3BlX2tleSI6InRlbmFudDphY21lIn19",
       "input_sha256": "sha256:38be9cce2e8fafa4458fd149fb0a67ad3ac51115f513857b16a7d6c2e9a87aab",
       "expected": {
@@ -85,7 +92,8 @@
       ],
       "source_refs": [
         "brief:S05-SEM-01.must-implement",
-        "github:Zacks-Zhang/system-foundation#4"
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
       ],
       "coverage": "OBJECT_RELATION_MUTATION",
       "zero_side_effects": true
@@ -93,6 +101,7 @@
     {
       "case_id": "scope.caller.accepted-control",
       "operation": "policy_scope_validate",
+      "result_kind": "POLICY_SCOPE",
       "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9rZXkiOiJjYWxsZXI6YWNtZTpwb3J0YWwiLCJjYWxsZXJfaWQiOiJwb3J0YWwiLCJ0ZW5hbnRfaWQiOiJhY21lIiwic2NvcGVfdHlwZSI6IkNBTExFUiJ9fQ==",
       "input_sha256": "sha256:a7d8859f8eaaa95738c81321e21e5ea548c62e5d9baafe5fc5abcda30e7af81c",
       "expected": {
@@ -107,7 +116,8 @@
       ],
       "source_refs": [
         "brief:S05-SEM-01.must-implement",
-        "github:Zacks-Zhang/system-foundation#4"
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
       ],
       "coverage": "ACCEPTED_CONTROL",
       "zero_side_effects": true
@@ -115,6 +125,7 @@
     {
       "case_id": "scope.caller.key-permutation",
       "operation": "policy_scope_validate",
+      "result_kind": "POLICY_SCOPE",
       "input_base64": "eyJ2YWx1ZSI6eyJ0ZW5hbnRfaWQiOiJhY21lIiwic2NvcGVfdHlwZSI6IkNBTExFUiIsImNhbGxlcl9pZCI6InBvcnRhbCIsInNjb3BlX2tleSI6ImNhbGxlcjphY21lOnBvcnRhbCJ9fQ==",
       "input_sha256": "sha256:0ef4f524fa7528cee91d0e2bb373724e17ec1fb945dada010ef6b3f072e2e292",
       "expected": {
@@ -129,7 +140,8 @@
       ],
       "source_refs": [
         "brief:S05-SEM-01.must-implement",
-        "github:Zacks-Zhang/system-foundation#4"
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
       ],
       "coverage": "PERMUTATION_PROPERTY",
       "zero_side_effects": true
@@ -137,6 +149,7 @@
     {
       "case_id": "expr.and.accepted-control",
       "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
       "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IkFORCIsImFyZ3MiOlt7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IkNBTExFUiIsIm5hbWUiOiJjYWxsZXJfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicG9ydGFsIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoiYWNtZSJ9XX1dfSwicmVzb3VyY2VfYXR0cmlidXRlX3R5cGVzIjp7fX0=",
       "input_sha256": "sha256:2bf0efb32d29f055a01108217628e0d5dc350f92c6d65a56261482a98f4e9f55",
       "expected": {
@@ -151,7 +164,8 @@
       ],
       "source_refs": [
         "brief:S05-SEM-01.must-implement",
-        "github:Zacks-Zhang/system-foundation#4"
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
       ],
       "coverage": "ACCEPTED_CONTROL",
       "zero_side_effects": true
@@ -159,6 +173,7 @@
     {
       "case_id": "expr.and.operand-type-mutation",
       "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
       "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IkFORCIsImFyZ3MiOlt7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IkNBTExFUiIsIm5hbWUiOiJjYWxsZXJfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicG9ydGFsIn1dfSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoiYWNtZSJ9XX0sInJlc291cmNlX2F0dHJpYnV0ZV90eXBlcyI6e319",
       "input_sha256": "sha256:28c3a22ebc5fcd0a26383f80a8b0ff83151dd0d8828617fd91433c9ff665e669",
       "expected": {
@@ -173,7 +188,8 @@
       ],
       "source_refs": [
         "brief:S05-SEM-01.must-implement",
-        "github:Zacks-Zhang/system-foundation#4"
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
       ],
       "coverage": "SINGLE_FIELD_MUTATION",
       "zero_side_effects": true
@@ -181,6 +197,7 @@
     {
       "case_id": "expr.and.relation-order-mutation",
       "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
       "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IkFORCIsImFyZ3MiOlt7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoiYWNtZSJ9XX0seyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJDQUxMRVIiLCJuYW1lIjoiY2FsbGVyX2lkIn0seyJraW5kIjoiTElURVJBTCIsInR5cGUiOiJTVFJJTkciLCJ2YWx1ZSI6InBvcnRhbCJ9XX1dfSwicmVzb3VyY2VfYXR0cmlidXRlX3R5cGVzIjp7fX0=",
       "input_sha256": "sha256:58f3122d7bfcae733bef62615fcd612caa25b284118e203f4928fcfb74fa793a",
       "expected": {
@@ -195,7 +212,8 @@
       ],
       "source_refs": [
         "brief:S05-SEM-01.must-implement",
-        "github:Zacks-Zhang/system-foundation#4"
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
       ],
       "coverage": "OBJECT_RELATION_MUTATION",
       "zero_side_effects": true
@@ -203,6 +221,7 @@
     {
       "case_id": "expr.or.fanout-plus-one",
       "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
       "input_base64": "eyJ2YWx1ZSI6eyJvcCI6Ik9SIiwiYXJncyI6W3sib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMDAifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMDEifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMDIifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMDMifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMDQifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMDUifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMDYifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMDcifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMDgifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMDkifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMTAifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMTEifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMTIifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMTMifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMTQifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMTUifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMTYifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMTcifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMTgifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMTkifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMjAifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMjEifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMjIifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMjMifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMjQifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMjUifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMjYifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMjcifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMjgifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMjkifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMzAifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMzEifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMzIifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMzMifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMzQifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMzUifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMzYifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMzcifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMzgifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwMzkifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNDAifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNDEifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNDIifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNDMifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNDQifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNDUifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNDYifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNDcifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNDgifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNDkifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNTAifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNTEifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNTIifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNTMifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNTQifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNTUifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNTYifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNTcifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNTgifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNTkifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNjAifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNjEifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNjIifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNjMifV19LHsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJwNjQifV19XX0sInJlc291cmNlX2F0dHJpYnV0ZV90eXBlcyI6e319",
       "input_sha256": "sha256:65a0f37aa9b9b599b3dae51b6c95ac72b2fd923c45bd36e501323ece109cd9cb",
       "expected": {
@@ -217,14 +236,16 @@
       ],
       "source_refs": [
         "brief:S05-SEM-01.must-implement",
-        "github:Zacks-Zhang/system-foundation#4"
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
       ],
       "coverage": "BUDGET_BOUNDARY",
       "zero_side_effects": true
     },
     {
-      "case_id": "expr.string-set.canonical-elements",
+      "case_id": "expr.string-set.noncanonical-input",
       "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
       "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IklOIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJURU5BTlQiLCJuYW1lIjoidGVuYW50X2lkIn0seyJraW5kIjoiTElURVJBTCIsInR5cGUiOiJTVFJJTkdfU0VUIiwidmFsdWUiOlsiXG4iLCJaIl19XX0sInJlc291cmNlX2F0dHJpYnV0ZV90eXBlcyI6e319",
       "input_sha256": "sha256:0a82a2b52f4e2d98d00f500601c111f9c4701d822deaf18d2858de13ec07ff3f",
       "expected": {
@@ -239,14 +260,16 @@
       ],
       "source_refs": [
         "brief:S05-SEM-01.must-implement",
-        "github:Zacks-Zhang/system-foundation#4"
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
       ],
       "coverage": "ACCEPTED_CONTROL",
       "zero_side_effects": true
     },
     {
-      "case_id": "expr.string-set.element-permutation",
+      "case_id": "expr.string-set.canonical-permutation",
       "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
       "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IklOIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJURU5BTlQiLCJuYW1lIjoidGVuYW50X2lkIn0seyJraW5kIjoiTElURVJBTCIsInR5cGUiOiJTVFJJTkdfU0VUIiwidmFsdWUiOlsiWiIsIlxuIl19XX0sInJlc291cmNlX2F0dHJpYnV0ZV90eXBlcyI6e319",
       "input_sha256": "sha256:4a0aff1ad832e0727326cdbfa75a15f451d972f348cb1067ec6d2d6b2f940da5",
       "expected": {
@@ -261,20 +284,118 @@
       ],
       "source_refs": [
         "brief:S05-SEM-01.must-implement",
-        "github:Zacks-Zhang/system-foundation#4"
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
       ],
       "coverage": "PERMUTATION_PROPERTY",
       "zero_side_effects": true
     },
     {
-      "case_id": "data-scope.validate.accepted-control",
-      "operation": "data_scope_validate",
-      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6Im9yZGVycy1yZWFkZXIiLCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwiZXhwcmVzc2lvbiI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJSRVNPVVJDRV9BVFRSSUJVVEUiLCJuYW1lIjoib3duZXJfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoidTEifV19LCJyZXF1aXJlZF9mZWF0dXJlcyI6WyJyZXNvdXJjZS1hdHRyaWJ1dGVzLXYxIl0sImF0dHJpYnV0ZV9zY2hlbWFfZGlnZXN0Ijoic2hhMjU2OjU1OTcyNmFjMTQ3YTE5YzhmYTZmMTljMDdiZWEzOThiNjY2NDY0ZGJmZmRkODg5NDRkMjk4M2RlOTZhZWMzZDMiLCJwb2xpY3lfcmV2aXNpb24iOiI3Iiwic2NvcGVfZGlnZXN0Ijoic2hhMjU2Ojk5ZTc3M2VmNjdlZmFhYWIzYTc0YzJjYWU1ZWIxNDI0MjhkMzA3NTE0MzdmODI3ODhlMjRlN2Y4ZTM2ODEwYmYifSwicmVzb3VyY2VfYXR0cmlidXRlX3R5cGVzIjp7Im93bmVyX2lkIjoiU1RSSU5HIn19",
-      "input_sha256": "sha256:2c190c41242506405b453eba283d7897670e9331474b0cb37583aa0632deee21",
+      "case_id": "expr.resource-attribute.max-name",
+      "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
+      "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJSRVNPVVJDRV9BVFRSSUJVVEUiLCJuYW1lIjoiYTAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJvd25lciJ9XX0sInJlc291cmNlX2F0dHJpYnV0ZV90eXBlcyI6eyJhMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIjoiU1RSSU5HIn19",
+      "input_sha256": "sha256:fe696937d681fc61cf6e8ee7ed8aff96e05416091c7ec5c2b92027cbc07e55f9",
       "expected": {
         "accepted": true,
-        "canonical_base64": "eyJhdHRyaWJ1dGVfc2NoZW1hX2RpZ2VzdCI6InNoYTI1Njo1NTk3MjZhYzE0N2ExOWM4ZmE2ZjE5YzA3YmVhMzk4YjY2NjQ2NGRiZmZkZDg4OTQ0ZDI5ODNkZTk2YWVjM2QzIiwiZXhwcmVzc2lvbiI6eyJhcmdzIjpbeyJraW5kIjoiQVRUUiIsIm5hbWUiOiJvd25lcl9pZCIsInNvdXJjZSI6IlJFU09VUkNFX0FUVFJJQlVURSJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJ1MSJ9XSwib3AiOiJFUSJ9LCJwb2xpY3lfcmV2aXNpb24iOiI3IiwicmVxdWlyZWRfZmVhdHVyZXMiOlsicmVzb3VyY2UtYXR0cmlidXRlcy12MSJdLCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwic2NvcGVfZGlnZXN0Ijoic2hhMjU2Ojk5ZTc3M2VmNjdlZmFhYWIzYTc0YzJjYWU1ZWIxNDI0MjhkMzA3NTE0MzdmODI3ODhlMjRlN2Y4ZTM2ODEwYmYiLCJzY29wZV9pZCI6Im9yZGVycy1yZWFkZXIifQ==",
-        "digest": "sha256:52b06aadf4418b78d1b42ef9c976792773543a79a92c0103f0cb5c68b26cc18c",
+        "canonical_base64": "eyJhcmdzIjpbeyJraW5kIjoiQVRUUiIsIm5hbWUiOiJhMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwic291cmNlIjoiUkVTT1VSQ0VfQVRUUklCVVRFIn0seyJraW5kIjoiTElURVJBTCIsInR5cGUiOiJTVFJJTkciLCJ2YWx1ZSI6Im93bmVyIn1dLCJvcCI6IkVRIn0=",
+        "digest": "sha256:1669614bb8517ffa5e31ec0c23f3ddb4ce7607d5fb2bac52bec772d0b7f47f3a",
+        "error_code": null,
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.policy_expr"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.must-implement",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
+      ],
+      "coverage": "BUDGET_BOUNDARY",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "expr.resource-attribute.hyphen-mutation",
+      "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
+      "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJSRVNPVVJDRV9BVFRSSUJVVEUiLCJuYW1lIjoib3duZXItaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoib3duZXIifV19LCJyZXNvdXJjZV9hdHRyaWJ1dGVfdHlwZXMiOnsib3duZXItaWQiOiJTVFJJTkcifX0=",
+      "input_sha256": "sha256:723554fd2fe267f113f854a413dda4be07f7a669df077f8b1e70e2e5a66a9f34",
+      "expected": {
+        "accepted": false,
+        "canonical_base64": null,
+        "digest": null,
+        "error_code": "invalid_request",
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.policy_expr"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.must-implement",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
+      ],
+      "coverage": "SINGLE_FIELD_MUTATION",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "expr.resource-attribute.dot-mutation",
+      "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
+      "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJSRVNPVVJDRV9BVFRSSUJVVEUiLCJuYW1lIjoib3duZXIuaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoib3duZXIifV19LCJyZXNvdXJjZV9hdHRyaWJ1dGVfdHlwZXMiOnsib3duZXIuaWQiOiJTVFJJTkcifX0=",
+      "input_sha256": "sha256:700cd35fc78ea48f46be43bf35daea69a36dcf2a34b211551b6ab528d42c14e5",
+      "expected": {
+        "accepted": false,
+        "canonical_base64": null,
+        "digest": null,
+        "error_code": "invalid_request",
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.policy_expr"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.must-implement",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
+      ],
+      "coverage": "OBJECT_RELATION_MUTATION",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "expr.resource-attribute.over-boundary",
+      "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
+      "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJSRVNPVVJDRV9BVFRSSUJVVEUiLCJuYW1lIjoiYTAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoib3duZXIifV19LCJyZXNvdXJjZV9hdHRyaWJ1dGVfdHlwZXMiOnsiYTAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiOiJTVFJJTkcifX0=",
+      "input_sha256": "sha256:0b2d3db0eb56ca9419fbb71199f58f3dc332b17b085e32aaaaf806f937406617",
+      "expected": {
+        "accepted": false,
+        "canonical_base64": null,
+        "digest": null,
+        "error_code": "invalid_request",
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.policy_expr"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.must-implement",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
+      ],
+      "coverage": "BUDGET_BOUNDARY",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "data-scope.validate.accepted-control",
+      "operation": "data_scope_validate",
+      "result_kind": "DATA_SCOPE_VALUE",
+      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6Im9yZGVycy1yZWFkZXIiLCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwiZXhwcmVzc2lvbiI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJSRVNPVVJDRV9JTlNUQU5DRSIsIm5hbWUiOiJkaWdlc3QifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoic2hhMjU2OjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIifV19LCJyZXF1aXJlZF9mZWF0dXJlcyI6WyJyZXNvdXJjZS1pbnN0YW5jZS1kaWdlc3QtdjEiXSwiYXR0cmlidXRlX3NjaGVtYV9kaWdlc3QiOiJzaGEyNTY6NjMxNjhmYjBlNGIwZGNlN2NjNjYzNzllZGFhZDljYzIwN2JiNTc2YjdmZDE2NDQ4MjY4MDYyNDQ5ODU2YjUxZSIsInBvbGljeV9yZXZpc2lvbiI6IjciLCJzY29wZV9kaWdlc3QiOiJzaGEyNTY6ZGUzMTc4N2NmOWY0MjU4N2ZlZDhlOGIyYzI4ZGQ5MmFjZGFkNmQ0NjVlODFhYTc5MGMwYjkwODQ5Y2UwNDBmYSJ9LCJyZXNvdXJjZV9hdHRyaWJ1dGVfdHlwZXMiOnt9fQ==",
+      "input_sha256": "sha256:0d4b0ce4c7003c01624f1fc6ceaa5fb1144919f654f7473a0a5fb72863d13460",
+      "expected": {
+        "accepted": true,
+        "canonical_base64": "eyJhdHRyaWJ1dGVfc2NoZW1hX2RpZ2VzdCI6InNoYTI1Njo2MzE2OGZiMGU0YjBkY2U3Y2M2NjM3OWVkYWFkOWNjMjA3YmI1NzZiN2ZkMTY0NDgyNjgwNjI0NDk4NTZiNTFlIiwiZXhwcmVzc2lvbiI6eyJhcmdzIjpbeyJraW5kIjoiQVRUUiIsIm5hbWUiOiJkaWdlc3QiLCJzb3VyY2UiOiJSRVNPVVJDRV9JTlNUQU5DRSJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJzaGEyNTY6MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMiJ9XSwib3AiOiJFUSJ9LCJwb2xpY3lfcmV2aXNpb24iOiI3IiwicmVxdWlyZWRfZmVhdHVyZXMiOlsicmVzb3VyY2UtaW5zdGFuY2UtZGlnZXN0LXYxIl0sInJlc291cmNlX3R5cGUiOiJ1cm46b21uaTpyZXNvdXJjZTpvbW5pLmZvdW5kYXRpb246b3JkZXIiLCJzY29wZV9kaWdlc3QiOiJzaGEyNTY6ZGUzMTc4N2NmOWY0MjU4N2ZlZDhlOGIyYzI4ZGQ5MmFjZGFkNmQ0NjVlODFhYTc5MGMwYjkwODQ5Y2UwNDBmYSIsInNjb3BlX2lkIjoib3JkZXJzLXJlYWRlciJ9",
+        "digest": "sha256:de31787cf9f42587fed8e8b2c28dd92acdad6d465e81aa790c0b90849ce040fa",
         "error_code": null,
         "side_effects": []
       },
@@ -283,7 +404,32 @@
       ],
       "source_refs": [
         "brief:S05-SEM-01.must-implement",
-        "github:Zacks-Zhang/system-foundation#4"
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
+      ],
+      "coverage": "ACCEPTED_CONTROL",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "data-scope.digest.accepted-control",
+      "operation": "data_scope_digest",
+      "result_kind": "DATA_SCOPE_DIGEST",
+      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6Im9yZGVycy1kaWdlc3QtcmVhZGVyIiwicmVzb3VyY2VfdHlwZSI6InVybjpvbW5pOnJlc291cmNlOm9tbmkuZm91bmRhdGlvbjpvcmRlciIsImV4cHJlc3Npb24iOnsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiUkVTT1VSQ0VfSU5TVEFOQ0UiLCJuYW1lIjoiZGlnZXN0In0seyJraW5kIjoiTElURVJBTCIsInR5cGUiOiJTVFJJTkciLCJ2YWx1ZSI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn1dfSwicmVxdWlyZWRfZmVhdHVyZXMiOlsicmVzb3VyY2UtaW5zdGFuY2UtZGlnZXN0LXYxIl0sImF0dHJpYnV0ZV9zY2hlbWFfZGlnZXN0Ijoic2hhMjU2OjYzMTY4ZmIwZTRiMGRjZTdjYzY2Mzc5ZWRhYWQ5Y2MyMDdiYjU3NmI3ZmQxNjQ0ODI2ODA2MjQ0OTg1NmI1MWUiLCJwb2xpY3lfcmV2aXNpb24iOiI3Iiwic2NvcGVfZGlnZXN0Ijoic2hhMjU2OjBlOTU5OWFkMWNiOTcwYmIxYzQxYTJkZTVkMWJjNzYxNDkzNTA1NzFlYTcyMjg1ZjUyMzcyODNmNWYwYjA4MDMifSwicmVzb3VyY2VfYXR0cmlidXRlX3R5cGVzIjp7fX0=",
+      "input_sha256": "sha256:e50b41e83beedbddbc20a9c104baa1658c537acbfdd6fb041d5e3afd271b9b37",
+      "expected": {
+        "accepted": true,
+        "canonical_base64": "eyJhdHRyaWJ1dGVfc2NoZW1hX2RpZ2VzdCI6InNoYTI1Njo2MzE2OGZiMGU0YjBkY2U3Y2M2NjM3OWVkYWFkOWNjMjA3YmI1NzZiN2ZkMTY0NDgyNjgwNjI0NDk4NTZiNTFlIiwiZXhwcmVzc2lvbiI6eyJhcmdzIjpbeyJraW5kIjoiQVRUUiIsIm5hbWUiOiJkaWdlc3QiLCJzb3VyY2UiOiJSRVNPVVJDRV9JTlNUQU5DRSJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJzaGEyNTY6MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMiJ9XSwib3AiOiJFUSJ9LCJwb2xpY3lfcmV2aXNpb24iOiI3IiwicmVxdWlyZWRfZmVhdHVyZXMiOlsicmVzb3VyY2UtaW5zdGFuY2UtZGlnZXN0LXYxIl0sInJlc291cmNlX3R5cGUiOiJ1cm46b21uaTpyZXNvdXJjZTpvbW5pLmZvdW5kYXRpb246b3JkZXIiLCJzY29wZV9kaWdlc3QiOiJzaGEyNTY6MGU5NTk5YWQxY2I5NzBiYjFjNDFhMmRlNWQxYmM3NjE0OTM1MDU3MWVhNzIyODVmNTIzNzI4M2Y1ZjBiMDgwMyIsInNjb3BlX2lkIjoib3JkZXJzLWRpZ2VzdC1yZWFkZXIifQ==",
+        "digest": "sha256:0e9599ad1cb970bb1c41a2de5d1bc76149350571ea72285f5237283f5f0b0803",
+        "error_code": null,
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.data_scope"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.must-implement",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
       ],
       "coverage": "ACCEPTED_CONTROL",
       "zero_side_effects": true
@@ -291,8 +437,9 @@
     {
       "case_id": "data-scope.validate.required-feature-mutation",
       "operation": "data_scope_validate",
-      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6Im9yZGVycy1yZWFkZXIiLCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwiZXhwcmVzc2lvbiI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJSRVNPVVJDRV9BVFRSSUJVVEUiLCJuYW1lIjoib3duZXJfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoidTEifV19LCJyZXF1aXJlZF9mZWF0dXJlcyI6W10sImF0dHJpYnV0ZV9zY2hlbWFfZGlnZXN0Ijoic2hhMjU2OjU1OTcyNmFjMTQ3YTE5YzhmYTZmMTljMDdiZWEzOThiNjY2NDY0ZGJmZmRkODg5NDRkMjk4M2RlOTZhZWMzZDMiLCJwb2xpY3lfcmV2aXNpb24iOiI3Iiwic2NvcGVfZGlnZXN0Ijoic2hhMjU2OmZhNjYxZjk3YmY3ZmZiY2RkYTUzYTQxODE5NjI5MDIwZGQyOWRhZjExMWE3ZTRkNDYzZmI3YmQ4YzlmMDAzNmMifSwicmVzb3VyY2VfYXR0cmlidXRlX3R5cGVzIjp7Im93bmVyX2lkIjoiU1RSSU5HIn19",
-      "input_sha256": "sha256:42937e0f0958df1cb7881fb76b0f9a6e81740f7b28ecf605680300b21f90c754",
+      "result_kind": "DATA_SCOPE_VALUE",
+      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6Im9yZGVycy1yZWFkZXIiLCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwiZXhwcmVzc2lvbiI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJSRVNPVVJDRV9JTlNUQU5DRSIsIm5hbWUiOiJkaWdlc3QifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoic2hhMjU2OjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIifV19LCJyZXF1aXJlZF9mZWF0dXJlcyI6W10sImF0dHJpYnV0ZV9zY2hlbWFfZGlnZXN0Ijoic2hhMjU2OjYzMTY4ZmIwZTRiMGRjZTdjYzY2Mzc5ZWRhYWQ5Y2MyMDdiYjU3NmI3ZmQxNjQ0ODI2ODA2MjQ0OTg1NmI1MWUiLCJwb2xpY3lfcmV2aXNpb24iOiI3Iiwic2NvcGVfZGlnZXN0Ijoic2hhMjU2OjQzYWExNDRkMmE3NjE4NTZlMGIzYTBkN2I5ZWFkZTRjZmRmOGViM2IyOTRhMWQ0YjIzYWQzOTZhYWU3NjY5OTkifSwicmVzb3VyY2VfYXR0cmlidXRlX3R5cGVzIjp7fX0=",
+      "input_sha256": "sha256:d113c81b728145d5de171ccbe6a291a3118b46906c6bc179b07d7590da6e9333",
       "expected": {
         "accepted": false,
         "canonical_base64": null,
@@ -305,16 +452,18 @@
       ],
       "source_refs": [
         "brief:S05-SEM-01.must-implement",
-        "github:Zacks-Zhang/system-foundation#4"
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
       ],
       "coverage": "SINGLE_FIELD_MUTATION",
       "zero_side_effects": true
     },
     {
-      "case_id": "data-scope.compile.mapping-type-mutation",
+      "case_id": "data-scope.compile.mapping-extra-mutation",
       "operation": "data_scope_compile",
-      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6Im9yZGVycy1yZWFkZXIiLCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwiZXhwcmVzc2lvbiI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJSRVNPVVJDRV9BVFRSSUJVVEUiLCJuYW1lIjoib3duZXJfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoidTEifV19LCJyZXF1aXJlZF9mZWF0dXJlcyI6WyJyZXNvdXJjZS1hdHRyaWJ1dGVzLXYxIl0sImF0dHJpYnV0ZV9zY2hlbWFfZGlnZXN0Ijoic2hhMjU2OjU1OTcyNmFjMTQ3YTE5YzhmYTZmMTljMDdiZWEzOThiNjY2NDY0ZGJmZmRkODg5NDRkMjk4M2RlOTZhZWMzZDMiLCJwb2xpY3lfcmV2aXNpb24iOiI3Iiwic2NvcGVfZGlnZXN0Ijoic2hhMjU2Ojk5ZTc3M2VmNjdlZmFhYWIzYTc0YzJjYWU1ZWIxNDI0MjhkMzA3NTE0MzdmODI3ODhlMjRlN2Y4ZTM2ODEwYmYifSwicmVzb3VyY2VfYXR0cmlidXRlX3R5cGVzIjp7Im93bmVyX2lkIjoiU1RSSU5HIn0sImZpZWxkX21hcHBpbmciOnsiZGlnZXN0Ijoic2hhMjU2OjU1OTcyNmFjMTQ3YTE5YzhmYTZmMTljMDdiZWEzOThiNjY2NDY0ZGJmZmRkODg5NDRkMjk4M2RlOTZhZWMzZDMiLCJmaWVsZHMiOnsib3duZXJfaWQiOiJOVU1CRVIifX0sImF2YWlsYWJsZV9mZWF0dXJlcyI6WyJyZXNvdXJjZS1hdHRyaWJ1dGVzLXYxIl0sImV4cGVjdGVkX3Jlc291cmNlX3R5cGUiOiJ1cm46b21uaTpyZXNvdXJjZTpvbW5pLmZvdW5kYXRpb246b3JkZXIiLCJleHBlY3RlZF9wb2xpY3lfcmV2aXNpb24iOiI3Iiwib3BlcmF0aW9ucyI6WyJsaXN0Il19",
-      "input_sha256": "sha256:95b58f37cd95d9d9e82f68de675a6814c83856f427c2efc04ea4790bede59e75",
+      "result_kind": "DATA_SCOPE_PLAN",
+      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6Im9yZGVycy1yZWFkZXIiLCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwiZXhwcmVzc2lvbiI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJURU5BTlQiLCJuYW1lIjoidGVuYW50X2lkIn0seyJraW5kIjoiTElURVJBTCIsInR5cGUiOiJTVFJJTkciLCJ2YWx1ZSI6ImFjbWUifV19LCJyZXF1aXJlZF9mZWF0dXJlcyI6W10sImF0dHJpYnV0ZV9zY2hlbWFfZGlnZXN0Ijoic2hhMjU2OjYzMTY4ZmIwZTRiMGRjZTdjYzY2Mzc5ZWRhYWQ5Y2MyMDdiYjU3NmI3ZmQxNjQ0ODI2ODA2MjQ0OTg1NmI1MWUiLCJwb2xpY3lfcmV2aXNpb24iOiI3Iiwic2NvcGVfZGlnZXN0Ijoic2hhMjU2OmYyZDhiYmIxNGY2NTdlMDRjYTMwMDFhNDdkYzk4ODAyMmM1MDNkMjc2ZDdiMzU5OGUyMzg0YzhiZDcxODIxNDUifSwicmVzb3VyY2VfYXR0cmlidXRlX3R5cGVzIjp7InVudXNlZF9pZCI6IlNUUklORyJ9LCJmaWVsZF9tYXBwaW5nIjp7ImRpZ2VzdCI6InNoYTI1Njo2MzE2OGZiMGU0YjBkY2U3Y2M2NjM3OWVkYWFkOWNjMjA3YmI1NzZiN2ZkMTY0NDgyNjgwNjI0NDk4NTZiNTFlIiwiZmllbGRzIjp7InVudXNlZF9pZCI6IlNUUklORyJ9fSwiYXZhaWxhYmxlX2ZlYXR1cmVzIjpbImFwcHJvdmFsLWdyYW50LXYxIl0sImV4cGVjdGVkX3Jlc291cmNlX3R5cGUiOiJ1cm46b21uaTpyZXNvdXJjZTpvbW5pLmZvdW5kYXRpb246b3JkZXIiLCJleHBlY3RlZF9wb2xpY3lfcmV2aXNpb24iOiI3Iiwib3BlcmF0aW9ucyI6WyJsaXN0Il19",
+      "input_sha256": "sha256:82dca17caaf2078fa56536940391e33647c39f6e4fcff851799308df49b97012",
       "expected": {
         "accepted": false,
         "canonical_base64": null,
@@ -327,16 +476,18 @@
       ],
       "source_refs": [
         "brief:S05-SEM-01.must-implement",
-        "github:Zacks-Zhang/system-foundation#4"
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
       ],
       "coverage": "OBJECT_RELATION_MUTATION",
       "zero_side_effects": true
     },
     {
-      "case_id": "data-scope.validate.fanout-plus-one",
+      "case_id": "data-scope.validate.resource-attribute-hyphen",
       "operation": "data_scope_validate",
-      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6Im9yZGVycy1yZWFkZXIiLCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwiZXhwcmVzc2lvbiI6eyJvcCI6IkFORCIsImFyZ3MiOlt7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTAwIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTAxIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTAyIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTAzIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTA0In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTA1In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTA2In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTA3In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTA4In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTA5In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTEwIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTExIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTEyIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTEzIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTE0In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTE1In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTE2In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTE3In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTE4In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTE5In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTIwIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTIxIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTIyIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTIzIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTI0In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTI1In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTI2In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTI3In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTI4In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTI5In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTMwIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTMxIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTMyIn1dfV19LCJyZXF1aXJlZF9mZWF0dXJlcyI6W10sImF0dHJpYnV0ZV9zY2hlbWFfZGlnZXN0Ijoic2hhMjU2OjU1OTcyNmFjMTQ3YTE5YzhmYTZmMTljMDdiZWEzOThiNjY2NDY0ZGJmZmRkODg5NDRkMjk4M2RlOTZhZWMzZDMiLCJwb2xpY3lfcmV2aXNpb24iOiI3Iiwic2NvcGVfZGlnZXN0Ijoic2hhMjU2OmU4Y2I3ZDFmZDc0ZGM2NjEwNDU0MWJiZjA2ZDhlZDgyNTVkNjcwYmI1ZjVhYzIzZDE2ODhhZTYzNmE2Y2Y2MjYifSwicmVzb3VyY2VfYXR0cmlidXRlX3R5cGVzIjp7Im93bmVyX2lkIjoiU1RSSU5HIn19",
-      "input_sha256": "sha256:13c2299db8917475a2bf96e5cb1e056e42778f71c35b1cc7fc4c15c774a7f85a",
+      "result_kind": "DATA_SCOPE_VALUE",
+      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6Im9yZGVycy1yZWFkZXIiLCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwiZXhwcmVzc2lvbiI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJSRVNPVVJDRV9BVFRSSUJVVEUiLCJuYW1lIjoib3duZXItaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoib3duZXIifV19LCJyZXF1aXJlZF9mZWF0dXJlcyI6W10sImF0dHJpYnV0ZV9zY2hlbWFfZGlnZXN0Ijoic2hhMjU2OjU1OTcyNmFjMTQ3YTE5YzhmYTZmMTljMDdiZWEzOThiNjY2NDY0ZGJmZmRkODg5NDRkMjk4M2RlOTZhZWMzZDMiLCJwb2xpY3lfcmV2aXNpb24iOiI3Iiwic2NvcGVfZGlnZXN0Ijoic2hhMjU2OjM0OTRjZTY5NTcyMDJjZWI2Y2M3NDZkYmE2M2M3M2NiN2RkYTMxYmQxZmU4ZTcxZGFlOTU2MjkxNmJlOWVlNGMifSwicmVzb3VyY2VfYXR0cmlidXRlX3R5cGVzIjp7Im93bmVyLWlkIjoiU1RSSU5HIn19",
+      "input_sha256": "sha256:97d82932b49a0ad0e87b011af0cb34003e7714097e43c362b41d87ecd3434b47",
       "expected": {
         "accepted": false,
         "canonical_base64": null,
@@ -349,20 +500,94 @@
       ],
       "source_refs": [
         "brief:S05-SEM-01.must-implement",
-        "github:Zacks-Zhang/system-foundation#4"
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
+      ],
+      "coverage": "SINGLE_FIELD_MUTATION",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "data-scope.validate.resource-attribute-dot",
+      "operation": "data_scope_validate",
+      "result_kind": "DATA_SCOPE_VALUE",
+      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6Im9yZGVycy1yZWFkZXIiLCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwiZXhwcmVzc2lvbiI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJSRVNPVVJDRV9BVFRSSUJVVEUiLCJuYW1lIjoib3duZXIuaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoib3duZXIifV19LCJyZXF1aXJlZF9mZWF0dXJlcyI6W10sImF0dHJpYnV0ZV9zY2hlbWFfZGlnZXN0Ijoic2hhMjU2OjU1OTcyNmFjMTQ3YTE5YzhmYTZmMTljMDdiZWEzOThiNjY2NDY0ZGJmZmRkODg5NDRkMjk4M2RlOTZhZWMzZDMiLCJwb2xpY3lfcmV2aXNpb24iOiI3Iiwic2NvcGVfZGlnZXN0Ijoic2hhMjU2OjVkMTAwMjE4ZTRiNmU2OWE0ZGQ2NmI1MmMwZjUzMjBmYzUxYzNlZjU0ZTU4MzU2ZDg3YjE3YmM1MWViZTcwZTcifSwicmVzb3VyY2VfYXR0cmlidXRlX3R5cGVzIjp7Im93bmVyLmlkIjoiU1RSSU5HIn19",
+      "input_sha256": "sha256:f961ae77bdb16c85bdc4702eddd5d61f8a33144548204867257ae58aa99e8af8",
+      "expected": {
+        "accepted": false,
+        "canonical_base64": null,
+        "digest": null,
+        "error_code": "invalid_request",
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.data_scope"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.must-implement",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
+      ],
+      "coverage": "OBJECT_RELATION_MUTATION",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "data-scope.validate.resource-attribute-over-boundary",
+      "operation": "data_scope_validate",
+      "result_kind": "DATA_SCOPE_VALUE",
+      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6Im9yZGVycy1yZWFkZXIiLCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwiZXhwcmVzc2lvbiI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJSRVNPVVJDRV9BVFRSSUJVVEUiLCJuYW1lIjoiYTAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoib3duZXIifV19LCJyZXF1aXJlZF9mZWF0dXJlcyI6W10sImF0dHJpYnV0ZV9zY2hlbWFfZGlnZXN0Ijoic2hhMjU2OjU1OTcyNmFjMTQ3YTE5YzhmYTZmMTljMDdiZWEzOThiNjY2NDY0ZGJmZmRkODg5NDRkMjk4M2RlOTZhZWMzZDMiLCJwb2xpY3lfcmV2aXNpb24iOiI3Iiwic2NvcGVfZGlnZXN0Ijoic2hhMjU2OjQ1MmY3MWIzMDJmZDQyNGJmNjRhZDY1ZTc3YTViMmQzNGJkYjc4ZmFkNDMzM2NjNDhiM2Y1YzMzNGM5YjgxYjAifSwicmVzb3VyY2VfYXR0cmlidXRlX3R5cGVzIjp7ImEwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIjoiU1RSSU5HIn19",
+      "input_sha256": "sha256:6c55fcbf623b01e862275c033de5e41e745ab9ddcf6c5d04cc35165c1c34d135",
+      "expected": {
+        "accepted": false,
+        "canonical_base64": null,
+        "digest": null,
+        "error_code": "invalid_request",
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.data_scope"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.must-implement",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
       ],
       "coverage": "BUDGET_BOUNDARY",
       "zero_side_effects": true
     },
     {
-      "case_id": "data-scope.validate.string-set-canonical",
+      "case_id": "data-scope.validate.fanout-plus-one",
       "operation": "data_scope_validate",
-      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6Im9yZGVycy1yZWFkZXIiLCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwiZXhwcmVzc2lvbiI6eyJvcCI6IklOIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJSRVNPVVJDRV9BVFRSSUJVVEUiLCJuYW1lIjoib3duZXJfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklOR19TRVQiLCJ2YWx1ZSI6WyJaIiwiXG4iXX1dfSwicmVxdWlyZWRfZmVhdHVyZXMiOlsicmVzb3VyY2UtYXR0cmlidXRlcy12MSJdLCJhdHRyaWJ1dGVfc2NoZW1hX2RpZ2VzdCI6InNoYTI1Njo1NTk3MjZhYzE0N2ExOWM4ZmE2ZjE5YzA3YmVhMzk4YjY2NjQ2NGRiZmZkZDg4OTQ0ZDI5ODNkZTk2YWVjM2QzIiwicG9saWN5X3JldmlzaW9uIjoiNyIsInNjb3BlX2RpZ2VzdCI6InNoYTI1NjpjN2Y4MmZkYmNlNTdiZTkxZDUwYjNmMjZkODJlZWY1MjRiNjE1OTY0NmE0YjZjY2NlNzBmY2JkOTgxZTYwNmE3In0sInJlc291cmNlX2F0dHJpYnV0ZV90eXBlcyI6eyJvd25lcl9pZCI6IlNUUklORyJ9fQ==",
-      "input_sha256": "sha256:7c0cbd09bfda865d61a8e4e3c53403e72cc6ecc63065b2e4573e5d892674242d",
+      "result_kind": "DATA_SCOPE_VALUE",
+      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6Im9yZGVycy1yZWFkZXIiLCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwiZXhwcmVzc2lvbiI6eyJvcCI6IkFORCIsImFyZ3MiOlt7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTAwIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTAxIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTAyIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTAzIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTA0In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTA1In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTA2In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTA3In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTA4In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTA5In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTEwIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTExIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTEyIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTEzIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTE0In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTE1In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTE2In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTE3In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTE4In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTE5In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTIwIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTIxIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTIyIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTIzIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTI0In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTI1In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTI2In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTI3In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTI4In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTI5In1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTMwIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTMxIn1dfSx7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoicTMyIn1dfV19LCJyZXF1aXJlZF9mZWF0dXJlcyI6W10sImF0dHJpYnV0ZV9zY2hlbWFfZGlnZXN0Ijoic2hhMjU2OjYzMTY4ZmIwZTRiMGRjZTdjYzY2Mzc5ZWRhYWQ5Y2MyMDdiYjU3NmI3ZmQxNjQ0ODI2ODA2MjQ0OTg1NmI1MWUiLCJwb2xpY3lfcmV2aXNpb24iOiI3Iiwic2NvcGVfZGlnZXN0Ijoic2hhMjU2OjAzMTc1OThjOTc4YzRjNjU2Y2MwZDVlZjI3YzViYTQyYTIzZjI3NTUzYTYwYTlmMDY1MDk3MmY2YzJjZDU0ODcifSwicmVzb3VyY2VfYXR0cmlidXRlX3R5cGVzIjp7fX0=",
+      "input_sha256": "sha256:d90dce0f8533f330f93f1de2d5f6454550b9218e48a97e1c71e96b1537a91dc8",
+      "expected": {
+        "accepted": false,
+        "canonical_base64": null,
+        "digest": null,
+        "error_code": "invalid_request",
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.data_scope"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.must-implement",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
+      ],
+      "coverage": "BUDGET_BOUNDARY",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "data-scope.validate.string-set-noncanonical-input",
+      "operation": "data_scope_validate",
+      "result_kind": "DATA_SCOPE_VALUE",
+      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6Im9yZGVycy1yZWFkZXIiLCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwiZXhwcmVzc2lvbiI6eyJvcCI6IklOIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJURU5BTlQiLCJuYW1lIjoidGVuYW50X2lkIn0seyJraW5kIjoiTElURVJBTCIsInR5cGUiOiJTVFJJTkdfU0VUIiwidmFsdWUiOlsiXG4iLCJaIl19XX0sInJlcXVpcmVkX2ZlYXR1cmVzIjpbXSwiYXR0cmlidXRlX3NjaGVtYV9kaWdlc3QiOiJzaGEyNTY6NjMxNjhmYjBlNGIwZGNlN2NjNjYzNzllZGFhZDljYzIwN2JiNTc2YjdmZDE2NDQ4MjY4MDYyNDQ5ODU2YjUxZSIsInBvbGljeV9yZXZpc2lvbiI6IjciLCJzY29wZV9kaWdlc3QiOiJzaGEyNTY6ZDIxNDIyMWI4ZWUwNDRjMTQ1YTQxMzdhZGRkNjgxMDkxN2YzZDIxYmVlYzkzYWI0NDVmOGExZjEwMmIwYTgxNCJ9LCJyZXNvdXJjZV9hdHRyaWJ1dGVfdHlwZXMiOnt9fQ==",
+      "input_sha256": "sha256:c00bdeefecda2c30cf2a356b3ad73a1569a108f0a9ae193fd46690c6583bc78c",
       "expected": {
         "accepted": true,
-        "canonical_base64": "eyJhdHRyaWJ1dGVfc2NoZW1hX2RpZ2VzdCI6InNoYTI1Njo1NTk3MjZhYzE0N2ExOWM4ZmE2ZjE5YzA3YmVhMzk4YjY2NjQ2NGRiZmZkZDg4OTQ0ZDI5ODNkZTk2YWVjM2QzIiwiZXhwcmVzc2lvbiI6eyJhcmdzIjpbeyJraW5kIjoiQVRUUiIsIm5hbWUiOiJvd25lcl9pZCIsInNvdXJjZSI6IlJFU09VUkNFX0FUVFJJQlVURSJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HX1NFVCIsInZhbHVlIjpbIloiLCJcbiJdfV0sIm9wIjoiSU4ifSwicG9saWN5X3JldmlzaW9uIjoiNyIsInJlcXVpcmVkX2ZlYXR1cmVzIjpbInJlc291cmNlLWF0dHJpYnV0ZXMtdjEiXSwicmVzb3VyY2VfdHlwZSI6InVybjpvbW5pOnJlc291cmNlOm9tbmkuZm91bmRhdGlvbjpvcmRlciIsInNjb3BlX2RpZ2VzdCI6InNoYTI1NjpjN2Y4MmZkYmNlNTdiZTkxZDUwYjNmMjZkODJlZWY1MjRiNjE1OTY0NmE0YjZjY2NlNzBmY2JkOTgxZTYwNmE3Iiwic2NvcGVfaWQiOiJvcmRlcnMtcmVhZGVyIn0=",
-        "digest": "sha256:e05efec6099ee41c948752e9ba86f90c16869fb5a65266805df071c53c782208",
+        "canonical_base64": "eyJhdHRyaWJ1dGVfc2NoZW1hX2RpZ2VzdCI6InNoYTI1Njo2MzE2OGZiMGU0YjBkY2U3Y2M2NjM3OWVkYWFkOWNjMjA3YmI1NzZiN2ZkMTY0NDgyNjgwNjI0NDk4NTZiNTFlIiwiZXhwcmVzc2lvbiI6eyJhcmdzIjpbeyJraW5kIjoiQVRUUiIsIm5hbWUiOiJ0ZW5hbnRfaWQiLCJzb3VyY2UiOiJURU5BTlQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklOR19TRVQiLCJ2YWx1ZSI6WyJaIiwiXG4iXX1dLCJvcCI6IklOIn0sInBvbGljeV9yZXZpc2lvbiI6IjciLCJyZXF1aXJlZF9mZWF0dXJlcyI6W10sInJlc291cmNlX3R5cGUiOiJ1cm46b21uaTpyZXNvdXJjZTpvbW5pLmZvdW5kYXRpb246b3JkZXIiLCJzY29wZV9kaWdlc3QiOiJzaGEyNTY6ZDIxNDIyMWI4ZWUwNDRjMTQ1YTQxMzdhZGRkNjgxMDkxN2YzZDIxYmVlYzkzYWI0NDVmOGExZjEwMmIwYTgxNCIsInNjb3BlX2lkIjoib3JkZXJzLXJlYWRlciJ9",
+        "digest": "sha256:d214221b8ee044c145a4137addd6810917f3d21beec93ab445f8a1f102b0a814",
         "error_code": null,
         "side_effects": []
       },
@@ -371,20 +596,22 @@
       ],
       "source_refs": [
         "brief:S05-SEM-01.must-implement",
-        "github:Zacks-Zhang/system-foundation#4"
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
       ],
       "coverage": "ACCEPTED_CONTROL",
       "zero_side_effects": true
     },
     {
-      "case_id": "data-scope.validate.string-set-permutation",
+      "case_id": "data-scope.validate.string-set-canonical-permutation",
       "operation": "data_scope_validate",
-      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6Im9yZGVycy1yZWFkZXIiLCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwiZXhwcmVzc2lvbiI6eyJvcCI6IklOIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJSRVNPVVJDRV9BVFRSSUJVVEUiLCJuYW1lIjoib3duZXJfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklOR19TRVQiLCJ2YWx1ZSI6WyJaIiwiXG4iXX1dfSwicmVxdWlyZWRfZmVhdHVyZXMiOlsicmVzb3VyY2UtYXR0cmlidXRlcy12MSJdLCJhdHRyaWJ1dGVfc2NoZW1hX2RpZ2VzdCI6InNoYTI1Njo1NTk3MjZhYzE0N2ExOWM4ZmE2ZjE5YzA3YmVhMzk4YjY2NjQ2NGRiZmZkZDg4OTQ0ZDI5ODNkZTk2YWVjM2QzIiwicG9saWN5X3JldmlzaW9uIjoiNyIsInNjb3BlX2RpZ2VzdCI6InNoYTI1NjpjN2Y4MmZkYmNlNTdiZTkxZDUwYjNmMjZkODJlZWY1MjRiNjE1OTY0NmE0YjZjY2NlNzBmY2JkOTgxZTYwNmE3In0sInJlc291cmNlX2F0dHJpYnV0ZV90eXBlcyI6eyJvd25lcl9pZCI6IlNUUklORyJ9fQ==",
-      "input_sha256": "sha256:7c0cbd09bfda865d61a8e4e3c53403e72cc6ecc63065b2e4573e5d892674242d",
+      "result_kind": "DATA_SCOPE_VALUE",
+      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6Im9yZGVycy1yZWFkZXIiLCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwiZXhwcmVzc2lvbiI6eyJvcCI6IklOIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJURU5BTlQiLCJuYW1lIjoidGVuYW50X2lkIn0seyJraW5kIjoiTElURVJBTCIsInR5cGUiOiJTVFJJTkdfU0VUIiwidmFsdWUiOlsiWiIsIlxuIl19XX0sInJlcXVpcmVkX2ZlYXR1cmVzIjpbXSwiYXR0cmlidXRlX3NjaGVtYV9kaWdlc3QiOiJzaGEyNTY6NjMxNjhmYjBlNGIwZGNlN2NjNjYzNzllZGFhZDljYzIwN2JiNTc2YjdmZDE2NDQ4MjY4MDYyNDQ5ODU2YjUxZSIsInBvbGljeV9yZXZpc2lvbiI6IjciLCJzY29wZV9kaWdlc3QiOiJzaGEyNTY6ZDIxNDIyMWI4ZWUwNDRjMTQ1YTQxMzdhZGRkNjgxMDkxN2YzZDIxYmVlYzkzYWI0NDVmOGExZjEwMmIwYTgxNCJ9LCJyZXNvdXJjZV9hdHRyaWJ1dGVfdHlwZXMiOnt9fQ==",
+      "input_sha256": "sha256:ca4865736f9f489232c875d7c317b7de7856f01ecd4b9005f2cfea6fa8c3b4d3",
       "expected": {
         "accepted": true,
-        "canonical_base64": "eyJhdHRyaWJ1dGVfc2NoZW1hX2RpZ2VzdCI6InNoYTI1Njo1NTk3MjZhYzE0N2ExOWM4ZmE2ZjE5YzA3YmVhMzk4YjY2NjQ2NGRiZmZkZDg4OTQ0ZDI5ODNkZTk2YWVjM2QzIiwiZXhwcmVzc2lvbiI6eyJhcmdzIjpbeyJraW5kIjoiQVRUUiIsIm5hbWUiOiJvd25lcl9pZCIsInNvdXJjZSI6IlJFU09VUkNFX0FUVFJJQlVURSJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HX1NFVCIsInZhbHVlIjpbIloiLCJcbiJdfV0sIm9wIjoiSU4ifSwicG9saWN5X3JldmlzaW9uIjoiNyIsInJlcXVpcmVkX2ZlYXR1cmVzIjpbInJlc291cmNlLWF0dHJpYnV0ZXMtdjEiXSwicmVzb3VyY2VfdHlwZSI6InVybjpvbW5pOnJlc291cmNlOm9tbmkuZm91bmRhdGlvbjpvcmRlciIsInNjb3BlX2RpZ2VzdCI6InNoYTI1NjpjN2Y4MmZkYmNlNTdiZTkxZDUwYjNmMjZkODJlZWY1MjRiNjE1OTY0NmE0YjZjY2NlNzBmY2JkOTgxZTYwNmE3Iiwic2NvcGVfaWQiOiJvcmRlcnMtcmVhZGVyIn0=",
-        "digest": "sha256:e05efec6099ee41c948752e9ba86f90c16869fb5a65266805df071c53c782208",
+        "canonical_base64": "eyJhdHRyaWJ1dGVfc2NoZW1hX2RpZ2VzdCI6InNoYTI1Njo2MzE2OGZiMGU0YjBkY2U3Y2M2NjM3OWVkYWFkOWNjMjA3YmI1NzZiN2ZkMTY0NDgyNjgwNjI0NDk4NTZiNTFlIiwiZXhwcmVzc2lvbiI6eyJhcmdzIjpbeyJraW5kIjoiQVRUUiIsIm5hbWUiOiJ0ZW5hbnRfaWQiLCJzb3VyY2UiOiJURU5BTlQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklOR19TRVQiLCJ2YWx1ZSI6WyJaIiwiXG4iXX1dLCJvcCI6IklOIn0sInBvbGljeV9yZXZpc2lvbiI6IjciLCJyZXF1aXJlZF9mZWF0dXJlcyI6W10sInJlc291cmNlX3R5cGUiOiJ1cm46b21uaTpyZXNvdXJjZTpvbW5pLmZvdW5kYXRpb246b3JkZXIiLCJzY29wZV9kaWdlc3QiOiJzaGEyNTY6ZDIxNDIyMWI4ZWUwNDRjMTQ1YTQxMzdhZGRkNjgxMDkxN2YzZDIxYmVlYzkzYWI0NDVmOGExZjEwMmIwYTgxNCIsInNjb3BlX2lkIjoib3JkZXJzLXJlYWRlciJ9",
+        "digest": "sha256:d214221b8ee044c145a4137addd6810917f3d21beec93ab445f8a1f102b0a814",
         "error_code": null,
         "side_effects": []
       },
@@ -393,7 +620,8 @@
       ],
       "source_refs": [
         "brief:S05-SEM-01.must-implement",
-        "github:Zacks-Zhang/system-foundation#4"
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
       ],
       "coverage": "PERMUTATION_PROPERTY",
       "zero_side_effects": true
@@ -401,12 +629,13 @@
     {
       "case_id": "data-scope.compile.accepted-plan",
       "operation": "data_scope_compile",
-      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6Im9yZGVycy1yZWFkZXIiLCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwiZXhwcmVzc2lvbiI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJSRVNPVVJDRV9BVFRSSUJVVEUiLCJuYW1lIjoib3duZXJfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoidTEifV19LCJyZXF1aXJlZF9mZWF0dXJlcyI6WyJyZXNvdXJjZS1hdHRyaWJ1dGVzLXYxIl0sImF0dHJpYnV0ZV9zY2hlbWFfZGlnZXN0Ijoic2hhMjU2OjU1OTcyNmFjMTQ3YTE5YzhmYTZmMTljMDdiZWEzOThiNjY2NDY0ZGJmZmRkODg5NDRkMjk4M2RlOTZhZWMzZDMiLCJwb2xpY3lfcmV2aXNpb24iOiI3Iiwic2NvcGVfZGlnZXN0Ijoic2hhMjU2Ojk5ZTc3M2VmNjdlZmFhYWIzYTc0YzJjYWU1ZWIxNDI0MjhkMzA3NTE0MzdmODI3ODhlMjRlN2Y4ZTM2ODEwYmYifSwicmVzb3VyY2VfYXR0cmlidXRlX3R5cGVzIjp7Im93bmVyX2lkIjoiU1RSSU5HIn0sImZpZWxkX21hcHBpbmciOnsiZGlnZXN0Ijoic2hhMjU2OjU1OTcyNmFjMTQ3YTE5YzhmYTZmMTljMDdiZWEzOThiNjY2NDY0ZGJmZmRkODg5NDRkMjk4M2RlOTZhZWMzZDMiLCJmaWVsZHMiOnsib3duZXJfaWQiOiJTVFJJTkcifX0sImF2YWlsYWJsZV9mZWF0dXJlcyI6WyJyZXNvdXJjZS1hdHRyaWJ1dGVzLXYxIl0sImV4cGVjdGVkX3Jlc291cmNlX3R5cGUiOiJ1cm46b21uaTpyZXNvdXJjZTpvbW5pLmZvdW5kYXRpb246b3JkZXIiLCJleHBlY3RlZF9wb2xpY3lfcmV2aXNpb24iOiI3Iiwib3BlcmF0aW9ucyI6WyJsaXN0IiwiZ2V0Il19",
-      "input_sha256": "sha256:192906f101ec6f5c12b42b73697525c71c23f692fde2ac9c26103188f65031e5",
+      "result_kind": "DATA_SCOPE_PLAN",
+      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6Im9yZGVycy1yZWFkZXIiLCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwiZXhwcmVzc2lvbiI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJURU5BTlQiLCJuYW1lIjoidGVuYW50X2lkIn0seyJraW5kIjoiTElURVJBTCIsInR5cGUiOiJTVFJJTkciLCJ2YWx1ZSI6ImFjbWUifV19LCJyZXF1aXJlZF9mZWF0dXJlcyI6W10sImF0dHJpYnV0ZV9zY2hlbWFfZGlnZXN0Ijoic2hhMjU2OjYzMTY4ZmIwZTRiMGRjZTdjYzY2Mzc5ZWRhYWQ5Y2MyMDdiYjU3NmI3ZmQxNjQ0ODI2ODA2MjQ0OTg1NmI1MWUiLCJwb2xpY3lfcmV2aXNpb24iOiI3Iiwic2NvcGVfZGlnZXN0Ijoic2hhMjU2OmYyZDhiYmIxNGY2NTdlMDRjYTMwMDFhNDdkYzk4ODAyMmM1MDNkMjc2ZDdiMzU5OGUyMzg0YzhiZDcxODIxNDUifSwicmVzb3VyY2VfYXR0cmlidXRlX3R5cGVzIjp7fSwiZmllbGRfbWFwcGluZyI6eyJkaWdlc3QiOiJzaGEyNTY6NjMxNjhmYjBlNGIwZGNlN2NjNjYzNzllZGFhZDljYzIwN2JiNTc2YjdmZDE2NDQ4MjY4MDYyNDQ5ODU2YjUxZSIsImZpZWxkcyI6e319LCJhdmFpbGFibGVfZmVhdHVyZXMiOlsiYXBwcm92YWwtZ3JhbnQtdjEiXSwiZXhwZWN0ZWRfcmVzb3VyY2VfdHlwZSI6InVybjpvbW5pOnJlc291cmNlOm9tbmkuZm91bmRhdGlvbjpvcmRlciIsImV4cGVjdGVkX3BvbGljeV9yZXZpc2lvbiI6IjciLCJvcGVyYXRpb25zIjpbImxpc3QiLCJnZXQiXX0=",
+      "input_sha256": "sha256:0561cca5440480902967dc5fd16c932dfab4c7558da37c8321de0eba754927df",
       "expected": {
         "accepted": true,
-        "canonical_base64": "eyJvcGVyYXRpb25zIjpbImdldCIsImxpc3QiXSwicG9saWN5X3JldmlzaW9uIjoiNyIsInByZWRpY2F0ZSI6eyJhcmdzIjpbeyJraW5kIjoiQVRUUiIsIm5hbWUiOiJvd25lcl9pZCIsInNvdXJjZSI6IlJFU09VUkNFX0FUVFJJQlVURSJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJ1MSJ9XSwib3AiOiJFUSJ9LCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLmRhdGEtc2NvcGUtcGxhbi52MSIsInNjb3BlX2RpZ2VzdCI6InNoYTI1Njo5OWU3NzNlZjY3ZWZhYWFiM2E3NGMyY2FlNWViMTQyNDI4ZDMwNzUxNDM3ZjgyNzg4ZTI0ZTdmOGUzNjgxMGJmIn0=",
-        "digest": "sha256:1b2e9e6dc2106ced7280c86474f067a7d5fc72d950e3a71b015b74a871d4f734",
+        "canonical_base64": "eyJvcGVyYXRpb25zIjpbImdldCIsImxpc3QiXSwicG9saWN5X3JldmlzaW9uIjoiNyIsInByZWRpY2F0ZSI6eyJhcmdzIjpbeyJraW5kIjoiQVRUUiIsIm5hbWUiOiJ0ZW5hbnRfaWQiLCJzb3VyY2UiOiJURU5BTlQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoiYWNtZSJ9XSwib3AiOiJFUSJ9LCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwic2NoZW1hIjoib21uaS5mb3VuZGF0aW9uLmRhdGEtc2NvcGUtcGxhbi52MSIsInNjb3BlX2RpZ2VzdCI6InNoYTI1NjpmMmQ4YmJiMTRmNjU3ZTA0Y2EzMDAxYTQ3ZGM5ODgwMjJjNTAzZDI3NmQ3YjM1OThlMjM4NGM4YmQ3MTgyMTQ1In0=",
+        "digest": "sha256:78de3e5ba098014613882785c470e8405c62eea8878ba7ae73334f3aa4e590e8",
         "error_code": null,
         "side_effects": []
       },
@@ -415,7 +644,8 @@
       ],
       "source_refs": [
         "brief:S05-SEM-01.must-implement",
-        "github:Zacks-Zhang/system-foundation#4"
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle:F01-F06"
       ],
       "coverage": "ACCEPTED_CONTROL",
       "zero_side_effects": true

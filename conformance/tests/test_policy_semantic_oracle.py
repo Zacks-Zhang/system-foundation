@@ -13,16 +13,27 @@ import tomllib
 
 import pytest
 from jsonschema import Draft202012Validator
+import rfc8785
 
-from policy.semantic_oracle.canonical import decode_base64, sha256_bytes
-from policy.semantic_oracle.errors import FixtureError
+from policy.semantic_oracle.canonical import decode_base64, domain_digest, sha256_bytes
+from policy.semantic_oracle.errors import FixtureError, OracleError
 from policy.semantic_oracle.loader import load_documents
 from policy.semantic_oracle.reference import (
+    DATA_SCOPE_MAX_INSTRUCTIONS,
     DATA_SCOPE_DOMAIN,
+    DATA_SCOPE_OPERATOR_FEATURES,
+    DATA_SCOPE_OPERATORS,
     DATA_SCOPE_PLAN_DOMAIN,
+    DEFAULT_CATALOG,
+    POLICY_EXPR_MAX_INSTRUCTIONS,
     POLICY_EXPR_DOMAIN,
     POLICY_SCOPE_DOMAIN,
+    compile_data_scope,
+    derive_feature_trace,
     evaluate,
+    evaluate_data_scope,
+    evaluate_policy_expr,
+    load_feature_catalog,
 )
 from policy.semantic_oracle.runner import run_document, run_fixture
 
@@ -39,6 +50,13 @@ DOMAINS = {
     "policy_expr_validate": POLICY_EXPR_DOMAIN,
     "data_scope_validate": DATA_SCOPE_DOMAIN,
     "data_scope_compile": DATA_SCOPE_PLAN_DOMAIN,
+}
+RESULT_KINDS = {
+    "policy_scope_validate": "POLICY_SCOPE",
+    "policy_expr_validate": "POLICY_EXPR",
+    "data_scope_validate": "DATA_SCOPE_VALUE",
+    "data_scope_digest": "DATA_SCOPE_DIGEST",
+    "data_scope_compile": "DATA_SCOPE_PLAN",
 }
 
 
@@ -62,11 +80,21 @@ def evaluate_case(case: dict):
 def test_case_and_matrix_schemas_are_closed_and_current() -> None:
     cases = load_json(CASE_PATH)
     matrix = load_json(MATRIX_PATH)
-    Draft202012Validator(load_json(CASE_SCHEMA_PATH)).validate(cases)
+    case_validator = Draft202012Validator(load_json(CASE_SCHEMA_PATH))
+    case_validator.validate(cases)
     Draft202012Validator(load_json(MATRIX_SCHEMA_PATH)).validate(matrix)
-    assert len(cases["cases"]) == 19
-    assert sum(case["expected"]["accepted"] for case in cases["cases"]) == 11
-    assert sum(not case["expected"]["accepted"] for case in cases["cases"]) == 8
+    assert len(cases["cases"]) == 27
+    assert sum(case["expected"]["accepted"] for case in cases["cases"]) == 13
+    assert sum(not case["expected"]["accepted"] for case in cases["cases"]) == 14
+    assert len({case["input_sha256"] for case in cases["cases"]}) == 27
+    for case in cases["cases"]:
+        assert case["result_kind"] == RESULT_KINDS[case["operation"]]
+    assert {"RELATION", "RBAC", "BUNDLE", "DECISION"}.issubset(
+        set(load_json(CASE_SCHEMA_PATH)["$defs"]["case"]["properties"]["result_kind"]["enum"])
+    )
+    wrong_discriminant = deepcopy(cases)
+    wrong_discriminant["cases"][0]["result_kind"] = "RBAC"
+    assert not case_validator.is_valid(wrong_discriminant)
     for item in matrix["matrices"]:
         assert set(item["coverage"]) == {
             "ACCEPTED_CONTROL",
@@ -81,15 +109,20 @@ def test_semantic_oracle_runner_executes_every_case_without_side_effects() -> No
     report = run_fixture(CASE_PATH, MATRIX_PATH)
     assert report == {
         "status": "PASS",
-        "cases": 19,
-        "accepted": 11,
-        "rejected": 8,
+        "cases": 27,
+        "accepted": 13,
+        "rejected": 14,
         "by_family": {
             "policy_scope": {"accepted": 4, "rejected": 2, "total": 6},
-            "policy_expr": {"accepted": 3, "rejected": 3, "total": 6},
-            "data_scope": {"accepted": 4, "rejected": 3, "total": 7},
+            "policy_expr": {"accepted": 4, "rejected": 6, "total": 10},
+            "data_scope": {"accepted": 5, "rejected": 6, "total": 11},
         },
         "side_effect_count": 0,
+        "feature_catalog": {
+            "contract_version": "1.0",
+            "sha256": "sha256:434fa7c6c841b3bd73b6356857b93f01611a544c1df4ccbea9ce08061c77c394",
+            "supported_features": ["approval-grant-v1", "resource-instance-digest-v1"],
+        },
     }
 
 
@@ -103,14 +136,18 @@ def test_accepted_goldens_are_canonical_and_domain_digests_recompute_independent
             assert expected["side_effects"] == []
             continue
         canonical = decode_base64(expected["canonical_base64"])
-        domain = DOMAINS[case["operation"]]
-        recomputed = "sha256:" + hashlib.sha256(
-            domain.encode("ascii") + b"\x00" + canonical
-        ).hexdigest()
-        assert recomputed == expected["digest"]
-        import rfc8785
-
         assert rfc8785.dumps(json.loads(canonical)) == canonical
+        if case["operation"] in {"data_scope_validate", "data_scope_digest"}:
+            value = json.loads(canonical)
+            body = {key: item for key, item in value.items() if key != "scope_digest"}
+            assert value["scope_digest"] == expected["digest"]
+            assert domain_digest(DATA_SCOPE_DOMAIN, body) == expected["digest"]
+        else:
+            domain = DOMAINS[case["operation"]]
+            recomputed = "sha256:" + hashlib.sha256(
+                domain.encode("ascii") + b"\x00" + canonical
+            ).hexdigest()
+            assert recomputed == expected["digest"]
 
 
 def test_accepted_inputs_include_noncanonical_raw_bytes() -> None:
@@ -120,16 +157,35 @@ def test_accepted_inputs_include_noncanonical_raw_bytes() -> None:
             assert case["input_base64"] != case["expected"]["canonical_base64"]
 
 
+def test_data_scope_digest_operation_returns_the_embedded_scope_digest() -> None:
+    cases, _ = fresh_documents()
+    validate_case = case_by_id(cases, "data-scope.validate.accepted-control")
+    digest_case = case_by_id(cases, "data-scope.digest.accepted-control")
+    validated = evaluate_case(validate_case)
+    digested = evaluate_case(digest_case)
+    assert validated.accepted is True
+    assert digested.accepted is True
+    assert validate_case["input_sha256"] != digest_case["input_sha256"]
+    assert digested.digest == digested.material["scope_digest"]
+    assert validated.digest == validated.material["scope_digest"]
+
+
 def test_string_set_orders_by_complete_element_jcs_bytes_and_preserves_balance() -> None:
     cases, _ = fresh_documents()
-    canonical = evaluate_case(case_by_id(cases, "expr.string-set.canonical-elements"))
-    permuted = evaluate_case(case_by_id(cases, "expr.string-set.element-permutation"))
+    noncanonical_case = case_by_id(cases, "expr.string-set.noncanonical-input")
+    permutation_case = case_by_id(cases, "expr.string-set.canonical-permutation")
+    assert noncanonical_case["input_sha256"] != permutation_case["input_sha256"]
+    canonical = evaluate_case(noncanonical_case)
+    permuted = evaluate_case(permutation_case)
     assert canonical.canonical == permuted.canonical
     assert canonical.digest == permuted.digest
     assert canonical.material["args"][1]["value"] == ["Z", "\n"]
 
-    canonical = evaluate_case(case_by_id(cases, "data-scope.validate.string-set-canonical"))
-    permuted = evaluate_case(case_by_id(cases, "data-scope.validate.string-set-permutation"))
+    noncanonical_case = case_by_id(cases, "data-scope.validate.string-set-noncanonical-input")
+    permutation_case = case_by_id(cases, "data-scope.validate.string-set-canonical-permutation")
+    assert noncanonical_case["input_sha256"] != permutation_case["input_sha256"]
+    canonical = evaluate_case(noncanonical_case)
+    permuted = evaluate_case(permutation_case)
     assert canonical.canonical == permuted.canonical
     assert canonical.digest == permuted.digest
 
@@ -140,16 +196,20 @@ def test_and_order_scope_relations_and_data_features_fail_at_the_precise_boundar
     assert evaluate_case(case_by_id(cases, "scope.tenant.scope-key-mutation")).error_code == "invalid_request"
     assert evaluate_case(case_by_id(cases, "scope.caller.cross-scope-mapping")).error_code == "invalid_request"
     assert evaluate_case(case_by_id(cases, "data-scope.validate.required-feature-mutation")).error_code == "integrity_error"
-    assert evaluate_case(case_by_id(cases, "data-scope.compile.mapping-type-mutation")).error_code == "integrity_error"
+    assert evaluate_case(case_by_id(cases, "data-scope.compile.mapping-extra-mutation")).error_code == "integrity_error"
     assert evaluate_case(case_by_id(cases, "expr.or.fanout-plus-one")).error_code == "invalid_request"
     assert evaluate_case(case_by_id(cases, "data-scope.validate.fanout-plus-one")).error_code == "invalid_request"
+    for suffix in ("hyphen-mutation", "dot-mutation", "over-boundary"):
+        assert evaluate_case(case_by_id(cases, f"expr.resource-attribute.{suffix}")).error_code == "invalid_request"
+    for suffix in ("hyphen", "dot", "over-boundary"):
+        assert evaluate_case(case_by_id(cases, f"data-scope.validate.resource-attribute-{suffix}")).error_code == "invalid_request"
 
 
 def test_data_scope_available_features_use_the_catalog_without_changing_derived_requirements() -> None:
     cases, _ = fresh_documents()
     case = case_by_id(cases, "data-scope.compile.accepted-plan")
     payload = json.loads(decode_base64(case["input_base64"]))
-    payload["available_features"].append("approval-grant-v1")
+    assert payload["available_features"] == ["approval-grant-v1"]
     accepted = evaluate("data_scope_compile", payload)
     assert accepted.accepted is True
     assert accepted.material["scope_digest"]
@@ -166,20 +226,182 @@ def test_data_scope_duplicate_conflicting_and_missing_feature_sets_fail_closed()
     payload = json.loads(decode_base64(case["input_base64"]))
 
     duplicate = deepcopy(payload)
-    duplicate["available_features"].append("resource-attributes-v1")
+    duplicate["available_features"].append("approval-grant-v1")
     assert evaluate("data_scope_compile", duplicate).error_code == "invalid_request"
 
-    missing = deepcopy(payload)
-    missing["available_features"] = []
+    instance_case = case_by_id(cases, "data-scope.validate.accepted-control")
+    instance_payload = json.loads(decode_base64(instance_case["input_base64"]))
+    missing = {
+        "value": instance_payload["value"],
+        "resource_attribute_types": {},
+        "field_mapping": {
+            "digest": instance_payload["value"]["attribute_schema_digest"],
+            "fields": {},
+        },
+        "available_features": [],
+        "expected_resource_type": instance_payload["value"]["resource_type"],
+        "expected_policy_revision": instance_payload["value"]["policy_revision"],
+        "operations": ["list"],
+    }
     assert evaluate("data_scope_compile", missing).error_code == "invalid_request"
 
     duplicate_required = deepcopy(payload)
-    duplicate_required["value"]["required_features"].append("resource-attributes-v1")
+    duplicate_required["value"]["required_features"].extend([
+        "approval-grant-v1",
+        "approval-grant-v1",
+    ])
     assert evaluate("data_scope_compile", duplicate_required).error_code == "invalid_request"
 
     extra_mapping = deepcopy(payload)
     extra_mapping["field_mapping"]["fields"]["owner_name"] = "STRING"
     assert evaluate("data_scope_compile", extra_mapping).error_code == "integrity_error"
+
+
+def test_feature_catalog_is_dynamic_and_derivation_tracks_sources_and_operators(tmp_path) -> None:
+    current = load_feature_catalog()
+    assert current.path == str(DEFAULT_CATALOG.resolve())
+    assert current.sha256 == sha256_bytes(DEFAULT_CATALOG.read_bytes())
+    assert current.supported_features == frozenset(
+        {"approval-grant-v1", "resource-instance-digest-v1"}
+    )
+    assert set(DATA_SCOPE_OPERATOR_FEATURES) == DATA_SCOPE_OPERATORS
+
+    expression = {
+        "op": "AND",
+        "args": [
+            {
+                "op": "EQ",
+                "args": [
+                    {"kind": "ATTR", "source": "RESOURCE_INSTANCE", "name": "digest"},
+                    {"kind": "LITERAL", "type": "STRING", "value": "sha256:" + "2" * 64},
+                ],
+            },
+            {
+                "op": "IN",
+                "args": [
+                    {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+                    {"kind": "LITERAL", "type": "STRING_SET", "value": ["Z", "\n"]},
+                ],
+            },
+        ],
+    }
+    trace = derive_feature_trace(expression, current)
+    assert trace.required == frozenset({"resource-instance-digest-v1"})
+    assert trace.operators == frozenset({"AND", "EQ", "IN"})
+    assert trace.sources == frozenset({"RESOURCE_INSTANCE", "TENANT"})
+
+    changed = load_json(DEFAULT_CATALOG)
+    changed["features"].remove("resource-instance-digest-v1")
+    changed_path = tmp_path / "catalog.json"
+    changed_path.write_text(json.dumps(changed), encoding="utf-8")
+    changed_catalog = load_feature_catalog(changed_path)
+    cases = load_json(CASE_PATH)
+    instance_case = case_by_id(cases, "data-scope.validate.accepted-control")
+    payload = json.loads(decode_base64(instance_case["input_base64"]))
+    rejected = evaluate("data_scope_validate", payload, feature_catalog=changed_catalog)
+    assert rejected.error_code == "invalid_request"
+
+
+def test_data_scope_compile_mapping_is_exactly_the_referenced_wire_attributes(tmp_path) -> None:
+    catalog_document = load_json(DEFAULT_CATALOG)
+    catalog_document["features"].append("resource-attributes-v1")
+    catalog_path = tmp_path / "catalog.json"
+    catalog_path.write_text(json.dumps(catalog_document), encoding="utf-8")
+    catalog = load_feature_catalog(catalog_path)
+
+    mapping_digest = sha256_bytes(b"owner_id:STRING")
+    expression = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "source": "RESOURCE_ATTRIBUTE", "name": "owner_id"},
+            {"kind": "LITERAL", "type": "STRING", "value": "user-1"},
+        ],
+    }
+    body = {
+        "scope_id": "orders-reader",
+        "resource_type": "urn:omni:resource:omni.foundation:order",
+        "expression": expression,
+        "required_features": ["resource-attributes-v1"],
+        "attribute_schema_digest": mapping_digest,
+        "policy_revision": "7",
+    }
+    scope = {**body, "scope_digest": domain_digest(DATA_SCOPE_DOMAIN, body)}
+    payload = {
+        "value": scope,
+        "resource_attribute_types": {"owner_id": "STRING"},
+        "field_mapping": {"digest": mapping_digest, "fields": {"owner_id": "STRING"}},
+        "available_features": ["resource-attributes-v1"],
+        "expected_resource_type": body["resource_type"],
+        "expected_policy_revision": "7",
+        "operations": ["list"],
+    }
+    assert compile_data_scope(payload, feature_catalog=catalog)["predicate"] == expression
+
+    extra = deepcopy(payload)
+    extra["resource_attribute_types"]["unused_id"] = "STRING"
+    extra["field_mapping"]["fields"]["unused_id"] = "STRING"
+    with pytest.raises(OracleError) as caught:
+        compile_data_scope(extra, feature_catalog=catalog)
+    assert caught.value.code == "integrity_error"
+
+
+def test_policy_and_data_scope_runtime_instruction_and_time_budgets() -> None:
+    expression = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+            {"kind": "LITERAL", "type": "STRING", "value": "acme"},
+        ],
+    }
+    environment = {"tenant": {"tenant_id": "acme"}}
+    assert POLICY_EXPR_MAX_INSTRUCTIONS == 4096
+    assert DATA_SCOPE_MAX_INSTRUCTIONS == 2048
+
+    policy_result = evaluate_policy_expr(expression, environment)
+    assert policy_result.value is True
+    assert policy_result.instructions == 3
+    with pytest.raises(OracleError, match="instruction budget"):
+        evaluate_policy_expr(expression, environment, max_instructions=2)
+    with pytest.raises(OracleError, match="max_instructions"):
+        evaluate_policy_expr(
+            expression,
+            environment,
+            max_instructions=POLICY_EXPR_MAX_INSTRUCTIONS + 1,
+        )
+
+    class SteppedClock:
+        def __init__(self) -> None:
+            self.value = 0
+
+        def __call__(self) -> int:
+            self.value += 6_000_000
+            return self.value
+
+    with pytest.raises(OracleError, match="runtime time budget"):
+        evaluate_policy_expr(expression, environment, clock=SteppedClock())
+
+    body = {
+        "scope_id": "orders-reader",
+        "resource_type": "urn:omni:resource:omni.foundation:order",
+        "expression": expression,
+        "required_features": [],
+        "attribute_schema_digest": sha256_bytes(b"empty"),
+        "policy_revision": "7",
+    }
+    scope = {**body, "scope_digest": domain_digest(DATA_SCOPE_DOMAIN, body)}
+    data_scope_result = evaluate_data_scope(scope, environment)
+    assert data_scope_result.value is True
+    assert data_scope_result.instructions == 3
+    with pytest.raises(OracleError, match="instruction budget"):
+        evaluate_data_scope(scope, environment, max_instructions=2)
+    with pytest.raises(OracleError, match="max_instructions"):
+        evaluate_data_scope(
+            scope,
+            environment,
+            max_instructions=DATA_SCOPE_MAX_INSTRUCTIONS + 1,
+        )
+    with pytest.raises(OracleError, match="runtime time budget"):
+        evaluate_data_scope(scope, environment, clock=SteppedClock())
 
 
 @pytest.mark.parametrize(
@@ -192,12 +414,32 @@ def test_data_scope_duplicate_conflicting_and_missing_feature_sets_fail_closed()
         lambda cases: cases["cases"][0]["expected"].__setitem__("error_code", "integrity_error"),
         lambda cases: cases["cases"][0]["expected"]["side_effects"].append("business_write"),
         lambda cases: cases["cases"][0].__setitem__("zero_side_effects", False),
+        lambda cases: cases["cases"][0].__setitem__("result_kind", "RBAC"),
     ],
 )
 def test_self_consistent_fields_cannot_be_tampered_in_isolation(mutator) -> None:
     cases, matrix = fresh_documents()
     mutator(cases)
     with pytest.raises((FixtureError, RuntimeError)):
+        run_document(cases, matrix)
+
+
+def test_data_scope_secondary_hash_golden_is_rejected() -> None:
+    cases, matrix = fresh_documents()
+    target = case_by_id(cases, "data-scope.digest.accepted-control")
+    full_value = json.loads(decode_base64(target["expected"]["canonical_base64"]))
+    target["expected"]["digest"] = domain_digest(DATA_SCOPE_DOMAIN, full_value)
+    with pytest.raises(RuntimeError, match="expected mismatch"):
+        run_document(cases, matrix)
+
+
+def test_permutation_cases_cannot_share_the_same_input() -> None:
+    cases, matrix = fresh_documents()
+    first = case_by_id(cases, "data-scope.validate.string-set-noncanonical-input")
+    duplicate = case_by_id(cases, "data-scope.validate.string-set-canonical-permutation")
+    duplicate["input_base64"] = first["input_base64"]
+    duplicate["input_sha256"] = first["input_sha256"]
+    with pytest.raises(FixtureError, match="duplicates an earlier operation/input pair"):
         run_document(cases, matrix)
 
 

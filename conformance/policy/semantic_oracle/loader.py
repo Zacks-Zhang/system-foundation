@@ -22,9 +22,18 @@ OPERATIONS = frozenset(
         "policy_scope_validate",
         "policy_expr_validate",
         "data_scope_validate",
+        "data_scope_digest",
         "data_scope_compile",
     }
 )
+OPERATION_RESULT_KINDS = {
+    "policy_scope_validate": "POLICY_SCOPE",
+    "policy_expr_validate": "POLICY_EXPR",
+    "data_scope_validate": "DATA_SCOPE_VALUE",
+    "data_scope_digest": "DATA_SCOPE_DIGEST",
+    "data_scope_compile": "DATA_SCOPE_PLAN",
+}
+FUTURE_RESULT_KINDS = frozenset({"RELATION", "RBAC", "BUNDLE", "DECISION"})
 ERROR_CODES = frozenset({"invalid_request", "integrity_error"})
 
 
@@ -55,12 +64,14 @@ def validate_case_document(document: Any) -> dict[str, Any]:
     if not isinstance(root["cases"], list) or not root["cases"]:
         _fail("case document must contain cases")
     seen: set[str] = set()
+    seen_inputs: set[tuple[str, str]] = set()
     for index, raw in enumerate(root["cases"]):
         case = _object(
             raw,
             {
                 "case_id",
                 "operation",
+                "result_kind",
                 "input_base64",
                 "input_sha256",
                 "expected",
@@ -77,6 +88,11 @@ def validate_case_document(document: Any) -> dict[str, Any]:
         seen.add(case_id)
         if not isinstance(case["operation"], str) or case["operation"] not in OPERATIONS:
             _fail(f"{case_id}: unsupported operation")
+        expected_result_kind = OPERATION_RESULT_KINDS[case["operation"]]
+        if case["result_kind"] != expected_result_kind:
+            _fail(
+                f"{case_id}: result_kind must be {expected_result_kind} for {case['operation']}"
+            )
         if not isinstance(case["input_base64"], str):
             _fail(f"{case_id}: input_base64 must be a string")
         raw_input = decode_base64(case["input_base64"])
@@ -84,6 +100,10 @@ def validate_case_document(document: Any) -> dict[str, Any]:
             _fail(f"{case_id}: input bytes must not be empty")
         if case["input_sha256"] != sha256_bytes(raw_input):
             _fail(f"{case_id}: input_sha256 differs from the exact input bytes")
+        input_identity = (case["operation"], case["input_sha256"])
+        if input_identity in seen_inputs:
+            _fail(f"{case_id}: duplicates an earlier operation/input pair")
+        seen_inputs.add(input_identity)
         if not isinstance(case["coverage"], str) or case["coverage"] not in COVERAGE_LABELS:
             _fail(f"{case_id}: unknown coverage label")
         if case["zero_side_effects"] is not True:
