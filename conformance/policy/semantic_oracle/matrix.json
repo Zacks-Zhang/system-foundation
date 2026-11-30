@@ -1,0 +1,104 @@
+{
+  "schema_version": "s05-semantic-oracle-matrix.v1",
+  "source_id": "s05.semantic-oracle.matrix.v1",
+  "case_schema": {
+    "path": "case.schema.json",
+    "sha256": "sha256:85c26deb48ec02d33a130754733be6729011e5f38ea4ce9b31987d8b226a0801"
+  },
+  "cases": {
+    "path": "cases.json",
+    "sha256": "sha256:984c863d6fd64eb4f4984e19feb8039251b1a2f719a84ecf27e73bbb5e6d6598"
+  },
+  "matrices": [
+    {
+      "matrix_id": "matrix.policy_scope",
+      "semantic_family": "policy_scope",
+      "coverage": [
+        "ACCEPTED_CONTROL",
+        "BUDGET_BOUNDARY",
+        "OBJECT_RELATION_MUTATION",
+        "PERMUTATION_PROPERTY",
+        "SINGLE_FIELD_MUTATION"
+      ],
+      "case_ids": [
+        "scope.global.accepted",
+        "scope.tenant.max-boundary.accepted",
+        "scope.tenant.scope-key-mutation",
+        "scope.caller.cross-scope-mapping",
+        "scope.caller.accepted-control",
+        "scope.caller.key-permutation",
+        "scope.duplicate-member.rejected"
+      ]
+    },
+    {
+      "matrix_id": "matrix.policy_expr",
+      "semantic_family": "policy_expr",
+      "coverage": [
+        "ACCEPTED_CONTROL",
+        "BUDGET_BOUNDARY",
+        "OBJECT_RELATION_MUTATION",
+        "PERMUTATION_PROPERTY",
+        "SINGLE_FIELD_MUTATION"
+      ],
+      "case_ids": [
+        "expr.and.accepted-control",
+        "expr.and.operand-type-mutation",
+        "expr.and.relation-order-mutation",
+        "expr.or.fanout-plus-one",
+        "expr.string-set.noncanonical-input",
+        "expr.string-set.canonical-permutation",
+        "expr.resource-attribute.max-name",
+        "expr.resource-attribute.hyphen-mutation",
+        "expr.resource-attribute.dot-mutation",
+        "expr.resource-attribute.over-boundary",
+        "expr.string.unpaired-surrogate.rejected",
+        "expr.string-set.unpaired-surrogate.rejected",
+        "expr.number.safe-max.accepted",
+        "expr.number.safe-min.accepted",
+        "expr.number.safe-max-plus-one.rejected",
+        "expr.number.safe-min-minus-one.rejected",
+        "expr.number.integer-400-digits.rejected",
+        "expr.number.integer-5000-digits.rejected",
+        "expr.number.nan.rejected",
+        "expr.number.infinity.rejected",
+        "expr.number.negative-infinity.rejected",
+        "expr.number.long-decimal.rejected",
+        "expr.number.long-exponent.rejected",
+        "expr.number.underflow.rejected",
+        "expr.number.overflow.rejected"
+      ]
+    },
+    {
+      "matrix_id": "matrix.data_scope",
+      "semantic_family": "data_scope",
+      "coverage": [
+        "ACCEPTED_CONTROL",
+        "BUDGET_BOUNDARY",
+        "OBJECT_RELATION_MUTATION",
+        "PERMUTATION_PROPERTY",
+        "SINGLE_FIELD_MUTATION"
+      ],
+      "case_ids": [
+        "data-scope.validate.accepted-control",
+        "data-scope.digest.accepted-control",
+        "data-scope.validate.required-feature-mutation",
+        "data-scope.compile.mapping-extra-mutation",
+        "data-scope.validate.resource-attribute-hyphen",
+        "data-scope.validate.resource-attribute-dot",
+        "data-scope.validate.resource-attribute-over-boundary",
+        "data-scope.validate.fanout-plus-one",
+        "data-scope.validate.string-set-noncanonical-input",
+        "data-scope.validate.string-set-canonical-permutation",
+        "data-scope.compile.accepted-plan",
+        "data-scope.validate.embedded-digest-tamper",
+        "data-scope.digest.embedded-digest-tamper",
+        "data-scope.required-features-container.rejected",
+        "data-scope.expression-depth.rejected",
+        "data-scope.revision-over-boundary.rejected",
+        "data-scope.full-container-depth-eight.accepted",
+        "data-scope.full-container-depth-nine.rejected",
+        "data-scope.literal-container-depth.rejected"
+      ]
+    }
+  ]
+}

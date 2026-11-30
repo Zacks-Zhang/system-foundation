@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omni.foundation/schemas/s05-semantic-oracle-cases.json",
+  "title": "S05 semantic oracle case document",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "source_id", "cases"],
+  "properties": {
+    "schema_version": {"const": "s05-semantic-oracle-cases.v1"},
+    "source_id": {"const": "s05.semantic-oracle.cases.v1"},
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/case"}
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "refs": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1}
+    },
+    "acceptedExpected": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["accepted", "canonical_base64", "digest", "error_code", "side_effects"],
+      "properties": {
+        "accepted": {"const": true},
+        "canonical_base64": {"type": "string", "minLength": 1},
+        "digest": {"$ref": "#/$defs/sha256"},
+        "error_code": {"type": "null"},
+        "side_effects": {"type": "array", "maxItems": 0}
+      }
+    },
+    "rejectedExpected": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["accepted", "canonical_base64", "digest", "error_code", "side_effects"],
+      "properties": {
+        "accepted": {"const": false},
+        "canonical_base64": {"type": "null"},
+        "digest": {"type": "null"},
+        "error_code": {"enum": ["invalid_request", "integrity_error"]},
+        "side_effects": {"type": "array", "maxItems": 0}
+      }
+    },
+    "case": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "case_id",
+        "operation",
+        "result_kind",
+        "input_base64",
+        "input_sha256",
+        "expected",
+        "matrix_refs",
+        "source_refs",
+        "coverage",
+        "zero_side_effects"
+      ],
+      "properties": {
+        "case_id": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]+$"},
+        "operation": {
+          "enum": [
+            "policy_scope_validate",
+            "policy_expr_validate",
+            "data_scope_validate",
+            "data_scope_digest",
+            "data_scope_compile"
+          ]
+        },
+        "result_kind": {
+          "enum": [
+            "POLICY_SCOPE",
+            "POLICY_EXPR",
+            "DATA_SCOPE_VALUE",
+            "DATA_SCOPE_DIGEST",
+            "DATA_SCOPE_PLAN"
+          ]
+        },
+        "input_base64": {"type": "string", "minLength": 4},
+        "input_sha256": {"$ref": "#/$defs/sha256"},
+        "expected": {
+          "oneOf": [
+            {"$ref": "#/$defs/acceptedExpected"},
+            {"$ref": "#/$defs/rejectedExpected"}
+          ]
+        },
+        "matrix_refs": {"$ref": "#/$defs/refs"},
+        "source_refs": {"$ref": "#/$defs/refs"},
+        "coverage": {
+          "enum": [
+            "ACCEPTED_CONTROL",
+            "SINGLE_FIELD_MUTATION",
+            "OBJECT_RELATION_MUTATION",
+            "BUDGET_BOUNDARY",
+            "PERMUTATION_PROPERTY"
+          ]
+        },
+        "zero_side_effects": {"const": true}
+      },
+      "allOf": [
+        {
+          "oneOf": [
+            {"properties": {"operation": {"const": "policy_scope_validate"}, "result_kind": {"const": "POLICY_SCOPE"}}},
+            {"properties": {"operation": {"const": "policy_expr_validate"}, "result_kind": {"const": "POLICY_EXPR"}}},
+            {"properties": {"operation": {"const": "data_scope_validate"}, "result_kind": {"const": "DATA_SCOPE_VALUE"}}},
+            {"properties": {"operation": {"const": "data_scope_digest"}, "result_kind": {"const": "DATA_SCOPE_DIGEST"}}},
+            {"properties": {"operation": {"const": "data_scope_compile"}, "result_kind": {"const": "DATA_SCOPE_PLAN"}}}
+          ]
+        }
+      ]
+    }
+  }
+}

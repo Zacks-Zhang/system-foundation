@@ -5,9 +5,30 @@
 ```bash
 uv sync --project conformance --frozen
 uv run --project conformance --frozen pytest conformance/tests
+PYTHONPATH=conformance uv run --project conformance --frozen python -m policy.semantic_oracle.runner
 bash conformance/run-l0.sh
 bash conformance/check-isolation.sh
 ```
+
+## S05 executable semantic oracle
+
+`policy/semantic_oracle/` is a test-only reference layer for the first S05 PolicyScope, PolicyExpr, and DataScope baseline. It uses its own closed loader and validation state machine, imports only the Python standard library plus the generic RFC 8785 implementation, and does not import `foundation_contract`, `foundation_sdk`, TypeScript SDK code, or a production Policy adapter. The directory is outside every Python and npm package root and is absent from the allowlists and package targets that build wheel, sdist, and npm tarball artifacts.
+
+The current matrix contains 51 byte-exact cases: 16 accepted and 35 rejected. Each of the three semantic families has an accepted control, a single-field mutation, an object-relation mutation, a budget boundary, and a permutation/property case. PolicyScope covers GLOBAL/TENANT/CALLER key closure and invalid cross-scope field combinations. PolicyExpr covers bounded AST typing, strict JCS ordering and uniqueness for AND/OR, complete-element JCS ordering for STRING_SET, the Wire `^[a-z][a-z0-9_]{0,63}$` attribute name grammar, safe-number boundaries, and fanout-plus-one rejection. DataScope covers `data_scope_validate` and the dedicated `data_scope_digest` operation, committed embedded-digest-tamper rejection, current-catalog feature validation, source/operator feature derivation, shared exact referenced-attribute closure across validate/digest/compile, unavailable/unknown-feature rejection, compile-plan digests, and operation ordering. Malformed fixtures also cover duplicate object members, unpaired Unicode surrogates, non-string feature entries, complete-container depth 8/9, 500-layer literal containers, over-bound revision text, non-standard constants, and invalid numeric lexemes.
+
+Feature validation reads `contract/generated/catalog.json` on each run instead of carrying a private allowlist. At the current base the catalog supports `approval-grant-v1` and `resource-instance-digest-v1`, so accepted DataScope controls use the latter. Expressions that need `resource-attributes-v1` remain structurally testable but fail DataScope acceptance until that feature exists in the authoritative catalog. Every operator is still traversed through the explicit DataScope feature derivation and the resulting source/operator trace is validated against the loaded catalog.
+
+Accepted fixtures store the exact input bytes as base64 and a SHA-256 of those bytes. PolicyExpr and DataScope-plan results use domain-separated fingerprints; PolicyScope uses a test-only validation fingerprint. `data_scope_validate` and `data_scope_digest` both return the embedded `value.scope_digest`, whose preimage is the normalized DataScope body without that field; neither operation hashes the full Digest-bearing object a second time. The runtime reference evaluator also enforces the PolicyExpr 4096-instruction / DataScope 2048-instruction ceilings and the shared 10 ms deadline. Tests use an injected monotonic clock to exercise the time boundary deterministically. Rejected fixtures emit `null` canonical bytes and digest with an empty effect list. They are never projected from a successful value and then rolled back.
+
+All raw JSON paths that affect semantic execution use one strict decoder: operation payload bytes, `cases.json`, `matrix.json`, and the authoritative feature catalog. Duplicate object members are rejected before last-wins construction. Integers are limited to the Wire safe range `[-9007199254740991, 9007199254740991]`; integer tokens are limited to 17 characters and floating-point tokens to 128 characters. NaN/Infinity, non-finite values, underflow, overflow, and parser recursion are closed as malformed input. DataScope expression preflight walks every dict/list without recursion, uses root depth 0, rejects depth above 8, and caps the complete raw container count at 512 before deepcopy or semantic recursion. `matrix.json` binds the exact `case.schema.json` and `cases.json` SHA-256 values, while `runner.py` freezes the matrix digest in source. Cases carry a closed `result_kind` discriminator bound one-to-one with the current operations. Editing fixture bytes, an input hash, a golden, an acceptance/error classification, a result discriminator, an effect assertion, or a referenced case therefore fails either matrix validation or independent semantic evaluation. The focused test also blocks every production import in the oracle's static import graph and runs the complete fixture suite under a runtime import guard.
+
+The focused command is:
+
+```bash
+uv run --project conformance --frozen pytest conformance/tests/test_policy_semantic_oracle.py
+```
+
+This oracle is not a Policy service or production dispatcher. RBAC role/binding semantics, policy fragment/bundle composition, policy head/revision conflict behavior, complete Decision evaluation, repository/persistence adapters, real authentication and tenancy, SQL/data-store execution, HTTP/service behavior, L2/L3 interoperability, and production admission remain **UNCOVERED**. Later S05 PRs must add their own fixtures and update the frozen matrix anchor rather than treating this baseline as evidence for those paths.
 
 `run-l0.sh` 在启动任何 TypeScript probe 前进入 `sdks/typescript`，执行锁定安装和构建：`npm ci --ignore-scripts --no-audit --no-fund`、`npm run build`。随后 Python/TypeScript 对 catalog 中的每一种向量逐条执行，并比较 source expected、Python 和 TypeScript 三方结果。
 
@@ -70,4 +91,4 @@ S04 的 58 条覆盖：规范化 method/path/query/header/body 字节与 content
 
 ## 覆盖边界
 
-通过只说明当前记录制品上的公共 SDK L0 行为。Policy/Trust/Fence/Approval 全量生产语义、HTTP 生产服务、真实传输、真实 IdP/TrustBundle、持久 Replay/Nonce、Postgres、Collector、完整 L2/L3、部署、安全与性能验证、供应链准入、生产准入和 GA 均未完成。本结果不得外推为 FC-ALL、FS-00、FP-00、Core/SDK GA 或 OP261 完成。
+通过只说明当前记录制品上的公共 SDK L0 行为和 `policy/semantic_oracle/` 中实际列出的 test-only 参考语义。Policy/Trust/Fence/Approval 全量生产语义、HTTP 生产服务、真实传输、真实 IdP/TrustBundle、持久 Replay/Nonce、Postgres、Collector、完整 L2/L3、部署、安全与性能验证、供应链准入、生产准入和 GA 均未完成。本结果不得外推为 FC-ALL、FS-00、FP-00、Core/SDK GA 或 OP261 完成。
