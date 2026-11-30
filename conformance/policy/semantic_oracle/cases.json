@@ -841,6 +841,390 @@
       ],
       "coverage": "BUDGET_BOUNDARY",
       "zero_side_effects": true
+    },
+    {
+      "case_id": "data-scope.full-container-depth-eight.accepted",
+      "operation": "data_scope_validate",
+      "result_kind": "DATA_SCOPE_VALUE",
+      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6ImRlcHRoLWVpZ2h0LWJvdW5kYXJ5IiwicmVzb3VyY2VfdHlwZSI6InVybjpvbW5pOnJlc291cmNlOm9tbmkuZm91bmRhdGlvbjpvcmRlciIsImV4cHJlc3Npb24iOnsib3AiOiJOT1QiLCJhcmdzIjpbeyJvcCI6Ik5PVCIsImFyZ3MiOlt7Im9wIjoiTk9UIiwiYXJncyI6W3sib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiVEVOQU5UIiwibmFtZSI6InRlbmFudF9pZCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJhY21lIn1dfV19XX1dfSwicmVxdWlyZWRfZmVhdHVyZXMiOltdLCJhdHRyaWJ1dGVfc2NoZW1hX2RpZ2VzdCI6InNoYTI1NjowMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwicG9saWN5X3JldmlzaW9uIjoiNyIsInNjb3BlX2RpZ2VzdCI6InNoYTI1NjpjMDQwNmIwMjc2NTE1MWE5MDRkZjFjMGI1NzM2ODRkOTI0ZDA2ODRlNzJmY2ZhMDQyZjJkYjU1ZjcwM2QyMGZlIn0sInJlc291cmNlX2F0dHJpYnV0ZV90eXBlcyI6e319",
+      "input_sha256": "sha256:7d5c6406fb535a2f088ec1c27a75c168da2749107133037bff829246593c24ff",
+      "expected": {
+        "accepted": true,
+        "canonical_base64": "eyJhdHRyaWJ1dGVfc2NoZW1hX2RpZ2VzdCI6InNoYTI1NjowMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwiZXhwcmVzc2lvbiI6eyJhcmdzIjpbeyJhcmdzIjpbeyJhcmdzIjpbeyJhcmdzIjpbeyJraW5kIjoiQVRUUiIsIm5hbWUiOiJ0ZW5hbnRfaWQiLCJzb3VyY2UiOiJURU5BTlQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoiYWNtZSJ9XSwib3AiOiJFUSJ9XSwib3AiOiJOT1QifV0sIm9wIjoiTk9UIn1dLCJvcCI6Ik5PVCJ9LCJwb2xpY3lfcmV2aXNpb24iOiI3IiwicmVxdWlyZWRfZmVhdHVyZXMiOltdLCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwic2NvcGVfZGlnZXN0Ijoic2hhMjU2OmMwNDA2YjAyNzY1MTUxYTkwNGRmMWMwYjU3MzY4NGQ5MjRkMDY4NGU3MmZjZmEwNDJmMmRiNTVmNzAzZDIwZmUiLCJzY29wZV9pZCI6ImRlcHRoLWVpZ2h0LWJvdW5kYXJ5In0=",
+        "digest": "sha256:c0406b02765151a904df1c0b573684d924d0684e72fcfa042f2db55f703d20fe",
+        "error_code": null,
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.data_scope"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.parser-closure.F08",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle-final:F08"
+      ],
+      "coverage": "BUDGET_BOUNDARY",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "data-scope.full-container-depth-nine.rejected",
+      "operation": "data_scope_validate",
+      "result_kind": "DATA_SCOPE_VALUE",
+      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6ImRlcHRoLW5pbmUtcmVqZWN0ZWQiLCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwiZXhwcmVzc2lvbiI6eyJvcCI6Ik5PVCIsImFyZ3MiOlt7Im9wIjoiTk9UIiwiYXJncyI6W3sib3AiOiJOT1QiLCJhcmdzIjpbeyJvcCI6Ik5PVCIsImFyZ3MiOlt7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlRFTkFOVCIsIm5hbWUiOiJ0ZW5hbnRfaWQifSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6IlNUUklORyIsInZhbHVlIjoiYWNtZSJ9XX1dfV19XX1dfSwicmVxdWlyZWRfZmVhdHVyZXMiOltdLCJhdHRyaWJ1dGVfc2NoZW1hX2RpZ2VzdCI6InNoYTI1NjowMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwicG9saWN5X3JldmlzaW9uIjoiNyIsInNjb3BlX2RpZ2VzdCI6InNoYTI1NjowMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIn0sInJlc291cmNlX2F0dHJpYnV0ZV90eXBlcyI6e319",
+      "input_sha256": "sha256:1df234a3e4230b96cbd919f3fcdd866cf1c67382c7acf03afc0c8b9511fe075a",
+      "expected": {
+        "accepted": false,
+        "canonical_base64": null,
+        "digest": null,
+        "error_code": "invalid_request",
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.data_scope"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.parser-closure.F08",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle-final:F08"
+      ],
+      "coverage": "BUDGET_BOUNDARY",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "data-scope.literal-container-depth.rejected",
+      "operation": "data_scope_validate",
+      "result_kind": "DATA_SCOPE_VALUE",
+      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6ImxpdGVyYWwtZGVwdGgtcmVqZWN0ZWQiLCJyZXNvdXJjZV90eXBlIjoidXJuOm9tbmk6cmVzb3VyY2U6b21uaS5mb3VuZGF0aW9uOm9yZGVyIiwiZXhwcmVzc2lvbiI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkFUVFIiLCJzb3VyY2UiOiJURU5BTlQiLCJuYW1lIjoidGVuYW50X2lkIn0seyJraW5kIjoiTElURVJBTCIsInR5cGUiOiJTVFJJTkciLCJ2YWx1ZSI6W1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dfV19LCJyZXF1aXJlZF9mZWF0dXJlcyI6W10sImF0dHJpYnV0ZV9zY2hlbWFfZGlnZXN0Ijoic2hhMjU2OjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJwb2xpY3lfcmV2aXNpb24iOiI3Iiwic2NvcGVfZGlnZXN0Ijoic2hhMjU2OjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAifSwicmVzb3VyY2VfYXR0cmlidXRlX3R5cGVzIjp7fX0=",
+      "input_sha256": "sha256:6ccd3aec0cda68b20a42c98ffcc3cf3574632b89c9afc302a9d855683ce5eca6",
+      "expected": {
+        "accepted": false,
+        "canonical_base64": null,
+        "digest": null,
+        "error_code": "invalid_request",
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.data_scope"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.parser-closure.F08",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle-final:F08"
+      ],
+      "coverage": "BUDGET_BOUNDARY",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "expr.number.safe-max.accepted",
+      "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
+      "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiTlVNQkVSIiwidmFsdWUiOjkwMDcxOTkyNTQ3NDA5OTF9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiTlVNQkVSIiwidmFsdWUiOjB9XX0sInJlc291cmNlX2F0dHJpYnV0ZV90eXBlcyI6e319",
+      "input_sha256": "sha256:054b9f576ef1ce6464994f573eeab813bbed21202ed2c8f8c331ee911103c446",
+      "expected": {
+        "accepted": true,
+        "canonical_base64": "eyJhcmdzIjpbeyJraW5kIjoiTElURVJBTCIsInR5cGUiOiJOVU1CRVIiLCJ2YWx1ZSI6OTAwNzE5OTI1NDc0MDk5MX0seyJraW5kIjoiTElURVJBTCIsInR5cGUiOiJOVU1CRVIiLCJ2YWx1ZSI6MH1dLCJvcCI6IkVRIn0=",
+        "digest": "sha256:a68b21159f1169f748c4a6cd35b8b6cb8d06dfddbd71f613eea67ac5ffa1ddef",
+        "error_code": null,
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.policy_expr"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.parser-closure.F09",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle-final:F09"
+      ],
+      "coverage": "ACCEPTED_CONTROL",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "expr.number.safe-min.accepted",
+      "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
+      "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiTlVNQkVSIiwidmFsdWUiOi05MDA3MTk5MjU0NzQwOTkxfSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6Ik5VTUJFUiIsInZhbHVlIjowfV19LCJyZXNvdXJjZV9hdHRyaWJ1dGVfdHlwZXMiOnt9fQ==",
+      "input_sha256": "sha256:74d9db8bea758541607353686e07bce5ca50c69271073773012079a594f23712",
+      "expected": {
+        "accepted": true,
+        "canonical_base64": "eyJhcmdzIjpbeyJraW5kIjoiTElURVJBTCIsInR5cGUiOiJOVU1CRVIiLCJ2YWx1ZSI6LTkwMDcxOTkyNTQ3NDA5OTF9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiTlVNQkVSIiwidmFsdWUiOjB9XSwib3AiOiJFUSJ9",
+        "digest": "sha256:25c65db3650835d233a1bd8e0d245924b4c26b50b5f50e8a05225e31e5007e45",
+        "error_code": null,
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.policy_expr"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.parser-closure.F09",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle-final:F09"
+      ],
+      "coverage": "ACCEPTED_CONTROL",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "expr.number.safe-max-plus-one.rejected",
+      "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
+      "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiTlVNQkVSIiwidmFsdWUiOjkwMDcxOTkyNTQ3NDA5OTJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiTlVNQkVSIiwidmFsdWUiOjB9XX0sInJlc291cmNlX2F0dHJpYnV0ZV90eXBlcyI6e319",
+      "input_sha256": "sha256:4aa8ad6bdc58b0c42723a01d85c1bd2c5adccb32f61f26b1165b87f1e3b422bd",
+      "expected": {
+        "accepted": false,
+        "canonical_base64": null,
+        "digest": null,
+        "error_code": "invalid_request",
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.policy_expr"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.parser-closure.F09",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle-final:F09"
+      ],
+      "coverage": "BUDGET_BOUNDARY",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "expr.number.safe-min-minus-one.rejected",
+      "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
+      "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiTlVNQkVSIiwidmFsdWUiOi05MDA3MTk5MjU0NzQwOTkyfSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6Ik5VTUJFUiIsInZhbHVlIjowfV19LCJyZXNvdXJjZV9hdHRyaWJ1dGVfdHlwZXMiOnt9fQ==",
+      "input_sha256": "sha256:07ca251083293072398e4d53de00302ce3fb24a29868ee99852744cc49596a3e",
+      "expected": {
+        "accepted": false,
+        "canonical_base64": null,
+        "digest": null,
+        "error_code": "invalid_request",
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.policy_expr"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.parser-closure.F09",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle-final:F09"
+      ],
+      "coverage": "BUDGET_BOUNDARY",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "expr.number.integer-400-digits.rejected",
+      "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
+      "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiTlVNQkVSIiwidmFsdWUiOjEwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDB9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiTlVNQkVSIiwidmFsdWUiOjB9XX0sInJlc291cmNlX2F0dHJpYnV0ZV90eXBlcyI6e319",
+      "input_sha256": "sha256:2fe375c698c6b93864f11fec61dc8f31b41dcf62645de5064b43ceaab08aac58",
+      "expected": {
+        "accepted": false,
+        "canonical_base64": null,
+        "digest": null,
+        "error_code": "invalid_request",
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.policy_expr"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.parser-closure.F09",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle-final:F09"
+      ],
+      "coverage": "BUDGET_BOUNDARY",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "expr.number.integer-5000-digits.rejected",
+      "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
+      "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiTlVNQkVSIiwidmFsdWUiOjEwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwfSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6Ik5VTUJFUiIsInZhbHVlIjowfV19LCJyZXNvdXJjZV9hdHRyaWJ1dGVfdHlwZXMiOnt9fQ==",
+      "input_sha256": "sha256:99ba637906172b56b79512d7b64f738efbf25c9a6b00e1b082ef9d108782b99b",
+      "expected": {
+        "accepted": false,
+        "canonical_base64": null,
+        "digest": null,
+        "error_code": "invalid_request",
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.policy_expr"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.parser-closure.F09",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle-final:F09"
+      ],
+      "coverage": "BUDGET_BOUNDARY",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "expr.number.nan.rejected",
+      "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
+      "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiTlVNQkVSIiwidmFsdWUiOk5hTn0seyJraW5kIjoiTElURVJBTCIsInR5cGUiOiJOVU1CRVIiLCJ2YWx1ZSI6MH1dfSwicmVzb3VyY2VfYXR0cmlidXRlX3R5cGVzIjp7fX0=",
+      "input_sha256": "sha256:25925b6bcb7478bca1638f5b5502c877fe487fb5ff4edd7e99b88fb4f61f9984",
+      "expected": {
+        "accepted": false,
+        "canonical_base64": null,
+        "digest": null,
+        "error_code": "invalid_request",
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.policy_expr"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.parser-closure.F09",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle-final:F09"
+      ],
+      "coverage": "SINGLE_FIELD_MUTATION",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "expr.number.infinity.rejected",
+      "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
+      "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiTlVNQkVSIiwidmFsdWUiOkluZmluaXR5fSx7ImtpbmQiOiJMSVRFUkFMIiwidHlwZSI6Ik5VTUJFUiIsInZhbHVlIjowfV19LCJyZXNvdXJjZV9hdHRyaWJ1dGVfdHlwZXMiOnt9fQ==",
+      "input_sha256": "sha256:a77166fdf6f8b2aaf443c3ca1bcf940462644713b4921a4aa80977fdbc501351",
+      "expected": {
+        "accepted": false,
+        "canonical_base64": null,
+        "digest": null,
+        "error_code": "invalid_request",
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.policy_expr"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.parser-closure.F09",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle-final:F09"
+      ],
+      "coverage": "SINGLE_FIELD_MUTATION",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "expr.number.negative-infinity.rejected",
+      "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
+      "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiTlVNQkVSIiwidmFsdWUiOi1JbmZpbml0eX0seyJraW5kIjoiTElURVJBTCIsInR5cGUiOiJOVU1CRVIiLCJ2YWx1ZSI6MH1dfSwicmVzb3VyY2VfYXR0cmlidXRlX3R5cGVzIjp7fX0=",
+      "input_sha256": "sha256:41068f6d98231a690ca6e32f8bbc5ab0acfd8317c5424769a7b426d86d71c4f4",
+      "expected": {
+        "accepted": false,
+        "canonical_base64": null,
+        "digest": null,
+        "error_code": "invalid_request",
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.policy_expr"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.parser-closure.F09",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle-final:F09"
+      ],
+      "coverage": "SINGLE_FIELD_MUTATION",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "expr.number.long-decimal.rejected",
+      "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
+      "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiTlVNQkVSIiwidmFsdWUiOjEuMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTF9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiTlVNQkVSIiwidmFsdWUiOjB9XX0sInJlc291cmNlX2F0dHJpYnV0ZV90eXBlcyI6e319",
+      "input_sha256": "sha256:c5684fcc2e0372e8606d5b00529a0ad2d186c79ed0b9bcf36f632ba3fbb74b26",
+      "expected": {
+        "accepted": false,
+        "canonical_base64": null,
+        "digest": null,
+        "error_code": "invalid_request",
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.policy_expr"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.parser-closure.F09",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle-final:F09"
+      ],
+      "coverage": "BUDGET_BOUNDARY",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "expr.number.long-exponent.rejected",
+      "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
+      "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiTlVNQkVSIiwidmFsdWUiOjFlMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTF9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiTlVNQkVSIiwidmFsdWUiOjB9XX0sInJlc291cmNlX2F0dHJpYnV0ZV90eXBlcyI6e319",
+      "input_sha256": "sha256:0713ffe46a2acbb1eb35990ce304919eb0e75ecd3cc13ec38cbb472067e05fd4",
+      "expected": {
+        "accepted": false,
+        "canonical_base64": null,
+        "digest": null,
+        "error_code": "invalid_request",
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.policy_expr"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.parser-closure.F09",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle-final:F09"
+      ],
+      "coverage": "BUDGET_BOUNDARY",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "expr.number.underflow.rejected",
+      "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
+      "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiTlVNQkVSIiwidmFsdWUiOjFlLTk5OTl9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiTlVNQkVSIiwidmFsdWUiOjB9XX0sInJlc291cmNlX2F0dHJpYnV0ZV90eXBlcyI6e319",
+      "input_sha256": "sha256:35a9f6c8d57f10ab5d66603bb80fc707fdf34f1f9ea675cca5e3696ea14093b9",
+      "expected": {
+        "accepted": false,
+        "canonical_base64": null,
+        "digest": null,
+        "error_code": "invalid_request",
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.policy_expr"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.parser-closure.F09",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle-final:F09"
+      ],
+      "coverage": "BUDGET_BOUNDARY",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "expr.number.overflow.rejected",
+      "operation": "policy_expr_validate",
+      "result_kind": "POLICY_EXPR",
+      "input_base64": "eyJ2YWx1ZSI6eyJvcCI6IkVRIiwiYXJncyI6W3sia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiTlVNQkVSIiwidmFsdWUiOjFlOTk5OX0seyJraW5kIjoiTElURVJBTCIsInR5cGUiOiJOVU1CRVIiLCJ2YWx1ZSI6MH1dfSwicmVzb3VyY2VfYXR0cmlidXRlX3R5cGVzIjp7fX0=",
+      "input_sha256": "sha256:d9589ebd573aaee8c051d2e744e2f9ed2bf8012b36c66d4b4886085f118e57a6",
+      "expected": {
+        "accepted": false,
+        "canonical_base64": null,
+        "digest": null,
+        "error_code": "invalid_request",
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.policy_expr"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.parser-closure.F09",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle-final:F09"
+      ],
+      "coverage": "BUDGET_BOUNDARY",
+      "zero_side_effects": true
     }
   ]
 }

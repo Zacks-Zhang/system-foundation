@@ -7,7 +7,7 @@
   },
   "cases": {
     "path": "cases.json",
-    "sha256": "sha256:cd78ac3db3ead0b8a7ae4b46e0354fd1df2478d1364662d58be7077b6f3a687d"
+    "sha256": "sha256:984c863d6fd64eb4f4984e19feb8039251b1a2f719a84ecf27e73bbb5e6d6598"
   },
   "matrices": [
     {
@@ -52,7 +52,20 @@
         "expr.resource-attribute.dot-mutation",
         "expr.resource-attribute.over-boundary",
         "expr.string.unpaired-surrogate.rejected",
-        "expr.string-set.unpaired-surrogate.rejected"
+        "expr.string-set.unpaired-surrogate.rejected",
+        "expr.number.safe-max.accepted",
+        "expr.number.safe-min.accepted",
+        "expr.number.safe-max-plus-one.rejected",
+        "expr.number.safe-min-minus-one.rejected",
+        "expr.number.integer-400-digits.rejected",
+        "expr.number.integer-5000-digits.rejected",
+        "expr.number.nan.rejected",
+        "expr.number.infinity.rejected",
+        "expr.number.negative-infinity.rejected",
+        "expr.number.long-decimal.rejected",
+        "expr.number.long-exponent.rejected",
+        "expr.number.underflow.rejected",
+        "expr.number.overflow.rejected"
       ]
     },
     {
@@ -81,7 +94,10 @@
         "data-scope.digest.embedded-digest-tamper",
         "data-scope.required-features-container.rejected",
         "data-scope.expression-depth.rejected",
-        "data-scope.revision-over-boundary.rejected"
+        "data-scope.revision-over-boundary.rejected",
+        "data-scope.full-container-depth-eight.accepted",
+        "data-scope.full-container-depth-nine.rejected",
+        "data-scope.literal-container-depth.rejected"
       ]
     }
   ]

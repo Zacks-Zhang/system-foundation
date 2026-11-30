@@ -15,13 +15,22 @@ import pytest
 from jsonschema import Draft202012Validator
 import rfc8785
 
+import policy.semantic_oracle.jsonio as oracle_jsonio
 from policy.semantic_oracle.canonical import decode_base64, domain_digest, sha256_bytes
 from policy.semantic_oracle.errors import FixtureError, OracleError
-from policy.semantic_oracle.jsonio import StrictJsonError, strict_json_loads
+from policy.semantic_oracle.jsonio import (
+    JSON_SAFE_INTEGER_MAX,
+    MAX_FLOAT_TOKEN_CHARS,
+    MAX_INTEGER_TOKEN_CHARS,
+    StrictJsonError,
+    strict_json_loads,
+)
 from policy.semantic_oracle.loader import load_documents, load_json as load_fixture_json
 from policy.semantic_oracle.reference import (
     DATA_SCOPE_MAX_INSTRUCTIONS,
     DATA_SCOPE_DOMAIN,
+    DATA_SCOPE_EXPRESSION_CONTAINER_BUDGET,
+    DATA_SCOPE_EXPRESSION_DEPTH_BUDGET,
     DATA_SCOPE_OPERATOR_FEATURES,
     DATA_SCOPE_OPERATORS,
     DATA_SCOPE_PLAN_DOMAIN,
@@ -29,6 +38,8 @@ from policy.semantic_oracle.reference import (
     POLICY_EXPR_MAX_INSTRUCTIONS,
     POLICY_EXPR_DOMAIN,
     POLICY_SCOPE_DOMAIN,
+    ReferenceResult,
+    _preflight_expression_structure,
     derive_feature_trace,
     evaluate,
     evaluate_data_scope,
@@ -73,7 +84,15 @@ def case_by_id(document: dict, case_id: str) -> dict:
 
 
 def evaluate_case(case: dict):
-    payload = strict_json_loads(decode_base64(case["input_base64"]))
+    try:
+        payload = strict_json_loads(decode_base64(case["input_base64"]))
+    except StrictJsonError:
+        return ReferenceResult(
+            accepted=False,
+            canonical=None,
+            digest=None,
+            error_code="invalid_request",
+        )
     return evaluate(case["operation"], payload)
 
 
@@ -83,10 +102,10 @@ def test_case_and_matrix_schemas_are_closed_and_current() -> None:
     case_validator = Draft202012Validator(load_json(CASE_SCHEMA_PATH))
     case_validator.validate(cases)
     Draft202012Validator(load_json(MATRIX_SCHEMA_PATH)).validate(matrix)
-    assert len(cases["cases"]) == 35
-    assert sum(case["expected"]["accepted"] for case in cases["cases"]) == 13
-    assert sum(not case["expected"]["accepted"] for case in cases["cases"]) == 22
-    assert len({case["input_sha256"] for case in cases["cases"]}) == 35
+    assert len(cases["cases"]) == 51
+    assert sum(case["expected"]["accepted"] for case in cases["cases"]) == 16
+    assert sum(not case["expected"]["accepted"] for case in cases["cases"]) == 35
+    assert len({case["input_sha256"] for case in cases["cases"]}) == 51
     for case in cases["cases"]:
         assert case["result_kind"] == RESULT_KINDS[case["operation"]]
     assert set(load_json(CASE_SCHEMA_PATH)["$defs"]["case"]["properties"]["result_kind"]["enum"]) == {
@@ -113,13 +132,13 @@ def test_semantic_oracle_runner_executes_every_case_without_side_effects() -> No
     report = run_fixture(CASE_PATH, MATRIX_PATH)
     assert report == {
         "status": "PASS",
-        "cases": 35,
-        "accepted": 13,
-        "rejected": 22,
+        "cases": 51,
+        "accepted": 16,
+        "rejected": 35,
         "by_family": {
             "policy_scope": {"accepted": 4, "rejected": 3, "total": 7},
-            "policy_expr": {"accepted": 4, "rejected": 8, "total": 12},
-            "data_scope": {"accepted": 5, "rejected": 11, "total": 16},
+            "policy_expr": {"accepted": 6, "rejected": 19, "total": 25},
+            "data_scope": {"accepted": 6, "rejected": 13, "total": 19},
         },
         "side_effect_count": 0,
         "feature_catalog": {
@@ -258,6 +277,8 @@ def test_duplicate_json_members_are_rejected_by_catalog_loader(tmp_path) -> None
         "expr.string-set.unpaired-surrogate.rejected",
         "data-scope.required-features-container.rejected",
         "data-scope.expression-depth.rejected",
+        "data-scope.full-container-depth-nine.rejected",
+        "data-scope.literal-container-depth.rejected",
         "data-scope.revision-over-boundary.rejected",
     ],
 )
@@ -271,6 +292,110 @@ def test_f08_committed_malformed_inputs_fail_closed_without_partial_output(case_
     assert result.digest is None
     assert result.material is None
     assert result.side_effect_count == 0
+
+
+def test_f08_full_container_depth_eight_is_accepted_and_budgets_are_frozen() -> None:
+    cases, _ = fresh_documents()
+    case = case_by_id(cases, "data-scope.full-container-depth-eight.accepted")
+    result = evaluate_case(case)
+    assert result.accepted is True
+    assert result.canonical is not None and result.digest is not None
+    assert DATA_SCOPE_EXPRESSION_DEPTH_BUDGET == 8
+    assert DATA_SCOPE_EXPRESSION_CONTAINER_BUDGET == 512
+
+    at_limit = [{} for _ in range(DATA_SCOPE_EXPRESSION_CONTAINER_BUDGET - 1)]
+    _preflight_expression_structure(
+        at_limit,
+        DATA_SCOPE_EXPRESSION_DEPTH_BUDGET,
+        DATA_SCOPE_EXPRESSION_CONTAINER_BUDGET,
+    )
+    over_limit = [{} for _ in range(DATA_SCOPE_EXPRESSION_CONTAINER_BUDGET)]
+    with pytest.raises(OracleError, match="raw container node budget"):
+        _preflight_expression_structure(
+            over_limit,
+            DATA_SCOPE_EXPRESSION_DEPTH_BUDGET,
+            DATA_SCOPE_EXPRESSION_CONTAINER_BUDGET,
+        )
+
+
+def test_strict_decoder_maps_parser_recursion_error_to_closed_failure(monkeypatch) -> None:
+    def recurse(*args, **kwargs):
+        raise RecursionError("parser stack exhausted")
+
+    monkeypatch.setattr(oracle_jsonio.json, "loads", recurse)
+    with pytest.raises(StrictJsonError, match="JSON nesting exceeds the parser budget"):
+        strict_json_loads(b"[]")
+
+
+@pytest.mark.parametrize(
+    "case_id",
+    [
+        "expr.number.safe-max-plus-one.rejected",
+        "expr.number.safe-min-minus-one.rejected",
+        "expr.number.integer-400-digits.rejected",
+        "expr.number.integer-5000-digits.rejected",
+        "expr.number.nan.rejected",
+        "expr.number.infinity.rejected",
+        "expr.number.negative-infinity.rejected",
+        "expr.number.long-decimal.rejected",
+        "expr.number.long-exponent.rejected",
+        "expr.number.underflow.rejected",
+        "expr.number.overflow.rejected",
+    ],
+)
+def test_f09_committed_number_inputs_fail_closed_without_partial_output(case_id) -> None:
+    cases, _ = fresh_documents()
+    case = case_by_id(cases, case_id)
+    result = evaluate_case(case)
+    assert result.accepted is False
+    assert result.error_code == "invalid_request"
+    assert result.canonical is None
+    assert result.digest is None
+    assert result.material is None
+    assert result.side_effect_count == 0
+
+
+def test_f09_safe_integer_boundaries_and_decoder_limits() -> None:
+    cases, _ = fresh_documents()
+    for case_id in ("expr.number.safe-max.accepted", "expr.number.safe-min.accepted"):
+        result = evaluate_case(case_by_id(cases, case_id))
+        assert result.accepted is True
+    assert JSON_SAFE_INTEGER_MAX == 9_007_199_254_740_991
+    assert MAX_INTEGER_TOKEN_CHARS == 17
+    assert MAX_FLOAT_TOKEN_CHARS == 128
+    assert strict_json_loads(str(JSON_SAFE_INTEGER_MAX)) == JSON_SAFE_INTEGER_MAX
+    assert strict_json_loads(str(-JSON_SAFE_INTEGER_MAX)) == -JSON_SAFE_INTEGER_MAX
+    for token in (
+        str(JSON_SAFE_INTEGER_MAX + 1),
+        str(-JSON_SAFE_INTEGER_MAX - 1),
+        "1" + "0" * 399,
+        "1" + "0" * 4999,
+        "NaN",
+        "Infinity",
+        "-Infinity",
+        "1." + "1" * 200,
+        "1e" + "1" * 200,
+        "1e-9999",
+        "1e9999",
+    ):
+        with pytest.raises(StrictJsonError):
+            strict_json_loads(token)
+    parsed = strict_json_loads("1e-323")
+    assert isinstance(parsed, float) and parsed > 0
+
+
+def test_direct_unbounded_python_integer_is_rejected_without_math_overflow() -> None:
+    expression = {
+        "op": "EQ",
+        "args": [
+            {"kind": "LITERAL", "type": "NUMBER", "value": 10**400},
+            {"kind": "LITERAL", "type": "NUMBER", "value": 0},
+        ],
+    }
+    result = evaluate("policy_expr_validate", {"value": expression, "resource_attribute_types": {}})
+    assert result.accepted is False
+    assert result.error_code == "invalid_request"
+    assert result.canonical is None and result.digest is None
 
 
 def test_string_set_orders_by_complete_element_jcs_bytes_and_preserves_balance() -> None:

@@ -11,7 +11,7 @@ from typing import Any, Callable, Iterable, Mapping
 
 from .canonical import canonical_bytes, domain_digest, sha256_bytes
 from .errors import OracleError
-from .jsonio import StrictJsonError, strict_json_loads
+from .jsonio import JSON_SAFE_INTEGER_MAX, StrictJsonError, strict_json_loads
 
 
 POLICY_SCOPE_DOMAIN = "omni.foundation.policy-scope.v1"
@@ -22,6 +22,10 @@ DEFAULT_CATALOG = Path(__file__).resolve().parents[3] / "contract/generated/cata
 POLICY_EXPR_MAX_INSTRUCTIONS = 4096
 DATA_SCOPE_MAX_INSTRUCTIONS = 2048
 MAX_DURATION_MS = 10
+DATA_SCOPE_EXPRESSION_DEPTH_BUDGET = 8
+DATA_SCOPE_EXPRESSION_CONTAINER_BUDGET = 512
+POLICY_EXPRESSION_DEPTH_BUDGET = 16
+POLICY_EXPRESSION_CONTAINER_BUDGET = 1024
 
 POLICY_VALUE_TYPES = frozenset({"STRING", "NUMBER", "BOOLEAN", "TIME", "STRING_SET"})
 POLICY_SOURCES = {
@@ -278,8 +282,7 @@ def _literal_type(value: dict[str, Any]) -> str:
     if literal_type == "STRING":
         _string(literal, "STRING literal")
     elif literal_type == "NUMBER":
-        if isinstance(literal, bool) or not isinstance(literal, (int, float)) or not math.isfinite(literal):
-            raise _invalid("NUMBER literal must be a finite JSON number")
+        _safe_json_number(literal, "NUMBER literal")
     elif literal_type == "BOOLEAN":
         if not isinstance(literal, bool):
             raise _invalid("BOOLEAN literal must be a JSON boolean")
@@ -295,6 +298,20 @@ def _literal_type(value: dict[str, Any]) -> str:
     else:
         raise _invalid("literal type is not supported")
     return literal_type
+
+
+def _safe_json_number(value: Any, label: str) -> int | float:
+    if isinstance(value, bool):
+        raise _invalid(f"{label} must be a JSON number")
+    if isinstance(value, int):
+        if not -JSON_SAFE_INTEGER_MAX <= value <= JSON_SAFE_INTEGER_MAX:
+            raise _invalid(f"{label} is outside the JSON safe integer range")
+        return value
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise _invalid(f"{label} must be finite")
+        return value
+    raise _invalid(f"{label} must be a JSON number")
 
 
 def _expr_operand_type(
@@ -373,22 +390,29 @@ def _expr_type(
     raise _invalid(f"operator is not supported: {operator}")
 
 
-def _preflight_expression_depth(value: Any, maximum: int) -> None:
-    if not isinstance(value, dict):
+def _preflight_expression_structure(value: Any, max_depth: int, max_containers: int) -> None:
+    if not isinstance(value, (dict, list)):
         return
-    stack: list[tuple[Any, int]] = [(value, 1)]
+    stack: list[tuple[Any, int]] = [(value, 0)]
+    seen: set[int] = set()
+    containers = 0
     while stack:
         node, depth = stack.pop()
-        if depth > maximum:
-            raise _invalid("PolicyExpr exceeds the nesting-depth budget")
-        if not isinstance(node, dict):
+        if depth > max_depth:
+            raise _invalid("expression exceeds the raw container depth budget")
+        if not isinstance(node, (dict, list)):
             continue
-        args = node.get("args")
-        if not isinstance(args, list):
-            continue
-        for operand in args:
-            if isinstance(operand, dict) and set(operand) == {"op", "args"}:
-                stack.append((operand, depth + 1))
+        identity = id(node)
+        if identity in seen:
+            raise _invalid("expression contains a repeated or cyclic container")
+        seen.add(identity)
+        containers += 1
+        if containers > max_containers:
+            raise _invalid("expression exceeds the raw container node budget")
+        children = node.items() if isinstance(node, dict) else enumerate(node)
+        for _, child in children:
+            if isinstance(child, (dict, list)):
+                stack.append((child, depth + 1))
 
 
 def validate_policy_expr(
@@ -399,11 +423,16 @@ def validate_policy_expr(
 ) -> dict[str, Any]:
     allowed_operators = DATA_SCOPE_OPERATORS if scope_mode else POLICY_OPERATORS
     node_budget = 128 if scope_mode else 256
-    depth_budget = 8 if scope_mode else 16
+    depth_budget = DATA_SCOPE_EXPRESSION_DEPTH_BUDGET if scope_mode else POLICY_EXPRESSION_DEPTH_BUDGET
+    container_budget = (
+        DATA_SCOPE_EXPRESSION_CONTAINER_BUDGET
+        if scope_mode
+        else POLICY_EXPRESSION_CONTAINER_BUDGET
+    )
     fanout_budget = 32 if scope_mode else 64
     attribute_budget = 32 if scope_mode else 64
     serialized_budget = 32768 if scope_mode else 65536
-    _preflight_expression_depth(value, depth_budget)
+    _preflight_expression_structure(value, depth_budget, container_budget)
     attribute_types = _resource_attribute_types(resource_attribute_types or {})
 
     class State:
@@ -560,7 +589,11 @@ def validate_data_scope(
         },
         "DataScope",
     )
-    _preflight_expression_depth(raw_scope.get("expression"), 8)
+    _preflight_expression_structure(
+        raw_scope.get("expression"),
+        DATA_SCOPE_EXPRESSION_DEPTH_BUDGET,
+        DATA_SCOPE_EXPRESSION_CONTAINER_BUDGET,
+    )
     scope = copy.deepcopy(raw_scope)
     if not isinstance(scope["scope_id"], str) or ID.fullmatch(scope["scope_id"]) is None:
         raise _invalid("DataScope scope_id is invalid")
@@ -672,9 +705,7 @@ def _runtime_value(value: Any, declared_type: str, label: str) -> Any:
             raise _invalid(f"{label} is not a bounded STRING")
         return value
     if declared_type == "NUMBER":
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-            raise _invalid(f"{label} is not a finite NUMBER")
-        return value
+        return _safe_json_number(value, label)
     if declared_type == "BOOLEAN":
         if not isinstance(value, bool):
             raise _invalid(f"{label} is not a BOOLEAN")
