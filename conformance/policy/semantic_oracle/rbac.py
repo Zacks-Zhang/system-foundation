@@ -229,7 +229,6 @@ def _normalize_role(
     ]
     if len({item["permission_id"] for item in normalized_permissions}) != len(normalized_permissions):
         raise _fail("RoleDefinition contains a duplicate permission_id")
-    normalized_permissions.sort(key=canonical_bytes)
     not_before, expires_at = _validate_interval(
         role["not_before"], role["expires_at"], "RoleDefinition"
     )
@@ -397,27 +396,27 @@ def compile_rbac(
 
     rules: list[dict[str, Any]] = []
     for binding in bindings:
-        binding_effective = _effective(
-            evaluated_at, binding["not_before"], binding["expires_at"]
-        )
-        if binding["state"] != "ACTIVE" or not binding_effective:
-            continue
         role = role_index.get(binding["role_id"])
         if role is None:
-            raise _fail("an enabled RoleBinding references a missing RoleDefinition")
+            raise _fail("RoleBinding references a missing RoleDefinition")
         if (
             role["scope"] != binding["scope"]
             or role["role_revision"] != binding["role_definition_revision"]
         ):
-            raise _fail("an enabled RoleBinding has a RoleDefinition revision mismatch")
+            raise _fail("RoleBinding has a RoleDefinition relationship mismatch")
         role_start = _nullable_time(role["not_before"], "RoleDefinition.not_before")
         role_end = _nullable_time(role["expires_at"], "RoleDefinition.expires_at")
         binding_start = _nullable_time(binding["not_before"], "RoleBinding.not_before")
         binding_end = _nullable_time(binding["expires_at"], "RoleBinding.expires_at")
         if role_start is not None and (binding_start is None or binding_start < role_start):
-            raise _fail("an enabled RoleBinding starts before its RoleDefinition")
+            raise _fail("RoleBinding starts before its RoleDefinition")
         if role_end is not None and (binding_end is None or binding_end > role_end):
-            raise _fail("an enabled RoleBinding ends after its RoleDefinition")
+            raise _fail("RoleBinding ends after its RoleDefinition")
+        binding_effective = _effective(
+            evaluated_at, binding["not_before"], binding["expires_at"]
+        )
+        if binding["state"] != "ACTIVE" or not binding_effective:
+            continue
         if (
             role["state"] != "ACTIVE"
             or not _effective(evaluated_at, role["not_before"], role["expires_at"])

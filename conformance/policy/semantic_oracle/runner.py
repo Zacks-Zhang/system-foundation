@@ -14,7 +14,7 @@ from .reference import FeatureCatalog, ReferenceResult, evaluate, load_feature_c
 
 
 HERE = Path(__file__).resolve().parent
-FROZEN_MATRIX_SHA256 = "sha256:30662547efd16f595402ba7529d9a8073c55886f7e2dbf71716d96c3ca6b40c8"
+FROZEN_MATRIX_SHA256 = "sha256:ddcc31cdcf132a2aaa6c60444879e49d5e96bf8e55b581184770dbadd491693c"
 
 
 class RunFailure(RuntimeError):

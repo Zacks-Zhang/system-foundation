@@ -7,7 +7,7 @@
   },
   "cases": {
     "path": "cases.json",
-    "sha256": "sha256:f95e394070ffe988fb427f9790e43d0683044ad8f89e0ba9dd3264657bbb96e9"
+    "sha256": "sha256:fd0f96e4856c3151e3d788252e81c0da393c3f32070777d4dc91cb6fab5ac43b"
   },
   "matrices": [
     {
@@ -132,7 +132,25 @@
         "rbac.compile.cross-scope-binding",
         "rbac.compile.condition-actor-source",
         "rbac.compile.condition-delegation-source",
-        "rbac.compile.condition-time-before"
+        "rbac.compile.condition-time-before",
+        "rbac.compile.reject.disabled-missing-role",
+        "rbac.compile.reject.disabled-revision-drift",
+        "rbac.compile.reject.disabled-cross-scope",
+        "rbac.compile.reject.disabled-outside-role-validity",
+        "rbac.compile.reject.revoked-missing-role",
+        "rbac.compile.reject.revoked-revision-drift",
+        "rbac.compile.reject.revoked-cross-scope",
+        "rbac.compile.reject.revoked-outside-role-validity",
+        "rbac.compile.reject.expired-missing-role",
+        "rbac.compile.reject.expired-revision-drift",
+        "rbac.compile.reject.expired-cross-scope",
+        "rbac.compile.reject.expired-outside-role-validity",
+        "rbac.compile.reject.future-missing-role",
+        "rbac.compile.reject.future-revision-drift",
+        "rbac.compile.reject.future-cross-scope",
+        "rbac.compile.reject.future-outside-role-validity",
+        "rbac.compile.permission-order-original",
+        "rbac.compile.permission-order-reversed"
       ]
     }
   ]

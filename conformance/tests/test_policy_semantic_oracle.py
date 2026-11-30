@@ -158,9 +158,6 @@ def normalize_rbac_input(payload: dict) -> dict:
                 permission["field_projection"]["fields"] = _canonical_order(
                     permission["field_projection"]["fields"]
                 )
-        role["permissions"] = sorted(
-            role["permissions"], key=rfc8785.dumps
-        )
     normalized["role_definitions"] = sorted(
         normalized["role_definitions"], key=rfc8785.dumps
     )
@@ -184,10 +181,10 @@ def test_case_and_matrix_schemas_are_closed_and_current() -> None:
     case_validator = Draft202012Validator(load_json(CASE_SCHEMA_PATH))
     case_validator.validate(cases)
     Draft202012Validator(load_json(MATRIX_SCHEMA_PATH)).validate(matrix)
-    assert len(cases["cases"]) == 73
-    assert sum(case["expected"]["accepted"] for case in cases["cases"]) == 26
-    assert sum(not case["expected"]["accepted"] for case in cases["cases"]) == 47
-    assert len({case["input_sha256"] for case in cases["cases"]}) == 73
+    assert len(cases["cases"]) == 91
+    assert sum(case["expected"]["accepted"] for case in cases["cases"]) == 28
+    assert sum(not case["expected"]["accepted"] for case in cases["cases"]) == 63
+    assert len({case["input_sha256"] for case in cases["cases"]}) == 91
     for case in cases["cases"]:
         assert case["result_kind"] == RESULT_KINDS[case["operation"]]
     assert set(load_json(CASE_SCHEMA_PATH)["$defs"]["case"]["properties"]["result_kind"]["enum"]) == {
@@ -215,14 +212,14 @@ def test_semantic_oracle_runner_executes_every_case_without_side_effects() -> No
     report = run_fixture(CASE_PATH, MATRIX_PATH)
     assert report == {
         "status": "PASS",
-        "cases": 73,
-        "accepted": 26,
-        "rejected": 47,
+        "cases": 91,
+        "accepted": 28,
+        "rejected": 63,
         "by_family": {
             "policy_scope": {"accepted": 4, "rejected": 3, "total": 7},
             "policy_expr": {"accepted": 6, "rejected": 19, "total": 25},
             "data_scope": {"accepted": 6, "rejected": 13, "total": 19},
-            "rbac_compilation": {"accepted": 10, "rejected": 12, "total": 22},
+            "rbac_compilation": {"accepted": 12, "rejected": 28, "total": 40},
         },
         "side_effect_count": 0,
         "feature_catalog": {
@@ -994,7 +991,7 @@ def test_rbac_accepted_projection_recomputes_every_digest_and_source() -> None:
         for case in cases["cases"]
         if case["operation"] == "rbac_compile" and case["expected"]["accepted"]
     ]
-    assert len(rbac_cases) == 10
+    assert len(rbac_cases) == 12
     for case in rbac_cases:
         payload, projection = rbac_projection(case)
         fragment = projection["fragment"]
@@ -1220,6 +1217,161 @@ def test_rbac_cardinality_stability_and_inactive_input_effects() -> None:
     )
 
 
+def test_rbac_inactive_binding_relationships_are_validated_before_filtering() -> None:
+    cases, _ = fresh_documents()
+    defects = {
+        "missing-role": "OBJECT_RELATION_MUTATION",
+        "revision-drift": "OBJECT_RELATION_MUTATION",
+        "cross-scope": "OBJECT_RELATION_MUTATION",
+        "outside-role-validity": "BUDGET_BOUNDARY",
+    }
+    expected_ids = {
+        f"rbac.compile.reject.{state}-{defect}"
+        for state in ("disabled", "revoked", "expired", "future")
+        for defect in defects
+    }
+    actual_ids = {
+        case["case_id"]
+        for case in cases["cases"]
+        if case["case_id"].startswith("rbac.compile.reject.")
+    }
+    assert actual_ids == expected_ids
+    for case_id in sorted(expected_ids):
+        case = case_by_id(cases, case_id)
+        assert case["expected"]["accepted"] is False
+        result = evaluate_case(case)
+        assert result.accepted is False
+        assert result.error_code == "invalid_request"
+        assert result.canonical is None and result.digest is None
+        assert result.side_effect_count == 0
+
+
+def test_rbac_valid_inactive_or_not_effective_bindings_produce_no_rules() -> None:
+    scope = {
+        "scope_type": "TENANT",
+        "tenant_id": "acme",
+        "caller_id": None,
+        "scope_key": "tenant:acme",
+    }
+    permission = {
+        "permission_id": "read-orders",
+        "actions": ["urn:omni:action:foundation:read"],
+        "resource_types": ["urn:omni:resource:foundation:order"],
+        "conditions": None,
+        "data_scope": None,
+        "field_projection": None,
+    }
+    states = {
+        "DISABLED": ("2026-01-01T00:00:00.000Z", "2026-12-15T00:00:00.000Z"),
+        "REVOKED": ("2026-01-01T00:00:00.000Z", "2026-12-15T00:00:00.000Z"),
+        "expired": ("2026-01-01T00:00:00.000Z", "2026-11-01T00:00:00.000Z"),
+        "future": ("2026-12-01T00:00:00.000Z", "2026-12-15T00:00:00.000Z"),
+    }
+    for label, (not_before, expires_at) in states.items():
+        state = label if label in {"DISABLED", "REVOKED"} else "ACTIVE"
+        payload = {
+            "scope": deepcopy(scope),
+            "policy_revision": "9",
+            "evaluated_at": "2026-11-30T10:00:00.000Z",
+            "role_definitions": [
+                {
+                    "role_id": "relation-reader",
+                    "role_revision": "3",
+                    "scope": deepcopy(scope),
+                    "state": "ACTIVE",
+                    "permissions": [deepcopy(permission)],
+                    "not_before": "2026-01-01T00:00:00.000Z",
+                    "expires_at": "2026-12-15T00:00:00.000Z",
+                }
+            ],
+            "role_bindings": [
+                {
+                    "role_binding_id": "relation-binding",
+                    "role_binding_revision": "4",
+                    "role_id": "relation-reader",
+                    "role_definition_revision": "3",
+                    "scope": deepcopy(scope),
+                    "state": state,
+                    "principal_selector": {"kind": "USER_ID", "value": "user-1"},
+                    "not_before": not_before,
+                    "expires_at": expires_at,
+                }
+            ],
+        }
+        result = evaluate("rbac_compile", payload)
+        assert result.accepted is True, label
+        assert result.material["fragment"]["rules"] == []
+        normalized = normalize_rbac_input(payload)
+        assert result.material["rbac_input_digest"] == independent_domain_digest(
+            INDEPENDENT_RBAC_DOMAINS["input"],
+            [
+                {
+                    "scope": normalized["scope"],
+                    "role_definitions": normalized["role_definitions"],
+                    "role_bindings": normalized["role_bindings"],
+                }
+            ],
+        )
+
+    cases, _ = fresh_documents()
+    fixture = case_by_id(cases, "rbac.compile.disabled-revoked-inactive")
+    fixture_payload = json.loads(decode_base64(fixture["input_base64"]))
+    revoked_binding = next(
+        binding
+        for binding in fixture_payload["role_bindings"]
+        if binding["role_binding_id"] == "revoked-binding"
+    )
+    revoked_role = next(
+        role
+        for role in fixture_payload["role_definitions"]
+        if role["role_id"] == revoked_binding["role_id"]
+    )
+    assert revoked_binding["state"] == "REVOKED"
+    assert revoked_role["state"] == "REVOKED"
+    assert revoked_role["role_revision"] == revoked_binding["role_definition_revision"]
+
+
+def test_rbac_permission_declaration_order_changes_digests_but_not_rule_order() -> None:
+    cases, _ = fresh_documents()
+    original_case = case_by_id(cases, "rbac.compile.permission-order-original")
+    reversed_case = case_by_id(cases, "rbac.compile.permission-order-reversed")
+    assert original_case["input_sha256"] != reversed_case["input_sha256"]
+    original_payload, original_projection = rbac_projection(original_case)
+    reversed_payload, reversed_projection = rbac_projection(reversed_case)
+    original_permissions = original_payload["role_definitions"][0]["permissions"]
+    reversed_permissions = reversed_payload["role_definitions"][0]["permissions"]
+    assert [item["permission_id"] for item in original_permissions] == [
+        "edit-document",
+        "read-document",
+    ]
+    assert [item["permission_id"] for item in reversed_permissions] == [
+        "read-document",
+        "edit-document",
+    ]
+    assert normalize_rbac_input(original_payload)["role_definitions"][0]["permissions"] == original_permissions
+    assert normalize_rbac_input(reversed_payload)["role_definitions"][0]["permissions"] == reversed_permissions
+
+    original_rules = original_projection["fragment"]["rules"]
+    reversed_rules = reversed_projection["fragment"]["rules"]
+    assert original_rules == sorted(original_rules, key=rfc8785.dumps)
+    assert reversed_rules == sorted(reversed_rules, key=rfc8785.dumps)
+    original_sources = {
+        rule["source_permission_id"]: rule["source_digest"] for rule in original_rules
+    }
+    reversed_sources = {
+        rule["source_permission_id"]: rule["source_digest"] for rule in reversed_rules
+    }
+    assert set(original_sources) == {"edit-document", "read-document"}
+    assert set(reversed_sources) == set(original_sources)
+    assert all(
+        original_sources[permission_id] != reversed_sources[permission_id]
+        for permission_id in original_sources
+    )
+    assert original_projection["rbac_input_digest"] != reversed_projection["rbac_input_digest"]
+    assert original_case["expected"]["digest"] != reversed_case["expected"]["digest"]
+    assert original_case["expected"]["canonical_base64"] != reversed_case["expected"]["canonical_base64"]
+
+
 def test_rbac_rejections_are_closed_without_outputs_or_effects() -> None:
     cases, _ = fresh_documents()
     rejected = [
@@ -1227,7 +1379,7 @@ def test_rbac_rejections_are_closed_without_outputs_or_effects() -> None:
         for case in cases["cases"]
         if case["operation"] == "rbac_compile" and not case["expected"]["accepted"]
     ]
-    assert len(rejected) == 12
+    assert len(rejected) == 28
     for case in rejected:
         result = evaluate_case(case)
         assert result.accepted is False
