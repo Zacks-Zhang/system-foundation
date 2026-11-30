@@ -649,6 +649,54 @@
       ],
       "coverage": "ACCEPTED_CONTROL",
       "zero_side_effects": true
+    },
+    {
+      "case_id": "data-scope.validate.embedded-digest-tamper",
+      "operation": "data_scope_validate",
+      "result_kind": "DATA_SCOPE_VALUE",
+      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6ImludmFsaWQtdmFsaWRhdGUtZGlnZXN0IiwicmVzb3VyY2VfdHlwZSI6InVybjpvbW5pOnJlc291cmNlOm9tbmkuZm91bmRhdGlvbjpvcmRlciIsImV4cHJlc3Npb24iOnsib3AiOiJFUSIsImFyZ3MiOlt7ImtpbmQiOiJBVFRSIiwic291cmNlIjoiUkVTT1VSQ0VfSU5TVEFOQ0UiLCJuYW1lIjoiZGlnZXN0In0seyJraW5kIjoiTElURVJBTCIsInR5cGUiOiJTVFJJTkciLCJ2YWx1ZSI6InNoYTI1NjoyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyIn1dfSwicmVxdWlyZWRfZmVhdHVyZXMiOlsicmVzb3VyY2UtaW5zdGFuY2UtZGlnZXN0LXYxIl0sImF0dHJpYnV0ZV9zY2hlbWFfZGlnZXN0Ijoic2hhMjU2OjYzMTY4ZmIwZTRiMGRjZTdjYzY2Mzc5ZWRhYWQ5Y2MyMDdiYjU3NmI3ZmQxNjQ0ODI2ODA2MjQ0OTg1NmI1MWUiLCJwb2xpY3lfcmV2aXNpb24iOiI3Iiwic2NvcGVfZGlnZXN0Ijoic2hhMjU2OmUwMzVhY2MyMjY3NGNjMDdjMjAxNjg4OGI1OTYyNmJhNjk1YWRkODg1MDhjMGJhMGY5OWY0NmRiZDRjY2U5MDAifSwicmVzb3VyY2VfYXR0cmlidXRlX3R5cGVzIjp7fX0=",
+      "input_sha256": "sha256:8bfeeeb25477a87cb5ddcd58c1b38a358f2b13524c2ed91ec8c9c4d112099e5d",
+      "expected": {
+        "accepted": false,
+        "canonical_base64": null,
+        "digest": null,
+        "error_code": "integrity_error",
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.data_scope"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.round2.F01",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle-round2:F01"
+      ],
+      "coverage": "SINGLE_FIELD_MUTATION",
+      "zero_side_effects": true
+    },
+    {
+      "case_id": "data-scope.digest.embedded-digest-tamper",
+      "operation": "data_scope_digest",
+      "result_kind": "DATA_SCOPE_DIGEST",
+      "input_base64": "eyJ2YWx1ZSI6eyJzY29wZV9pZCI6ImludmFsaWQtZGlnZXN0LWRpZ2VzdCIsInJlc291cmNlX3R5cGUiOiJ1cm46b21uaTpyZXNvdXJjZTpvbW5pLmZvdW5kYXRpb246b3JkZXIiLCJleHByZXNzaW9uIjp7Im9wIjoiRVEiLCJhcmdzIjpbeyJraW5kIjoiQVRUUiIsInNvdXJjZSI6IlJFU09VUkNFX0lOU1RBTkNFIiwibmFtZSI6ImRpZ2VzdCJ9LHsia2luZCI6IkxJVEVSQUwiLCJ0eXBlIjoiU1RSSU5HIiwidmFsdWUiOiJzaGEyNTY6MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMiJ9XX0sInJlcXVpcmVkX2ZlYXR1cmVzIjpbInJlc291cmNlLWluc3RhbmNlLWRpZ2VzdC12MSJdLCJhdHRyaWJ1dGVfc2NoZW1hX2RpZ2VzdCI6InNoYTI1Njo2MzE2OGZiMGU0YjBkY2U3Y2M2NjM3OWVkYWFkOWNjMjA3YmI1NzZiN2ZkMTY0NDgyNjgwNjI0NDk4NTZiNTFlIiwicG9saWN5X3JldmlzaW9uIjoiNyIsInNjb3BlX2RpZ2VzdCI6InNoYTI1Njo2ZTM4M2E4ODcwZDQ1YTc1ZDEyZWU4NzI5NjI2MzRmNjdiOWU1ZmUxNzg5YjgyYWJiODczNGFiMDNiM2E4ZTAwIn0sInJlc291cmNlX2F0dHJpYnV0ZV90eXBlcyI6e319",
+      "input_sha256": "sha256:3ed618676ee899a171ad6fe49b342839618ab94050a67c46ff9e491fa4006c22",
+      "expected": {
+        "accepted": false,
+        "canonical_base64": null,
+        "digest": null,
+        "error_code": "integrity_error",
+        "side_effects": []
+      },
+      "matrix_refs": [
+        "matrix.data_scope"
+      ],
+      "source_refs": [
+        "brief:S05-SEM-01.round2.F01",
+        "github:Zacks-Zhang/system-foundation#4",
+        "review:s05-semantic-oracle-round2:F01"
+      ],
+      "coverage": "SINGLE_FIELD_MUTATION",
+      "zero_side_effects": true
     }
   ]
 }

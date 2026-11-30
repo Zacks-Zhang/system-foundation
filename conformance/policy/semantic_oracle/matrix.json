@@ -3,11 +3,11 @@
   "source_id": "s05.semantic-oracle.matrix.v1",
   "case_schema": {
     "path": "case.schema.json",
-    "sha256": "sha256:241470a0a9496f47506ef6cdbb45c08b822e3d40c28f74f9cfc909add9ceaf6c"
+    "sha256": "sha256:85c26deb48ec02d33a130754733be6729011e5f38ea4ce9b31987d8b226a0801"
   },
   "cases": {
     "path": "cases.json",
-    "sha256": "sha256:24a76c81dec4a7a8b888dd482369223253819500b1e1cef12c8e822695bde3a6"
+    "sha256": "sha256:9db4a378518427f33953e934ba01a1d7850608dd02eb46b96545b9e5bb1620e6"
   },
   "matrices": [
     {
@@ -73,7 +73,9 @@
         "data-scope.validate.fanout-plus-one",
         "data-scope.validate.string-set-noncanonical-input",
         "data-scope.validate.string-set-canonical-permutation",
-        "data-scope.compile.accepted-plan"
+        "data-scope.compile.accepted-plan",
+        "data-scope.validate.embedded-digest-tamper",
+        "data-scope.digest.embedded-digest-tamper"
       ]
     }
   ]

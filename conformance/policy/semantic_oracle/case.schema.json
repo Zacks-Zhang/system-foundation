@@ -81,11 +81,7 @@
             "POLICY_EXPR",
             "DATA_SCOPE_VALUE",
             "DATA_SCOPE_DIGEST",
-            "DATA_SCOPE_PLAN",
-            "RELATION",
-            "RBAC",
-            "BUNDLE",
-            "DECISION"
+            "DATA_SCOPE_PLAN"
           ]
         },
         "input_base64": {"type": "string", "minLength": 4},

@@ -33,7 +33,6 @@ OPERATION_RESULT_KINDS = {
     "data_scope_digest": "DATA_SCOPE_DIGEST",
     "data_scope_compile": "DATA_SCOPE_PLAN",
 }
-FUTURE_RESULT_KINDS = frozenset({"RELATION", "RBAC", "BUNDLE", "DECISION"})
 ERROR_CODES = frozenset({"invalid_request", "integrity_error"})
 
 

@@ -435,14 +435,33 @@ def validate_policy_expr(
     return normalized
 
 
-def resource_attribute_names(expression: dict[str, Any]) -> set[str]:
+def resource_attribute_names(expression: Any) -> set[str]:
     names: set[str] = set()
-    for operand in expression["args"]:
-        if set(operand) == {"op", "args"}:
+    if not isinstance(expression, dict):
+        return names
+    if expression.get("kind") == "ATTR" and expression.get("source") == "RESOURCE_ATTRIBUTE":
+        name = expression.get("name")
+        if isinstance(name, str):
+            names.add(name)
+        return names
+    args = expression.get("args")
+    if isinstance(args, list):
+        for operand in args:
             names.update(resource_attribute_names(operand))
-        elif operand.get("kind") == "ATTR" and operand.get("source") == "RESOURCE_ATTRIBUTE":
-            names.add(operand["name"])
     return names
+
+
+def require_exact_attribute_mapping(
+    expression: dict[str, Any],
+    resource_attribute_types: Mapping[str, str],
+) -> set[str]:
+    referenced = resource_attribute_names(expression)
+    if set(resource_attribute_types) != referenced:
+        raise _invalid(
+            "resource_attribute_types must exactly match the attributes used by the expression",
+            "integrity_error",
+        )
+    return referenced
 
 
 def derive_feature_trace(expression: dict[str, Any], catalog: FeatureCatalog) -> FeatureDerivation:
@@ -497,6 +516,7 @@ def validate_data_scope(
     feature_catalog: FeatureCatalog | None = None,
 ) -> dict[str, Any]:
     catalog = feature_catalog or load_feature_catalog()
+    attribute_types = _resource_attribute_types(resource_attribute_types or {})
     scope = copy.deepcopy(
         _object(
             value,
@@ -516,11 +536,17 @@ def validate_data_scope(
         raise _invalid("DataScope scope_id is invalid")
     if not isinstance(scope["resource_type"], str) or RESOURCE_TYPE.fullmatch(scope["resource_type"]) is None:
         raise _invalid("DataScope resource_type is invalid")
+    if not resource_attribute_names(scope["expression"]).issubset(attribute_types):
+        raise _invalid(
+            "resource_attribute_types omits an attribute used by the expression",
+            "integrity_error",
+        )
     scope["expression"] = validate_policy_expr(
         scope["expression"],
-        resource_attribute_types=resource_attribute_types or {},
+        resource_attribute_types=attribute_types,
         scope_mode=True,
     )
+    require_exact_attribute_mapping(scope["expression"], attribute_types)
     declared_features = _feature_list(scope["required_features"], "required_features", catalog)
     expected_features = derived_features(scope["expression"], catalog)
     if set(declared_features) != expected_features:
@@ -574,12 +600,7 @@ def compile_data_scope(
         resource_attribute_types=attribute_types,
         feature_catalog=catalog,
     )
-    referenced_attributes = resource_attribute_names(scope["expression"])
-    if set(attribute_types) != referenced_attributes:
-        raise _invalid(
-            "resource_attribute_types must exactly match the attributes used by the expression",
-            "integrity_error",
-        )
+    referenced_attributes = require_exact_attribute_mapping(scope["expression"], attribute_types)
     if scope["resource_type"] != payload["expected_resource_type"]:
         raise _invalid("DataScope resource_type differs from the target action")
     if scope["policy_revision"] != payload["expected_policy_revision"]:

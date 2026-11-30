@@ -28,7 +28,6 @@ from policy.semantic_oracle.reference import (
     POLICY_EXPR_MAX_INSTRUCTIONS,
     POLICY_EXPR_DOMAIN,
     POLICY_SCOPE_DOMAIN,
-    compile_data_scope,
     derive_feature_trace,
     evaluate,
     evaluate_data_scope,
@@ -83,15 +82,19 @@ def test_case_and_matrix_schemas_are_closed_and_current() -> None:
     case_validator = Draft202012Validator(load_json(CASE_SCHEMA_PATH))
     case_validator.validate(cases)
     Draft202012Validator(load_json(MATRIX_SCHEMA_PATH)).validate(matrix)
-    assert len(cases["cases"]) == 27
+    assert len(cases["cases"]) == 29
     assert sum(case["expected"]["accepted"] for case in cases["cases"]) == 13
-    assert sum(not case["expected"]["accepted"] for case in cases["cases"]) == 14
-    assert len({case["input_sha256"] for case in cases["cases"]}) == 27
+    assert sum(not case["expected"]["accepted"] for case in cases["cases"]) == 16
+    assert len({case["input_sha256"] for case in cases["cases"]}) == 29
     for case in cases["cases"]:
         assert case["result_kind"] == RESULT_KINDS[case["operation"]]
-    assert {"RELATION", "RBAC", "BUNDLE", "DECISION"}.issubset(
-        set(load_json(CASE_SCHEMA_PATH)["$defs"]["case"]["properties"]["result_kind"]["enum"])
-    )
+    assert set(load_json(CASE_SCHEMA_PATH)["$defs"]["case"]["properties"]["result_kind"]["enum"]) == {
+        "POLICY_SCOPE",
+        "POLICY_EXPR",
+        "DATA_SCOPE_VALUE",
+        "DATA_SCOPE_DIGEST",
+        "DATA_SCOPE_PLAN",
+    }
     wrong_discriminant = deepcopy(cases)
     wrong_discriminant["cases"][0]["result_kind"] = "RBAC"
     assert not case_validator.is_valid(wrong_discriminant)
@@ -109,13 +112,13 @@ def test_semantic_oracle_runner_executes_every_case_without_side_effects() -> No
     report = run_fixture(CASE_PATH, MATRIX_PATH)
     assert report == {
         "status": "PASS",
-        "cases": 27,
+        "cases": 29,
         "accepted": 13,
-        "rejected": 14,
+        "rejected": 16,
         "by_family": {
             "policy_scope": {"accepted": 4, "rejected": 2, "total": 6},
             "policy_expr": {"accepted": 4, "rejected": 6, "total": 10},
-            "data_scope": {"accepted": 5, "rejected": 6, "total": 11},
+            "data_scope": {"accepted": 5, "rejected": 8, "total": 13},
         },
         "side_effect_count": 0,
         "feature_catalog": {
@@ -168,6 +171,30 @@ def test_data_scope_digest_operation_returns_the_embedded_scope_digest() -> None
     assert validate_case["input_sha256"] != digest_case["input_sha256"]
     assert digested.digest == digested.material["scope_digest"]
     assert validated.digest == validated.material["scope_digest"]
+
+
+@pytest.mark.parametrize(
+    "case_id",
+    [
+        "data-scope.validate.embedded-digest-tamper",
+        "data-scope.digest.embedded-digest-tamper",
+    ],
+)
+def test_committed_embedded_digest_tamper_fixtures_reject_with_empty_output(case_id) -> None:
+    cases, _ = fresh_documents()
+    case = case_by_id(cases, case_id)
+    result = evaluate_case(case)
+    assert case["expected"]["accepted"] is False
+    assert case["expected"]["error_code"] == "integrity_error"
+    assert case["expected"]["canonical_base64"] is None
+    assert case["expected"]["digest"] is None
+    assert case["expected"]["side_effects"] == []
+    assert result.accepted is False
+    assert result.error_code == "integrity_error"
+    assert result.canonical is None
+    assert result.digest is None
+    assert result.material is None
+    assert result.side_effect_count == 0
 
 
 def test_string_set_orders_by_complete_element_jcs_bytes_and_preserves_balance() -> None:
@@ -302,7 +329,7 @@ def test_feature_catalog_is_dynamic_and_derivation_tracks_sources_and_operators(
     assert rejected.error_code == "invalid_request"
 
 
-def test_data_scope_compile_mapping_is_exactly_the_referenced_wire_attributes(tmp_path) -> None:
+def test_all_data_scope_entrypoints_require_exact_referenced_attribute_mapping(tmp_path) -> None:
     catalog_document = load_json(DEFAULT_CATALOG)
     catalog_document["features"].append("resource-attributes-v1")
     catalog_path = tmp_path / "catalog.json"
@@ -326,23 +353,42 @@ def test_data_scope_compile_mapping_is_exactly_the_referenced_wire_attributes(tm
         "policy_revision": "7",
     }
     scope = {**body, "scope_digest": domain_digest(DATA_SCOPE_DOMAIN, body)}
-    payload = {
+    validate_payload = {
         "value": scope,
         "resource_attribute_types": {"owner_id": "STRING"},
+    }
+    compile_payload = {
+        **validate_payload,
         "field_mapping": {"digest": mapping_digest, "fields": {"owner_id": "STRING"}},
         "available_features": ["resource-attributes-v1"],
         "expected_resource_type": body["resource_type"],
         "expected_policy_revision": "7",
         "operations": ["list"],
     }
-    assert compile_data_scope(payload, feature_catalog=catalog)["predicate"] == expression
+    payloads = {
+        "data_scope_validate": validate_payload,
+        "data_scope_digest": validate_payload,
+        "data_scope_compile": compile_payload,
+    }
+    for operation, payload in payloads.items():
+        accepted = evaluate(operation, payload, feature_catalog=catalog)
+        assert accepted.accepted is True, operation
 
-    extra = deepcopy(payload)
-    extra["resource_attribute_types"]["unused_id"] = "STRING"
-    extra["field_mapping"]["fields"]["unused_id"] = "STRING"
-    with pytest.raises(OracleError) as caught:
-        compile_data_scope(extra, feature_catalog=catalog)
-    assert caught.value.code == "integrity_error"
+        extra = deepcopy(payload)
+        extra["resource_attribute_types"]["unused_id"] = "STRING"
+        if operation == "data_scope_compile":
+            extra["field_mapping"]["fields"]["unused_id"] = "STRING"
+        rejected_extra = evaluate(operation, extra, feature_catalog=catalog)
+        assert rejected_extra.error_code == "integrity_error", operation
+        assert rejected_extra.canonical is None and rejected_extra.digest is None
+
+        missing = deepcopy(payload)
+        missing["resource_attribute_types"] = {}
+        if operation == "data_scope_compile":
+            missing["field_mapping"]["fields"] = {}
+        rejected_missing = evaluate(operation, missing, feature_catalog=catalog)
+        assert rejected_missing.error_code == "integrity_error", operation
+        assert rejected_missing.canonical is None and rejected_missing.digest is None
 
 
 def test_policy_and_data_scope_runtime_instruction_and_time_budgets() -> None:
@@ -453,6 +499,21 @@ def test_raw_byte_tampering_fails_the_file_anchor_even_when_input_hash_is_update
     mutated.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     with pytest.raises(FixtureError, match="case document digest"):
         run_fixture(mutated, MATRIX_PATH)
+
+
+def test_case_and_matrix_anchor_cannot_be_rewritten_together(tmp_path) -> None:
+    cases, matrix = fresh_documents()
+    target = cases["cases"][0]
+    raw = decode_base64(target["input_base64"]) + b" "
+    target["input_base64"] = base64.b64encode(raw).decode("ascii")
+    target["input_sha256"] = sha256_bytes(raw)
+    mutated_cases = tmp_path / "cases.json"
+    mutated_cases.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    matrix["cases"]["sha256"] = sha256_bytes(mutated_cases.read_bytes())
+    mutated_matrix = tmp_path / "matrix.json"
+    mutated_matrix.write_text(json.dumps(matrix, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    with pytest.raises(FixtureError, match="source-frozen oracle anchor"):
+        run_fixture(mutated_cases, mutated_matrix)
 
 
 def test_semantic_import_graph_excludes_every_production_package() -> None:
