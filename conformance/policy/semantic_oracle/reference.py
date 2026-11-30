@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import copy
-import json
 import math
 from pathlib import Path
 import re
@@ -12,6 +11,7 @@ from typing import Any, Callable, Iterable, Mapping
 
 from .canonical import canonical_bytes, domain_digest, sha256_bytes
 from .errors import OracleError
+from .jsonio import StrictJsonError, strict_json_loads
 
 
 POLICY_SCOPE_DOMAIN = "omni.foundation.policy-scope.v1"
@@ -138,12 +138,19 @@ def _object(value: Any, fields: set[str], label: str) -> dict[str, Any]:
     return value
 
 
+def _utf8_size(value: str, label: str) -> int:
+    try:
+        return len(value.encode("utf-8"))
+    except UnicodeEncodeError as error:
+        raise _invalid(f"{label} contains an unpaired Unicode surrogate") from error
+
+
 def load_feature_catalog(path: Path | None = None) -> FeatureCatalog:
     catalog_path = (path or DEFAULT_CATALOG).resolve()
     try:
         raw = catalog_path.read_bytes()
-        catalog = json.loads(raw)
-    except (OSError, json.JSONDecodeError) as error:
+        catalog = strict_json_loads(raw)
+    except (OSError, StrictJsonError) as error:
         raise _invalid(f"cannot load authoritative feature catalog: {catalog_path}") from error
     if not isinstance(catalog, dict):
         raise _invalid("authoritative catalog must be an object")
@@ -166,7 +173,7 @@ def load_feature_catalog(path: Path | None = None) -> FeatureCatalog:
 
 
 def _string(value: Any, label: str, *, maximum: int = 2048) -> str:
-    if not isinstance(value, str) or len(value.encode("utf-8")) > maximum:
+    if not isinstance(value, str) or _utf8_size(value, label) > maximum:
         raise _invalid(f"{label} must be a bounded string")
     return value
 
@@ -178,7 +185,11 @@ def _digest(value: Any, label: str) -> str:
 
 
 def _revision(value: Any) -> str:
-    if not isinstance(value, str) or not re.fullmatch(r"0|[1-9][0-9]*", value, re.ASCII):
+    if (
+        not isinstance(value, str)
+        or len(value) > 20
+        or not re.fullmatch(r"0|[1-9][0-9]*", value, re.ASCII)
+    ):
         raise _invalid("policy_revision must be a canonical uint64 string")
     if int(value) > 18446744073709551615:
         raise _invalid("policy_revision exceeds uint64")
@@ -277,8 +288,8 @@ def _literal_type(value: dict[str, Any]) -> str:
     elif literal_type == "STRING_SET":
         if not isinstance(literal, list) or not literal:
             raise _invalid("STRING_SET literal must be a non-empty array")
-        if any(not isinstance(item, str) or len(item.encode("utf-8")) > 2048 for item in literal):
-            raise _invalid("STRING_SET literal elements must be bounded strings")
+        if any(not isinstance(item, str) or _utf8_size(item, "STRING_SET literal") > 2048 for item in literal):
+            raise _invalid("STRING_SET literal elements must be bounded Unicode scalar strings")
         if len(set(literal)) != len(literal):
             raise _invalid("STRING_SET literal must contain unique strings")
     else:
@@ -362,19 +373,38 @@ def _expr_type(
     raise _invalid(f"operator is not supported: {operator}")
 
 
+def _preflight_expression_depth(value: Any, maximum: int) -> None:
+    if not isinstance(value, dict):
+        return
+    stack: list[tuple[Any, int]] = [(value, 1)]
+    while stack:
+        node, depth = stack.pop()
+        if depth > maximum:
+            raise _invalid("PolicyExpr exceeds the nesting-depth budget")
+        if not isinstance(node, dict):
+            continue
+        args = node.get("args")
+        if not isinstance(args, list):
+            continue
+        for operand in args:
+            if isinstance(operand, dict) and set(operand) == {"op", "args"}:
+                stack.append((operand, depth + 1))
+
+
 def validate_policy_expr(
     value: Any,
     *,
     resource_attribute_types: Mapping[str, str] | None = None,
     scope_mode: bool = False,
 ) -> dict[str, Any]:
-    attribute_types = _resource_attribute_types(resource_attribute_types or {})
     allowed_operators = DATA_SCOPE_OPERATORS if scope_mode else POLICY_OPERATORS
     node_budget = 128 if scope_mode else 256
     depth_budget = 8 if scope_mode else 16
     fanout_budget = 32 if scope_mode else 64
     attribute_budget = 32 if scope_mode else 64
     serialized_budget = 32768 if scope_mode else 65536
+    _preflight_expression_depth(value, depth_budget)
+    attribute_types = _resource_attribute_types(resource_attribute_types or {})
 
     class State:
         nodes = 0
@@ -499,13 +529,13 @@ def derived_features(expression: dict[str, Any], catalog: FeatureCatalog) -> set
 def _feature_list(value: Any, label: str, catalog: FeatureCatalog) -> list[str]:
     if not isinstance(value, list):
         raise _invalid(f"{label} must be an array")
-    if len(value) != len(set(value)):
-        raise _invalid(f"{label} must not contain duplicates")
     for feature in value:
         if not isinstance(feature, str) or FEATURE_NAME.fullmatch(feature) is None:
             raise _invalid(f"{label} contains an invalid feature name")
         if feature not in catalog.supported_features:
             raise _invalid(f"{label} contains an unknown feature: {feature}")
+    if len(value) != len(set(value)):
+        raise _invalid(f"{label} must not contain duplicates")
     return sorted(value, key=canonical_bytes)
 
 
@@ -517,21 +547,21 @@ def validate_data_scope(
 ) -> dict[str, Any]:
     catalog = feature_catalog or load_feature_catalog()
     attribute_types = _resource_attribute_types(resource_attribute_types or {})
-    scope = copy.deepcopy(
-        _object(
-            value,
-            {
-                "scope_id",
-                "resource_type",
-                "expression",
-                "required_features",
-                "attribute_schema_digest",
-                "policy_revision",
-                "scope_digest",
-            },
-            "DataScope",
-        )
+    raw_scope = _object(
+        value,
+        {
+            "scope_id",
+            "resource_type",
+            "expression",
+            "required_features",
+            "attribute_schema_digest",
+            "policy_revision",
+            "scope_digest",
+        },
+        "DataScope",
     )
+    _preflight_expression_depth(raw_scope.get("expression"), 8)
+    scope = copy.deepcopy(raw_scope)
     if not isinstance(scope["scope_id"], str) or ID.fullmatch(scope["scope_id"]) is None:
         raise _invalid("DataScope scope_id is invalid")
     if not isinstance(scope["resource_type"], str) or RESOURCE_TYPE.fullmatch(scope["resource_type"]) is None:
@@ -638,7 +668,7 @@ def compile_data_scope(
 
 def _runtime_value(value: Any, declared_type: str, label: str) -> Any:
     if declared_type == "STRING":
-        if not isinstance(value, str) or len(value.encode("utf-8")) > 2048:
+        if not isinstance(value, str) or _utf8_size(value, label) > 2048:
             raise _invalid(f"{label} is not a bounded STRING")
         return value
     if declared_type == "NUMBER":
@@ -656,7 +686,7 @@ def _runtime_value(value: Any, declared_type: str, label: str) -> Any:
         if (
             not isinstance(value, list)
             or not value
-            or any(not isinstance(item, str) or len(item.encode("utf-8")) > 2048 for item in value)
+            or any(not isinstance(item, str) or _utf8_size(item, label) > 2048 for item in value)
             or len(value) != len(set(value))
         ):
             raise _invalid(f"{label} is not a canonical STRING_SET")

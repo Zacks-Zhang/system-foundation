@@ -8,12 +8,13 @@ from typing import Any
 
 from .canonical import decode_base64, encode_base64
 from .errors import FixtureError
+from .jsonio import StrictJsonError, strict_json_loads
 from .loader import load_documents, validate_case_document, validate_matrix_document
-from .reference import FeatureCatalog, evaluate, load_feature_catalog
+from .reference import FeatureCatalog, ReferenceResult, evaluate, load_feature_catalog
 
 
 HERE = Path(__file__).resolve().parent
-FROZEN_MATRIX_SHA256 = "sha256:f988aa924a0dd18c93bfc12f005f6d2f6cf4fa97f78084139780dd39e8a2e004"
+FROZEN_MATRIX_SHA256 = "sha256:cae6b787cf5b6bb017be0d953f4e31fc547578ab624a477fceeaefa60382c8e8"
 
 
 class RunFailure(RuntimeError):
@@ -43,10 +44,16 @@ def run_document(
     by_family: dict[str, dict[str, int]] = {}
     for case in cases["cases"]:
         try:
-            payload = json.loads(decode_base64(case["input_base64"]))
-        except (UnicodeDecodeError, json.JSONDecodeError) as error:
-            raise RunFailure(f"{case['case_id']}: input bytes are not UTF-8 JSON") from error
-        result = evaluate(case["operation"], payload, feature_catalog=catalog)
+            payload = strict_json_loads(decode_base64(case["input_base64"]))
+        except StrictJsonError:
+            result = ReferenceResult(
+                accepted=False,
+                canonical=None,
+                digest=None,
+                error_code="invalid_request",
+            )
+        else:
+            result = evaluate(case["operation"], payload, feature_catalog=catalog)
         actual = _projection(result)
         if actual != case["expected"]:
             fields = sorted(

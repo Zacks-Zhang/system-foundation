@@ -7,7 +7,7 @@
   },
   "cases": {
     "path": "cases.json",
-    "sha256": "sha256:9db4a378518427f33953e934ba01a1d7850608dd02eb46b96545b9e5bb1620e6"
+    "sha256": "sha256:cd78ac3db3ead0b8a7ae4b46e0354fd1df2478d1364662d58be7077b6f3a687d"
   },
   "matrices": [
     {
@@ -26,7 +26,8 @@
         "scope.tenant.scope-key-mutation",
         "scope.caller.cross-scope-mapping",
         "scope.caller.accepted-control",
-        "scope.caller.key-permutation"
+        "scope.caller.key-permutation",
+        "scope.duplicate-member.rejected"
       ]
     },
     {
@@ -49,7 +50,9 @@
         "expr.resource-attribute.max-name",
         "expr.resource-attribute.hyphen-mutation",
         "expr.resource-attribute.dot-mutation",
-        "expr.resource-attribute.over-boundary"
+        "expr.resource-attribute.over-boundary",
+        "expr.string.unpaired-surrogate.rejected",
+        "expr.string-set.unpaired-surrogate.rejected"
       ]
     },
     {
@@ -75,7 +78,10 @@
         "data-scope.validate.string-set-canonical-permutation",
         "data-scope.compile.accepted-plan",
         "data-scope.validate.embedded-digest-tamper",
-        "data-scope.digest.embedded-digest-tamper"
+        "data-scope.digest.embedded-digest-tamper",
+        "data-scope.required-features-container.rejected",
+        "data-scope.expression-depth.rejected",
+        "data-scope.revision-over-boundary.rejected"
       ]
     }
   ]

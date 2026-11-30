@@ -17,7 +17,8 @@ import rfc8785
 
 from policy.semantic_oracle.canonical import decode_base64, domain_digest, sha256_bytes
 from policy.semantic_oracle.errors import FixtureError, OracleError
-from policy.semantic_oracle.loader import load_documents
+from policy.semantic_oracle.jsonio import StrictJsonError, strict_json_loads
+from policy.semantic_oracle.loader import load_documents, load_json as load_fixture_json
 from policy.semantic_oracle.reference import (
     DATA_SCOPE_MAX_INSTRUCTIONS,
     DATA_SCOPE_DOMAIN,
@@ -34,7 +35,7 @@ from policy.semantic_oracle.reference import (
     evaluate_policy_expr,
     load_feature_catalog,
 )
-from policy.semantic_oracle.runner import run_document, run_fixture
+from policy.semantic_oracle.runner import RunFailure, run_document, run_fixture
 
 
 REPOSITORY = Path(__file__).resolve().parents[2]
@@ -72,7 +73,7 @@ def case_by_id(document: dict, case_id: str) -> dict:
 
 
 def evaluate_case(case: dict):
-    payload = json.loads(decode_base64(case["input_base64"]))
+    payload = strict_json_loads(decode_base64(case["input_base64"]))
     return evaluate(case["operation"], payload)
 
 
@@ -82,10 +83,10 @@ def test_case_and_matrix_schemas_are_closed_and_current() -> None:
     case_validator = Draft202012Validator(load_json(CASE_SCHEMA_PATH))
     case_validator.validate(cases)
     Draft202012Validator(load_json(MATRIX_SCHEMA_PATH)).validate(matrix)
-    assert len(cases["cases"]) == 29
+    assert len(cases["cases"]) == 35
     assert sum(case["expected"]["accepted"] for case in cases["cases"]) == 13
-    assert sum(not case["expected"]["accepted"] for case in cases["cases"]) == 16
-    assert len({case["input_sha256"] for case in cases["cases"]}) == 29
+    assert sum(not case["expected"]["accepted"] for case in cases["cases"]) == 22
+    assert len({case["input_sha256"] for case in cases["cases"]}) == 35
     for case in cases["cases"]:
         assert case["result_kind"] == RESULT_KINDS[case["operation"]]
     assert set(load_json(CASE_SCHEMA_PATH)["$defs"]["case"]["properties"]["result_kind"]["enum"]) == {
@@ -112,13 +113,13 @@ def test_semantic_oracle_runner_executes_every_case_without_side_effects() -> No
     report = run_fixture(CASE_PATH, MATRIX_PATH)
     assert report == {
         "status": "PASS",
-        "cases": 29,
+        "cases": 35,
         "accepted": 13,
-        "rejected": 16,
+        "rejected": 22,
         "by_family": {
-            "policy_scope": {"accepted": 4, "rejected": 2, "total": 6},
-            "policy_expr": {"accepted": 4, "rejected": 6, "total": 10},
-            "data_scope": {"accepted": 5, "rejected": 8, "total": 13},
+            "policy_scope": {"accepted": 4, "rejected": 3, "total": 7},
+            "policy_expr": {"accepted": 4, "rejected": 8, "total": 12},
+            "data_scope": {"accepted": 5, "rejected": 11, "total": 16},
         },
         "side_effect_count": 0,
         "feature_catalog": {
@@ -191,6 +192,81 @@ def test_committed_embedded_digest_tamper_fixtures_reject_with_empty_output(case
     assert case["expected"]["side_effects"] == []
     assert result.accepted is False
     assert result.error_code == "integrity_error"
+    assert result.canonical is None
+    assert result.digest is None
+    assert result.material is None
+    assert result.side_effect_count == 0
+
+
+def test_duplicate_json_members_fail_before_last_wins_typed_construction() -> None:
+    cases, _ = fresh_documents()
+    case = case_by_id(cases, "scope.duplicate-member.rejected")
+    raw = decode_base64(case["input_base64"])
+    with pytest.raises(StrictJsonError, match="duplicate JSON object member: scope_type"):
+        strict_json_loads(raw)
+
+    last_wins = json.loads(raw)
+    assert evaluate("policy_scope_validate", last_wins).accepted is True
+    assert case["expected"] == {
+        "accepted": False,
+        "canonical_base64": None,
+        "digest": None,
+        "error_code": "invalid_request",
+        "side_effects": [],
+    }
+    assert run_fixture(CASE_PATH, MATRIX_PATH)["status"] == "PASS"
+
+
+def test_duplicate_json_member_cannot_be_disguised_as_accepted() -> None:
+    cases, matrix = fresh_documents()
+    duplicate = case_by_id(cases, "scope.duplicate-member.rejected")
+    target = case_by_id(cases, "scope.global.accepted")
+    target["input_base64"] = duplicate["input_base64"]
+    target["input_sha256"] = duplicate["input_sha256"]
+    cases["cases"].remove(duplicate)
+    matrix_item = next(item for item in matrix["matrices"] if item["matrix_id"] == "matrix.policy_scope")
+    matrix_item["case_ids"].remove(duplicate["case_id"])
+    with pytest.raises(RunFailure, match="expected mismatch"):
+        run_document(cases, matrix)
+
+
+@pytest.mark.parametrize(
+    ("filename", "raw"),
+    [
+        ("cases.json", b'{"cases":[],"cases":[]}'),
+        ("matrix.json", b'{"matrices":[],"matrices":[]}'),
+    ],
+)
+def test_duplicate_json_members_are_rejected_by_shared_file_loader(tmp_path, filename, raw) -> None:
+    path = tmp_path / filename
+    path.write_bytes(raw)
+    with pytest.raises(FixtureError, match="cannot load JSON fixture"):
+        load_fixture_json(path)
+
+
+def test_duplicate_json_members_are_rejected_by_catalog_loader(tmp_path) -> None:
+    catalog = tmp_path / "catalog.json"
+    catalog.write_bytes(b'{"features":[],"features":[]}')
+    with pytest.raises(OracleError, match="cannot load authoritative feature catalog"):
+        load_feature_catalog(catalog)
+
+
+@pytest.mark.parametrize(
+    "case_id",
+    [
+        "expr.string.unpaired-surrogate.rejected",
+        "expr.string-set.unpaired-surrogate.rejected",
+        "data-scope.required-features-container.rejected",
+        "data-scope.expression-depth.rejected",
+        "data-scope.revision-over-boundary.rejected",
+    ],
+)
+def test_f08_committed_malformed_inputs_fail_closed_without_partial_output(case_id) -> None:
+    cases, _ = fresh_documents()
+    case = case_by_id(cases, case_id)
+    result = evaluate_case(case)
+    assert result.accepted is False
+    assert result.error_code == "invalid_request"
     assert result.canonical is None
     assert result.digest is None
     assert result.material is None

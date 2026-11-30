@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
 from .canonical import decode_base64, sha256_bytes
 from .errors import FixtureError
+from .jsonio import StrictJsonError, strict_json_loads
 
 
 COVERAGE_LABELS = frozenset(
@@ -199,8 +199,8 @@ def validate_matrix_document(matrix: Any, cases: dict[str, Any]) -> dict[str, An
 
 def load_json(path: Path) -> Any:
     try:
-        return json.loads(path.read_bytes())
-    except (OSError, json.JSONDecodeError) as error:
+        return strict_json_loads(path.read_bytes())
+    except (OSError, StrictJsonError) as error:
         raise FixtureError(f"cannot load JSON fixture: {path}") from error
 
 
