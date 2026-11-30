@@ -1,0 +1,72 @@
+{
+  "schema_version": "s05-semantic-oracle-matrix.v1",
+  "source_id": "s05.semantic-oracle.matrix.v1",
+  "case_schema": {
+    "path": "case.schema.json",
+    "sha256": "sha256:51ef2c913041834c197ce95fa71e094729b3facc17251493c3d01c83deac18dd"
+  },
+  "cases": {
+    "path": "cases.json",
+    "sha256": "sha256:311186dbdd855df709651214a325741b7f39035d91f64e53467ec877be1da79f"
+  },
+  "matrices": [
+    {
+      "matrix_id": "matrix.policy_scope",
+      "semantic_family": "policy_scope",
+      "coverage": [
+        "ACCEPTED_CONTROL",
+        "BUDGET_BOUNDARY",
+        "OBJECT_RELATION_MUTATION",
+        "PERMUTATION_PROPERTY",
+        "SINGLE_FIELD_MUTATION"
+      ],
+      "case_ids": [
+        "scope.global.accepted",
+        "scope.tenant.max-boundary.accepted",
+        "scope.tenant.scope-key-mutation",
+        "scope.caller.cross-scope-mapping",
+        "scope.caller.accepted-control",
+        "scope.caller.key-permutation"
+      ]
+    },
+    {
+      "matrix_id": "matrix.policy_expr",
+      "semantic_family": "policy_expr",
+      "coverage": [
+        "ACCEPTED_CONTROL",
+        "BUDGET_BOUNDARY",
+        "OBJECT_RELATION_MUTATION",
+        "PERMUTATION_PROPERTY",
+        "SINGLE_FIELD_MUTATION"
+      ],
+      "case_ids": [
+        "expr.and.accepted-control",
+        "expr.and.operand-type-mutation",
+        "expr.and.relation-order-mutation",
+        "expr.or.fanout-plus-one",
+        "expr.string-set.canonical-elements",
+        "expr.string-set.element-permutation"
+      ]
+    },
+    {
+      "matrix_id": "matrix.data_scope",
+      "semantic_family": "data_scope",
+      "coverage": [
+        "ACCEPTED_CONTROL",
+        "BUDGET_BOUNDARY",
+        "OBJECT_RELATION_MUTATION",
+        "PERMUTATION_PROPERTY",
+        "SINGLE_FIELD_MUTATION"
+      ],
+      "case_ids": [
+        "data-scope.validate.accepted-control",
+        "data-scope.validate.required-feature-mutation",
+        "data-scope.compile.mapping-type-mutation",
+        "data-scope.validate.fanout-plus-one",
+        "data-scope.validate.string-set-canonical",
+        "data-scope.validate.string-set-permutation",
+        "data-scope.compile.accepted-plan"
+      ]
+    }
+  ]
+}

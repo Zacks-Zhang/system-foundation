@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omni.foundation/schemas/s05-semantic-oracle-matrix.json",
+  "title": "S05 semantic oracle matrix",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "source_id", "case_schema", "cases", "matrices"],
+  "properties": {
+    "schema_version": {"const": "s05-semantic-oracle-matrix.v1"},
+    "source_id": {"const": "s05.semantic-oracle.matrix.v1"},
+    "case_schema": {"$ref": "#/$defs/anchor"},
+    "cases": {"$ref": "#/$defs/anchor"},
+    "matrices": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["matrix_id", "semantic_family", "coverage", "case_ids"],
+        "properties": {
+          "matrix_id": {"type": "string", "pattern": "^matrix\\.[a-z][a-z0-9_.-]+$"},
+          "semantic_family": {"enum": ["policy_scope", "policy_expr", "data_scope"]},
+          "coverage": {
+            "type": "array",
+            "minItems": 5,
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "ACCEPTED_CONTROL",
+                "SINGLE_FIELD_MUTATION",
+                "OBJECT_RELATION_MUTATION",
+                "BUDGET_BOUNDARY",
+                "PERMUTATION_PROPERTY"
+              ]
+            }
+          },
+          "case_ids": {
+            "type": "array",
+            "minItems": 5,
+            "uniqueItems": true,
+            "items": {"type": "string", "minLength": 1}
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": {"type": "string", "minLength": 1},
+        "sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+      }
+    }
+  }
+}
