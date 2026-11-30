@@ -2,20 +2,19 @@ from __future__ import annotations
 
 import ast
 import base64
-from copy import deepcopy
 import hashlib
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
-import tomllib
-
-import pytest
-from jsonschema import Draft202012Validator
-import rfc8785
+from copy import deepcopy
+from pathlib import Path
 
 import policy.semantic_oracle.jsonio as oracle_jsonio
+import pytest
+import rfc8785
+import tomllib
+from jsonschema import Draft202012Validator
 from policy.semantic_oracle.canonical import decode_base64, domain_digest, sha256_bytes
 from policy.semantic_oracle.errors import FixtureError, OracleError
 from policy.semantic_oracle.jsonio import (
@@ -25,18 +24,24 @@ from policy.semantic_oracle.jsonio import (
     StrictJsonError,
     strict_json_loads,
 )
-from policy.semantic_oracle.loader import load_documents, load_json as load_fixture_json
+from policy.semantic_oracle.loader import load_documents
+from policy.semantic_oracle.loader import load_json as load_fixture_json
+from policy.semantic_oracle.rbac import (
+    RBAC_MAX_ROLE_PERMISSIONS,
+    RBAC_STRUCTURE_CONTAINER_BUDGET,
+    RBAC_STRUCTURE_DEPTH_BUDGET,
+)
 from policy.semantic_oracle.reference import (
-    DATA_SCOPE_MAX_INSTRUCTIONS,
     DATA_SCOPE_DOMAIN,
     DATA_SCOPE_EXPRESSION_CONTAINER_BUDGET,
     DATA_SCOPE_EXPRESSION_DEPTH_BUDGET,
+    DATA_SCOPE_MAX_INSTRUCTIONS,
     DATA_SCOPE_OPERATOR_FEATURES,
     DATA_SCOPE_OPERATORS,
     DATA_SCOPE_PLAN_DOMAIN,
     DEFAULT_CATALOG,
-    POLICY_EXPR_MAX_INSTRUCTIONS,
     POLICY_EXPR_DOMAIN,
+    POLICY_EXPR_MAX_INSTRUCTIONS,
     POLICY_SCOPE_DOMAIN,
     ReferenceResult,
     _preflight_expression_structure,
@@ -47,7 +52,6 @@ from policy.semantic_oracle.reference import (
     load_feature_catalog,
 )
 from policy.semantic_oracle.runner import RunFailure, run_document, run_fixture
-
 
 REPOSITORY = Path(__file__).resolve().parents[2]
 CONFORMANCE = REPOSITORY / "conformance"
@@ -68,6 +72,13 @@ RESULT_KINDS = {
     "data_scope_validate": "DATA_SCOPE_VALUE",
     "data_scope_digest": "DATA_SCOPE_DIGEST",
     "data_scope_compile": "DATA_SCOPE_PLAN",
+    "rbac_compile": "RBAC_COMPILATION",
+}
+INDEPENDENT_RBAC_DOMAINS = {
+    "fragment": "omni.foundation.policy-fragment.v1",
+    "source": "omni.foundation.policy-source.v1",
+    "input": "omni.foundation.rbac-input.v1",
+    "rule_id": "omni.foundation.rbac-rule-id.v1",
 }
 
 
@@ -96,16 +107,84 @@ def evaluate_case(case: dict):
     return evaluate(case["operation"], payload)
 
 
+def _canonical_order(values: list[str]) -> list[str]:
+    return sorted(values, key=rfc8785.dumps)
+
+
+def independent_domain_digest(domain: str, value) -> str:
+    digest = hashlib.sha256(
+        domain.encode("ascii") + b"\x00" + rfc8785.dumps(value)
+    ).hexdigest()
+    return "sha256:" + digest
+
+
+def independent_rbac_rule_id(value) -> str:
+    digest = hashlib.sha256(
+        INDEPENDENT_RBAC_DOMAINS["rule_id"].encode("ascii")
+        + b"\x00"
+        + rfc8785.dumps(value)
+    ).hexdigest()
+    return "rb-" + digest
+
+
+def independent_condition_features(value) -> set[str]:
+    features: set[str] = set()
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, dict):
+            if item.get("kind") == "ATTR":
+                source = item.get("source")
+                if source == "RESOURCE_INSTANCE" and item.get("name") == "digest":
+                    features.add("resource-instance-digest-v1")
+                elif source == "RESOURCE_ATTRIBUTE":
+                    features.add("resource-attributes-v1")
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+    return features
+
+
+def normalize_rbac_input(payload: dict) -> dict:
+    normalized = deepcopy(payload)
+    for role in normalized["role_definitions"]:
+        for permission in role["permissions"]:
+            permission["actions"] = _canonical_order(permission["actions"])
+            permission["resource_types"] = _canonical_order(permission["resource_types"])
+            if permission["field_projection"] is not None:
+                permission["field_projection"]["fields"] = _canonical_order(
+                    permission["field_projection"]["fields"]
+                )
+        role["permissions"] = sorted(
+            role["permissions"], key=rfc8785.dumps
+        )
+    normalized["role_definitions"] = sorted(
+        normalized["role_definitions"], key=rfc8785.dumps
+    )
+    normalized["role_bindings"] = sorted(
+        normalized["role_bindings"], key=rfc8785.dumps
+    )
+    return normalized
+
+
+def rbac_projection(case: dict) -> tuple[dict, dict]:
+    payload = json.loads(decode_base64(case["input_base64"]))
+    result = evaluate_case(case)
+    assert result.accepted is True
+    assert result.canonical is not None
+    return payload, json.loads(result.canonical)
+
+
 def test_case_and_matrix_schemas_are_closed_and_current() -> None:
     cases = load_json(CASE_PATH)
     matrix = load_json(MATRIX_PATH)
     case_validator = Draft202012Validator(load_json(CASE_SCHEMA_PATH))
     case_validator.validate(cases)
     Draft202012Validator(load_json(MATRIX_SCHEMA_PATH)).validate(matrix)
-    assert len(cases["cases"]) == 51
-    assert sum(case["expected"]["accepted"] for case in cases["cases"]) == 16
-    assert sum(not case["expected"]["accepted"] for case in cases["cases"]) == 35
-    assert len({case["input_sha256"] for case in cases["cases"]}) == 51
+    assert len(cases["cases"]) == 70
+    assert sum(case["expected"]["accepted"] for case in cases["cases"]) == 23
+    assert sum(not case["expected"]["accepted"] for case in cases["cases"]) == 47
+    assert len({case["input_sha256"] for case in cases["cases"]}) == 70
     for case in cases["cases"]:
         assert case["result_kind"] == RESULT_KINDS[case["operation"]]
     assert set(load_json(CASE_SCHEMA_PATH)["$defs"]["case"]["properties"]["result_kind"]["enum"]) == {
@@ -114,6 +193,7 @@ def test_case_and_matrix_schemas_are_closed_and_current() -> None:
         "DATA_SCOPE_VALUE",
         "DATA_SCOPE_DIGEST",
         "DATA_SCOPE_PLAN",
+        "RBAC_COMPILATION",
     }
     wrong_discriminant = deepcopy(cases)
     wrong_discriminant["cases"][0]["result_kind"] = "RBAC"
@@ -132,13 +212,14 @@ def test_semantic_oracle_runner_executes_every_case_without_side_effects() -> No
     report = run_fixture(CASE_PATH, MATRIX_PATH)
     assert report == {
         "status": "PASS",
-        "cases": 51,
-        "accepted": 16,
-        "rejected": 35,
+        "cases": 70,
+        "accepted": 23,
+        "rejected": 47,
         "by_family": {
             "policy_scope": {"accepted": 4, "rejected": 3, "total": 7},
             "policy_expr": {"accepted": 6, "rejected": 19, "total": 25},
             "data_scope": {"accepted": 6, "rejected": 13, "total": 19},
+            "rbac_compilation": {"accepted": 7, "rejected": 12, "total": 19},
         },
         "side_effect_count": 0,
         "feature_catalog": {
@@ -165,6 +246,19 @@ def test_accepted_goldens_are_canonical_and_domain_digests_recompute_independent
             body = {key: item for key, item in value.items() if key != "scope_digest"}
             assert value["scope_digest"] == expected["digest"]
             assert domain_digest(DATA_SCOPE_DOMAIN, body) == expected["digest"]
+        elif case["operation"] == "rbac_compile":
+            value = json.loads(canonical)
+            assert set(value) == {"fragment", "rbac_input_digest"}
+            assert set(value["fragment"]) == {
+                "scope",
+                "policy_revision",
+                "rules",
+                "effective_actions",
+            }
+            assert value["fragment"]["effective_actions"] == []
+            assert independent_domain_digest(
+                INDEPENDENT_RBAC_DOMAINS["fragment"], value["fragment"]
+            ) == expected["digest"]
         else:
             domain = DOMAINS[case["operation"]]
             recomputed = "sha256:" + hashlib.sha256(
@@ -649,6 +743,306 @@ def test_policy_and_data_scope_runtime_instruction_and_time_budgets() -> None:
         )
     with pytest.raises(OracleError, match="runtime time budget"):
         evaluate_data_scope(scope, environment, clock=SteppedClock())
+
+
+def test_rbac_accepted_projection_recomputes_every_digest_and_source() -> None:
+    cases, _ = fresh_documents()
+    rbac_cases = [
+        case
+        for case in cases["cases"]
+        if case["operation"] == "rbac_compile" and case["expected"]["accepted"]
+    ]
+    assert len(rbac_cases) == 7
+    for case in rbac_cases:
+        payload, projection = rbac_projection(case)
+        fragment = projection["fragment"]
+        normalized = normalize_rbac_input(payload)
+        assert projection["rbac_input_digest"] == independent_domain_digest(
+            INDEPENDENT_RBAC_DOMAINS["input"],
+            [
+                {
+                    "scope": normalized["scope"],
+                    "role_definitions": normalized["role_definitions"],
+                    "role_bindings": normalized["role_bindings"],
+                }
+            ],
+        )
+        assert case["expected"]["digest"] == independent_domain_digest(
+            INDEPENDENT_RBAC_DOMAINS["fragment"], fragment
+        )
+        roles = {role["role_id"]: role for role in normalized["role_definitions"]}
+        bindings = {
+            binding["role_binding_id"]: binding
+            for binding in normalized["role_bindings"]
+        }
+        for rule in fragment["rules"]:
+            assert set(rule) == {
+                "rule_id",
+                "rule_revision",
+                "rule_origin",
+                "effect",
+                "principal_selector",
+                "actions",
+                "resource_types",
+                "conditions",
+                "data_scope",
+                "field_projection",
+                "approval_template_id",
+                "approval_template_revision",
+                "source_role_binding_id",
+                "source_role_binding_revision",
+                "source_role_definition_revision",
+                "source_permission_id",
+                "source_scope",
+                "source_revision",
+                "source_digest",
+                "not_before",
+                "expires_at",
+                "required_features",
+            }
+            binding = bindings[rule["source_role_binding_id"]]
+            role = roles[binding["role_id"]]
+            permission = next(
+                item
+                for item in role["permissions"]
+                if item["permission_id"] == rule["source_permission_id"]
+            )
+            rule_preimage = {
+                "scope_key": normalized["scope"]["scope_key"],
+                "role_binding_id": binding["role_binding_id"],
+                "role_binding_revision": binding["role_binding_revision"],
+                "role_id": role["role_id"],
+                "role_definition_revision": role["role_revision"],
+                "permission_id": permission["permission_id"],
+            }
+            expected_rule_id = independent_rbac_rule_id(rule_preimage)
+            assert rule["rule_id"] == expected_rule_id
+            assert rule["rule_revision"] == binding["role_binding_revision"]
+            assert rule["rule_origin"] == "ROLE_BINDING"
+            assert rule["effect"] == "ALLOW"
+            assert rule["principal_selector"] == binding["principal_selector"]
+            assert rule["actions"] == permission["actions"]
+            assert rule["resource_types"] == permission["resource_types"]
+            assert rule["conditions"] == permission["conditions"]
+            assert rule["data_scope"] == permission["data_scope"]
+            assert rule["field_projection"] == permission["field_projection"]
+            required_features = set(
+                []
+                if permission["data_scope"] is None
+                else permission["data_scope"]["required_features"]
+            )
+            required_features.update(
+                independent_condition_features(permission["conditions"])
+            )
+            assert rule["required_features"] == sorted(
+                required_features, key=rfc8785.dumps
+            )
+            assert rule["source_role_binding_revision"] == binding["role_binding_revision"]
+            assert rule["source_role_definition_revision"] == role["role_revision"]
+            assert rule["source_scope"] == normalized["scope"]
+            assert rule["source_revision"] == binding["role_binding_revision"]
+            source = {
+                "scope": normalized["scope"],
+                "role_definition": role,
+                "role_binding": binding,
+                "permission": permission,
+            }
+            assert rule["source_digest"] == independent_domain_digest(
+                INDEPENDENT_RBAC_DOMAINS["source"], source
+            )
+
+
+def test_rbac_cardinality_stability_and_inactive_input_effects() -> None:
+    cases, _ = fresh_documents()
+    control = case_by_id(cases, "rbac.compile.accepted-control")
+    _, projection = rbac_projection(control)
+    rules = projection["fragment"]["rules"]
+    assert rules == sorted(rules, key=rfc8785.dumps)
+    pairs = {
+        (rule["source_role_binding_id"], rule["source_permission_id"])
+        for rule in rules
+    }
+    assert pairs == {
+        ("orders-binding", "read-orders"),
+        ("orders-binding", "list-orders"),
+        ("audit-binding", "read-reports"),
+    }
+    assert len(rules) == len(pairs)
+
+    control_payload, control_projection = rbac_projection(control)
+    assert evaluate("rbac_compile", control_payload) == evaluate_case(control)
+    list_permission = next(
+        permission
+        for role in control_payload["role_definitions"]
+        for permission in role["permissions"]
+        if permission["permission_id"] == "list-orders"
+    )
+    list_rule = next(
+        rule for rule in rules if rule["source_permission_id"] == "list-orders"
+    )
+    assert list_permission["data_scope"] is not None
+    assert list_rule["data_scope"] == list_permission["data_scope"]
+    expected_features = set(list_permission["data_scope"]["required_features"])
+    expected_features.update(
+        independent_condition_features(list_permission["conditions"])
+    )
+    assert list_rule["required_features"] == sorted(
+        expected_features, key=rfc8785.dumps
+    )
+
+    mutated = case_by_id(cases, "rbac.compile.inactive-input-digest-mutation")
+    mutated_payload, mutated_projection = rbac_projection(mutated)
+    assert mutated_projection["fragment"] == control_projection["fragment"]
+    assert mutated_projection["rbac_input_digest"] != control_projection["rbac_input_digest"]
+    assert mutated_payload["role_definitions"] != control_payload["role_definitions"]
+
+    original = case_by_id(cases, "rbac.compile.permutation-original")
+    reordered = case_by_id(cases, "rbac.compile.permutation-reordered")
+    assert original["input_base64"] != reordered["input_base64"]
+    assert evaluate_case(original).canonical == evaluate_case(reordered).canonical
+
+    no_rules = case_by_id(cases, "rbac.compile.disabled-revoked-inactive")
+    no_rules_payload, no_rules_projection = rbac_projection(no_rules)
+    assert no_rules_projection["fragment"]["rules"] == []
+    future_role = next(
+        role
+        for role in no_rules_payload["role_definitions"]
+        if role["role_id"] == "future-reader"
+    )
+    future_binding = next(
+        binding
+        for binding in no_rules_payload["role_bindings"]
+        if binding["role_binding_id"] == "future-binding"
+    )
+    assert future_role["state"] == "ACTIVE"
+    assert future_role["permissions"]
+    assert future_binding["state"] == "ACTIVE"
+    assert future_role["not_before"] > no_rules_payload["evaluated_at"]
+    assert future_binding["not_before"] > no_rules_payload["evaluated_at"]
+    normalized_rules = normalize_rbac_input(no_rules_payload)
+    without_future = deepcopy(normalized_rules)
+    without_future["role_definitions"] = [
+        role
+        for role in without_future["role_definitions"]
+        if role["role_id"] != "future-reader"
+    ]
+    without_future["role_bindings"] = [
+        binding
+        for binding in without_future["role_bindings"]
+        if binding["role_binding_id"] != "future-binding"
+    ]
+    digest_without_future = independent_domain_digest(
+        INDEPENDENT_RBAC_DOMAINS["input"],
+        [
+            {
+                "scope": without_future["scope"],
+                "role_definitions": without_future["role_definitions"],
+                "role_bindings": without_future["role_bindings"],
+            }
+        ],
+    )
+    assert no_rules_projection["rbac_input_digest"] != digest_without_future
+
+    second_scope = rbac_projection(
+        case_by_id(cases, "rbac.compile.second-scope-rule-id")
+    )[1]
+    first_scope = rbac_projection(original)[1]
+    assert first_scope["fragment"]["rules"][0]["source_role_binding_id"] == "document-binding"
+    assert second_scope["fragment"]["rules"][0]["source_role_binding_id"] == "document-binding"
+    assert (
+        first_scope["fragment"]["rules"][0]["rule_id"]
+        != second_scope["fragment"]["rules"][0]["rule_id"]
+    )
+
+
+def test_rbac_rejections_are_closed_without_outputs_or_effects() -> None:
+    cases, _ = fresh_documents()
+    rejected = [
+        case
+        for case in cases["cases"]
+        if case["operation"] == "rbac_compile" and not case["expected"]["accepted"]
+    ]
+    assert len(rejected) == 12
+    for case in rejected:
+        result = evaluate_case(case)
+        assert result.accepted is False
+        assert result.error_code == "invalid_request"
+        assert result.canonical is None
+        assert result.digest is None
+        assert result.side_effect_count == 0
+
+
+def test_rbac_structure_and_permission_budgets_fail_closed() -> None:
+    assert RBAC_STRUCTURE_DEPTH_BUDGET == 24
+    assert RBAC_STRUCTURE_CONTAINER_BUDGET == 16384
+    assert RBAC_MAX_ROLE_PERMISSIONS == 1024
+    cases, _ = fresh_documents()
+    overflow = case_by_id(cases, "rbac.compile.permissions-over-boundary")
+    payload = json.loads(decode_base64(overflow["input_base64"]))
+    assert len(payload["role_definitions"][0]["permissions"]) == 1025
+    assert evaluate("rbac_compile", payload).error_code == "invalid_request"
+
+    control = case_by_id(cases, "rbac.compile.accepted-control")
+    deep = rbac_projection(control)[0]
+    nested: dict = {}
+    cursor = nested
+    for _ in range(RBAC_STRUCTURE_DEPTH_BUDGET + 1):
+        cursor["nested"] = {}
+        cursor = cursor["nested"]
+    deep["role_definitions"][1]["permissions"][0]["conditions"] = nested
+    assert evaluate("rbac_compile", deep).error_code == "invalid_request"
+
+
+def _replace_rbac_canonical(case: dict, mutator) -> None:
+    value = json.loads(decode_base64(case["expected"]["canonical_base64"]))
+    mutator(value)
+    case["expected"]["canonical_base64"] = base64.b64encode(
+        rfc8785.dumps(value)
+    ).decode("ascii")
+
+
+@pytest.mark.parametrize(
+    "mutator",
+    [
+        lambda case: case.__setitem__("input_sha256", "sha256:" + "0" * 64),
+        lambda case: _replace_rbac_canonical(
+            case,
+            lambda value: value["fragment"]["rules"][0].__setitem__(
+                "rule_id", "rb-" + "0" * 64
+            ),
+        ),
+        lambda case: _replace_rbac_canonical(
+            case,
+            lambda value: value["fragment"]["rules"][0].__setitem__(
+                "source_digest", "sha256:" + "0" * 64
+            ),
+        ),
+        lambda case: case["expected"].__setitem__("digest", "sha256:" + "0" * 64),
+        lambda case: case["expected"].update(
+            accepted=False, canonical_base64=None, digest=None, error_code="invalid_request"
+        ),
+        lambda case: case["expected"].__setitem__("error_code", "integrity_error"),
+        lambda case: case["expected"]["side_effects"].append("business_write"),
+    ],
+)
+def test_rbac_self_consistent_fields_cannot_be_tampered(mutator) -> None:
+    cases, matrix = fresh_documents()
+    case = case_by_id(cases, "rbac.compile.accepted-control")
+    mutator(case)
+    with pytest.raises((FixtureError, RunFailure)):
+        run_document(cases, matrix)
+
+
+def test_rbac_raw_byte_tampering_fails_even_when_the_input_hash_is_updated(tmp_path) -> None:
+    cases, _ = fresh_documents()
+    case = case_by_id(cases, "rbac.compile.accepted-control")
+    raw = decode_base64(case["input_base64"]) + b" "
+    case["input_base64"] = base64.b64encode(raw).decode("ascii")
+    case["input_sha256"] = sha256_bytes(raw)
+    mutated = tmp_path / "cases.json"
+    mutated.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    with pytest.raises(FixtureError, match="case document digest"):
+        run_fixture(mutated, MATRIX_PATH)
 
 
 @pytest.mark.parametrize(

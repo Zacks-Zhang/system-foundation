@@ -959,6 +959,13 @@ def evaluate(
             material = compile_data_scope(payload, feature_catalog=feature_catalog)
             canonical = canonical_bytes(material)
             digest = domain_digest(DATA_SCOPE_PLAN_DOMAIN, material)
+        elif operation == "rbac_compile":
+            from .rbac import compile_rbac
+
+            compilation = compile_rbac(payload, feature_catalog=feature_catalog)
+            material = compilation.projection
+            canonical = canonical_bytes(material)
+            digest = compilation.fragment_digest
         else:
             raise _invalid(f"unsupported operation: {operation}")
     except OracleError as error:

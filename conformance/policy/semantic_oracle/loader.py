@@ -24,6 +24,7 @@ OPERATIONS = frozenset(
         "data_scope_validate",
         "data_scope_digest",
         "data_scope_compile",
+        "rbac_compile",
     }
 )
 OPERATION_RESULT_KINDS = {
@@ -32,6 +33,7 @@ OPERATION_RESULT_KINDS = {
     "data_scope_validate": "DATA_SCOPE_VALUE",
     "data_scope_digest": "DATA_SCOPE_DIGEST",
     "data_scope_compile": "DATA_SCOPE_PLAN",
+    "rbac_compile": "RBAC_COMPILATION",
 }
 ERROR_CODES = frozenset({"invalid_request", "integrity_error"})
 
@@ -166,6 +168,7 @@ def validate_matrix_document(matrix: Any, cases: dict[str, Any]) -> dict[str, An
             "policy_scope",
             "policy_expr",
             "data_scope",
+            "rbac_compilation",
         }:
             _fail(f"{matrix_id}: unsupported semantic_family")
         coverage = _text_list(item["coverage"], f"{matrix_id}.coverage")
