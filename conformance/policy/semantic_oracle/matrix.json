@@ -7,7 +7,7 @@
   },
   "cases": {
     "path": "cases.json",
-    "sha256": "sha256:d7473032058816acf2ceebab17ef7e81ca9e311b6be8bf130ebf89c06755a7f3"
+    "sha256": "sha256:f95e394070ffe988fb427f9790e43d0683044ad8f89e0ba9dd3264657bbb96e9"
   },
   "matrices": [
     {
@@ -129,7 +129,10 @@
         "rbac.compile.missing-role",
         "rbac.compile.binding-outside-role-validity",
         "rbac.compile.permissions-over-boundary",
-        "rbac.compile.cross-scope-binding"
+        "rbac.compile.cross-scope-binding",
+        "rbac.compile.condition-actor-source",
+        "rbac.compile.condition-delegation-source",
+        "rbac.compile.condition-time-before"
       ]
     }
   ]

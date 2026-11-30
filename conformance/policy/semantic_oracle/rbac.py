@@ -14,7 +14,7 @@ from .reference import (
     _object,
     _revision,
     _time,
-    derive_feature_trace,
+    derive_policy_expr_feature_trace,
     load_feature_catalog,
     validate_data_scope,
     validate_policy_expr,
@@ -180,7 +180,7 @@ def _normalize_permission(
     if conditions is not None:
         conditions = _normalize_conditions(conditions)
         required_features.update(
-            derive_feature_trace(conditions, feature_catalog).required
+            derive_policy_expr_feature_trace(conditions, feature_catalog).required
         )
     return {
         "permission_id": _id(permission["permission_id"], "permission_id"),
@@ -327,7 +327,9 @@ def _rule(
         source_features.update(permission["data_scope"]["required_features"])
     if permission["conditions"] is not None:
         source_features.update(
-            derive_feature_trace(permission["conditions"], feature_catalog).required
+            derive_policy_expr_feature_trace(
+                permission["conditions"], feature_catalog
+            ).required
         )
     return {
         "rule_id": _rule_id(scope["scope_key"], binding, role, permission),

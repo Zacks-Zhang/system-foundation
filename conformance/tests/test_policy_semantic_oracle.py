@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 
 import policy.semantic_oracle.jsonio as oracle_jsonio
@@ -46,10 +47,12 @@ from policy.semantic_oracle.reference import (
     ReferenceResult,
     _preflight_expression_structure,
     derive_feature_trace,
+    derive_policy_expr_feature_trace,
     evaluate,
     evaluate_data_scope,
     evaluate_policy_expr,
     load_feature_catalog,
+    validate_policy_expr,
 )
 from policy.semantic_oracle.runner import RunFailure, run_document, run_fixture
 
@@ -181,10 +184,10 @@ def test_case_and_matrix_schemas_are_closed_and_current() -> None:
     case_validator = Draft202012Validator(load_json(CASE_SCHEMA_PATH))
     case_validator.validate(cases)
     Draft202012Validator(load_json(MATRIX_SCHEMA_PATH)).validate(matrix)
-    assert len(cases["cases"]) == 70
-    assert sum(case["expected"]["accepted"] for case in cases["cases"]) == 23
+    assert len(cases["cases"]) == 73
+    assert sum(case["expected"]["accepted"] for case in cases["cases"]) == 26
     assert sum(not case["expected"]["accepted"] for case in cases["cases"]) == 47
-    assert len({case["input_sha256"] for case in cases["cases"]}) == 70
+    assert len({case["input_sha256"] for case in cases["cases"]}) == 73
     for case in cases["cases"]:
         assert case["result_kind"] == RESULT_KINDS[case["operation"]]
     assert set(load_json(CASE_SCHEMA_PATH)["$defs"]["case"]["properties"]["result_kind"]["enum"]) == {
@@ -212,14 +215,14 @@ def test_semantic_oracle_runner_executes_every_case_without_side_effects() -> No
     report = run_fixture(CASE_PATH, MATRIX_PATH)
     assert report == {
         "status": "PASS",
-        "cases": 70,
-        "accepted": 23,
+        "cases": 73,
+        "accepted": 26,
         "rejected": 47,
         "by_family": {
             "policy_scope": {"accepted": 4, "rejected": 3, "total": 7},
             "policy_expr": {"accepted": 6, "rejected": 19, "total": 25},
             "data_scope": {"accepted": 6, "rejected": 13, "total": 19},
-            "rbac_compilation": {"accepted": 7, "rejected": 12, "total": 19},
+            "rbac_compilation": {"accepted": 10, "rejected": 12, "total": 22},
         },
         "side_effect_count": 0,
         "feature_catalog": {
@@ -624,6 +627,245 @@ def test_feature_catalog_is_dynamic_and_derivation_tracks_sources_and_operators(
     assert rejected.error_code == "invalid_request"
 
 
+def test_general_policy_expr_feature_trace_covers_all_authoritative_sources() -> None:
+    current = load_feature_catalog()
+    attribute_catalog = replace(
+        current,
+        supported_features=current.supported_features | {"resource-attributes-v1"},
+    )
+    sources = {
+        "ACTOR": ("user_id", "STRING", "user-1", frozenset()),
+        "DELEGATION": ("remaining_depth", "NUMBER", 2, frozenset()),
+        "TENANT": ("tenant_id", "STRING", "acme", frozenset()),
+        "CALLER": ("caller_id", "STRING", "caller-1", frozenset()),
+        "REQUEST": ("action", "STRING", "urn:omni:action:foundation:read", frozenset()),
+        "RESOURCE_INSTANCE": (
+            "digest",
+            "STRING",
+            "sha256:" + "2" * 64,
+            frozenset({"resource-instance-digest-v1"}),
+        ),
+        "RESOURCE_ATTRIBUTE": (
+            "owner_id",
+            "STRING",
+            "user-1",
+            frozenset({"resource-attributes-v1"}),
+        ),
+    }
+    assert set(sources) == {
+        "ACTOR",
+        "DELEGATION",
+        "TENANT",
+        "CALLER",
+        "REQUEST",
+        "RESOURCE_INSTANCE",
+        "RESOURCE_ATTRIBUTE",
+    }
+    for source, (name, value_type, value, expected_features) in sources.items():
+        expression = {
+            "op": "EQ",
+            "args": [
+                {"kind": "ATTR", "source": source, "name": name},
+                {"kind": "LITERAL", "type": value_type, "value": value},
+            ],
+        }
+        attribute_types = {"owner_id": "STRING"} if source == "RESOURCE_ATTRIBUTE" else {}
+        normalized = validate_policy_expr(
+            expression,
+            resource_attribute_types=attribute_types,
+        )
+        catalog = attribute_catalog if source == "RESOURCE_ATTRIBUTE" else current
+        trace = derive_policy_expr_feature_trace(normalized, catalog)
+        assert trace.required == expected_features, source
+        assert trace.sources == frozenset({source}), source
+        assert trace.operators == frozenset({"EQ"}), source
+
+
+def test_general_policy_expr_feature_trace_covers_all_authoritative_operators() -> None:
+    literal_string = {"kind": "LITERAL", "type": "STRING", "value": "value"}
+    literal_number = {"kind": "LITERAL", "type": "NUMBER", "value": 2}
+    literal_time_a = {
+        "kind": "LITERAL",
+        "type": "TIME",
+        "value": "2026-11-30T09:00:00.000Z",
+    }
+    literal_time_b = {
+        "kind": "LITERAL",
+        "type": "TIME",
+        "value": "2026-11-30T10:00:00.000Z",
+    }
+    def pair(value):
+        return [deepcopy(value), deepcopy(value)]
+
+    expressions = {
+        "AND": {
+            "op": "AND",
+            "args": [
+                {"kind": "LITERAL", "type": "BOOLEAN", "value": False},
+                {"kind": "LITERAL", "type": "BOOLEAN", "value": True},
+            ],
+        },
+        "OR": {
+            "op": "OR",
+            "args": [
+                {"kind": "LITERAL", "type": "BOOLEAN", "value": False},
+                {"kind": "LITERAL", "type": "BOOLEAN", "value": True},
+            ],
+        },
+        "NOT": {
+            "op": "NOT",
+            "args": [{"kind": "LITERAL", "type": "BOOLEAN", "value": True}],
+        },
+        "EXISTS": {
+            "op": "EXISTS",
+            "args": [{"kind": "ATTR", "source": "ACTOR", "name": "user_id"}],
+        },
+        "EQ": {"op": "EQ", "args": pair(literal_string)},
+        "NE": {"op": "NE", "args": pair(literal_string)},
+        "IN": {
+            "op": "IN",
+            "args": [
+                literal_string,
+                {"kind": "LITERAL", "type": "STRING_SET", "value": ["value"]},
+            ],
+        },
+        "NOT_IN": {
+            "op": "NOT_IN",
+            "args": [
+                literal_string,
+                {"kind": "LITERAL", "type": "STRING_SET", "value": ["value"]},
+            ],
+        },
+        "LT": {"op": "LT", "args": pair(literal_number)},
+        "LE": {"op": "LE", "args": pair(literal_number)},
+        "GT": {"op": "GT", "args": pair(literal_number)},
+        "GE": {"op": "GE", "args": pair(literal_number)},
+        "STARTS_WITH": {"op": "STARTS_WITH", "args": pair(literal_string)},
+        "ENDS_WITH": {"op": "ENDS_WITH", "args": pair(literal_string)},
+        "CONTAINS": {"op": "CONTAINS", "args": pair(literal_string)},
+        "TIME_BEFORE": {"op": "TIME_BEFORE", "args": pair(literal_time_a)},
+        "TIME_AFTER": {"op": "TIME_AFTER", "args": pair(literal_time_b)},
+    }
+    assert set(expressions) == {
+        "AND",
+        "OR",
+        "NOT",
+        "EXISTS",
+        "EQ",
+        "NE",
+        "IN",
+        "NOT_IN",
+        "LT",
+        "LE",
+        "GT",
+        "GE",
+        "STARTS_WITH",
+        "ENDS_WITH",
+        "CONTAINS",
+        "TIME_BEFORE",
+        "TIME_AFTER",
+    }
+    current = load_feature_catalog()
+    for operator, expression in expressions.items():
+        trace = derive_policy_expr_feature_trace(
+            validate_policy_expr(expression),
+            current,
+        )
+        assert trace.required == frozenset(), operator
+        assert trace.operators == frozenset({operator}), operator
+        expected_sources = frozenset({"ACTOR"}) if operator == "EXISTS" else frozenset()
+        assert trace.sources == expected_sources, operator
+
+
+@pytest.mark.parametrize("operator", ["AND", "OR"])
+def test_general_policy_expr_fanout_matches_wire_64(operator) -> None:
+    def children(count):
+        values = []
+        for value in range(count):
+            values.append(
+                {
+                    "op": "EQ",
+                    "args": [
+                        {"kind": "LITERAL", "type": "NUMBER", "value": value},
+                        {"kind": "LITERAL", "type": "NUMBER", "value": value},
+                    ],
+                }
+            )
+        return sorted(values, key=rfc8785.dumps)
+
+    expression = {"op": operator, "args": children(64)}
+    normalized = validate_policy_expr(expression)
+    trace = derive_policy_expr_feature_trace(normalized, load_feature_catalog())
+    assert trace.required == frozenset()
+    assert trace.operators == frozenset({operator, "EQ"})
+    assert trace.sources == frozenset()
+    assert len({rfc8785.dumps(child) for child in expression["args"]}) == 64
+
+    overflow = {"op": operator, "args": children(65)}
+    with pytest.raises(OracleError, match="invalid argument count") as error:
+        validate_policy_expr(overflow)
+    assert error.value.code == "invalid_request"
+
+
+def test_general_policy_expr_feature_trace_rejects_unknown_or_unavailable_inputs() -> None:
+    current = load_feature_catalog()
+    invalid_expressions = [
+        {"op": "UNKNOWN", "args": []},
+        {
+            "op": "EQ",
+            "args": [
+                {"kind": "ATTR", "source": "UNKNOWN", "name": "value"},
+                {"kind": "LITERAL", "type": "STRING", "value": "value"},
+            ],
+        },
+        {
+            "op": "EQ",
+            "args": [
+                {"kind": "ATTR", "source": "TENANT", "name": "unknown_tenant_field"},
+                {"kind": "LITERAL", "type": "STRING", "value": "value"},
+            ],
+        },
+        {"op": "AND", "args": ["invalid"]},
+        {
+            "op": "AND",
+            "args": [
+                {"kind": "LITERAL", "type": "BOOLEAN", "value": True, "extra": 1},
+                {"kind": "LITERAL", "type": "BOOLEAN", "value": False},
+            ],
+        },
+    ]
+    for expression in invalid_expressions:
+        with pytest.raises(OracleError) as error:
+            derive_policy_expr_feature_trace(expression, current)
+        assert error.value.code == "invalid_request"
+
+    resource_attribute = validate_policy_expr(
+        {
+            "op": "EQ",
+            "args": [
+                {"kind": "ATTR", "source": "RESOURCE_ATTRIBUTE", "name": "owner_id"},
+                {"kind": "LITERAL", "type": "STRING", "value": "user-1"},
+            ],
+        },
+        resource_attribute_types={"owner_id": "STRING"},
+    )
+    with pytest.raises(OracleError, match="resource-attributes-v1") as error:
+        derive_policy_expr_feature_trace(resource_attribute, current)
+    assert error.value.code == "invalid_request"
+
+    cases, _ = fresh_documents()
+    case = case_by_id(cases, "rbac.compile.permutation-original")
+    payload = json.loads(decode_base64(case["input_base64"]))
+    for expression in invalid_expressions:
+        rejected_payload = deepcopy(payload)
+        rejected_payload["role_definitions"][0]["permissions"][0]["conditions"] = expression
+        result = evaluate("rbac_compile", rejected_payload)
+        assert result.accepted is False
+        assert result.error_code == "invalid_request"
+        assert result.canonical is None and result.digest is None
+        assert result.side_effect_count == 0
+
+
 def test_all_data_scope_entrypoints_require_exact_referenced_attribute_mapping(tmp_path) -> None:
     catalog_document = load_json(DEFAULT_CATALOG)
     catalog_document["features"].append("resource-attributes-v1")
@@ -752,7 +994,7 @@ def test_rbac_accepted_projection_recomputes_every_digest_and_source() -> None:
         for case in cases["cases"]
         if case["operation"] == "rbac_compile" and case["expected"]["accepted"]
     ]
-    assert len(rbac_cases) == 7
+    assert len(rbac_cases) == 10
     for case in rbac_cases:
         payload, projection = rbac_projection(case)
         fragment = projection["fragment"]
@@ -850,6 +1092,29 @@ def test_rbac_accepted_projection_recomputes_every_digest_and_source() -> None:
             assert rule["source_digest"] == independent_domain_digest(
                 INDEPENDENT_RBAC_DOMAINS["source"], source
             )
+
+
+@pytest.mark.parametrize(
+    "case_id",
+    [
+        "rbac.compile.condition-actor-source",
+        "rbac.compile.condition-delegation-source",
+        "rbac.compile.condition-time-before",
+    ],
+)
+def test_rbac_general_conditions_are_preserved_without_data_scope_features(case_id) -> None:
+    cases, _ = fresh_documents()
+    case = case_by_id(cases, case_id)
+    payload, projection = rbac_projection(case)
+    permission = payload["role_definitions"][0]["permissions"][0]
+    rules = projection["fragment"]["rules"]
+    assert len(rules) == 1
+    rule = rules[0]
+    assert rule["rule_origin"] == "ROLE_BINDING"
+    assert rule["effect"] == "ALLOW"
+    assert rule["conditions"] == permission["conditions"]
+    assert rfc8785.dumps(rule["conditions"]) == rfc8785.dumps(permission["conditions"])
+    assert rule["required_features"] == []
 
 
 def test_rbac_cardinality_stability_and_inactive_input_effects() -> None:
