@@ -27,7 +27,8 @@
     "total": 26,
     "ordered": 10,
     "unordered": 16,
-    "inventory_sha256": "581ee92a508298d69a5ab64413d018be8b3e5a984c66ac33d6be5e2e6bdc54c7"
+    "inventory_sha256": "9637c157ce9093b6b679295362e36d9377b907861a5eb318d9932b7cea38f379",
+    "digest_projections": 9
   },
   "arrays": [
     {
@@ -39,13 +40,16 @@
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.rbac-input.v1",
-        "omni.foundation.policy-rbac-inputs.v1"
+        "omni.foundation.policy-rbac-inputs.v1",
+        "omni.foundation.policy-fragment.v1",
+        "omni.foundation.policy-bundle.v1"
       ],
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
-          "lines": "115-116",
-          "quote": "排序后的 `{role_definitions,role_bindings}`"
+          "lines": "115",
+          "quote": "排序后的 `{role_definitions,role_bindings}`",
+          "quote_sha256": "3bcda7fe5158e0ed785de2ece8a38da20129084cbd4cf3f48c58346da084fc8a"
         }
       ],
       "selector": {
@@ -60,7 +64,8 @@
         "unique_by": "role_id"
       },
       "validation": "Sort complete role objects by RFC 8785 bytes, then reject duplicate role_id values.",
-      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS"
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+      "guard": "REJECT_DUPLICATE_ROLE_ID"
     },
     {
       "path_id": "rbac_compile.role_bindings",
@@ -71,13 +76,16 @@
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.rbac-input.v1",
-        "omni.foundation.policy-rbac-inputs.v1"
+        "omni.foundation.policy-rbac-inputs.v1",
+        "omni.foundation.policy-fragment.v1",
+        "omni.foundation.policy-bundle.v1"
       ],
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
-          "lines": "115-116",
-          "quote": "排序后的 `{role_definitions,role_bindings}`"
+          "lines": "115",
+          "quote": "排序后的 `{role_definitions,role_bindings}`",
+          "quote_sha256": "3bcda7fe5158e0ed785de2ece8a38da20129084cbd4cf3f48c58346da084fc8a"
         }
       ],
       "selector": {
@@ -92,7 +100,8 @@
         "unique_by": "role_binding_id"
       },
       "validation": "Sort complete binding objects by RFC 8785 bytes, then reject duplicate role_binding_id values.",
-      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS"
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+      "guard": "REJECT_DUPLICATE_ROLE_BINDING_ID"
     },
     {
       "path_id": "role_definition.permissions",
@@ -104,13 +113,16 @@
       "digest_domains": [
         "omni.foundation.policy-source.v1",
         "omni.foundation.rbac-input.v1",
-        "omni.foundation.policy-rbac-inputs.v1"
+        "omni.foundation.policy-rbac-inputs.v1",
+        "omni.foundation.policy-fragment.v1",
+        "omni.foundation.policy-bundle.v1"
       ],
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "945",
-          "quote": "`permissions` | object[] | 1..1024；每项见下"
+          "quote": "`permissions` | object[] | 1..1024；每项见下",
+          "quote_sha256": "a8013d34857d3e5c0638300d1457447a2b156cae5c31a51468574916bf684420"
         }
       ],
       "selector": {
@@ -125,7 +137,8 @@
         "unique_by": "permission_id"
       },
       "validation": "Preserve declaration order and reject duplicate permission_id values without sorting.",
-      "output_rule": "DO_NOT_COPY_ACROSS_LAYERS"
+      "output_rule": "DO_NOT_COPY_ACROSS_LAYERS",
+      "guard": "REJECT_DUPLICATE_PERMISSION_ID"
     },
     {
       "path_id": "role_permission.actions",
@@ -137,18 +150,22 @@
       "digest_domains": [
         "omni.foundation.policy-source.v1",
         "omni.foundation.rbac-input.v1",
-        "omni.foundation.policy-rbac-inputs.v1"
+        "omni.foundation.policy-rbac-inputs.v1",
+        "omni.foundation.policy-fragment.v1",
+        "omni.foundation.policy-bundle.v1"
       ],
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "951",
-          "quote": "非空唯一"
+          "quote": "非空唯一",
+          "quote_sha256": "dc307e2aaaf10490884ecf43a025f054a45d682a9a003846aceccdf368182a16"
         },
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "972",
-          "quote": "source_digest"
+          "quote": "source_digest",
+          "quote_sha256": "27ccd6648a09cee25b70ab420cc65771bf663d5ad8a0b241ccd51e2ea39b9f50"
         }
       ],
       "selector": {
@@ -163,7 +180,8 @@
         "unique_by": null
       },
       "validation": "Preserve declaration order, validate every action URN, and reject duplicate values; never sort.",
-      "output_rule": "COPY_SOURCE_ORDER"
+      "output_rule": "COPY_SOURCE_ORDER",
+      "guard": "REJECT_DUPLICATE_ACTION"
     },
     {
       "path_id": "role_permission.resource_types",
@@ -175,18 +193,22 @@
       "digest_domains": [
         "omni.foundation.policy-source.v1",
         "omni.foundation.rbac-input.v1",
-        "omni.foundation.policy-rbac-inputs.v1"
+        "omni.foundation.policy-rbac-inputs.v1",
+        "omni.foundation.policy-fragment.v1",
+        "omni.foundation.policy-bundle.v1"
       ],
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "952",
-          "quote": "非空唯一"
+          "quote": "非空唯一",
+          "quote_sha256": "dc307e2aaaf10490884ecf43a025f054a45d682a9a003846aceccdf368182a16"
         },
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "972",
-          "quote": "source_digest"
+          "quote": "source_digest",
+          "quote_sha256": "27ccd6648a09cee25b70ab420cc65771bf663d5ad8a0b241ccd51e2ea39b9f50"
         }
       ],
       "selector": {
@@ -201,7 +223,8 @@
         "unique_by": null
       },
       "validation": "Preserve declaration order, validate every resource type URN, and reject duplicate values; never sort.",
-      "output_rule": "COPY_SOURCE_ORDER"
+      "output_rule": "COPY_SOURCE_ORDER",
+      "guard": "REJECT_DUPLICATE_RESOURCE_TYPE"
     },
     {
       "path_id": "role_permission.field_projection.fields",
@@ -213,13 +236,17 @@
       "digest_domains": [
         "omni.foundation.field-projection.v1",
         "omni.foundation.policy-source.v1",
-        "omni.foundation.rbac-input.v1"
+        "omni.foundation.rbac-input.v1",
+        "omni.foundation.policy-rbac-inputs.v1",
+        "omni.foundation.policy-fragment.v1",
+        "omni.foundation.policy-bundle.v1"
       ],
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "605",
-          "quote": "该数组最多 256 项、无序且唯一"
+          "quote": "该数组最多 256 项、无序且唯一",
+          "quote_sha256": "3eeecbd9620dc8428157f111adcbb9809ce5b7bf400a58f426967e1f8d50005f"
         }
       ],
       "selector": {
@@ -234,7 +261,8 @@
         "unique_by": null
       },
       "validation": "Normalize the semantic field set by RFC 8785 bytes and deduplicate before signing or digesting.",
-      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS"
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+      "guard": "UNORDERED_FIELD_SET"
     },
     {
       "path_id": "policy_expr.and_or.args",
@@ -244,8 +272,10 @@
       "canonical_action": "SORT_AND_DEDUPE",
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
-        "omni.foundation.policy-source.v1",
         "omni.foundation.data-scope.v1",
+        "omni.foundation.policy-source.v1",
+        "omni.foundation.rbac-input.v1",
+        "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
         "omni.foundation.policy-bundle.v1"
       ],
@@ -253,7 +283,8 @@
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "1341",
-          "quote": "canonical JCS 字节排序并去重"
+          "quote": "canonical JCS 字节排序并去重",
+          "quote_sha256": "1a7b2e068878bd520e720f01aefff0ca345f0234b30177e04218106419eb5fc1"
         }
       ],
       "selector": {
@@ -271,7 +302,8 @@
         "unique_by": null
       },
       "validation": "AND and OR operands are sets: sort complete operand JCS bytes and deduplicate before the signed canonical object exists.",
-      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS"
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+      "guard": "ORDER_INSENSITIVE_BOOLEAN_OPERANDS"
     },
     {
       "path_id": "policy_expr.ordered.args",
@@ -281,8 +313,10 @@
       "canonical_action": "PRESERVE_ORDER",
       "sort_key": null,
       "digest_domains": [
-        "omni.foundation.policy-source.v1",
         "omni.foundation.data-scope.v1",
+        "omni.foundation.policy-source.v1",
+        "omni.foundation.rbac-input.v1",
+        "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
         "omni.foundation.policy-bundle.v1"
       ],
@@ -290,12 +324,14 @@
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "1325",
-          "quote": "数量由 `op` 固定"
+          "quote": "数量由 `op` 固定",
+          "quote_sha256": "893797975d570a7d24ae794f10cb6282aaa8e5f6abeb207e483955ffb4f0102f"
         },
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "1350",
-          "quote": "EQ"
+          "quote": "EQ",
+          "quote_sha256": "18558cfbecef7f60340e1cc4976baa3ab6722350137755039d3fe4ea9b435bee"
         }
       ],
       "selector": {
@@ -326,7 +362,8 @@
         "unique_by": null
       },
       "validation": "Preserve operand positions because unary and comparison operators assign positional meaning to each argument.",
-      "output_rule": "COPY_SOURCE_ORDER"
+      "output_rule": "COPY_SOURCE_ORDER",
+      "guard": "POSITIONAL_EXPRESSION_ARGS"
     },
     {
       "path_id": "policy_expr.string_set.value",
@@ -336,8 +373,10 @@
       "canonical_action": "SORT_AND_DEDUPE",
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
-        "omni.foundation.policy-source.v1",
         "omni.foundation.data-scope.v1",
+        "omni.foundation.policy-source.v1",
+        "omni.foundation.rbac-input.v1",
+        "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
         "omni.foundation.policy-bundle.v1"
       ],
@@ -345,7 +384,8 @@
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "1335",
-          "quote": "非空、无序去重的 string[]"
+          "quote": "非空、无序去重的 string[]",
+          "quote_sha256": "d673c647b4303ec790cad82916859a917ccb5a35f59ecc14207b8082dc4c3671"
         }
       ],
       "selector": {
@@ -362,7 +402,8 @@
         "unique_by": null
       },
       "validation": "Normalize only the STRING_SET literal value by RFC 8785 bytes and deduplicate strings; preserve all other literal types.",
-      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS"
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+      "guard": "ORDER_INSENSITIVE_STRING_SET"
     },
     {
       "path_id": "data_scope.required_features",
@@ -372,13 +413,19 @@
       "canonical_action": "SORT_AND_DEDUPE",
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
-        "omni.foundation.data-scope.v1"
+        "omni.foundation.data-scope.v1",
+        "omni.foundation.policy-source.v1",
+        "omni.foundation.rbac-input.v1",
+        "omni.foundation.policy-rbac-inputs.v1",
+        "omni.foundation.policy-fragment.v1",
+        "omni.foundation.policy-bundle.v1"
       ],
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "1407",
-          "quote": "无序唯一"
+          "quote": "无序唯一",
+          "quote_sha256": "f0c95a664a3d60b28b51443ee197693a946c4b8b1222b111813f67532fa4a0d5"
         }
       ],
       "selector": {
@@ -393,7 +440,8 @@
         "unique_by": null
       },
       "validation": "Sort feature names by RFC 8785 bytes and deduplicate before validating catalog availability or computing scope_digest.",
-      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS"
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+      "guard": "UNORDERED_FEATURE_SET"
     },
     {
       "path_id": "policy_rule.module_ids",
@@ -403,6 +451,7 @@
       "canonical_action": "PRESERVE_ORDER",
       "sort_key": null,
       "digest_domains": [
+        "omni.foundation.policy-source.v1",
         "omni.foundation.policy-fragment.v1",
         "omni.foundation.policy-bundle.v1"
       ],
@@ -410,7 +459,8 @@
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "916",
-          "quote": "`module_ids`"
+          "quote": "`module_ids`",
+          "quote_sha256": "989d2e274fdea01c80efc56052b6b84fa4d1b560544566e55c211313839f0c33"
         }
       ],
       "selector": {
@@ -425,7 +475,8 @@
         "unique_by": null
       },
       "validation": "The Wire Contract does not mark module_ids unordered, so preserve every declared position and never infer set semantics.",
-      "output_rule": "COPY_SOURCE_ORDER"
+      "output_rule": "COPY_SOURCE_ORDER",
+      "guard": "PRESERVE_MODULE_LIST"
     },
     {
       "path_id": "policy_rule.actions",
@@ -443,12 +494,14 @@
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "917",
-          "quote": "非空唯一"
+          "quote": "非空唯一",
+          "quote_sha256": "dc307e2aaaf10490884ecf43a025f054a45d682a9a003846aceccdf368182a16"
         },
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "972",
-          "quote": "生成的规则复制"
+          "quote": "生成的规则复制",
+          "quote_sha256": "c0504792506e6ec6e4e7ebf5cf722a294684962d434ea0c8971e211aa0c8eed6"
         }
       ],
       "selector": {
@@ -463,7 +516,8 @@
         "unique_by": null
       },
       "validation": "Preserve the source permission action order and reject duplicate values; do not sort when projecting a rule.",
-      "output_rule": "COPY_SOURCE_ORDER"
+      "output_rule": "COPY_SOURCE_ORDER",
+      "guard": "PRESERVE_SOURCE_ACTION_ORDER"
     },
     {
       "path_id": "policy_rule.resource_types",
@@ -481,12 +535,14 @@
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "918",
-          "quote": "非空唯一；实例 ACL 仍由业务检查"
+          "quote": "非空唯一；实例 ACL 仍由业务检查",
+          "quote_sha256": "e57c0564aebb71658db4b77909fd2270e42d2cadd481a2f8366faaed33935179"
         },
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "972",
-          "quote": "生成的规则复制"
+          "quote": "生成的规则复制",
+          "quote_sha256": "c0504792506e6ec6e4e7ebf5cf722a294684962d434ea0c8971e211aa0c8eed6"
         }
       ],
       "selector": {
@@ -501,7 +557,8 @@
         "unique_by": null
       },
       "validation": "Preserve the source permission resource-type order and reject duplicate values; do not sort when projecting a rule.",
-      "output_rule": "COPY_SOURCE_ORDER"
+      "output_rule": "COPY_SOURCE_ORDER",
+      "guard": "PRESERVE_SOURCE_RESOURCE_ORDER"
     },
     {
       "path_id": "policy_rule.field_projection.fields",
@@ -512,6 +569,7 @@
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.field-projection.v1",
+        "omni.foundation.policy-source.v1",
         "omni.foundation.policy-fragment.v1",
         "omni.foundation.policy-bundle.v1"
       ],
@@ -519,12 +577,14 @@
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "605",
-          "quote": "无序且唯一"
+          "quote": "无序且唯一",
+          "quote_sha256": "f3512c5be06b9c9676a7285406d171a0a68ec761442a797e6adb01541bcd29dc"
         },
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "921",
-          "quote": "field_projection"
+          "quote": "field_projection",
+          "quote_sha256": "6cb8a7819d1dfb9e319139699ae34912643ab937b1af64b2268ca888f6933550"
         }
       ],
       "selector": {
@@ -539,7 +599,8 @@
         "unique_by": null
       },
       "validation": "Normalize the projected field set by RFC 8785 bytes and deduplicate; never apply the permission or rule container sort here.",
-      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS"
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+      "guard": "UNORDERED_FIELD_SET"
     },
     {
       "path_id": "policy_rule.required_features",
@@ -557,7 +618,8 @@
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "933",
-          "quote": "规则使用的新 feature"
+          "quote": "规则使用的新 feature",
+          "quote_sha256": "fa6a11859d2a95ff41a5b178ed68eeb9a6098e2cb91b806ac0c722d0990cff72"
         }
       ],
       "selector": {
@@ -572,7 +634,8 @@
         "unique_by": null
       },
       "validation": "The Contract does not mark rule-level required_features unordered; preserve declaration order until an explicit Wire change says otherwise.",
-      "output_rule": "COPY_SOURCE_ORDER"
+      "output_rule": "COPY_SOURCE_ORDER",
+      "guard": "PRESERVE_RULE_FEATURE_ORDER"
     },
     {
       "path_id": "policy_fragment.rules",
@@ -582,13 +645,15 @@
       "canonical_action": "SORT_AND_DEDUPE",
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
-        "omni.foundation.policy-fragment.v1"
+        "omni.foundation.policy-fragment.v1",
+        "omni.foundation.policy-bundle.v1"
       ],
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "899",
-          "quote": "rules"
+          "quote": "rules",
+          "quote_sha256": "6c621d1a05138a7888d37d9269a9da8e2e11e4aced2f6cfd24b05ab1b9e61bb0"
         }
       ],
       "selector": {
@@ -603,7 +668,8 @@
         "unique_by": "source_scope.scope_key,rule_id"
       },
       "validation": "Sort complete rules by RFC 8785 bytes and deduplicate before policy-fragment digesting; inner rule arrays retain their own classification.",
-      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS"
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+      "guard": "UNIQUE_POLICY_RULE_IDENTITY"
     },
     {
       "path_id": "policy_fragment.effective_actions",
@@ -613,13 +679,15 @@
       "canonical_action": "SORT_AND_DEDUPE",
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
-        "omni.foundation.policy-fragment.v1"
+        "omni.foundation.policy-fragment.v1",
+        "omni.foundation.policy-bundle.v1"
       ],
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "899",
-          "quote": "effective_actions"
+          "quote": "effective_actions",
+          "quote_sha256": "6d15a0c7941578fcd18ef2b684445c62461720d0f17bf7d0a35512bda3675413"
         }
       ],
       "selector": {
@@ -634,7 +702,8 @@
         "unique_by": "action"
       },
       "validation": "Sort complete action descriptors by RFC 8785 bytes and deduplicate before policy-fragment digesting; nested field projections remain independent sets.",
-      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS"
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+      "guard": "UNIQUE_EFFECTIVE_ACTION"
     },
     {
       "path_id": "effective_action.approval_request_field_projection.fields",
@@ -653,7 +722,8 @@
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "326",
-          "quote": "无序去重"
+          "quote": "无序去重",
+          "quote_sha256": "def10ce610636e53049ba606c3e19caf6299f8ca4d1d9053ea1011101462e69a"
         }
       ],
       "selector": {
@@ -668,7 +738,8 @@
         "unique_by": null
       },
       "validation": "Normalize the approval request field projection as a set; preserve all descriptor scalar and provenance fields unchanged.",
-      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS"
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+      "guard": "UNORDERED_FIELD_SET"
     },
     {
       "path_id": "policy_bundle.policy_dependencies",
@@ -685,7 +756,8 @@
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "881",
-          "quote": "按 `GLOBAL`→`TENANT`→`CALLER` 排序"
+          "quote": "按 `GLOBAL`→`TENANT`→`CALLER` 排序",
+          "quote_sha256": "4a4f257cba469aafcc55147abf86e6320ab91df49bd26c1f7e7a2b4ea6b08978"
         }
       ],
       "selector": {
@@ -700,7 +772,8 @@
         "unique_by": "scope.scope_key"
       },
       "validation": "Require GLOBAL, target TENANT, and target CALLER dependency order; reject duplicate or extra dependencies without reordering.",
-      "output_rule": "COPY_SOURCE_ORDER"
+      "output_rule": "COPY_SOURCE_ORDER",
+      "guard": "SCOPE_PRECEDENCE"
     },
     {
       "path_id": "policy_bundle.rules",
@@ -716,7 +789,8 @@
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "883",
-          "quote": "无序"
+          "quote": "无序",
+          "quote_sha256": "f74da603cc4fec13dd25cd2214c4af4c5673fceb2416412839b4c8207deb995e"
         }
       ],
       "selector": {
@@ -731,7 +805,8 @@
         "unique_by": "source_scope.scope_key,rule_id"
       },
       "validation": "Sort complete rules by RFC 8785 bytes and deduplicate before policy-bundle digesting; never reorder their nested actions or resource_types.",
-      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS"
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+      "guard": "UNIQUE_POLICY_RULE_IDENTITY"
     },
     {
       "path_id": "policy_bundle.effective_actions",
@@ -747,12 +822,14 @@
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "884",
-          "quote": "effective_actions"
+          "quote": "effective_actions",
+          "quote_sha256": "6d15a0c7941578fcd18ef2b684445c62461720d0f17bf7d0a35512bda3675413"
         },
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "899",
-          "quote": "`rules`/`effective_actions` 与 `PolicyBundle` 一样声明为无序集合"
+          "quote": "`rules`/`effective_actions` 与 `PolicyBundle` 一样声明为无序集合",
+          "quote_sha256": "350e70d7d4af0387982cc7c6df090bbad437a65b18200a02865f4966043aaead"
         }
       ],
       "selector": {
@@ -767,7 +844,8 @@
         "unique_by": "action"
       },
       "validation": "Sort complete effective action descriptors by RFC 8785 bytes and deduplicate before policy-bundle digesting.",
-      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS"
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+      "guard": "UNIQUE_EFFECTIVE_ACTION"
     },
     {
       "path_id": "policy_bundle.required_features",
@@ -783,7 +861,8 @@
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "885",
-          "quote": "无序唯一"
+          "quote": "无序唯一",
+          "quote_sha256": "f0c95a664a3d60b28b51443ee197693a946c4b8b1222b111813f67532fa4a0d5"
         }
       ],
       "selector": {
@@ -798,7 +877,8 @@
         "unique_by": null
       },
       "validation": "Sort feature names by RFC 8785 bytes and deduplicate before policy-bundle digesting and feature availability checks.",
-      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS"
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+      "guard": "UNORDERED_FEATURE_SET"
     },
     {
       "path_id": "policy_bundle.content_signatures",
@@ -807,14 +887,13 @@
       "classification": "ORDERED_PRESERVE",
       "canonical_action": "PRESERVE_ORDER",
       "sort_key": null,
-      "digest_domains": [
-        "omni.foundation.policy-bundle.v1"
-      ],
+      "digest_domains": [],
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "888",
-          "quote": "`content_signatures`"
+          "quote": "`content_signatures`",
+          "quote_sha256": "30cdc41d159f41319d87e937c3a7d1e67b082aa24e267feabecd1969e7943faa"
         }
       ],
       "selector": {
@@ -829,7 +908,8 @@
         "unique_by": null
       },
       "validation": "The Contract declares a non-empty signature array without unordered semantics; preserve its order and multiplicity exactly.",
-      "output_rule": "COPY_SOURCE_ORDER"
+      "output_rule": "COPY_SOURCE_ORDER",
+      "guard": "PRESERVE_SIGNATURE_MULTIPLICITY"
     },
     {
       "path_id": "policy_rbac_inputs.entries",
@@ -839,13 +919,15 @@
       "canonical_action": "SORT_BY_SCOPE_PRECEDENCE_REJECT_DUPLICATE_SCOPE",
       "sort_key": "SCOPE_PRECEDENCE",
       "digest_domains": [
-        "omni.foundation.policy-rbac-inputs.v1"
+        "omni.foundation.policy-rbac-inputs.v1",
+        "omni.foundation.policy-bundle.v1"
       ],
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "116",
-          "quote": "按 scope 排序"
+          "quote": "按 scope 排序",
+          "quote_sha256": "debd9acb755705408f039fdcae1dda58b2fab8bcfd0ddb8e37344cc638096199"
         }
       ],
       "selector": {
@@ -860,7 +942,8 @@
         "unique_by": "scope.scope_key"
       },
       "validation": "Order entries by GLOBAL→TENANT→CALLER semantic precedence, then reject more than one entry for the same scope; do not use lexical scope_key ordering.",
-      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS"
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+      "guard": "SCOPE_ENTRY_UNIQUENESS"
     },
     {
       "path_id": "policy_rbac_input.role_definitions",
@@ -871,13 +954,16 @@
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.rbac-input.v1",
-        "omni.foundation.policy-rbac-inputs.v1"
+        "omni.foundation.policy-rbac-inputs.v1",
+        "omni.foundation.policy-fragment.v1",
+        "omni.foundation.policy-bundle.v1"
       ],
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
-          "lines": "115-116",
-          "quote": "排序后的 `{role_definitions,role_bindings}`"
+          "lines": "115",
+          "quote": "排序后的 `{role_definitions,role_bindings}`",
+          "quote_sha256": "3bcda7fe5158e0ed785de2ece8a38da20129084cbd4cf3f48c58346da084fc8a"
         }
       ],
       "selector": {
@@ -892,7 +978,8 @@
         "unique_by": "role_id"
       },
       "validation": "Sort complete role objects by RFC 8785 bytes, then reject duplicate role_id values inside the scope.",
-      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS"
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+      "guard": "REJECT_DUPLICATE_ROLE_ID"
     },
     {
       "path_id": "policy_rbac_input.role_bindings",
@@ -903,13 +990,16 @@
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.rbac-input.v1",
-        "omni.foundation.policy-rbac-inputs.v1"
+        "omni.foundation.policy-rbac-inputs.v1",
+        "omni.foundation.policy-fragment.v1",
+        "omni.foundation.policy-bundle.v1"
       ],
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
-          "lines": "115-116",
-          "quote": "排序后的 `{role_definitions,role_bindings}`"
+          "lines": "115",
+          "quote": "排序后的 `{role_definitions,role_bindings}`",
+          "quote_sha256": "3bcda7fe5158e0ed785de2ece8a38da20129084cbd4cf3f48c58346da084fc8a"
         }
       ],
       "selector": {
@@ -924,7 +1014,176 @@
         "unique_by": "role_binding_id"
       },
       "validation": "Sort complete binding objects by RFC 8785 bytes, then reject duplicate role_binding_id values inside the scope.",
-      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS"
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+      "guard": "REJECT_DUPLICATE_ROLE_BINDING_ID"
+    }
+  ],
+  "digest_projections": [
+    {
+      "projection_id": "field_projection",
+      "domain": "omni.foundation.field-projection.v1",
+      "root_path": "$.FieldProjection",
+      "included_path_ids": [
+        "role_permission.field_projection.fields",
+        "policy_rule.field_projection.fields",
+        "effective_action.approval_request_field_projection.fields"
+      ],
+      "derived_path_ids": []
+    },
+    {
+      "projection_id": "data_scope",
+      "domain": "omni.foundation.data-scope.v1",
+      "root_path": "$.DataScope",
+      "included_path_ids": [
+        "policy_expr.and_or.args",
+        "policy_expr.ordered.args",
+        "policy_expr.string_set.value",
+        "data_scope.required_features"
+      ],
+      "derived_path_ids": []
+    },
+    {
+      "projection_id": "policy_source",
+      "domain": "omni.foundation.policy-source.v1",
+      "root_path": "$.PolicySource",
+      "included_path_ids": [
+        "role_definition.permissions",
+        "role_permission.actions",
+        "role_permission.resource_types",
+        "role_permission.field_projection.fields",
+        "policy_expr.and_or.args",
+        "policy_expr.ordered.args",
+        "policy_expr.string_set.value",
+        "data_scope.required_features",
+        "policy_rule.module_ids",
+        "policy_rule.actions",
+        "policy_rule.resource_types",
+        "policy_rule.field_projection.fields",
+        "policy_rule.required_features"
+      ],
+      "derived_path_ids": []
+    },
+    {
+      "projection_id": "rbac_input",
+      "domain": "omni.foundation.rbac-input.v1",
+      "root_path": "$.RbacCompileInput",
+      "included_path_ids": [
+        "rbac_compile.role_definitions",
+        "rbac_compile.role_bindings",
+        "role_definition.permissions",
+        "role_permission.actions",
+        "role_permission.resource_types",
+        "role_permission.field_projection.fields",
+        "policy_expr.and_or.args",
+        "policy_expr.ordered.args",
+        "policy_expr.string_set.value",
+        "data_scope.required_features",
+        "policy_rbac_input.role_definitions",
+        "policy_rbac_input.role_bindings"
+      ],
+      "derived_path_ids": []
+    },
+    {
+      "projection_id": "policy_rbac_inputs",
+      "domain": "omni.foundation.policy-rbac-inputs.v1",
+      "root_path": "$.PolicyRbacInputs",
+      "included_path_ids": [
+        "policy_rbac_inputs.entries",
+        "rbac_compile.role_definitions",
+        "rbac_compile.role_bindings",
+        "role_definition.permissions",
+        "role_permission.actions",
+        "role_permission.resource_types",
+        "role_permission.field_projection.fields",
+        "policy_expr.and_or.args",
+        "policy_expr.ordered.args",
+        "policy_expr.string_set.value",
+        "data_scope.required_features",
+        "policy_rbac_input.role_definitions",
+        "policy_rbac_input.role_bindings"
+      ],
+      "derived_path_ids": []
+    },
+    {
+      "projection_id": "effective_action_descriptor",
+      "domain": "omni.foundation.effective-action-descriptor.v1",
+      "root_path": "$.EffectiveActionDescriptor",
+      "included_path_ids": [
+        "effective_action.approval_request_field_projection.fields"
+      ],
+      "derived_path_ids": []
+    },
+    {
+      "projection_id": "policy_fragment",
+      "domain": "omni.foundation.policy-fragment.v1",
+      "root_path": "$.PolicyFragment",
+      "included_path_ids": [
+        "policy_rule.module_ids",
+        "policy_rule.actions",
+        "policy_rule.resource_types",
+        "policy_rule.field_projection.fields",
+        "policy_rule.required_features",
+        "policy_fragment.rules",
+        "policy_fragment.effective_actions",
+        "effective_action.approval_request_field_projection.fields"
+      ],
+      "derived_path_ids": [
+        "rbac_compile.role_definitions",
+        "rbac_compile.role_bindings",
+        "role_definition.permissions",
+        "role_permission.actions",
+        "role_permission.resource_types",
+        "role_permission.field_projection.fields",
+        "policy_expr.and_or.args",
+        "policy_expr.ordered.args",
+        "policy_expr.string_set.value",
+        "data_scope.required_features",
+        "policy_rbac_input.role_definitions",
+        "policy_rbac_input.role_bindings"
+      ]
+    },
+    {
+      "projection_id": "policy_bundle",
+      "domain": "omni.foundation.policy-bundle.v1",
+      "root_path": "$.PolicyBundle",
+      "included_path_ids": [
+        "policy_rule.module_ids",
+        "policy_rule.actions",
+        "policy_rule.resource_types",
+        "policy_rule.field_projection.fields",
+        "policy_rule.required_features",
+        "effective_action.approval_request_field_projection.fields",
+        "policy_bundle.policy_dependencies",
+        "policy_bundle.rules",
+        "policy_bundle.effective_actions",
+        "policy_bundle.required_features"
+      ],
+      "derived_path_ids": [
+        "rbac_compile.role_definitions",
+        "rbac_compile.role_bindings",
+        "role_definition.permissions",
+        "role_permission.actions",
+        "role_permission.resource_types",
+        "role_permission.field_projection.fields",
+        "policy_expr.and_or.args",
+        "policy_expr.ordered.args",
+        "policy_expr.string_set.value",
+        "data_scope.required_features",
+        "policy_fragment.rules",
+        "policy_fragment.effective_actions",
+        "policy_rbac_inputs.entries",
+        "policy_rbac_input.role_definitions",
+        "policy_rbac_input.role_bindings"
+      ]
+    },
+    {
+      "projection_id": "policy_composition",
+      "domain": "omni.foundation.policy-composition.v1",
+      "root_path": "$.PolicyComposition",
+      "included_path_ids": [
+        "policy_bundle.policy_dependencies"
+      ],
+      "derived_path_ids": []
     }
   ]
 }

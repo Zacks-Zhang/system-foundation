@@ -34,36 +34,78 @@ B01 的正确结论是输入、来源摘要和输出字段都必须保真，而�
 
 ## 完整路径矩阵
 
-下表与 manifest 一一对应。source ref 均指向 `docs/design/foundation/wire-contract.md` 的现行行段。
+下表是独立 reviewed tuple 的人审镜像。focused test 解析表格并与 frozen review inventory、manifest 逐字段比较；只比较 path_id 或计数不构成通过。source refs 显示精确最小行号；完整 required quote 与 quote SHA-256 同时固定在 test 的 independent inventory 和 manifest。
 
-| path_id | 所属对象 | Contract 依据 | 分类 | 约束与动作 |
+<!-- reviewed-array-matrix:start -->
+| path_id | owner | json_path | classification | canonical_action | sort_key | constraints | selector | digest_domains | guard | output_rule | source_lines |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `"rbac_compile.role_definitions"` | `"RbacCompileInput"` | `"$.RbacCompileInput.role_definitions"` | `"UNORDERED_SORT"` | `"SORT_AND_REJECT_DUPLICATE_IDENTITY"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":null,"unique":true,"unique_by":"role_id"}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1"]` | `"REJECT_DUPLICATE_ROLE_ID"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["115"]` |
+| `"rbac_compile.role_bindings"` | `"RbacCompileInput"` | `"$.RbacCompileInput.role_bindings"` | `"UNORDERED_SORT"` | `"SORT_AND_REJECT_DUPLICATE_IDENTITY"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":null,"unique":true,"unique_by":"role_binding_id"}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1"]` | `"REJECT_DUPLICATE_ROLE_BINDING_ID"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["115"]` |
+| `"role_definition.permissions"` | `"RoleDefinition"` | `"$.RoleDefinition.permissions"` | `"ORDERED_PRESERVE"` | `"PRESERVE_ORDER_REJECT_DUPLICATE_IDENTITY"` | `null` | `{"min_items":1,"max_items":1024,"unique":true,"unique_by":"permission_id"}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-source.v1","omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1"]` | `"REJECT_DUPLICATE_PERMISSION_ID"` | `"DO_NOT_COPY_ACROSS_LAYERS"` | `["945"]` |
+| `"role_permission.actions"` | `"RolePermission"` | `"$.RoleDefinition.permissions[*].actions"` | `"ORDERED_PRESERVE"` | `"PRESERVE_ORDER_REJECT_DUPLICATE_VALUES"` | `null` | `{"min_items":1,"max_items":null,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-source.v1","omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1"]` | `"REJECT_DUPLICATE_ACTION"` | `"COPY_SOURCE_ORDER"` | `["951","972"]` |
+| `"role_permission.resource_types"` | `"RolePermission"` | `"$.RoleDefinition.permissions[*].resource_types"` | `"ORDERED_PRESERVE"` | `"PRESERVE_ORDER_REJECT_DUPLICATE_VALUES"` | `null` | `{"min_items":1,"max_items":null,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-source.v1","omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1"]` | `"REJECT_DUPLICATE_RESOURCE_TYPE"` | `"COPY_SOURCE_ORDER"` | `["952","972"]` |
+| `"role_permission.field_projection.fields"` | `"RolePermission"` | `"$.RoleDefinition.permissions[*].field_projection.fields"` | `"UNORDERED_SORT"` | `"SORT_AND_DEDUPE"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":256,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.field-projection.v1","omni.foundation.policy-source.v1","omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1"]` | `"UNORDERED_FIELD_SET"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["605"]` |
+| `"policy_expr.and_or.args"` | `"PolicyExpr"` | `"$.PolicyExpr[op=AND&#124;OR].args"` | `"UNORDERED_SORT"` | `"SORT_AND_DEDUPE"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":2,"max_items":64,"unique":true,"unique_by":null}` | `{"kind":"PROPERTY_IN","property":"op","values":["AND","OR"]}` | `["omni.foundation.data-scope.v1","omni.foundation.policy-source.v1","omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1"]` | `"ORDER_INSENSITIVE_BOOLEAN_OPERANDS"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["1341"]` |
+| `"policy_expr.ordered.args"` | `"PolicyExpr"` | `"$.PolicyExpr[op=NOT&#124;EXISTS&#124;EQ&#124;NE&#124;IN&#124;NOT_IN&#124;LT&#124;LE&#124;GT&#124;GE&#124;STARTS_WITH&#124;ENDS_WITH&#124;CONTAINS&#124;TIME_BEFORE&#124;TIME_AFTER].args"` | `"ORDERED_PRESERVE"` | `"PRESERVE_ORDER"` | `null` | `{"min_items":1,"max_items":2,"unique":false,"unique_by":null}` | `{"kind":"PROPERTY_IN","property":"op","values":["NOT","EXISTS","EQ","NE","IN","NOT_IN","LT","LE","GT","GE","STARTS_WITH","ENDS_WITH","CONTAINS","TIME_BEFORE","TIME_AFTER"]}` | `["omni.foundation.data-scope.v1","omni.foundation.policy-source.v1","omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1"]` | `"POSITIONAL_EXPRESSION_ARGS"` | `"COPY_SOURCE_ORDER"` | `["1325","1350"]` |
+| `"policy_expr.string_set.value"` | `"PolicyExpr"` | `"$.PolicyExpr.Operand[kind=LITERAL,type=STRING_SET].value"` | `"UNORDERED_SORT"` | `"SORT_AND_DEDUPE"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":1,"max_items":null,"unique":true,"unique_by":null}` | `{"kind":"PARENT_PROPERTY_IN","property":"type","values":["STRING_SET"]}` | `["omni.foundation.data-scope.v1","omni.foundation.policy-source.v1","omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1"]` | `"ORDER_INSENSITIVE_STRING_SET"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["1335"]` |
+| `"data_scope.required_features"` | `"DataScope"` | `"$.DataScope.required_features"` | `"UNORDERED_SORT"` | `"SORT_AND_DEDUPE"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":null,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.data-scope.v1","omni.foundation.policy-source.v1","omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1"]` | `"UNORDERED_FEATURE_SET"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["1407"]` |
+| `"policy_rule.module_ids"` | `"PolicyRule"` | `"$.PolicyRule.module_ids"` | `"ORDERED_PRESERVE"` | `"PRESERVE_ORDER"` | `null` | `{"min_items":0,"max_items":null,"unique":false,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-source.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1"]` | `"PRESERVE_MODULE_LIST"` | `"COPY_SOURCE_ORDER"` | `["916"]` |
+| `"policy_rule.actions"` | `"PolicyRule"` | `"$.PolicyRule.actions"` | `"ORDERED_PRESERVE"` | `"PRESERVE_ORDER_REJECT_DUPLICATE_VALUES"` | `null` | `{"min_items":1,"max_items":null,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-source.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1"]` | `"PRESERVE_SOURCE_ACTION_ORDER"` | `"COPY_SOURCE_ORDER"` | `["917","972"]` |
+| `"policy_rule.resource_types"` | `"PolicyRule"` | `"$.PolicyRule.resource_types"` | `"ORDERED_PRESERVE"` | `"PRESERVE_ORDER_REJECT_DUPLICATE_VALUES"` | `null` | `{"min_items":1,"max_items":null,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-source.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1"]` | `"PRESERVE_SOURCE_RESOURCE_ORDER"` | `"COPY_SOURCE_ORDER"` | `["918","972"]` |
+| `"policy_rule.field_projection.fields"` | `"PolicyRule"` | `"$.PolicyRule.field_projection.fields"` | `"UNORDERED_SORT"` | `"SORT_AND_DEDUPE"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":256,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.field-projection.v1","omni.foundation.policy-source.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1"]` | `"UNORDERED_FIELD_SET"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["605","921"]` |
+| `"policy_rule.required_features"` | `"PolicyRule"` | `"$.PolicyRule.required_features"` | `"ORDERED_PRESERVE"` | `"PRESERVE_ORDER"` | `null` | `{"min_items":0,"max_items":null,"unique":false,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-source.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1"]` | `"PRESERVE_RULE_FEATURE_ORDER"` | `"COPY_SOURCE_ORDER"` | `["933"]` |
+| `"policy_fragment.rules"` | `"PolicyFragment"` | `"$.PolicyFragment.rules"` | `"UNORDERED_SORT"` | `"SORT_AND_DEDUPE"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":4096,"unique":true,"unique_by":"source_scope.scope_key,rule_id"}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1"]` | `"UNIQUE_POLICY_RULE_IDENTITY"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["899"]` |
+| `"policy_fragment.effective_actions"` | `"PolicyFragment"` | `"$.PolicyFragment.effective_actions"` | `"UNORDERED_SORT"` | `"SORT_AND_DEDUPE"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":4096,"unique":true,"unique_by":"action"}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1"]` | `"UNIQUE_EFFECTIVE_ACTION"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["899"]` |
+| `"effective_action.approval_request_field_projection.fields"` | `"EffectiveActionDescriptor"` | `"$.EffectiveActionDescriptor.approval_request_field_projection.fields"` | `"UNORDERED_SORT"` | `"SORT_AND_DEDUPE"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":256,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.field-projection.v1","omni.foundation.effective-action-descriptor.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1"]` | `"UNORDERED_FIELD_SET"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["326"]` |
+| `"policy_bundle.policy_dependencies"` | `"PolicyBundle"` | `"$.PolicyBundle.policy_dependencies"` | `"ORDERED_PRESERVE"` | `"PRESERVE_ORDER_REJECT_DUPLICATE_VALUES"` | `null` | `{"min_items":1,"max_items":3,"unique":true,"unique_by":"scope.scope_key"}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"SCOPE_PRECEDENCE"` | `"COPY_SOURCE_ORDER"` | `["881"]` |
+| `"policy_bundle.rules"` | `"PolicyBundle"` | `"$.PolicyBundle.rules"` | `"UNORDERED_SORT"` | `"SORT_AND_DEDUPE"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":4096,"unique":true,"unique_by":"source_scope.scope_key,rule_id"}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-bundle.v1"]` | `"UNIQUE_POLICY_RULE_IDENTITY"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["883"]` |
+| `"policy_bundle.effective_actions"` | `"PolicyBundle"` | `"$.PolicyBundle.effective_actions"` | `"UNORDERED_SORT"` | `"SORT_AND_DEDUPE"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":4096,"unique":true,"unique_by":"action"}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-bundle.v1"]` | `"UNIQUE_EFFECTIVE_ACTION"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["884","899"]` |
+| `"policy_bundle.required_features"` | `"PolicyBundle"` | `"$.PolicyBundle.required_features"` | `"UNORDERED_SORT"` | `"SORT_AND_DEDUPE"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":null,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-bundle.v1"]` | `"UNORDERED_FEATURE_SET"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["885"]` |
+| `"policy_bundle.content_signatures"` | `"PolicyBundle"` | `"$.PolicyBundle.content_signatures"` | `"ORDERED_PRESERVE"` | `"PRESERVE_ORDER"` | `null` | `{"min_items":1,"max_items":null,"unique":false,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `[]` | `"PRESERVE_SIGNATURE_MULTIPLICITY"` | `"COPY_SOURCE_ORDER"` | `["888"]` |
+| `"policy_rbac_inputs.entries"` | `"PolicyRbacInputs"` | `"$.PolicyRbacInputs"` | `"UNORDERED_SORT"` | `"SORT_BY_SCOPE_PRECEDENCE_REJECT_DUPLICATE_SCOPE"` | `"SCOPE_PRECEDENCE"` | `{"min_items":1,"max_items":3,"unique":true,"unique_by":"scope.scope_key"}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-bundle.v1"]` | `"SCOPE_ENTRY_UNIQUENESS"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["116"]` |
+| `"policy_rbac_input.role_definitions"` | `"PolicyRbacInput"` | `"$.PolicyRbacInput.role_definitions"` | `"UNORDERED_SORT"` | `"SORT_AND_REJECT_DUPLICATE_IDENTITY"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":null,"unique":true,"unique_by":"role_id"}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1"]` | `"REJECT_DUPLICATE_ROLE_ID"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["115"]` |
+| `"policy_rbac_input.role_bindings"` | `"PolicyRbacInput"` | `"$.PolicyRbacInput.role_bindings"` | `"UNORDERED_SORT"` | `"SORT_AND_REJECT_DUPLICATE_IDENTITY"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":null,"unique":true,"unique_by":"role_binding_id"}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1"]` | `"REJECT_DUPLICATE_ROLE_BINDING_ID"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["115"]` |
+<!-- reviewed-array-matrix:end -->
+
+`PolicyRule.required_features` 因 Wire 未声明无序而保留顺序。`PolicyBundle.content_signatures` 同样保留顺序与 multiplicity，但因 PolicyBundle domain 的 preimage 明确排除签名数组，其 digest projection 为空。
+
+### Digest projection 根与传递闭包
+
+每条 array path 的 `digest_domains` 不是手填提示，而是下表 projection memberships 的精确反投影。`STRUCTURAL` 表示数组位于该 preimage 结构内；`DERIVED` 表示有序或规范化内容通过 source digest、rule copy 或 fragment dependency 进入后续 domain。两种成员关系都会造成摘要敏感性，必须在该 domain 首次计算前完成同一规范化。
+
+<!-- digest-projection-matrix:start -->
+| projection_id | domain | root_path | included_path_ids | derived_path_ids |
 | --- | --- | --- | --- | --- |
-| `rbac_compile.role_definitions` | RbacCompileInput | 115–116 | UNORDERED_SORT | JCS 字节排序；拒绝重复 `role_id` |
-| `rbac_compile.role_bindings` | RbacCompileInput | 115–116 | UNORDERED_SORT | JCS 字节排序；拒绝重复 `role_binding_id` |
-| `role_definition.permissions` | RoleDefinition | 945 | ORDERED_PRESERVE | 1..1024；顺序不变；拒绝重复 `permission_id` |
-| `role_permission.actions` | RolePermission | 951、972 | ORDERED_PRESERVE | 非空唯一；元素 grammar 校验；不得排序 |
-| `role_permission.resource_types` | RolePermission | 952、972 | ORDERED_PRESERVE | 非空唯一；元素 grammar 校验；不得排序 |
-| `role_permission.field_projection.fields` | RolePermission | 605 | UNORDERED_SORT | 0..256；字符串集合排序去重 |
-| `policy_expr.and_or.args` | PolicyExpr | 1341 | UNORDERED_SORT | `AND`/`OR`；2..64；JCS 排序去重 |
-| `policy_expr.ordered.args` | PolicyExpr | 1325、1343–1360 | ORDERED_PRESERVE | unary/比较类按位置解释；保留顺序 |
-| `policy_expr.string_set.value` | PolicyExpr LITERAL | 1335 | UNORDERED_SORT | 仅 `STRING_SET`；非空字符串集合排序去重 |
-| `data_scope.required_features` | DataScope | 1407 | UNORDERED_SORT | 唯一小写 feature；排序去重 |
-| `policy_rule.module_ids` | PolicyRule | 916 | ORDERED_PRESERVE | Contract 未声明无序；保留重复与顺序，后续按字段约束校验 |
-| `policy_rule.actions` | PolicyRule | 917、972 | ORDERED_PRESERVE | 非空唯一；复制 permission 顺序 |
-| `policy_rule.resource_types` | PolicyRule | 918、972 | ORDERED_PRESERVE | 非空唯一；复制 permission 顺序 |
-| `policy_rule.field_projection.fields` | PolicyRule | 605、921 | UNORDERED_SORT | 字段集合排序去重 |
-| `policy_rule.required_features` | PolicyRule | 933 | ORDERED_PRESERVE | Contract 未声明无序；不得仿照 bundle 级字段排序 |
-| `policy_fragment.rules` | PolicyFragment | 899 | UNORDERED_SORT | 0..4096；完整元素排序去重；再拒绝重复 `(source_scope.scope_key,rule_id)` |
-| `policy_fragment.effective_actions` | PolicyFragment | 899 | UNORDERED_SORT | 0..4096；完整元素排序去重；每个 action 最多一项 |
-| `effective_action.approval_request_field_projection.fields` | EffectiveActionDescriptor | 326 | UNORDERED_SORT | 字段集合排序去重；不改变 descriptor 其他字段 |
-| `policy_bundle.policy_dependencies` | PolicyBundle | 881 | ORDERED_PRESERVE | 严格 GLOBAL→TENANT→CALLER；1..3；拒绝重复 scope |
-| `policy_bundle.rules` | PolicyBundle | 883 | UNORDERED_SORT | 0..4096；完整元素排序去重；再拒绝重复 `(source_scope.scope_key,rule_id)` |
-| `policy_bundle.effective_actions` | PolicyBundle | 884、899 | UNORDERED_SORT | 0..4096；完整元素排序去重；每个 action 最多一项 |
-| `policy_bundle.required_features` | PolicyBundle | 885 | UNORDERED_SORT | 唯一 feature 排序去重 |
-| `policy_bundle.content_signatures` | PolicyBundle | 888 | ORDERED_PRESERVE | 非空；保留顺序与 multiplicity |
-| `policy_rbac_inputs.entries` | PolicyRbacInputs | 116 | UNORDERED_SORT | scope precedence 排序；1..3；拒绝重复 scope |
-| `policy_rbac_input.role_definitions` | PolicyRbacInput | 115–116 | UNORDERED_SORT | JCS 字节排序；拒绝重复 `role_id` |
-| `policy_rbac_input.role_bindings` | PolicyRbacInput | 115–116 | UNORDERED_SORT | JCS 字节排序；拒绝重复 `role_binding_id` |
+| `"field_projection"` | `"omni.foundation.field-projection.v1"` | `"$.FieldProjection"` | `["role_permission.field_projection.fields","policy_rule.field_projection.fields","effective_action.approval_request_field_projection.fields"]` | `[]` |
+| `"data_scope"` | `"omni.foundation.data-scope.v1"` | `"$.DataScope"` | `["policy_expr.and_or.args","policy_expr.ordered.args","policy_expr.string_set.value","data_scope.required_features"]` | `[]` |
+| `"policy_source"` | `"omni.foundation.policy-source.v1"` | `"$.PolicySource"` | `["role_definition.permissions","role_permission.actions","role_permission.resource_types","role_permission.field_projection.fields","policy_expr.and_or.args","policy_expr.ordered.args","policy_expr.string_set.value","data_scope.required_features","policy_rule.module_ids","policy_rule.actions","policy_rule.resource_types","policy_rule.field_projection.fields","policy_rule.required_features"]` | `[]` |
+| `"rbac_input"` | `"omni.foundation.rbac-input.v1"` | `"$.RbacCompileInput"` | `["rbac_compile.role_definitions","rbac_compile.role_bindings","role_definition.permissions","role_permission.actions","role_permission.resource_types","role_permission.field_projection.fields","policy_expr.and_or.args","policy_expr.ordered.args","policy_expr.string_set.value","data_scope.required_features","policy_rbac_input.role_definitions","policy_rbac_input.role_bindings"]` | `[]` |
+| `"policy_rbac_inputs"` | `"omni.foundation.policy-rbac-inputs.v1"` | `"$.PolicyRbacInputs"` | `["policy_rbac_inputs.entries","rbac_compile.role_definitions","rbac_compile.role_bindings","role_definition.permissions","role_permission.actions","role_permission.resource_types","role_permission.field_projection.fields","policy_expr.and_or.args","policy_expr.ordered.args","policy_expr.string_set.value","data_scope.required_features","policy_rbac_input.role_definitions","policy_rbac_input.role_bindings"]` | `[]` |
+| `"effective_action_descriptor"` | `"omni.foundation.effective-action-descriptor.v1"` | `"$.EffectiveActionDescriptor"` | `["effective_action.approval_request_field_projection.fields"]` | `[]` |
+| `"policy_fragment"` | `"omni.foundation.policy-fragment.v1"` | `"$.PolicyFragment"` | `["policy_rule.module_ids","policy_rule.actions","policy_rule.resource_types","policy_rule.field_projection.fields","policy_rule.required_features","policy_fragment.rules","policy_fragment.effective_actions","effective_action.approval_request_field_projection.fields"]` | `["rbac_compile.role_definitions","rbac_compile.role_bindings","role_definition.permissions","role_permission.actions","role_permission.resource_types","role_permission.field_projection.fields","policy_expr.and_or.args","policy_expr.ordered.args","policy_expr.string_set.value","data_scope.required_features","policy_rbac_input.role_definitions","policy_rbac_input.role_bindings"]` |
+| `"policy_bundle"` | `"omni.foundation.policy-bundle.v1"` | `"$.PolicyBundle"` | `["policy_rule.module_ids","policy_rule.actions","policy_rule.resource_types","policy_rule.field_projection.fields","policy_rule.required_features","effective_action.approval_request_field_projection.fields","policy_bundle.policy_dependencies","policy_bundle.rules","policy_bundle.effective_actions","policy_bundle.required_features"]` | `["rbac_compile.role_definitions","rbac_compile.role_bindings","role_definition.permissions","role_permission.actions","role_permission.resource_types","role_permission.field_projection.fields","policy_expr.and_or.args","policy_expr.ordered.args","policy_expr.string_set.value","data_scope.required_features","policy_fragment.rules","policy_fragment.effective_actions","policy_rbac_inputs.entries","policy_rbac_input.role_definitions","policy_rbac_input.role_bindings"]` |
+| `"policy_composition"` | `"omni.foundation.policy-composition.v1"` | `"$.PolicyComposition"` | `["policy_bundle.policy_dependencies"]` | `[]` |
+<!-- digest-projection-matrix:end -->
+
+后续实现按 domain 缓存的前置条件是：先对 `included_path_ids` 所需路径执行统一分类，再一次性计算对应 digest。field sets、PolicyExpr、STRING_SET 与 DataScope features 同时出现在 role input、source、fragment 与 bundle 的传递闭包中，不能只规范化其中最浅的一层。
+
+### Canonical action、sort key 与 source anchor
+
+`canonical_action`/`sort_key` 是固定许可对，不是两个可独立覆盖的字符串：
+
+| canonical_action | sort_key | 用途 |
+| --- | --- | --- |
+| `PRESERVE_ORDER` | null | 保留顺序，不做集合归并 |
+| `PRESERVE_ORDER_REJECT_DUPLICATE_VALUES` | null | 保留顺序并拒绝重复完整值 |
+| `PRESERVE_ORDER_REJECT_DUPLICATE_IDENTITY` | null | 保留顺序并拒绝重复主键 |
+| `SORT_AND_DEDUPE` | `RFC8785_UTF8_BYTES` | 按完整元素规范化集合 |
+| `SORT_AND_REJECT_DUPLICATE_VALUES` | `RFC8785_UTF8_BYTES` | 排序并拒绝重复完整值 |
+| `SORT_AND_REJECT_DUPLICATE_IDENTITY` | `RFC8785_UTF8_BYTES` | 排序并拒绝重复主键 |
+| `SORT_BY_SCOPE_PRECEDENCE_REJECT_DUPLICATE_SCOPE` | `SCOPE_PRECEDENCE` | 仅 `PolicyRbacInputs` 根数组 |
+
+未知 action、未知 sort key、错配 pair 或把 `SCOPE_PRECEDENCE` 用于非 scope 容器都在进入 normalizer 前以结构化错误拒绝。禁止依赖后续字典索引产生 `KeyError`。
+
+每个 source ref 固定文件、最小连续行范围、required quote 与 quote SHA-256。行范围必须等于 declared range 内包含 quote 的最小连续范围；`1-951` 一类宽范围即使包含正确 quote 也失败。focused test 还固定完整 reviewed source tuple，因此扩大范围、替换 quote、删除 source ref 或删除 quote hash 都必须显式失败。
 
 `PolicyScope` 和 `RoleBinding` 的标量对象不含数组。它们引用的嵌套表达式、字段投影和 DataScope 由表中相应路径处理，不得因为父对象没有直接数组而跳过递归检查。
 
@@ -104,6 +146,8 @@ manifest 的 selector 因此允许同一 owner 内按父对象属性选择规则
 | Policy bundle | 完整 bundle body（去掉摘要/签名槽） | rules/effective_actions/required_features 按其分类处理 | policy_dependencies、signatures、每个 rule 的 ordered 成员 |
 | EffectiveActionDescriptor | descriptor body（去掉自身 digest） | 只有 approval request fields 排序去重 | descriptor 标量、所有来源与审批引用 |
 
+`PolicyBundle.content_signatures` 不在 `omni.foundation.policy-bundle.v1` 的 content digest preimage 中，因此 manifest 对其记录空 digest projection；它仍由 JWS 本身和有序签名数组约束。任何其它空投影、invented domain、删除/增加/替换 membership 都必须失败。
+
 `source_digest` 的 preimage 必须是规范化 source object。顺序变化若属于 ordered 输入，必须改变 source digest。fragment/bundle digest 的 preimage 是其自身闭合对象；容器排序不得反向改变或替代 source digest。
 
 输出规则 `actions`/`resource_types` 从 permission 逐元素复制。这里不把 `source_digest` 重算成“已排序输出摘要”，也不让 projection digest 冒充输入证明。需要精确来源时验证 source digest 与关联 identity/revision；需要规则集身份时验证 fragment 或 bundle digest。两类摘要回答不同问题。
@@ -113,10 +157,10 @@ manifest 的 selector 因此允许同一 owner 内按父对象属性选择规则
 后续变更必须遵守以下 fail-closed 流程：
 
 1. Wire Contract 先明确数组语义及约束；未写“无序”即自动属于 ordered，但实现仍必须新增精确 manifest 条目，不能依赖运行时缺省。
-2. 新条目必须包含唯一 `path_id/json_path`、semantic owner、selector、分类、canonical action、sort key、非空 source refs、digest domains、min/max/unique 约束、验证规则和 output rule。
+2. 新条目必须包含唯一 `path_id/json_path`、semantic owner、selector、分类、固定 canonical action/sort key pair、guard、非空 source refs（精确最小行、quote 与 SHA-256）、digest projection membership 反投影、min/max/unique 约束、验证规则和 output rule。
 3. schema 变化必须更新 Wire 锚点、manifest inventory anchor，并在同一 PR 更新设计与测试命令。
-4. parser、normalizer、validator、dispatcher、Python/TypeScript 类型生成和 fixture 生成器都必须读取同一 manifest。不得手抄第二、第三份字段列表。
-5. 任何未知 owner/path、未命中 selector、重复 manifest path、重复实际匹配、空 source ref、未知分类、ordered 却配置 sort、unordered 却无 sort key、计数不符或获得额外 normalization marker 都必须失败。
+4. 生产 parser、normalizer、validator、dispatcher、Python/TypeScript 类型生成和 fixture 生成器只消费 manifest。focused test 中的 reviewed reference inventory 是独立冻结的测试期望，用于防止 manifest 自证，不得被生产代码作为第二份运行列表。
+5. 任何未知 owner/path/action/domain、未命中或重复 selector、重复 manifest path、重复实际匹配、空或过宽的 source ref、quote/hash 漂移、未知分类、错配 action/sort pair、错误 scope sort 上下文、projection membership 漂移、计数不符或额外 normalization marker 都必须失败。
 6. 已发布 schema 的新增数组若尚未完成分类，发布和验签保持拒绝；不能以兼容层或“未知数组忽略”绕过。
 
 manifest 的 `source_sha256` 固定当前 Wire 原文，`inventory_sha256` 固定全部规则，每一步测试还冻结 manifest 与 schema 文件摘要。合法新增必须显式改变这些锚点并接受 diff 审查。
@@ -135,6 +179,11 @@ manifest 的 `source_sha256` 固定当前 Wire 原文，`inventory_sha256` 固�
 | length/budget | permissions、AND/OR、DataScope、fragment/bundle 与字段投影边界分别执行 min/max 和 +1 拒绝 |
 | digest separation | ordered 输入重排改变 source digest；仅 unordered 容器重排不改变对应 digest；不存在“排序后来源相同”的误证 |
 | anchors | Wire、manifest、schema 与 inventory 任一项漂移均使 focused test 失败，要求显式更新 |
+| nested digest closure | field sets、PolicyExpr、STRING_SET、DataScope features 的 unordered 重排在各 affected projection 中稳定；permissions/actions/resource_types 的 ordered 重排改变相应 source/input/fragment/bundle 摘要 |
+| reviewed tuple | path_id、owner、json_path、classification、action、sort_key、constraints、selector、digest domains、guard、output 与 source ref 的任一单字段漂移均失败 |
+| canonical pair | 未知 action、未知 sort key、错配 pair 与 scope sort 上下文漂移均以结构化错误失败 |
+| source anchoring | quote 内容与哈希、精确最小行范围、source 文件或空 source refs 的漂移均失败 |
+| projection membership | 任一 digest domain 的删除、增加、替换，projection root/member 漂移和 invented domain 均失败 |
 
 permutation 测试必须比较完整 normalized object 和至少一个相关 domain digest，不只检查授权布尔结果。只比较 allow/deny 无法发现来源证明折叠。
 

@@ -11,6 +11,7 @@
     "authoritative_rule",
     "source",
     "coverage",
+    "digest_projections",
     "arrays"
   ],
   "properties": {
@@ -37,6 +38,14 @@
       "minItems": 1,
       "items": {
         "$ref": "#/$defs/arrayRule"
+      }
+    },
+    "digest_projections": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/digestProjection"
       }
     }
   },
@@ -96,6 +105,7 @@
         "total",
         "ordered",
         "unordered",
+        "digest_projections",
         "inventory_sha256"
       ],
       "properties": {
@@ -113,6 +123,10 @@
         },
         "inventory_sha256": {
           "$ref": "#/$defs/sha256"
+        },
+        "digest_projections": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     },
@@ -122,7 +136,8 @@
       "required": [
         "file",
         "lines",
-        "quote"
+        "quote",
+        "quote_sha256"
       ],
       "properties": {
         "file": {
@@ -135,6 +150,9 @@
         "quote": {
           "type": "string",
           "minLength": 1
+        },
+        "quote_sha256": {
+          "$ref": "#/$defs/sha256"
         }
       }
     },
@@ -265,6 +283,7 @@
         "sort_key",
         "digest_domains",
         "source_refs",
+        "guard",
         "selector",
         "constraints",
         "validation",
@@ -320,11 +339,9 @@
         },
         "digest_domains": {
           "type": "array",
-          "minItems": 1,
           "uniqueItems": true,
           "items": {
-            "type": "string",
-            "pattern": "^omni\\.foundation\\.[a-z0-9.-]+\\.v1$"
+            "$ref": "#/$defs/domain"
           }
         },
         "source_refs": {
@@ -349,6 +366,29 @@
             "COPY_SOURCE_ORDER",
             "CANONICALIZE_CONTAINER_NOT_MEMBERS",
             "DO_NOT_COPY_ACROSS_LAYERS"
+          ]
+        },
+        "guard": {
+          "enum": [
+            "REJECT_DUPLICATE_ROLE_ID",
+            "REJECT_DUPLICATE_ROLE_BINDING_ID",
+            "REJECT_DUPLICATE_PERMISSION_ID",
+            "REJECT_DUPLICATE_ACTION",
+            "REJECT_DUPLICATE_RESOURCE_TYPE",
+            "UNORDERED_FIELD_SET",
+            "ORDER_INSENSITIVE_BOOLEAN_OPERANDS",
+            "POSITIONAL_EXPRESSION_ARGS",
+            "ORDER_INSENSITIVE_STRING_SET",
+            "UNORDERED_FEATURE_SET",
+            "PRESERVE_MODULE_LIST",
+            "PRESERVE_SOURCE_ACTION_ORDER",
+            "PRESERVE_SOURCE_RESOURCE_ORDER",
+            "PRESERVE_RULE_FEATURE_ORDER",
+            "UNIQUE_POLICY_RULE_IDENTITY",
+            "UNIQUE_EFFECTIVE_ACTION",
+            "SCOPE_PRECEDENCE",
+            "PRESERVE_SIGNATURE_MULTIPLICITY",
+            "SCOPE_ENTRY_UNIQUENESS"
           ]
         }
       },
@@ -393,8 +433,118 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "canonical_action": {
+                "const": "SORT_BY_SCOPE_PRECEDENCE_REJECT_DUPLICATE_SCOPE"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "sort_key": {
+                "const": "SCOPE_PRECEDENCE"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "canonical_action": {
+                "enum": [
+                  "SORT_AND_DEDUPE",
+                  "SORT_AND_REJECT_DUPLICATE_VALUES",
+                  "SORT_AND_REJECT_DUPLICATE_IDENTITY"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "sort_key": {
+                "const": "RFC8785_UTF8_BYTES"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "canonical_action": {
+                "enum": [
+                  "PRESERVE_ORDER",
+                  "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES",
+                  "PRESERVE_ORDER_REJECT_DUPLICATE_IDENTITY"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "sort_key": {
+                "type": "null"
+              }
+            }
+          }
         }
       ]
+    },
+    "domain": {
+      "enum": [
+        "omni.foundation.field-projection.v1",
+        "omni.foundation.data-scope.v1",
+        "omni.foundation.policy-source.v1",
+        "omni.foundation.rbac-input.v1",
+        "omni.foundation.policy-rbac-inputs.v1",
+        "omni.foundation.effective-action-descriptor.v1",
+        "omni.foundation.policy-fragment.v1",
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
+      ]
+    },
+    "digestProjection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projection_id",
+        "domain",
+        "root_path",
+        "included_path_ids",
+        "derived_path_ids"
+      ],
+      "properties": {
+        "projection_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]+$"
+        },
+        "domain": {
+          "$ref": "#/$defs/domain"
+        },
+        "root_path": {
+          "type": "string",
+          "pattern": "^\\$[A-Za-z0-9_.]+$"
+        },
+        "included_path_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]+$"
+          }
+        },
+        "derived_path_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]+$"
+          }
+        }
+      }
     }
   }
 }
