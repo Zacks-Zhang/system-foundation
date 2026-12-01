@@ -19,7 +19,7 @@
         "required": ["matrix_id", "semantic_family", "coverage", "case_ids"],
         "properties": {
           "matrix_id": {"type": "string", "pattern": "^matrix\\.[a-z][a-z0-9_.-]+$"},
-          "semantic_family": {"enum": ["policy_scope", "policy_expr", "data_scope"]},
+          "semantic_family": {"enum": ["policy_scope", "policy_expr", "data_scope", "rbac_compilation"]},
           "coverage": {
             "type": "array",
             "minItems": 5,

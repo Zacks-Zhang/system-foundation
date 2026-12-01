@@ -12,9 +12,8 @@ from .jsonio import StrictJsonError, strict_json_loads
 from .loader import load_documents, validate_case_document, validate_matrix_document
 from .reference import FeatureCatalog, ReferenceResult, evaluate, load_feature_catalog
 
-
 HERE = Path(__file__).resolve().parent
-FROZEN_MATRIX_SHA256 = "sha256:acf7f46f7db4fac575e3f9202f033efc9eac0a16720daa1b949a3bcb1c005f70"
+FROZEN_MATRIX_SHA256 = "sha256:f0da8d4da488bc5bbf6123cdae9345708cd63240c10e6d33edb63ba1f96defc1"
 
 
 class RunFailure(RuntimeError):

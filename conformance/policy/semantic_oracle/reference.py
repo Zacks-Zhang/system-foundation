@@ -2,17 +2,17 @@ from __future__ import annotations
 
 import copy
 import math
-from pathlib import Path
 import re
 import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Callable, Iterable, Mapping
+from pathlib import Path
+from typing import Any
 
 from .canonical import canonical_bytes, domain_digest, sha256_bytes
 from .errors import OracleError
 from .jsonio import JSON_SAFE_INTEGER_MAX, StrictJsonError, strict_json_loads
-
 
 POLICY_SCOPE_DOMAIN = "omni.foundation.policy-scope.v1"
 POLICY_EXPR_DOMAIN = "omni.foundation.policy-expr.v1"
@@ -21,6 +21,8 @@ DATA_SCOPE_PLAN_DOMAIN = "omni.foundation.data-scope-plan.v1"
 DEFAULT_CATALOG = Path(__file__).resolve().parents[3] / "contract/generated/catalog.json"
 POLICY_EXPR_MAX_INSTRUCTIONS = 4096
 DATA_SCOPE_MAX_INSTRUCTIONS = 2048
+POLICY_EXPR_MAX_FANOUT = 64
+DATA_SCOPE_MAX_FANOUT = 32
 MAX_DURATION_MS = 10
 DATA_SCOPE_EXPRESSION_DEPTH_BUDGET = 8
 DATA_SCOPE_EXPRESSION_CONTAINER_BUDGET = 512
@@ -82,6 +84,16 @@ DATA_SCOPE_SOURCE_FEATURES = {
     "REQUEST": frozenset(),
 }
 DATA_SCOPE_OPERATOR_FEATURES = {operator: frozenset() for operator in DATA_SCOPE_OPERATORS}
+POLICY_EXPR_SOURCE_FEATURES = {
+    "ACTOR": frozenset(),
+    "DELEGATION": frozenset(),
+    "TENANT": frozenset(),
+    "CALLER": frozenset(),
+    "REQUEST": frozenset(),
+    "RESOURCE_INSTANCE": frozenset({"resource-instance-digest-v1"}),
+    "RESOURCE_ATTRIBUTE": frozenset({"resource-attributes-v1"}),
+}
+POLICY_EXPR_OPERATOR_FEATURES = {operator: frozenset() for operator in POLICY_OPERATORS}
 RESOURCE_ATTRIBUTE_NAME = re.compile(r"[a-z][a-z0-9_]{0,63}", re.ASCII)
 FEATURE_NAME = re.compile(r"[a-z][a-z0-9._-]{0,127}", re.ASCII)
 TENANT_ID = re.compile(r"[a-z][a-z0-9-]{0,55}", re.ASCII)
@@ -429,7 +441,7 @@ def validate_policy_expr(
         if scope_mode
         else POLICY_EXPRESSION_CONTAINER_BUDGET
     )
-    fanout_budget = 32 if scope_mode else 64
+    fanout_budget = DATA_SCOPE_MAX_FANOUT if scope_mode else POLICY_EXPR_MAX_FANOUT
     attribute_budget = 32 if scope_mode else 64
     serialized_budget = 32768 if scope_mode else 65536
     _preflight_expression_structure(value, depth_budget, container_budget)
@@ -542,6 +554,70 @@ def derive_feature_trace(expression: dict[str, Any], catalog: FeatureCatalog) ->
     if missing:
         raise _invalid(
             "DataScope derivation requires features absent from the authoritative catalog: "
+            + ", ".join(sorted(missing, key=canonical_bytes))
+        )
+    return FeatureDerivation(
+        required=frozenset(features),
+        operators=frozenset(operators),
+        sources=frozenset(sources),
+    )
+
+
+def derive_policy_expr_feature_trace(
+    expression: Any,
+    catalog: FeatureCatalog,
+) -> FeatureDerivation:
+    if not isinstance(expression, dict) or set(expression) != {"op", "args"}:
+        raise _invalid("PolicyExpr feature derivation requires a closed expression")
+    operator = expression["op"]
+    if not isinstance(operator, str) or operator not in POLICY_EXPR_OPERATOR_FEATURES:
+        raise _invalid("PolicyExpr feature derivation encountered an unknown operator")
+    operands = expression["args"]
+    if not isinstance(operands, list):
+        raise _invalid("PolicyExpr feature derivation requires an argument array")
+    minimum = 1 if operator in {"NOT", "EXISTS"} else 2
+    maximum = POLICY_EXPR_MAX_FANOUT if operator in {"AND", "OR"} else 2
+    if not minimum <= len(operands) <= maximum:
+        raise _invalid("PolicyExpr feature derivation encountered an invalid argument count")
+
+    features = set(POLICY_EXPR_OPERATOR_FEATURES[operator])
+    operators = {operator}
+    sources: set[str] = set()
+    for operand in operands:
+        if not isinstance(operand, dict):
+            raise _invalid("PolicyExpr feature derivation encountered an invalid operand")
+        if set(operand) == {"op", "args"}:
+            child = derive_policy_expr_feature_trace(operand, catalog)
+            features.update(child.required)
+            operators.update(child.operators)
+            sources.update(child.sources)
+            continue
+        kind = operand.get("kind")
+        if kind == "LITERAL":
+            if set(operand) != {"kind", "type", "value"}:
+                raise _invalid(
+                    "PolicyExpr feature derivation encountered an invalid literal"
+                )
+            continue
+        if kind != "ATTR":
+            raise _invalid("PolicyExpr feature derivation encountered an invalid operand")
+        if set(operand) != {"kind", "source", "name"}:
+            raise _invalid("PolicyExpr feature derivation encountered an invalid attribute")
+        source = operand.get("source")
+        name = operand.get("name")
+        if not isinstance(source, str) or not isinstance(name, str):
+            raise _invalid("PolicyExpr feature derivation encountered an invalid attribute")
+        if source not in POLICY_EXPR_SOURCE_FEATURES:
+            raise _invalid("PolicyExpr feature derivation encountered an unknown source")
+        if source != "RESOURCE_ATTRIBUTE" and name not in POLICY_SOURCES[source]:
+            raise _invalid("PolicyExpr feature derivation encountered an unknown attribute")
+        sources.add(source)
+        features.update(POLICY_EXPR_SOURCE_FEATURES[source])
+
+    missing = features - catalog.supported_features
+    if missing:
+        raise _invalid(
+            "PolicyExpr derivation requires features absent from the authoritative catalog: "
             + ", ".join(sorted(missing, key=canonical_bytes))
         )
     return FeatureDerivation(
@@ -822,7 +898,7 @@ def _evaluate_expression(
             except OracleError:
                 return False
         left, left_type = eval_operand(operands[0])
-        right, right_type = eval_operand(operands[1])
+        right, _right_type = eval_operand(operands[1])
         if operator == "EQ":
             return left == right
         if operator == "NE":
@@ -959,6 +1035,13 @@ def evaluate(
             material = compile_data_scope(payload, feature_catalog=feature_catalog)
             canonical = canonical_bytes(material)
             digest = domain_digest(DATA_SCOPE_PLAN_DOMAIN, material)
+        elif operation == "rbac_compile":
+            from .rbac import compile_rbac
+
+            compilation = compile_rbac(payload, feature_catalog=feature_catalog)
+            material = compilation.projection
+            canonical = canonical_bytes(material)
+            digest = compilation.fragment_digest
         else:
             raise _invalid(f"unsupported operation: {operation}")
     except OracleError as error:

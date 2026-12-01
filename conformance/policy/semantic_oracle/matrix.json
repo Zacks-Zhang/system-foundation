@@ -3,11 +3,11 @@
   "source_id": "s05.semantic-oracle.matrix.v1",
   "case_schema": {
     "path": "case.schema.json",
-    "sha256": "sha256:85c26deb48ec02d33a130754733be6729011e5f38ea4ce9b31987d8b226a0801"
+    "sha256": "sha256:9247badc88aa0018da6ca8d1cf5311f82d8379403109085fba22ca8d53a5988e"
   },
   "cases": {
     "path": "cases.json",
-    "sha256": "sha256:984c863d6fd64eb4f4984e19feb8039251b1a2f719a84ecf27e73bbb5e6d6598"
+    "sha256": "sha256:bff6beffee11cf9edecbd7340f0fed1b4bf949d78bf7f4fafc0fa9b26195bf05"
   },
   "matrices": [
     {
@@ -98,6 +98,30 @@
         "data-scope.full-container-depth-eight.accepted",
         "data-scope.full-container-depth-nine.rejected",
         "data-scope.literal-container-depth.rejected"
+      ]
+    },
+    {
+      "matrix_id": "matrix.rbac_compilation",
+      "semantic_family": "rbac_compilation",
+      "coverage": [
+        "ACCEPTED_CONTROL",
+        "BUDGET_BOUNDARY",
+        "OBJECT_RELATION_MUTATION",
+        "PERMUTATION_PROPERTY",
+        "SINGLE_FIELD_MUTATION"
+      ],
+      "case_ids": [
+        "rbac.compile.accepted-control",
+        "rbac.compile.accepted-inactive-filter",
+        "rbac.compile.accepted-data-scope",
+        "rbac.compile.rejected-duplicate-role",
+        "rbac.compile.rejected-duplicate-permission",
+        "rbac.compile.rejected-revision-drift",
+        "rbac.compile.rejected-cross-scope",
+        "rbac.compile.rejected-missing-role",
+        "rbac.compile.rejected-invalid-item",
+        "rbac.compile.rejected-data-scope-digest",
+        "rbac.compile.rejected-condition-fanout"
       ]
     }
   ]
