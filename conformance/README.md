@@ -12,6 +12,24 @@ bash conformance/check-isolation.sh
 
 ## S05 executable semantic oracle
 
+### S05 RBAC array-order contract
+
+The test-only design entry for RBAC array order is `docs/design/foundation/s05-rbac-array-order-design.md`. Its machine-readable source is `conformance/policy/semantic_oracle/array-order.json`, validated by `array-order.schema.json`. The closed inventory covers 26 array paths across RBAC compile inputs, role permissions, PolicyExpr/DataScope, PolicyRule, PolicyFragment, PolicyBundle, EffectiveActionDescriptor, and both RBAC digest input forms. Ten paths are `ORDERED_PRESERVE`; sixteen are `UNORDERED_SORT`.
+
+The authoritative default is that an array preserves order unless the Wire Contract explicitly marks it unordered. In particular, `RoleDefinition.permissions`, `RolePermission.actions`, `RolePermission.resource_types`, and the corresponding PolicyRule member arrays must not be sorted. Only explicit unordered containers are sorted by complete-element RFC 8785 bytes before digesting; nested ordered members remain untouched. Nine digest projection roots close transitive source, RBAC-input, PolicyRbacInputs, fragment, bundle, DataScope, field-projection, effective-action and composition sensitivity without accepting invented domains. PolicyComposition derives its affected arrays from both the fragment closure carried by each dependency's fragment digest and the single-scope RBAC-input closure carried by its `rbac_input_digest`.
+
+Duplicate canonical actions have a general cross-field contract: values-only duplicate actions require `unique_by=null`, while identity duplicate actions require a non-empty `unique_by`; both require `unique=true`. This closes the `PolicyBundle.policy_dependencies` scope identity case without path-specific branching in the normalizer.
+
+A reviewed reference inventory is frozen in the focused test, independently of the manifest consumed by implementation. The test compares every path's owner, exact JSON path, classification, action/sort pair, constraints, selector, guard, digest projection, output rule and source reference, then parses the design matrices to verify the same values. The complete 13-owner `coverage_boundary` is an unordered semantic set in that reviewed inventory; missing, duplicate, unknown or additional owners fail while harmless order changes are normalized by the inventory anchor. Unknown or duplicate paths, missing entries, selector ambiguity, pair or guard drift, broad source ranges, quote/hash drift, projection membership changes and source/format anchor drift also fail closed.
+
+Run the focused contract and its schema:
+
+```bash
+uv run --project conformance --frozen pytest conformance/tests/test_rbac_array_order_contract.py
+```
+
+This validator is a design gate, not a production normalizer. Production RBAC compilation, dispatcher/Decision integration, bundle publication, persistence, real services, L2/L3, and production admission remain **UNCOVERED**. Later implementations must consume this manifest rather than duplicate hand-maintained field lists.
+
 `policy/semantic_oracle/` is a test-only reference layer for the first S05 PolicyScope, PolicyExpr, and DataScope baseline. It uses its own closed loader and validation state machine, imports only the Python standard library plus the generic RFC 8785 implementation, and does not import `foundation_contract`, `foundation_sdk`, TypeScript SDK code, or a production Policy adapter. The directory is outside every Python and npm package root and is absent from the allowlists and package targets that build wheel, sdist, and npm tarball artifacts.
 
 The current matrix contains 51 byte-exact cases: 16 accepted and 35 rejected. Each of the three semantic families has an accepted control, a single-field mutation, an object-relation mutation, a budget boundary, and a permutation/property case. PolicyScope covers GLOBAL/TENANT/CALLER key closure and invalid cross-scope field combinations. PolicyExpr covers bounded AST typing, strict JCS ordering and uniqueness for AND/OR, complete-element JCS ordering for STRING_SET, the Wire `^[a-z][a-z0-9_]{0,63}$` attribute name grammar, safe-number boundaries, and fanout-plus-one rejection. DataScope covers `data_scope_validate` and the dedicated `data_scope_digest` operation, committed embedded-digest-tamper rejection, current-catalog feature validation, source/operator feature derivation, shared exact referenced-attribute closure across validate/digest/compile, unavailable/unknown-feature rejection, compile-plan digests, and operation ordering. Malformed fixtures also cover duplicate object members, unpaired Unicode surrogates, non-string feature entries, complete-container depth 8/9, 500-layer literal containers, over-bound revision text, non-standard constants, and invalid numeric lexemes.
