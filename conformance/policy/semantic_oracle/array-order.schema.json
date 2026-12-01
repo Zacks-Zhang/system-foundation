@@ -1,0 +1,400 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:omni:foundation:test-only:rbac-array-order.schema.v1",
+  "title": "Test-only S05 RBAC array-order manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "contract_version",
+    "status",
+    "authoritative_rule",
+    "source",
+    "coverage",
+    "arrays"
+  ],
+  "properties": {
+    "schema": {
+      "const": "omni.foundation.test-only.rbac-array-order.v1"
+    },
+    "contract_version": {
+      "const": "1.0"
+    },
+    "status": {
+      "const": "TEST_ONLY"
+    },
+    "authoritative_rule": {
+      "const": "An array is unordered only when the Wire Contract explicitly says so; every other array preserves declaration order."
+    },
+    "source": {
+      "$ref": "#/$defs/source"
+    },
+    "coverage": {
+      "$ref": "#/$defs/coverage"
+    },
+    "arrays": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/arrayRule"
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "document",
+        "sha256",
+        "baseline_commit",
+        "coverage_boundary"
+      ],
+      "properties": {
+        "document": {
+          "const": "docs/design/foundation/wire-contract.md"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "baseline_commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "coverage_boundary": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "RbacCompileInput",
+              "PolicyRbacInput",
+              "PolicyRbacInputs",
+              "PolicyScope",
+              "RoleDefinition",
+              "RolePermission",
+              "RoleBinding",
+              "PolicyExpr",
+              "DataScope",
+              "PolicyRule",
+              "PolicyFragment",
+              "PolicyBundle",
+              "EffectiveActionDescriptor"
+            ]
+          }
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total",
+        "ordered",
+        "unordered",
+        "inventory_sha256"
+      ],
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "ordered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unordered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "inventory_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "sourceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "lines",
+        "quote"
+      ],
+      "properties": {
+        "file": {
+          "const": "docs/design/foundation/wire-contract.md"
+        },
+        "lines": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(-[1-9][0-9]*)?$"
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "selector": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "property",
+        "values"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "NONE",
+            "PROPERTY_IN",
+            "PARENT_PROPERTY_IN"
+          ]
+        },
+        "property": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "values": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "NONE"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "property": {
+                "type": "null"
+              },
+              "values": {
+                "maxItems": 0
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "property": {
+                "type": "string",
+                "minLength": 1
+              },
+              "values": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "constraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "min_items",
+        "max_items",
+        "unique",
+        "unique_by"
+      ],
+      "properties": {
+        "min_items": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_items": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "unique": {
+          "type": "boolean"
+        },
+        "unique_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "max_items": {
+                "type": "integer"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "max_items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "arrayRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path_id",
+        "json_path",
+        "semantic_owner",
+        "classification",
+        "canonical_action",
+        "sort_key",
+        "digest_domains",
+        "source_refs",
+        "selector",
+        "constraints",
+        "validation",
+        "output_rule"
+      ],
+      "properties": {
+        "path_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]+$"
+        },
+        "json_path": {
+          "type": "string",
+          "pattern": "^\\$[A-Za-z0-9_.*\\[\\]?=:|,()>-]+$"
+        },
+        "semantic_owner": {
+          "enum": [
+            "RbacCompileInput",
+            "PolicyRbacInput",
+            "PolicyRbacInputs",
+            "RoleDefinition",
+            "RolePermission",
+            "PolicyExpr",
+            "DataScope",
+            "PolicyRule",
+            "PolicyFragment",
+            "PolicyBundle",
+            "EffectiveActionDescriptor"
+          ]
+        },
+        "classification": {
+          "enum": [
+            "ORDERED_PRESERVE",
+            "UNORDERED_SORT"
+          ]
+        },
+        "canonical_action": {
+          "enum": [
+            "PRESERVE_ORDER",
+            "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES",
+            "PRESERVE_ORDER_REJECT_DUPLICATE_IDENTITY",
+            "SORT_AND_DEDUPE",
+            "SORT_AND_REJECT_DUPLICATE_VALUES",
+            "SORT_AND_REJECT_DUPLICATE_IDENTITY",
+            "SORT_BY_SCOPE_PRECEDENCE_REJECT_DUPLICATE_SCOPE"
+          ]
+        },
+        "sort_key": {
+          "enum": [
+            "RFC8785_UTF8_BYTES",
+            "SCOPE_PRECEDENCE",
+            null
+          ]
+        },
+        "digest_domains": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^omni\\.foundation\\.[a-z0-9.-]+\\.v1$"
+          }
+        },
+        "source_refs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/sourceRef"
+          }
+        },
+        "selector": {
+          "$ref": "#/$defs/selector"
+        },
+        "constraints": {
+          "$ref": "#/$defs/constraints"
+        },
+        "validation": {
+          "type": "string",
+          "minLength": 12
+        },
+        "output_rule": {
+          "enum": [
+            "COPY_SOURCE_ORDER",
+            "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+            "DO_NOT_COPY_ACROSS_LAYERS"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "classification": {
+                "const": "ORDERED_PRESERVE"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "sort_key": {
+                "type": "null"
+              },
+              "canonical_action": {
+                "enum": [
+                  "PRESERVE_ORDER",
+                  "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES",
+                  "PRESERVE_ORDER_REJECT_DUPLICATE_IDENTITY"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "sort_key": {
+                "enum": [
+                  "RFC8785_UTF8_BYTES",
+                  "SCOPE_PRECEDENCE"
+                ]
+              },
+              "canonical_action": {
+                "enum": [
+                  "SORT_AND_DEDUPE",
+                  "SORT_AND_REJECT_DUPLICATE_VALUES",
+                  "SORT_AND_REJECT_DUPLICATE_IDENTITY",
+                  "SORT_BY_SCOPE_PRECEDENCE_REJECT_DUPLICATE_SCOPE"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
