@@ -27,6 +27,9 @@ from policy.semantic_oracle.jsonio import (
 from policy.semantic_oracle.loader import load_documents
 from policy.semantic_oracle.loader import load_json as load_fixture_json
 from policy.semantic_oracle.rbac import (
+    EFFECTIVE_ACTION_DESCRIPTOR_DOMAIN,
+    POLICY_BUNDLE_DOMAIN,
+    POLICY_COMPOSITION_DOMAIN,
     POLICY_FRAGMENT_DOMAIN,
     RBAC_STRUCTURE_CONTAINER_BUDGET,
     RBAC_STRUCTURE_DEPTH_BUDGET,
@@ -35,8 +38,10 @@ from policy.semantic_oracle.rbac import (
     load_array_order_contract,
     normalize_array,
     normalize_array_path,
+    normalize_effective_action_descriptor,
     normalize_policy_bundle,
     normalize_policy_fragment,
+    normalize_policy_rbac_input,
     normalize_policy_rbac_inputs,
 )
 from policy.semantic_oracle.reference import (
@@ -825,6 +830,200 @@ def _rbac_payload() -> dict:
     }
 
 
+def _rbac_nested_payload() -> dict:
+    payload = _rbac_payload()
+    permission = payload["role_definitions"][0]["permissions"][0]
+    equality = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "source": "RESOURCE_INSTANCE", "name": "digest"},
+            {
+                "kind": "LITERAL",
+                "type": "STRING",
+                "value": "sha256:" + "2" * 64,
+            },
+        ],
+    }
+    membership = {
+        "op": "IN",
+        "args": [
+            {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+            {
+                "kind": "LITERAL",
+                "type": "STRING_SET",
+                "value": ["tenant-a", "tenant-z"],
+            },
+        ],
+    }
+    canonical_condition = {
+        "op": "AND",
+        "args": sorted([equality, membership], key=rfc8785.dumps),
+    }
+    raw_condition = deepcopy(canonical_condition)
+    raw_condition["args"].reverse()
+    for operand in raw_condition["args"]:
+        if operand["op"] == "IN":
+            operand["args"][1]["value"] = ["tenant-z", "tenant-a", "tenant-z"]
+
+    data_scope_body = {
+        "scope_id": "orders-reader",
+        "resource_type": "urn:omni:resource:foundation:order",
+        "expression": canonical_condition,
+        "required_features": ["resource-instance-digest-v1"],
+        "attribute_schema_digest": sha256_bytes(b"owner_id:STRING"),
+        "policy_revision": "9",
+    }
+    permission["conditions"] = raw_condition
+    permission["data_scope"] = {
+        **deepcopy(data_scope_body),
+        "expression": deepcopy(raw_condition),
+        "required_features": [
+            "resource-instance-digest-v1",
+            "resource-instance-digest-v1",
+        ],
+        "scope_digest": domain_digest(DATA_SCOPE_DOMAIN, data_scope_body),
+    }
+    return payload
+
+
+def _effective_action_descriptor() -> dict:
+    canonical_projection = {"fields": ["alpha", "zeta"]}
+    body = {
+        "schema": "omni.foundation.effective-action-descriptor.v1",
+        "contract_version": "1.0",
+        "action": "urn:omni:action:foundation:read",
+        "resource_type": "urn:omni:resource:foundation:order",
+        "declared_category": "CRITICAL_APPROVAL",
+        "effective_category": "CRITICAL_APPROVAL",
+        "effective_max_stale_ms": 0,
+        "approval_template_id": "orders-approval",
+        "approval_template_revision": "1",
+        "oa_capability": "urn:omni:capability:foundation:approval.grant",
+        "approval_request_action": "urn:omni:action:foundation:approval",
+        "approval_request_field_projection": canonical_projection,
+        "manifest_digest": "sha256:" + "3" * 64,
+        "effective_revision": "1",
+    }
+    return {
+        **body,
+        "approval_request_field_projection": {
+            "fields": ["zeta", "alpha", "zeta"]
+        },
+        "action_descriptor_digest": domain_digest(
+            EFFECTIVE_ACTION_DESCRIPTOR_DOMAIN, body
+        ),
+    }
+
+
+def _raw_nested_rule(rule: dict) -> dict:
+    raw = deepcopy(rule)
+    if raw["conditions"] is not None:
+        raw["conditions"]["args"].reverse()
+        for operand in raw["conditions"]["args"]:
+            if operand["op"] == "IN":
+                operand["args"][1]["value"].reverse()
+                operand["args"][1]["value"].append(
+                    operand["args"][1]["value"][0]
+                )
+    if raw["data_scope"] is not None:
+        raw["data_scope"]["expression"]["args"].reverse()
+        for operand in raw["data_scope"]["expression"]["args"]:
+            if operand["op"] == "IN":
+                operand["args"][1]["value"].reverse()
+                operand["args"][1]["value"].append(
+                    operand["args"][1]["value"][0]
+                )
+        raw["data_scope"]["required_features"] = [
+            "resource-instance-digest-v1",
+            "resource-instance-digest-v1",
+        ]
+    if raw["field_projection"] is not None:
+        raw["field_projection"]["fields"] = [
+            "zeta",
+            "alpha",
+            "zeta",
+        ]
+    return raw
+
+
+def _raw_policy_bundle(compilation) -> dict:
+    scope = _rbac_scope()
+    global_scope = {
+        "scope_type": "GLOBAL",
+        "tenant_id": None,
+        "caller_id": None,
+        "scope_key": "global",
+    }
+    dependencies = [
+        {
+            "scope": deepcopy(global_scope),
+            "revision": "1",
+            "digest": "sha256:" + "4" * 64,
+            "rbac_input_digest": "sha256:" + "5" * 64,
+        },
+        {
+            "scope": deepcopy(scope),
+            "revision": "9",
+            "digest": "sha256:" + "6" * 64,
+            "rbac_input_digest": compilation.rbac_input_digest,
+        },
+    ]
+    normalized_body = {
+        "schema": "omni.foundation.policy-bundle.v1",
+        "contract_version": "1.0",
+        "bundle_id": "orders-bundle",
+        "scope": scope,
+        "policy_revision": "9",
+        "created_at": "2026-11-29T00:00:00.000Z",
+        "not_before": "2026-11-30T00:00:00.000Z",
+        "valid_until": "2026-12-31T00:00:00.000Z",
+        "max_stale_ms": 5000,
+        "default_effect": "DENY",
+        "rbac_compiler_owner": "foundation",
+        "rbac_compiler_version": "rbac-to-policy.v1",
+        "rbac_compiler_revision": "1",
+        "rbac_input_digest": compilation.rbac_input_digest,
+        "policy_dependencies": dependencies,
+        "rules": deepcopy(compilation.fragment["rules"]),
+        "effective_actions": [normalize_effective_action_descriptor(
+            _effective_action_descriptor(),
+            load_array_order_contract(),
+        )],
+        "required_features": ["resource-instance-digest-v1"],
+        "manifest_set_digest": "sha256:" + "7" * 64,
+    }
+    composition_body = {
+        "scope": scope,
+        "rbac_compiler_owner": normalized_body["rbac_compiler_owner"],
+        "rbac_compiler_revision": normalized_body["rbac_compiler_revision"],
+        "rbac_compiler_version": normalized_body["rbac_compiler_version"],
+        "policy_dependencies": dependencies,
+    }
+    composition_digest = domain_digest(
+        POLICY_COMPOSITION_DOMAIN, composition_body
+    )
+    body_with_composition = {
+        **normalized_body,
+        "composition_digest": composition_digest,
+    }
+    content_digest = domain_digest(POLICY_BUNDLE_DOMAIN, body_with_composition)
+    raw = {
+        **deepcopy(body_with_composition),
+        "rules": [
+            _raw_nested_rule(rule)
+            for rule in reversed(compilation.fragment["rules"])
+        ],
+        "effective_actions": [_effective_action_descriptor()],
+        "required_features": [
+            "resource-instance-digest-v1",
+            "resource-instance-digest-v1",
+        ],
+        "content_digest": content_digest,
+        "content_signatures": ["a.b.c"],
+    }
+    return raw
+
+
 def test_rbac_manifest_preserves_ordered_members_and_normalizes_sets() -> None:
     payload = _rbac_payload()
     permission = payload["role_definitions"][0]["permissions"][0]
@@ -1176,77 +1375,212 @@ def test_policy_expr_feature_trace_distinguishes_sources_and_catalog_features() 
         derive_policy_expr_feature_trace(expression, catalog)
 
 
-def test_rbac_fragment_bundle_and_input_containers_compose_manifest_actions() -> None:
+def test_rbac_raw_containers_recursively_normalize_closed_nested_members() -> None:
     contract = load_array_order_contract()
-    compilation = compile_rbac(_rbac_payload())
-    reversed_fragment = deepcopy(compilation.fragment)
-    reversed_fragment["rules"].reverse()
-    assert normalize_policy_fragment(
-        reversed_fragment, contract
-    ) == compilation.fragment
+    payload = _rbac_nested_payload()
+    compilation = compile_rbac(payload)
+    descriptor = normalize_effective_action_descriptor(
+        _effective_action_descriptor(), contract
+    )
 
-    global_scope = {
-        "scope_type": "GLOBAL",
-        "tenant_id": None,
-        "caller_id": None,
-        "scope_key": "global",
+    raw_fragment = {
+        "scope": deepcopy(compilation.fragment["scope"]),
+        "policy_revision": "9",
+        "rules": [
+            _raw_nested_rule(rule)
+            for rule in reversed(compilation.fragment["rules"])
+        ],
+        "effective_actions": [_effective_action_descriptor()],
     }
-    tenant_scope = _rbac_scope()
-    normalizer_input = [
-        {
-            "scope": deepcopy(tenant_scope),
-            "role_definitions": deepcopy(
-                compilation.normalized_input["role_definitions"]
-            ),
-            "role_bindings": deepcopy(
-                compilation.normalized_input["role_bindings"]
-            ),
-        },
-        {
-            "scope": deepcopy(global_scope),
-            "role_definitions": deepcopy(
-                compilation.normalized_input["role_definitions"]
-            ),
-            "role_bindings": deepcopy(
-                compilation.normalized_input["role_bindings"]
-            ),
-        },
+    normalized_fragment = normalize_policy_fragment(raw_fragment, contract)
+    assert normalized_fragment["rules"] == compilation.fragment["rules"]
+    assert normalized_fragment["effective_actions"] == [descriptor]
+    canonical_fragment = {
+        **deepcopy(compilation.fragment),
+        "effective_actions": [descriptor],
+    }
+    assert domain_digest(POLICY_FRAGMENT_DOMAIN, normalized_fragment) == domain_digest(
+        POLICY_FRAGMENT_DOMAIN, canonical_fragment
+    )
+
+    raw_rbac_input = {
+        "scope": deepcopy(payload["scope"]),
+        "role_definitions": deepcopy(payload["role_definitions"]),
+        "role_bindings": deepcopy(payload["role_bindings"]),
+    }
+    assert (
+        normalize_policy_rbac_input(raw_rbac_input, contract)
+        == compilation.normalized_input
+    )
+    assert normalize_policy_rbac_inputs(
+        [deepcopy(raw_rbac_input)], contract
+    ) == [compilation.normalized_input]
+
+    raw_bundle = _raw_policy_bundle(compilation)
+    normalized_bundle = normalize_policy_bundle(raw_bundle, contract)
+    assert normalized_bundle["rules"] == compilation.fragment["rules"]
+    assert normalized_bundle["effective_actions"] == [descriptor]
+    assert normalized_bundle["required_features"] == [
+        "resource-instance-digest-v1"
     ]
-    normalized_entries = normalize_policy_rbac_inputs(normalizer_input, contract)
-    assert [item["scope"]["scope_type"] for item in normalized_entries] == [
+    assert [item["scope"]["scope_type"] for item in normalized_bundle["policy_dependencies"]] == [
         "GLOBAL",
         "TENANT",
     ]
 
-    dependencies = [
-        {
-            "scope": deepcopy(global_scope),
-            "revision": "8",
-            "digest": "sha256:" + "3" * 64,
-            "rbac_input_digest": "sha256:" + "4" * 64,
-        },
-        {
-            "scope": deepcopy(tenant_scope),
-            "revision": "9",
-            "digest": "sha256:" + "1" * 64,
-            "rbac_input_digest": "sha256:" + "2" * 64,
-        },
-    ]
-    bundle = {
-        "policy_dependencies": dependencies,
-        "rules": list(reversed(compilation.fragment["rules"])),
+
+def test_rbac_raw_containers_reject_missing_unknown_and_malformed_fields() -> None:
+    contract = load_array_order_contract()
+    compilation = compile_rbac(_rbac_nested_payload())
+    raw_fragment = {
+        "scope": deepcopy(compilation.fragment["scope"]),
+        "policy_revision": "9",
+        "rules": deepcopy(compilation.fragment["rules"]),
         "effective_actions": [],
-        "required_features": ["zeta", "alpha", "zeta"],
-        "content_signatures": ["signature-b", "signature-a"],
     }
-    normalized = normalize_policy_bundle(bundle, contract)
-    assert [item["scope"]["scope_type"] for item in normalized["policy_dependencies"]] == [
-        "GLOBAL",
-        "TENANT",
+    malformed_dependency = _raw_policy_bundle(compilation)
+    malformed_dependency["policy_dependencies"] = [
+        {"scope": deepcopy(compilation.fragment["scope"])}
     ]
-    assert normalized["rules"] == compilation.fragment["rules"]
-    assert normalized["required_features"] == ["alpha", "zeta"]
-    assert normalized["content_signatures"] == ["signature-b", "signature-a"]
+    cases = [
+        lambda: normalize_policy_fragment(
+            {"rules": [], "effective_actions": []}, contract
+        ),
+        lambda: normalize_policy_fragment(
+            {**deepcopy(raw_fragment), "unexpected": True}, contract
+        ),
+        lambda: normalize_policy_fragment(
+            {
+                **deepcopy(raw_fragment),
+                "rules": [{**deepcopy(raw_fragment["rules"][0]), "unexpected": True}],
+            },
+            contract,
+        ),
+        lambda: normalize_policy_bundle(malformed_dependency, contract),
+        lambda: normalize_policy_bundle(
+            {**_raw_policy_bundle(compilation), "unexpected": True}, contract
+        ),
+        lambda: normalize_effective_action_descriptor({}, contract),
+        lambda: normalize_policy_rbac_input(
+            {
+                "role_definitions": [],
+                "role_bindings": [],
+                "unexpected": True,
+            },
+            contract,
+        ),
+        lambda: normalize_policy_rbac_input(
+            {
+                "scope": deepcopy(compilation.normalized_input["scope"]),
+                "role_definitions": deepcopy(
+                    compilation.normalized_input["role_definitions"]
+                ),
+                "role_bindings": "not-an-array",
+            },
+            contract,
+        ),
+    ]
+    for call in cases:
+        with pytest.raises(OracleError) as error:
+            call()
+        assert error.value.code == "invalid_request"
+
+
+def test_rbac_raw_containers_preflight_depth_before_deepcopy() -> None:
+    contract = load_array_order_contract()
+    compilation = compile_rbac(_rbac_nested_payload())
+
+    def deep_value() -> dict:
+        value: dict = {"nested": {}}
+        cursor = value["nested"]
+        for _ in range(1200):
+            cursor["nested"] = {}
+            cursor = cursor["nested"]
+        return value
+
+    fragment = {
+        "scope": deepcopy(compilation.fragment["scope"]),
+        "policy_revision": "9",
+        "rules": deepcopy(compilation.fragment["rules"]),
+        "effective_actions": [],
+    }
+    fragment["rules"][0]["field_projection"] = deep_value()
+    rbac_input = {
+        "scope": deepcopy(compilation.normalized_input["scope"]),
+        "role_definitions": deepcopy(
+            compilation.normalized_input["role_definitions"]
+        ),
+        "role_bindings": deepcopy(compilation.normalized_input["role_bindings"]),
+    }
+    rbac_input["role_definitions"][0]["permissions"][0]["field_projection"] = (
+        deep_value()
+    )
+    descriptor = _effective_action_descriptor()
+    descriptor["approval_request_field_projection"] = deep_value()
+    bundle = _raw_policy_bundle(compilation)
+    bundle["rules"][0]["conditions"] = deep_value()
+    for call in (
+        lambda: normalize_policy_fragment(fragment, contract),
+        lambda: normalize_policy_bundle(bundle, contract),
+        lambda: normalize_policy_rbac_input(rbac_input, contract),
+        lambda: normalize_effective_action_descriptor(descriptor, contract),
+    ):
+        with pytest.raises(OracleError, match="depth budget") as error:
+            call()
+        assert error.value.code == "invalid_request"
+
+
+def test_rbac_raw_container_digest_drift_is_structured_integrity_failure() -> None:
+    contract = load_array_order_contract()
+    compilation = compile_rbac(_rbac_nested_payload())
+    bundle_content_drift = _raw_policy_bundle(compilation)
+    bundle_content_drift["content_digest"] = "sha256:" + "0" * 64
+    bundle_composition_drift = _raw_policy_bundle(compilation)
+    bundle_composition_drift["composition_digest"] = "sha256:" + "0" * 64
+    descriptor_drift = _effective_action_descriptor()
+    descriptor_drift["action_descriptor_digest"] = "sha256:" + "0" * 64
+    for call in (
+        lambda: normalize_policy_bundle(bundle_content_drift, contract),
+        lambda: normalize_policy_bundle(bundle_composition_drift, contract),
+        lambda: normalize_effective_action_descriptor(descriptor_drift, contract),
+    ):
+        with pytest.raises(OracleError) as error:
+            call()
+        assert error.value.code == "integrity_error"
+
+
+def test_rbac_raw_ordered_nested_members_change_fragment_digest() -> None:
+    contract = load_array_order_contract()
+    compilation = compile_rbac(_rbac_nested_payload())
+    fragment = deepcopy(compilation.fragment)
+    changed = deepcopy(fragment)
+    changed_rule = next(
+        rule for rule in changed["rules"] if rule["conditions"] is not None
+    )
+    changed_rule["actions"].reverse()
+    equality = next(
+        operand
+        for operand in changed_rule["conditions"]["args"]
+        if operand["op"] == "EQ"
+    )
+    equality["args"].reverse()
+    normalized = normalize_policy_fragment(fragment, contract)
+    normalized_changed = normalize_policy_fragment(changed, contract)
+    changed_rule_id = changed_rule["rule_id"]
+    assert next(
+        rule for rule in normalized_changed["rules"] if rule["rule_id"] == changed_rule_id
+    )["actions"] == list(
+        reversed(
+            next(
+                rule
+                for rule in normalized["rules"]
+                if rule["rule_id"] == changed_rule_id
+            )["actions"]
+        )
+    )
+    assert domain_digest(POLICY_FRAGMENT_DOMAIN, normalized_changed) != domain_digest(
+        POLICY_FRAGMENT_DOMAIN, normalized
+    )
 
 
 def test_rbac_budgets_are_frozen_and_structured() -> None:

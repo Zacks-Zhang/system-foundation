@@ -34,6 +34,9 @@ ARRAY_ORDER_SCHEMA_PATH = HERE / "array-order.schema.json"
 
 POLICY_FRAGMENT_DOMAIN = "omni.foundation.policy-fragment.v1"
 POLICY_SOURCE_DOMAIN = "omni.foundation.policy-source.v1"
+POLICY_BUNDLE_DOMAIN = "omni.foundation.policy-bundle.v1"
+POLICY_COMPOSITION_DOMAIN = "omni.foundation.policy-composition.v1"
+EFFECTIVE_ACTION_DESCRIPTOR_DOMAIN = "omni.foundation.effective-action-descriptor.v1"
 RBAC_INPUT_DOMAIN = "omni.foundation.rbac-input.v1"
 RBAC_RULE_ID_DOMAIN = "omni.foundation.rbac-rule-id.v1"
 RBAC_STRUCTURE_DEPTH_BUDGET = 24
@@ -44,6 +47,19 @@ RBAC_STATES = frozenset({"ACTIVE", "DISABLED", "REVOKED"})
 RBAC_PRINCIPAL_KINDS = frozenset(
     {"PRINCIPAL_DIGEST", "USER_ID", "MEMBERSHIP_ID", "ORG_UNIT_ID"}
 )
+RULE_ORIGINS = frozenset({"DIRECT", "ROLE_BINDING"})
+RULE_EFFECTS = frozenset({"ALLOW", "DENY", "APPROVAL_REQUIRED"})
+ACTION_CATEGORIES = (
+    "PUBLIC_NONSECURITY",
+    "LOCAL_READ",
+    "LOCAL_WRITE",
+    "FRESH_SENSITIVE",
+    "CRITICAL_APPROVAL",
+)
+ACTION_CATEGORY_RANK = {
+    category: rank for rank, category in enumerate(ACTION_CATEGORIES)
+}
+MAX_DURATION_MS = 300_000
 ACTION_URN = re.compile(
     r"urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\.[a-z][a-z0-9-]{0,62})*|"
     r"tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\.[a-z][a-z0-9-]{0,62})*):"
@@ -57,7 +73,16 @@ RESOURCE_TYPE = re.compile(
     re.ASCII,
 )
 FIELD_NAME = re.compile(r"[a-z][a-z0-9_]{0,63}", re.ASCII)
+FEATURE_NAME = re.compile(r"[a-z][a-z0-9._-]{0,127}", re.ASCII)
 ID = re.compile(r"[a-z][a-z0-9_-]{0,127}", re.ASCII)
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}", re.ASCII)
+CAPABILITY_URN = re.compile(
+    r"urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\.[a-z][a-z0-9-]{0,62})*|"
+    r"tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\.[a-z][a-z0-9-]{0,62})*):"
+    r"[a-z][a-z0-9-]{0,62}(?:\.[a-z][a-z0-9-]{0,62})*",
+    re.ASCII,
+)
+JWS = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", re.ASCII)
 
 _ACTION_SORT_KEYS = {
     "PRESERVE_ORDER": None,
@@ -129,14 +154,20 @@ def _contract_fail(message: str) -> OracleError:
     return _fail(message, "integrity_error")
 
 
-def _require_fields(
+def _closed_object(
     value: Any,
-    fields: set[str],
+    required: set[str],
     label: str,
+    *,
+    optional: set[str] | None = None,
 ) -> Mapping[str, Any]:
     if not isinstance(value, Mapping):
         raise _fail(f"{label} must be an object")
-    missing = fields - set(value)
+    allowed = required | (optional or set())
+    unknown = set(value) - allowed
+    if unknown:
+        raise _fail(f"{label} contains unknown fields {sorted(unknown)}")
+    missing = required - set(value)
     if missing:
         raise _fail(f"{label} is missing {sorted(missing)}")
     return value
@@ -466,6 +497,52 @@ def _state(value: Any, label: str) -> str:
     return value
 
 
+def _optional_id(value: Any, label: str) -> str | None:
+    return None if value is None else _id(value, label)
+
+
+def _optional_revision(value: Any, label: str) -> str | None:
+    return None if value is None else _revision(value)
+
+
+def _digest(value: Any, label: str) -> str:
+    if (
+        not isinstance(value, str)
+        or len(value) != 71
+        or DIGEST.fullmatch(value) is None
+    ):
+        raise _fail(f"{label} is invalid")
+    return value
+
+
+def _duration_ms(value: Any, label: str) -> int:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or not 0 <= value <= MAX_DURATION_MS
+    ):
+        raise _fail(f"{label} must be an integer from 0 through {MAX_DURATION_MS}")
+    return value
+
+
+def _normalize_feature_values(
+    contract: ArrayOrderContract,
+    path_id: str,
+    value: Any,
+    catalog: FeatureCatalog,
+    label: str,
+) -> list[str]:
+    values = normalize_array_path(contract, path_id, value)
+    for feature in values:
+        if (
+            not isinstance(feature, str)
+            or FEATURE_NAME.fullmatch(feature) is None
+            or feature not in catalog.supported_features
+        ):
+            raise _fail(f"{label} contains an invalid or unavailable feature")
+    return values
+
+
 def _nullable_time(value: Any, label: str) -> datetime | None:
     return None if value is None else _time(value, label)
 
@@ -572,13 +649,15 @@ def _normalize_conditions(
 def _normalize_projection(
     value: Any,
     contract: ArrayOrderContract,
+    *,
+    path_id: str = "role_permission.field_projection.fields",
 ) -> dict[str, Any] | None:
     if value is None:
         return None
     projection = _object(value, {"fields"}, "field_projection")
     fields = normalize_array_path(
         contract,
-        "role_permission.field_projection.fields",
+        path_id,
         projection["fields"],
     )
     if any(
@@ -788,48 +867,172 @@ def _rule_id(
 
 
 def _normalize_policy_rule(
-    rule: dict[str, Any],
+    value: Any,
     contract: ArrayOrderContract,
+    feature_catalog: FeatureCatalog,
 ) -> dict[str, Any]:
-    normalized = deepcopy(
-        _require_fields(
-            rule,
-            {
-                "actions",
-                "resource_types",
-                "field_projection",
-                "required_features",
-            },
-            "PolicyRule",
-        )
+    _preflight_structure(value)
+    rule = _closed_object(
+        value,
+        {
+            "rule_id",
+            "rule_revision",
+            "rule_origin",
+            "effect",
+            "principal_selector",
+            "actions",
+            "resource_types",
+            "conditions",
+            "data_scope",
+            "field_projection",
+            "approval_template_id",
+            "approval_template_revision",
+            "source_role_binding_id",
+            "source_role_binding_revision",
+            "source_role_definition_revision",
+            "source_permission_id",
+            "source_scope",
+            "source_revision",
+            "source_digest",
+            "not_before",
+            "expires_at",
+            "required_features",
+        },
+        "PolicyRule",
+        optional={"module_ids"},
     )
-    if "module_ids" in normalized:
-        normalized["module_ids"] = normalize_array_path(
-            contract, "policy_rule.module_ids", normalized["module_ids"]
-        )
-    normalized["actions"] = normalize_array_path(
-        contract, "policy_rule.actions", normalized["actions"]
+    rule_origin = rule["rule_origin"]
+    if not isinstance(rule_origin, str) or rule_origin not in RULE_ORIGINS:
+        raise _fail("PolicyRule.rule_origin is invalid")
+    effect = rule["effect"]
+    if not isinstance(effect, str) or effect not in RULE_EFFECTS:
+        raise _fail("PolicyRule.effect is invalid")
+
+    selector_value = rule["principal_selector"]
+    principal_selector = (
+        None if selector_value is None else _normalize_selector(selector_value)
     )
-    normalized["resource_types"] = normalize_array_path(
-        contract, "policy_rule.resource_types", normalized["resource_types"]
-    )
-    projection = normalized["field_projection"]
-    if projection is not None:
-        projection = _require_fields(
-            projection, {"fields"}, "PolicyRule.field_projection"
+    if rule_origin == "ROLE_BINDING" and principal_selector is None:
+        raise _fail("ROLE_BINDING PolicyRule requires principal_selector")
+    module_ids: list[str] | None = None
+    if "module_ids" in rule:
+        module_ids = normalize_array_path(
+            contract, "policy_rule.module_ids", rule["module_ids"]
         )
-        normalized["field_projection"] = {
-            "fields": normalize_array_path(
-                contract,
-                "policy_rule.field_projection.fields",
-                projection["fields"],
-            )
-        }
-    normalized["required_features"] = normalize_array_path(
+        for module_id in module_ids:
+            _id(module_id, "PolicyRule.module_ids item")
+
+    actions = _ordered_strings(
+        contract,
+        "policy_rule.actions",
+        rule["actions"],
+        ACTION_URN,
+        "PolicyRule.actions",
+    )
+    resource_types = _ordered_strings(
+        contract,
+        "policy_rule.resource_types",
+        rule["resource_types"],
+        RESOURCE_TYPE,
+        "PolicyRule.resource_types",
+    )
+    conditions = _normalize_conditions(rule["conditions"], contract)
+    data_scope = _normalize_data_scope(rule["data_scope"], contract, feature_catalog)
+    field_projection = _normalize_projection(
+        rule["field_projection"],
+        contract,
+        path_id="policy_rule.field_projection.fields",
+    )
+    required_features = _normalize_feature_values(
         contract,
         "policy_rule.required_features",
-        normalized["required_features"],
+        rule["required_features"],
+        feature_catalog,
+        "PolicyRule.required_features",
     )
+    expected_features: set[str] = set()
+    if conditions is not None:
+        expected_features.update(
+            derive_policy_expr_feature_trace(conditions, feature_catalog).required
+        )
+    if data_scope is not None:
+        expected_features.update(data_scope["required_features"])
+    if set(required_features) != expected_features:
+        raise _fail("PolicyRule.required_features differ from its conditions/DataScope")
+
+    approval_template_id = _optional_id(
+        rule["approval_template_id"], "PolicyRule.approval_template_id"
+    )
+    approval_template_revision = _optional_revision(
+        rule["approval_template_revision"], "PolicyRule.approval_template_revision"
+    )
+    if effect == "APPROVAL_REQUIRED":
+        if approval_template_id is None or approval_template_revision is None:
+            raise _fail("APPROVAL_REQUIRED PolicyRule requires an approval template")
+    elif approval_template_id is not None or approval_template_revision is not None:
+        raise _fail("non-approval PolicyRule must not carry an approval template")
+
+    source_role_binding_id = _optional_id(
+        rule["source_role_binding_id"], "PolicyRule.source_role_binding_id"
+    )
+    source_role_binding_revision = _optional_revision(
+        rule["source_role_binding_revision"],
+        "PolicyRule.source_role_binding_revision",
+    )
+    source_role_definition_revision = _optional_revision(
+        rule["source_role_definition_revision"],
+        "PolicyRule.source_role_definition_revision",
+    )
+    source_permission_id = _optional_id(
+        rule["source_permission_id"], "PolicyRule.source_permission_id"
+    )
+    source_fields = (
+        source_role_binding_id,
+        source_role_binding_revision,
+        source_role_definition_revision,
+        source_permission_id,
+    )
+    if rule_origin == "ROLE_BINDING" and any(item is None for item in source_fields):
+        raise _fail("ROLE_BINDING PolicyRule requires complete source references")
+    if rule_origin == "DIRECT" and any(item is not None for item in source_fields):
+        raise _fail("DIRECT PolicyRule must not carry role source references")
+    rule_revision = _revision(rule["rule_revision"])
+    source_revision = _revision(rule["source_revision"])
+    if rule_origin == "ROLE_BINDING" and (
+        source_role_binding_revision != rule_revision
+        or source_revision != rule_revision
+    ):
+        raise _fail("ROLE_BINDING PolicyRule revisions are inconsistent")
+
+    not_before, expires_at = _validate_interval(
+        rule["not_before"], rule["expires_at"], "PolicyRule"
+    )
+    normalized = {
+        "rule_id": _id(rule["rule_id"], "PolicyRule.rule_id"),
+        "rule_revision": rule_revision,
+        "rule_origin": rule_origin,
+        "effect": effect,
+        "principal_selector": principal_selector,
+        "actions": actions,
+        "resource_types": resource_types,
+        "conditions": conditions,
+        "data_scope": data_scope,
+        "field_projection": field_projection,
+        "approval_template_id": approval_template_id,
+        "approval_template_revision": approval_template_revision,
+        "source_role_binding_id": source_role_binding_id,
+        "source_role_binding_revision": source_role_binding_revision,
+        "source_role_definition_revision": source_role_definition_revision,
+        "source_permission_id": source_permission_id,
+        "source_scope": validate_policy_scope(rule["source_scope"]),
+        "source_revision": source_revision,
+        "source_digest": _digest(rule["source_digest"], "PolicyRule.source_digest"),
+        "not_before": not_before,
+        "expires_at": expires_at,
+        "required_features": required_features,
+    }
+    if module_ids is not None:
+        normalized["module_ids"] = module_ids
     return normalized
 
 
@@ -880,132 +1083,486 @@ def _rule(
         "expires_at": binding["expires_at"],
         "required_features": sorted(source_features, key=canonical_bytes),
     }
-    return _normalize_policy_rule(rule, contract)
+    return _normalize_policy_rule(rule, contract, feature_catalog)
+
+
+def _category(value: Any, label: str) -> str:
+    if not isinstance(value, str) or value not in ACTION_CATEGORY_RANK:
+        raise _fail(f"{label} is invalid")
+    return value
+
+
+def _normalize_urn(
+    contract: ArrayOrderContract,
+    path_id: str,
+    value: Any,
+    pattern: re.Pattern[str],
+    label: str,
+) -> str:
+    return _ordered_strings(contract, path_id, [value], pattern, label)[0]
 
 
 def normalize_effective_action_descriptor(
-    value: dict[str, Any],
+    value: Any,
     contract: ArrayOrderContract,
 ) -> dict[str, Any]:
-    _require_fields(value, set(), "EffectiveActionDescriptor")
-    normalized = deepcopy(value)
-    projection = normalized.get("approval_request_field_projection")
-    if projection is not None:
-        projection = _require_fields(
-            projection,
-            {"fields"},
-            "EffectiveActionDescriptor.approval_request_field_projection",
+    _preflight_structure(value)
+    descriptor = _closed_object(
+        value,
+        {
+            "schema",
+            "contract_version",
+            "action",
+            "resource_type",
+            "declared_category",
+            "effective_category",
+            "effective_max_stale_ms",
+            "approval_template_id",
+            "approval_template_revision",
+            "oa_capability",
+            "approval_request_action",
+            "approval_request_field_projection",
+            "action_descriptor_digest",
+            "manifest_digest",
+            "effective_revision",
+        },
+        "EffectiveActionDescriptor",
+    )
+    if descriptor["schema"] != "omni.foundation.effective-action-descriptor.v1":
+        raise _fail("EffectiveActionDescriptor.schema is invalid")
+    if descriptor["contract_version"] != "1.0":
+        raise _fail("EffectiveActionDescriptor.contract_version is invalid")
+    action = _normalize_urn(
+        contract,
+        "policy_rule.actions",
+        descriptor["action"],
+        ACTION_URN,
+        "EffectiveActionDescriptor.action",
+    )
+    resource_type = _normalize_urn(
+        contract,
+        "policy_rule.resource_types",
+        descriptor["resource_type"],
+        RESOURCE_TYPE,
+        "EffectiveActionDescriptor.resource_type",
+    )
+    declared_category = _category(
+        descriptor["declared_category"], "EffectiveActionDescriptor.declared_category"
+    )
+    effective_category = _category(
+        descriptor["effective_category"], "EffectiveActionDescriptor.effective_category"
+    )
+    if (
+        ACTION_CATEGORY_RANK[effective_category]
+        < ACTION_CATEGORY_RANK[declared_category]
+    ):
+        raise _fail("EffectiveActionDescriptor downgrades the declared category")
+    effective_max_stale_ms = _duration_ms(
+        descriptor["effective_max_stale_ms"],
+        "EffectiveActionDescriptor.effective_max_stale_ms",
+    )
+    if effective_category in {"FRESH_SENSITIVE", "CRITICAL_APPROVAL"} and (
+        effective_max_stale_ms != 0
+    ):
+        raise _fail("fresh EffectiveActionDescriptor must have zero stale budget")
+
+    approval_template_id = _optional_id(
+        descriptor["approval_template_id"],
+        "EffectiveActionDescriptor.approval_template_id",
+    )
+    approval_template_revision = _optional_revision(
+        descriptor["approval_template_revision"],
+        "EffectiveActionDescriptor.approval_template_revision",
+    )
+    oa_capability = descriptor["oa_capability"]
+    if oa_capability is not None and (
+        not isinstance(oa_capability, str)
+        or len(oa_capability.encode("utf-8")) > 512
+        or CAPABILITY_URN.fullmatch(oa_capability) is None
+    ):
+        raise _fail("EffectiveActionDescriptor.oa_capability is invalid")
+    approval_request_action = descriptor["approval_request_action"]
+    if approval_request_action is not None:
+        approval_request_action = _normalize_urn(
+            contract,
+            "policy_rule.actions",
+            approval_request_action,
+            ACTION_URN,
+            "EffectiveActionDescriptor.approval_request_action",
         )
-        normalized["approval_request_field_projection"] = {
-            "fields": normalize_array_path(
-                contract,
-                "effective_action.approval_request_field_projection.fields",
-                projection["fields"],
-            )
-        }
+    approval_projection = _normalize_projection(
+        descriptor["approval_request_field_projection"],
+        contract,
+        path_id="effective_action.approval_request_field_projection.fields",
+    )
+    approval_values = (
+        approval_template_id,
+        approval_template_revision,
+        oa_capability,
+        approval_request_action,
+        approval_projection,
+    )
+    if effective_category == "CRITICAL_APPROVAL":
+        if any(item is None for item in approval_values):
+            raise _fail("CRITICAL_APPROVAL descriptor is missing approval fields")
+        if oa_capability != "urn:omni:capability:foundation:approval.grant":
+            raise _fail("CRITICAL_APPROVAL descriptor has the wrong capability")
+        if approval_request_action == action:
+            raise _fail("approval_request_action must differ from the target action")
+    elif any(item is not None for item in approval_values):
+        raise _fail("non-critical descriptor must not carry approval fields")
+
+    normalized = {
+        "schema": descriptor["schema"],
+        "contract_version": descriptor["contract_version"],
+        "action": action,
+        "resource_type": resource_type,
+        "declared_category": declared_category,
+        "effective_category": effective_category,
+        "effective_max_stale_ms": effective_max_stale_ms,
+        "approval_template_id": approval_template_id,
+        "approval_template_revision": approval_template_revision,
+        "oa_capability": oa_capability,
+        "approval_request_action": approval_request_action,
+        "approval_request_field_projection": approval_projection,
+        "manifest_digest": _digest(
+            descriptor["manifest_digest"],
+            "EffectiveActionDescriptor.manifest_digest",
+        ),
+        "effective_revision": _revision(descriptor["effective_revision"]),
+    }
+    supplied_digest = _digest(
+        descriptor["action_descriptor_digest"],
+        "EffectiveActionDescriptor.action_descriptor_digest",
+    )
+    expected_digest = domain_digest(EFFECTIVE_ACTION_DESCRIPTOR_DOMAIN, normalized)
+    if supplied_digest != expected_digest:
+        raise _fail(
+            "EffectiveActionDescriptor action_descriptor_digest mismatch",
+            "integrity_error",
+        )
+    normalized["action_descriptor_digest"] = supplied_digest
     return normalized
+
+
+def _normalize_policy_dependency(value: Any) -> dict[str, Any]:
+    _preflight_structure(value)
+    dependency = _closed_object(
+        value,
+        {"scope", "revision", "digest", "rbac_input_digest"},
+        "PolicyDependency",
+    )
+    return {
+        "scope": validate_policy_scope(dependency["scope"]),
+        "revision": _revision(dependency["revision"]),
+        "digest": _digest(dependency["digest"], "PolicyDependency.digest"),
+        "rbac_input_digest": _digest(
+            dependency["rbac_input_digest"],
+            "PolicyDependency.rbac_input_digest",
+        ),
+    }
 
 
 def normalize_policy_fragment(
-    value: dict[str, Any],
+    value: Any,
     contract: ArrayOrderContract,
+    *,
+    feature_catalog: FeatureCatalog | None = None,
 ) -> dict[str, Any]:
-    normalized = deepcopy(
-        _require_fields(value, {"rules", "effective_actions"}, "PolicyFragment")
+    _preflight_structure(value)
+    fragment = _closed_object(
+        value,
+        {"scope", "policy_revision", "rules", "effective_actions"},
+        "PolicyFragment",
     )
-    normalized["rules"] = [
-        _normalize_policy_rule(rule, contract) for rule in normalized["rules"]
+    catalog = feature_catalog or load_feature_catalog()
+    scope = validate_policy_scope(fragment["scope"])
+    policy_revision = _revision(fragment["policy_revision"])
+    rules = [
+        _normalize_policy_rule(rule, contract, catalog) for rule in fragment["rules"]
     ]
-    normalized["rules"] = normalize_array_path(
-        contract, "policy_fragment.rules", normalized["rules"]
-    )
-    normalized["effective_actions"] = [
+    for rule in rules:
+        if rule["source_scope"] != scope:
+            raise _fail("PolicyFragment rule source_scope differs from fragment scope")
+    rules = normalize_array_path(contract, "policy_fragment.rules", rules)
+    effective_actions = [
         normalize_effective_action_descriptor(descriptor, contract)
-        for descriptor in normalized["effective_actions"]
+        for descriptor in fragment["effective_actions"]
     ]
-    normalized["effective_actions"] = normalize_array_path(
+    effective_actions = normalize_array_path(
         contract,
         "policy_fragment.effective_actions",
-        normalized["effective_actions"],
+        effective_actions,
     )
-    return normalized
+    return {
+        "scope": scope,
+        "policy_revision": policy_revision,
+        "rules": rules,
+        "effective_actions": effective_actions,
+    }
+
+
+def _dependency_allowed(
+    dependency_scope: Mapping[str, Any],
+    target: Mapping[str, Any],
+) -> bool:
+    dependency_type = dependency_scope["scope_type"]
+    target_type = target["scope_type"]
+    if dependency_type == "GLOBAL":
+        return True
+    if target_type == "GLOBAL" or dependency_scope["tenant_id"] != target["tenant_id"]:
+        return False
+    if dependency_type == "TENANT":
+        return True
+    return (
+        target_type == "CALLER" and dependency_scope["caller_id"] == target["caller_id"]
+    )
 
 
 def normalize_policy_bundle(
-    value: dict[str, Any],
+    value: Any,
     contract: ArrayOrderContract,
+    *,
+    feature_catalog: FeatureCatalog | None = None,
 ) -> dict[str, Any]:
-    normalized = deepcopy(
-        _require_fields(
-            value,
-            {
-                "policy_dependencies",
-                "rules",
-                "effective_actions",
-                "required_features",
-                "content_signatures",
-            },
-            "PolicyBundle",
-        )
+    _preflight_structure(value)
+    bundle = _closed_object(
+        value,
+        {
+            "schema",
+            "contract_version",
+            "bundle_id",
+            "scope",
+            "policy_revision",
+            "created_at",
+            "not_before",
+            "valid_until",
+            "max_stale_ms",
+            "default_effect",
+            "rbac_compiler_owner",
+            "rbac_compiler_version",
+            "rbac_compiler_revision",
+            "rbac_input_digest",
+            "policy_dependencies",
+            "composition_digest",
+            "rules",
+            "effective_actions",
+            "required_features",
+            "manifest_set_digest",
+            "content_digest",
+            "content_signatures",
+        },
+        "PolicyBundle",
     )
-    normalized["policy_dependencies"] = normalize_array_path(
-        contract,
-        "policy_bundle.policy_dependencies",
-        normalized["policy_dependencies"],
-    )
-    normalized["rules"] = [
-        _normalize_policy_rule(rule, contract) for rule in normalized["rules"]
+    catalog = feature_catalog or load_feature_catalog()
+    if bundle["schema"] != "omni.foundation.policy-bundle.v1":
+        raise _fail("PolicyBundle.schema is invalid")
+    if bundle["contract_version"] != "1.0":
+        raise _fail("PolicyBundle.contract_version is invalid")
+    if bundle["default_effect"] != "DENY":
+        raise _fail("PolicyBundle.default_effect must be DENY")
+    if bundle["rbac_compiler_version"] != "rbac-to-policy.v1":
+        raise _fail("PolicyBundle.rbac_compiler_version is invalid")
+    scope = validate_policy_scope(bundle["scope"])
+    created_at = _time(bundle["created_at"], "PolicyBundle.created_at")
+    not_before = _time(bundle["not_before"], "PolicyBundle.not_before")
+    valid_until = _time(bundle["valid_until"], "PolicyBundle.valid_until")
+    if created_at > not_before or not_before >= valid_until:
+        raise _fail("PolicyBundle time window is invalid")
+
+    dependencies = [
+        _normalize_policy_dependency(item) for item in bundle["policy_dependencies"]
     ]
-    normalized["rules"] = normalize_array_path(
-        contract, "policy_bundle.rules", normalized["rules"]
+    dependencies = normalize_array_path(
+        contract, "policy_bundle.policy_dependencies", dependencies
     )
-    normalized["effective_actions"] = [
+    dependency_scopes = {
+        item["scope"]["scope_key"]: item["scope"] for item in dependencies
+    }
+    if any(not _dependency_allowed(item["scope"], scope) for item in dependencies):
+        raise _fail("PolicyBundle contains a cross-scope dependency")
+
+    rules = [
+        _normalize_policy_rule(rule, contract, catalog) for rule in bundle["rules"]
+    ]
+    for rule in rules:
+        if rule["source_scope"]["scope_key"] not in dependency_scopes:
+            raise _fail("PolicyBundle rule source_scope is not a declared dependency")
+    rules = normalize_array_path(contract, "policy_bundle.rules", rules)
+    effective_actions = [
         normalize_effective_action_descriptor(descriptor, contract)
-        for descriptor in normalized["effective_actions"]
+        for descriptor in bundle["effective_actions"]
     ]
-    normalized["effective_actions"] = normalize_array_path(
+    effective_actions = normalize_array_path(
         contract,
         "policy_bundle.effective_actions",
-        normalized["effective_actions"],
+        effective_actions,
     )
-    normalized["required_features"] = normalize_array_path(
+    required_features = _normalize_feature_values(
         contract,
         "policy_bundle.required_features",
-        normalized["required_features"],
+        bundle["required_features"],
+        catalog,
+        "PolicyBundle.required_features",
     )
-    normalized["content_signatures"] = normalize_array_path(
+    rule_features = {feature for rule in rules for feature in rule["required_features"]}
+    if set(required_features) != rule_features:
+        raise _fail("PolicyBundle.required_features differ from its rules")
+    content_signatures = normalize_array_path(
         contract,
         "policy_bundle.content_signatures",
-        normalized["content_signatures"],
+        bundle["content_signatures"],
     )
+    for signature in content_signatures:
+        if (
+            not isinstance(signature, str)
+            or len(signature) > 16_384
+            or JWS.fullmatch(signature) is None
+        ):
+            raise _fail("PolicyBundle.content_signatures contains an invalid JWS")
+
+    compiler_owner = _id(
+        bundle["rbac_compiler_owner"], "PolicyBundle.rbac_compiler_owner"
+    )
+    compiler_revision = _revision(bundle["rbac_compiler_revision"])
+    composition_digest = _digest(
+        bundle["composition_digest"], "PolicyBundle.composition_digest"
+    )
+    content_digest = _digest(bundle["content_digest"], "PolicyBundle.content_digest")
+    normalized = {
+        "schema": bundle["schema"],
+        "contract_version": bundle["contract_version"],
+        "bundle_id": _id(bundle["bundle_id"], "PolicyBundle.bundle_id"),
+        "scope": scope,
+        "policy_revision": _revision(bundle["policy_revision"]),
+        "created_at": bundle["created_at"],
+        "not_before": bundle["not_before"],
+        "valid_until": bundle["valid_until"],
+        "max_stale_ms": _duration_ms(
+            bundle["max_stale_ms"], "PolicyBundle.max_stale_ms"
+        ),
+        "default_effect": bundle["default_effect"],
+        "rbac_compiler_owner": compiler_owner,
+        "rbac_compiler_version": bundle["rbac_compiler_version"],
+        "rbac_compiler_revision": compiler_revision,
+        "rbac_input_digest": _digest(
+            bundle["rbac_input_digest"], "PolicyBundle.rbac_input_digest"
+        ),
+        "policy_dependencies": dependencies,
+        "composition_digest": composition_digest,
+        "rules": rules,
+        "effective_actions": effective_actions,
+        "required_features": required_features,
+        "manifest_set_digest": _digest(
+            bundle["manifest_set_digest"], "PolicyBundle.manifest_set_digest"
+        ),
+        "content_digest": content_digest,
+        "content_signatures": content_signatures,
+    }
+    composition_body = {
+        "scope": scope,
+        "rbac_compiler_owner": compiler_owner,
+        "rbac_compiler_revision": compiler_revision,
+        "rbac_compiler_version": bundle["rbac_compiler_version"],
+        "policy_dependencies": dependencies,
+    }
+    if domain_digest(POLICY_COMPOSITION_DOMAIN, composition_body) != composition_digest:
+        raise _fail("PolicyBundle.composition_digest mismatch", "integrity_error")
+    content_body = {
+        key: item
+        for key, item in normalized.items()
+        if key not in {"content_digest", "content_signatures"}
+    }
+    if domain_digest(POLICY_BUNDLE_DOMAIN, content_body) != content_digest:
+        raise _fail("PolicyBundle.content_digest mismatch", "integrity_error")
     return normalized
+
+
+def _validate_role_binding_relationships(
+    roles: list[dict[str, Any]],
+    bindings: list[dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    role_index = {item["role_id"]: item for item in roles}
+    for binding in bindings:
+        role = role_index.get(binding["role_id"])
+        if role is None:
+            raise _fail("RoleBinding references a missing RoleDefinition")
+        if (
+            role["scope"] != binding["scope"]
+            or role["role_revision"] != binding["role_definition_revision"]
+        ):
+            raise _fail("RoleBinding has a RoleDefinition relationship mismatch")
+        role_start = _nullable_time(role["not_before"], "RoleDefinition.not_before")
+        role_end = _nullable_time(role["expires_at"], "RoleDefinition.expires_at")
+        binding_start = _nullable_time(binding["not_before"], "RoleBinding.not_before")
+        binding_end = _nullable_time(binding["expires_at"], "RoleBinding.expires_at")
+        if role_start is not None and (
+            binding_start is None or binding_start < role_start
+        ):
+            raise _fail("RoleBinding starts before its RoleDefinition")
+        if role_end is not None and (binding_end is None or binding_end > role_end):
+            raise _fail("RoleBinding ends after its RoleDefinition")
+    return role_index
 
 
 def normalize_policy_rbac_input(
-    value: dict[str, Any],
+    value: Any,
     contract: ArrayOrderContract,
+    *,
+    feature_catalog: FeatureCatalog | None = None,
 ) -> dict[str, Any]:
-    normalized = deepcopy(
-        _require_fields(value, {"role_definitions", "role_bindings"}, "PolicyRbacInput")
+    _preflight_structure(value)
+    rbac_input = _closed_object(
+        value,
+        {"scope", "role_definitions", "role_bindings"},
+        "PolicyRbacInput",
     )
-    normalized["role_definitions"] = normalize_array_path(
+    catalog = feature_catalog or load_feature_catalog()
+    scope = validate_policy_scope(rbac_input["scope"])
+    roles = [
+        _normalize_role(
+            item,
+            contract=contract,
+            scope=scope,
+            feature_catalog=catalog,
+        )
+        for item in rbac_input["role_definitions"]
+    ]
+    roles = normalize_array_path(
         contract,
         "policy_rbac_input.role_definitions",
-        normalized["role_definitions"],
+        roles,
     )
-    normalized["role_bindings"] = normalize_array_path(
+    bindings = [
+        _normalize_binding(item, scope=scope) for item in rbac_input["role_bindings"]
+    ]
+    bindings = normalize_array_path(
         contract,
         "policy_rbac_input.role_bindings",
-        normalized["role_bindings"],
+        bindings,
     )
-    return normalized
+    _validate_role_binding_relationships(roles, bindings)
+    return {
+        "scope": scope,
+        "role_definitions": roles,
+        "role_bindings": bindings,
+    }
 
 
 def normalize_policy_rbac_inputs(
-    value: list[dict[str, Any]],
+    value: Any,
     contract: ArrayOrderContract,
+    *,
+    feature_catalog: FeatureCatalog | None = None,
 ) -> list[dict[str, Any]]:
-    normalized = [normalize_policy_rbac_input(item, contract) for item in value]
+    _preflight_structure(value)
+    if not isinstance(value, list):
+        raise _fail("PolicyRbacInputs must be an array")
+    catalog = feature_catalog or load_feature_catalog()
+    normalized = [
+        normalize_policy_rbac_input(item, contract, feature_catalog=catalog)
+        for item in value
+    ]
     return normalize_array_path(contract, "policy_rbac_inputs.entries", normalized)
 
 
@@ -1057,28 +1614,11 @@ def compile_rbac(
     bindings = normalize_array_path(
         array_contract, "rbac_compile.role_bindings", bindings
     )
-    role_index = {item["role_id"]: item for item in roles}
+    role_index = _validate_role_binding_relationships(roles, bindings)
 
     rules: list[dict[str, Any]] = []
     for binding in bindings:
-        role = role_index.get(binding["role_id"])
-        if role is None:
-            raise _fail("RoleBinding references a missing RoleDefinition")
-        if (
-            role["scope"] != binding["scope"]
-            or role["role_revision"] != binding["role_definition_revision"]
-        ):
-            raise _fail("RoleBinding has a RoleDefinition relationship mismatch")
-        role_start = _nullable_time(role["not_before"], "RoleDefinition.not_before")
-        role_end = _nullable_time(role["expires_at"], "RoleDefinition.expires_at")
-        binding_start = _nullable_time(binding["not_before"], "RoleBinding.not_before")
-        binding_end = _nullable_time(binding["expires_at"], "RoleBinding.expires_at")
-        if role_start is not None and (
-            binding_start is None or binding_start < role_start
-        ):
-            raise _fail("RoleBinding starts before its RoleDefinition")
-        if role_end is not None and (binding_end is None or binding_end > role_end):
-            raise _fail("RoleBinding ends after its RoleDefinition")
+        role = role_index[binding["role_id"]]
         if binding["state"] != "ACTIVE" or not _effective(
             evaluated_at, binding["not_before"], binding["expires_at"]
         ):
