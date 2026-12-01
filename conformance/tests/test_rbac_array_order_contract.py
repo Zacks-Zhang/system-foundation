@@ -25,9 +25,9 @@ WIRE_LINES = tuple(WIRE_PATH.read_text(encoding="utf-8").splitlines())
 
 BASELINE_COMMIT = "20a6cd4fd96d4f69ae731358bdf2115dd7c6ba14"
 WIRE_SHA256 = "8e69cad0a841c12e9a1047057b9ee6ab78d2b5679d0e7dd5bd816108b26d440a"
-MANIFEST_SHA256 = "0293224891a74e53598437d36ef11c2482979ad389ee86f71e679dc15020efa7"
-SCHEMA_SHA256 = "1b86127289b2681e3b309e4288d7f8b6bff338560305c66ed0793057df40deca"
-INVENTORY_SHA256 = "9637c157ce9093b6b679295362e36d9377b907861a5eb318d9932b7cea38f379"
+MANIFEST_SHA256 = "01996357e236139bea16ee8a8d88ca673ddddd16b7f9c5fe7861bf66a7cdc57f"
+SCHEMA_SHA256 = "99853da84be98a4951598395e6a6db98039f240eb7d749ac357f77111fd6f1ec"
+INVENTORY_SHA256 = "739f869a895af7e4a8b0b9d0a29caf2188fd7a720e377e6f779bbb06c08184cd"
 
 ORDERED = "ORDERED_PRESERVE"
 UNORDERED = "UNORDERED_SORT"
@@ -45,7 +45,8 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -81,7 +82,8 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -118,7 +120,8 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -155,7 +158,8 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -198,7 +202,8 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -242,7 +247,8 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -280,7 +286,8 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -321,7 +328,8 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -381,7 +389,8 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -421,7 +430,8 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -456,7 +466,8 @@ REVIEWED_CONTRACT_JSON = """{
       "digest_domains": [
         "omni.foundation.policy-source.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -491,7 +502,8 @@ REVIEWED_CONTRACT_JSON = """{
       "digest_domains": [
         "omni.foundation.policy-source.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -532,7 +544,8 @@ REVIEWED_CONTRACT_JSON = """{
       "digest_domains": [
         "omni.foundation.policy-source.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -574,7 +587,8 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.field-projection.v1",
         "omni.foundation.policy-source.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -615,7 +629,8 @@ REVIEWED_CONTRACT_JSON = """{
       "digest_domains": [
         "omni.foundation.policy-source.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -649,7 +664,8 @@ REVIEWED_CONTRACT_JSON = """{
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -683,7 +699,8 @@ REVIEWED_CONTRACT_JSON = """{
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -719,7 +736,8 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.field-projection.v1",
         "omni.foundation.effective-action-descriptor.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -959,7 +977,8 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -995,7 +1014,8 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -1186,13 +1206,49 @@ REVIEWED_CONTRACT_JSON = """{
       "included_path_ids": [
         "policy_bundle.policy_dependencies"
       ],
-      "derived_path_ids": []
+      "derived_path_ids": [
+        "rbac_compile.role_definitions",
+        "rbac_compile.role_bindings",
+        "role_definition.permissions",
+        "role_permission.actions",
+        "role_permission.resource_types",
+        "role_permission.field_projection.fields",
+        "policy_expr.and_or.args",
+        "policy_expr.ordered.args",
+        "policy_expr.string_set.value",
+        "data_scope.required_features",
+        "policy_rule.module_ids",
+        "policy_rule.actions",
+        "policy_rule.resource_types",
+        "policy_rule.field_projection.fields",
+        "policy_rule.required_features",
+        "policy_fragment.rules",
+        "policy_fragment.effective_actions",
+        "effective_action.approval_request_field_projection.fields",
+        "policy_rbac_input.role_definitions",
+        "policy_rbac_input.role_bindings"
+      ]
     }
+  ],
+  "coverage_boundary": [
+    "RbacCompileInput",
+    "PolicyRbacInput",
+    "PolicyRbacInputs",
+    "PolicyScope",
+    "RoleDefinition",
+    "RolePermission",
+    "RoleBinding",
+    "PolicyExpr",
+    "DataScope",
+    "PolicyRule",
+    "PolicyFragment",
+    "PolicyBundle",
+    "EffectiveActionDescriptor"
   ]
 }"""
 REVIEWED_CONTRACT = json.loads(REVIEWED_CONTRACT_JSON)
 REVIEWED_CONTRACT_SHA256 = (
-    "9637c157ce9093b6b679295362e36d9377b907861a5eb318d9932b7cea38f379"
+    "3e379987f0a5facb40929b6a7ea29f5e63a04b02c69372596398875794f4a47c"
 )
 EXPECTED_CLASSIFICATIONS = {
     rule["path_id"]: rule["classification"] for rule in REVIEWED_CONTRACT["arrays"]
@@ -1249,6 +1305,7 @@ def inventory_digest(manifest: dict[str, Any]) -> str:
             {
                 "arrays": manifest["arrays"],
                 "digest_projections": manifest["digest_projections"],
+                "coverage_boundary": sorted(manifest["source"]["coverage_boundary"]),
             }
         )
     ).hexdigest()
@@ -1324,6 +1381,13 @@ def validate_manifest(manifest: dict[str, Any], schema: dict[str, Any]) -> None:
         )
     if manifest["source"]["baseline_commit"] != BASELINE_COMMIT:
         raise ContractFailure("source_anchor_mismatch", "Wire baseline commit differs")
+    boundary = set(manifest["source"]["coverage_boundary"])
+    reviewed_boundary = set(REVIEWED_CONTRACT["coverage_boundary"])
+    if boundary != reviewed_boundary:
+        raise ContractFailure(
+            "coverage_boundary_mismatch",
+            f"missing={sorted(reviewed_boundary - boundary)} extra={sorted(boundary - reviewed_boundary)}",
+        )
     rules = manifest["arrays"]
     path_ids = [rule["path_id"] for rule in rules]
     json_paths = [rule["json_path"] for rule in rules]
@@ -1704,6 +1768,9 @@ def test_manifest_schema_coverage_and_source_anchors_are_closed() -> None:
     )
     assert manifest["arrays"] == REVIEWED_CONTRACT["arrays"]
     assert manifest["digest_projections"] == REVIEWED_CONTRACT["digest_projections"]
+    assert set(manifest["source"]["coverage_boundary"]) == set(
+        REVIEWED_CONTRACT["coverage_boundary"]
+    )
     assert manifest["coverage"] == {
         "total": 26,
         "ordered": 10,
@@ -2166,6 +2233,31 @@ def test_every_manifest_field_and_digest_membership_mutation_rejects() -> None:
     )
 
 
+def test_coverage_boundary_is_an_exact_reviewed_13_owner_set() -> None:
+    manifest = load_json(MANIFEST_PATH)
+    expected = set(REVIEWED_CONTRACT["coverage_boundary"])
+    assert len(expected) == 13
+    assert set(manifest["source"]["coverage_boundary"]) == expected
+
+    def remove_owner(target: dict[str, Any]) -> None:
+        target["source"]["coverage_boundary"].pop()
+
+    def duplicate_owner(target: dict[str, Any]) -> None:
+        target["source"]["coverage_boundary"].append("PolicyScope")
+
+    def unknown_owner(target: dict[str, Any]) -> None:
+        target["source"]["coverage_boundary"][-1] = "InventedOwner"
+
+    expect_manifest_rejection(remove_owner)
+    expect_manifest_rejection(duplicate_owner)
+    expect_manifest_rejection(unknown_owner)
+
+    reordered = deepcopy(manifest)
+    reordered["source"]["coverage_boundary"].reverse()
+    reanchor(reordered)
+    validate_manifest(reordered, SCHEMA_DOCUMENT)
+
+
 def test_duplicate_policy_separates_dedupe_from_identity_rejection() -> None:
     manifest = load_json(MANIFEST_PATH)
     fields = next(
@@ -2415,59 +2507,82 @@ def _digest_sensitive_material() -> dict[str, Any]:
 def _material_digests(material: dict[str, Any]) -> dict[str, str]:
     role = material["role_definitions"][0]
     permission = role["permissions"][0]
+    scope = {"scope_key": "global"}
+    role_binding = {"role_binding_id": "binding"}
+    source_digest = domain_digest(
+        "omni.foundation.policy-source.v1",
+        {
+            "scope": scope,
+            "role_definition": role,
+            "role_binding": role_binding,
+            "permission": permission,
+        },
+    )
+    rbac_digest = domain_digest(
+        "omni.foundation.rbac-input.v1",
+        {
+            "role_definitions": material["role_definitions"],
+            "role_bindings": material["role_bindings"],
+        },
+    )
+    policy_rbac_digest = domain_digest(
+        "omni.foundation.policy-rbac-inputs.v1",
+        [
+            {
+                "scope": scope,
+                "role_definitions": material["role_definitions"],
+                "role_bindings": material["role_bindings"],
+            }
+        ],
+    )
+    fragment = {
+        "scope": scope,
+        "policy_revision": 1,
+        "rules": [
+            {"rule_id": "rule-0", "source_digest": source_digest, "source": permission}
+        ],
+        "effective_actions": [],
+    }
+    fragment_digest = domain_digest("omni.foundation.policy-fragment.v1", fragment)
+    bundle = {
+        "scope": scope,
+        "policy_revision": 1,
+        "rules": fragment["rules"],
+        "effective_actions": [],
+        "required_features": ["feature-z", "feature-a"],
+        "rbac_input_digest": policy_rbac_digest,
+    }
+    bundle_digest = domain_digest("omni.foundation.policy-bundle.v1", bundle)
+    composition_digest = domain_digest(
+        "omni.foundation.policy-composition.v1",
+        {
+            "scope": scope,
+            "rbac_compiler_owner": "foundation",
+            "rbac_compiler_revision": 1,
+            "rbac_compiler_version": "rbac-to-policy.v1",
+            "policy_dependencies": [
+                {
+                    "scope": scope,
+                    "revision": 1,
+                    "digest": fragment_digest,
+                    "rbac_input_digest": rbac_digest,
+                }
+            ],
+        },
+    )
     return {
         "omni.foundation.field-projection.v1": domain_digest(
-            "omni.foundation.field-projection.v1",
-            permission["field_projection"],
+            "omni.foundation.field-projection.v1", permission["field_projection"]
         ),
         "omni.foundation.data-scope.v1": domain_digest(
             "omni.foundation.data-scope.v1", permission["data_scope"]
         ),
-        "omni.foundation.rbac-input.v1": domain_digest(
-            "omni.foundation.rbac-input.v1",
-            {
-                "role_definitions": material["role_definitions"],
-                "role_bindings": material["role_bindings"],
-            },
-        ),
-        "omni.foundation.policy-rbac-inputs.v1": domain_digest(
-            "omni.foundation.policy-rbac-inputs.v1",
-            [
-                {
-                    "scope": {"scope_key": "global"},
-                    "role_definitions": material["role_definitions"],
-                    "role_bindings": material["role_bindings"],
-                }
-            ],
-        ),
-        "omni.foundation.policy-source.v1": domain_digest(
-            "omni.foundation.policy-source.v1",
-            {
-                "scope": {"scope_key": "global"},
-                "role_definition": role,
-                "role_binding": {"role_binding_id": "binding"},
-                "permission": permission,
-            },
-        ),
-        "omni.foundation.policy-fragment.v1": domain_digest(
-            "omni.foundation.policy-fragment.v1",
-            {
-                "scope": {"scope_key": "global"},
-                "policy_revision": 1,
-                "rules": [{"rule_id": "rule-0", "source": permission}],
-                "effective_actions": [],
-            },
-        ),
-        "omni.foundation.policy-bundle.v1": domain_digest(
-            "omni.foundation.policy-bundle.v1",
-            {
-                "scope": {"scope_key": "global"},
-                "policy_revision": 1,
-                "rules": [{"rule_id": "rule-0", "source": permission}],
-                "effective_actions": [],
-                "required_features": ["feature-z", "feature-a"],
-            },
-        ),
+        "omni.foundation.policy-source.v1": source_digest,
+        "omni.foundation.rbac-input.v1": rbac_digest,
+        "omni.foundation.policy-rbac-inputs.v1": policy_rbac_digest,
+        "omni.foundation.policy-fragment.v1": fragment_digest,
+        "omni.foundation.policy-bundle.v1": bundle_digest,
+        "omni.foundation.policy-composition.v1": composition_digest,
     }
 
 
@@ -2475,6 +2590,42 @@ def test_nested_array_reordering_affects_exact_digest_projection_closure() -> No
     manifest = load_json(MANIFEST_PATH)
     base = _digest_sensitive_material()
     base_digests = _material_digests(_normalize_rbac_material(manifest, base))
+    projections = {
+        projection["projection_id"]: projection
+        for projection in manifest["digest_projections"]
+    }
+    expected_composition_derived = set(
+        projections["policy_fragment"]["included_path_ids"]
+        + projections["policy_fragment"]["derived_path_ids"]
+        + projections["rbac_input"]["included_path_ids"]
+    )
+    composition_derived = set(projections["policy_composition"]["derived_path_ids"])
+    assert composition_derived == expected_composition_derived
+    for path_id in composition_derived:
+        rule = next(item for item in manifest["arrays"] if item["path_id"] == path_id)
+        assert "omni.foundation.policy-composition.v1" in rule["digest_domains"]
+
+    def composition_projection(target: dict[str, Any]) -> dict[str, Any]:
+        return next(
+            projection
+            for projection in target["digest_projections"]
+            if projection["projection_id"] == "policy_composition"
+        )
+
+    expect_manifest_rejection(
+        lambda target: composition_projection(target)["derived_path_ids"].pop(0)
+    )
+    expect_manifest_rejection(
+        lambda target: composition_projection(target)["derived_path_ids"].append(
+            "policy_bundle.required_features"
+        )
+    )
+
+    def replace_composition_member(target: dict[str, Any]) -> None:
+        members = composition_projection(target)["derived_path_ids"]
+        members[-1] = "policy_rbac_inputs.entries"
+
+    expect_manifest_rejection(replace_composition_member)
 
     unordered_mutations = {
         "role_permission.field_projection.fields": lambda material: material[

@@ -27,7 +27,7 @@
     "total": 26,
     "ordered": 10,
     "unordered": 16,
-    "inventory_sha256": "9637c157ce9093b6b679295362e36d9377b907861a5eb318d9932b7cea38f379",
+    "inventory_sha256": "739f869a895af7e4a8b0b9d0a29caf2188fd7a720e377e6f779bbb06c08184cd",
     "digest_projections": 9
   },
   "arrays": [
@@ -42,7 +42,8 @@
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -78,7 +79,8 @@
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -115,7 +117,8 @@
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -152,7 +155,8 @@
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -195,7 +199,8 @@
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -239,7 +244,8 @@
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -277,7 +283,8 @@
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -318,7 +325,8 @@
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -378,7 +386,8 @@
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -418,7 +427,8 @@
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -453,7 +463,8 @@
       "digest_domains": [
         "omni.foundation.policy-source.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -488,7 +499,8 @@
       "digest_domains": [
         "omni.foundation.policy-source.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -529,7 +541,8 @@
       "digest_domains": [
         "omni.foundation.policy-source.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -571,7 +584,8 @@
         "omni.foundation.field-projection.v1",
         "omni.foundation.policy-source.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -612,7 +626,8 @@
       "digest_domains": [
         "omni.foundation.policy-source.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -646,7 +661,8 @@
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -680,7 +696,8 @@
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -716,7 +733,8 @@
         "omni.foundation.field-projection.v1",
         "omni.foundation.effective-action-descriptor.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -956,7 +974,8 @@
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -992,7 +1011,8 @@
         "omni.foundation.rbac-input.v1",
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-fragment.v1",
-        "omni.foundation.policy-bundle.v1"
+        "omni.foundation.policy-bundle.v1",
+        "omni.foundation.policy-composition.v1"
       ],
       "source_refs": [
         {
@@ -1183,7 +1203,28 @@
       "included_path_ids": [
         "policy_bundle.policy_dependencies"
       ],
-      "derived_path_ids": []
+      "derived_path_ids": [
+        "rbac_compile.role_definitions",
+        "rbac_compile.role_bindings",
+        "role_definition.permissions",
+        "role_permission.actions",
+        "role_permission.resource_types",
+        "role_permission.field_projection.fields",
+        "policy_expr.and_or.args",
+        "policy_expr.ordered.args",
+        "policy_expr.string_set.value",
+        "data_scope.required_features",
+        "policy_rule.module_ids",
+        "policy_rule.actions",
+        "policy_rule.resource_types",
+        "policy_rule.field_projection.fields",
+        "policy_rule.required_features",
+        "policy_fragment.rules",
+        "policy_fragment.effective_actions",
+        "effective_action.approval_request_field_projection.fields",
+        "policy_rbac_input.role_definitions",
+        "policy_rbac_input.role_bindings"
+      ]
     }
   ]
 }
