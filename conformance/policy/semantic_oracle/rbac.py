@@ -36,6 +36,7 @@ POLICY_FRAGMENT_DOMAIN = "omni.foundation.policy-fragment.v1"
 POLICY_SOURCE_DOMAIN = "omni.foundation.policy-source.v1"
 POLICY_BUNDLE_DOMAIN = "omni.foundation.policy-bundle.v1"
 POLICY_COMPOSITION_DOMAIN = "omni.foundation.policy-composition.v1"
+MANIFEST_SET_DOMAIN = "omni.foundation.manifest-set.v1"
 EFFECTIVE_ACTION_DESCRIPTOR_DOMAIN = "omni.foundation.effective-action-descriptor.v1"
 RBAC_INPUT_DOMAIN = "omni.foundation.rbac-input.v1"
 RBAC_RULE_ID_DOMAIN = "omni.foundation.rbac-rule-id.v1"
@@ -170,6 +171,12 @@ def _closed_object(
     missing = required - set(value)
     if missing:
         raise _fail(f"{label} is missing {sorted(missing)}")
+    return value
+
+
+def _require_list(value: Any, label: str) -> list[Any]:
+    if not isinstance(value, list):
+        raise _fail(f"{label} must be an array")
     return value
 
 
@@ -907,6 +914,8 @@ def _normalize_policy_rule(
     effect = rule["effect"]
     if not isinstance(effect, str) or effect not in RULE_EFFECTS:
         raise _fail("PolicyRule.effect is invalid")
+    if rule_origin == "ROLE_BINDING" and effect != "ALLOW":
+        raise _fail("ROLE_BINDING PolicyRule effect must be ALLOW")
 
     selector_value = rule["principal_selector"]
     principal_selector = (
@@ -1003,6 +1012,8 @@ def _normalize_policy_rule(
         or source_revision != rule_revision
     ):
         raise _fail("ROLE_BINDING PolicyRule revisions are inconsistent")
+    if rule_origin == "DIRECT" and source_revision != rule_revision:
+        raise _fail("DIRECT PolicyRule source_revision must equal rule_revision")
 
     not_before, expires_at = _validate_interval(
         rule["not_before"], rule["expires_at"], "PolicyRule"
@@ -1278,16 +1289,18 @@ def normalize_policy_fragment(
     catalog = feature_catalog or load_feature_catalog()
     scope = validate_policy_scope(fragment["scope"])
     policy_revision = _revision(fragment["policy_revision"])
-    rules = [
-        _normalize_policy_rule(rule, contract, catalog) for rule in fragment["rules"]
-    ]
+    raw_rules = _require_list(fragment["rules"], "PolicyFragment.rules")
+    raw_effective_actions = _require_list(
+        fragment["effective_actions"], "PolicyFragment.effective_actions"
+    )
+    rules = [_normalize_policy_rule(rule, contract, catalog) for rule in raw_rules]
     for rule in rules:
         if rule["source_scope"] != scope:
             raise _fail("PolicyFragment rule source_scope differs from fragment scope")
     rules = normalize_array_path(contract, "policy_fragment.rules", rules)
     effective_actions = [
         normalize_effective_action_descriptor(descriptor, contract)
-        for descriptor in fragment["effective_actions"]
+        for descriptor in raw_effective_actions
     ]
     effective_actions = normalize_array_path(
         contract,
@@ -1317,6 +1330,45 @@ def _dependency_allowed(
     return (
         target_type == "CALLER" and dependency_scope["caller_id"] == target["caller_id"]
     )
+
+
+def _ensure_rule_within_bundle_window(
+    rule: Mapping[str, Any],
+    bundle_not_before: datetime,
+    bundle_valid_until: datetime,
+) -> None:
+    rule_not_before = _nullable_time(rule["not_before"], "PolicyRule.not_before")
+    rule_expires_at = _nullable_time(rule["expires_at"], "PolicyRule.expires_at")
+    if rule_not_before is not None and not (
+        bundle_not_before <= rule_not_before < bundle_valid_until
+    ):
+        raise _fail("PolicyRule starts outside the PolicyBundle window")
+    if rule_expires_at is not None and not (
+        bundle_not_before < rule_expires_at <= bundle_valid_until
+    ):
+        raise _fail("PolicyRule expires outside the PolicyBundle window")
+
+
+def _recompute_manifest_set_digest(
+    rules: list[dict[str, Any]],
+    descriptors: list[dict[str, Any]],
+) -> str:
+    descriptor_by_action = {item["action"]: item for item in descriptors}
+    for rule in rules:
+        for action in rule["actions"]:
+            descriptor = descriptor_by_action.get(action)
+            if descriptor is None:
+                raise _fail(f"PolicyBundle rule action has no descriptor: {action}")
+            if descriptor["resource_type"] not in rule["resource_types"]:
+                raise _fail(
+                    f"PolicyBundle descriptor resource_type differs from rule: {action}"
+                )
+    unique_items: dict[bytes, dict[str, Any]] = {}
+    for action, descriptor in descriptor_by_action.items():
+        item = {"manifest_digest": descriptor["manifest_digest"], "action": action}
+        unique_items[canonical_bytes(item)] = item
+    items = [unique_items[key] for key in sorted(unique_items)]
+    return domain_digest(MANIFEST_SET_DOMAIN, items)
 
 
 def normalize_policy_bundle(
@@ -1370,9 +1422,20 @@ def normalize_policy_bundle(
     if created_at > not_before or not_before >= valid_until:
         raise _fail("PolicyBundle time window is invalid")
 
-    dependencies = [
-        _normalize_policy_dependency(item) for item in bundle["policy_dependencies"]
-    ]
+    raw_dependencies = _require_list(
+        bundle["policy_dependencies"], "PolicyBundle.policy_dependencies"
+    )
+    raw_rules = _require_list(bundle["rules"], "PolicyBundle.rules")
+    raw_effective_actions = _require_list(
+        bundle["effective_actions"], "PolicyBundle.effective_actions"
+    )
+    raw_required_features = _require_list(
+        bundle["required_features"], "PolicyBundle.required_features"
+    )
+    raw_content_signatures = _require_list(
+        bundle["content_signatures"], "PolicyBundle.content_signatures"
+    )
+    dependencies = [_normalize_policy_dependency(item) for item in raw_dependencies]
     dependencies = normalize_array_path(
         contract, "policy_bundle.policy_dependencies", dependencies
     )
@@ -1382,26 +1445,33 @@ def normalize_policy_bundle(
     if any(not _dependency_allowed(item["scope"], scope) for item in dependencies):
         raise _fail("PolicyBundle contains a cross-scope dependency")
 
-    rules = [
-        _normalize_policy_rule(rule, contract, catalog) for rule in bundle["rules"]
-    ]
+    rules = [_normalize_policy_rule(rule, contract, catalog) for rule in raw_rules]
     for rule in rules:
         if rule["source_scope"]["scope_key"] not in dependency_scopes:
             raise _fail("PolicyBundle rule source_scope is not a declared dependency")
+        _ensure_rule_within_bundle_window(rule, not_before, valid_until)
     rules = normalize_array_path(contract, "policy_bundle.rules", rules)
     effective_actions = [
         normalize_effective_action_descriptor(descriptor, contract)
-        for descriptor in bundle["effective_actions"]
+        for descriptor in raw_effective_actions
     ]
     effective_actions = normalize_array_path(
         contract,
         "policy_bundle.effective_actions",
         effective_actions,
     )
+    expected_manifest_set_digest = _recompute_manifest_set_digest(
+        rules, effective_actions
+    )
+    supplied_manifest_set_digest = _digest(
+        bundle["manifest_set_digest"], "PolicyBundle.manifest_set_digest"
+    )
+    if supplied_manifest_set_digest != expected_manifest_set_digest:
+        raise _fail("PolicyBundle.manifest_set_digest mismatch", "integrity_error")
     required_features = _normalize_feature_values(
         contract,
         "policy_bundle.required_features",
-        bundle["required_features"],
+        raw_required_features,
         catalog,
         "PolicyBundle.required_features",
     )
@@ -1411,7 +1481,7 @@ def normalize_policy_bundle(
     content_signatures = normalize_array_path(
         contract,
         "policy_bundle.content_signatures",
-        bundle["content_signatures"],
+        raw_content_signatures,
     )
     for signature in content_signatures:
         if (
@@ -1453,9 +1523,7 @@ def normalize_policy_bundle(
         "rules": rules,
         "effective_actions": effective_actions,
         "required_features": required_features,
-        "manifest_set_digest": _digest(
-            bundle["manifest_set_digest"], "PolicyBundle.manifest_set_digest"
-        ),
+        "manifest_set_digest": supplied_manifest_set_digest,
         "content_digest": content_digest,
         "content_signatures": content_signatures,
     }
@@ -1519,6 +1587,12 @@ def normalize_policy_rbac_input(
     )
     catalog = feature_catalog or load_feature_catalog()
     scope = validate_policy_scope(rbac_input["scope"])
+    raw_roles = _require_list(
+        rbac_input["role_definitions"], "PolicyRbacInput.role_definitions"
+    )
+    raw_bindings = _require_list(
+        rbac_input["role_bindings"], "PolicyRbacInput.role_bindings"
+    )
     roles = [
         _normalize_role(
             item,
@@ -1526,16 +1600,14 @@ def normalize_policy_rbac_input(
             scope=scope,
             feature_catalog=catalog,
         )
-        for item in rbac_input["role_definitions"]
+        for item in raw_roles
     ]
     roles = normalize_array_path(
         contract,
         "policy_rbac_input.role_definitions",
         roles,
     )
-    bindings = [
-        _normalize_binding(item, scope=scope) for item in rbac_input["role_bindings"]
-    ]
+    bindings = [_normalize_binding(item, scope=scope) for item in raw_bindings]
     bindings = normalize_array_path(
         contract,
         "policy_rbac_input.role_bindings",

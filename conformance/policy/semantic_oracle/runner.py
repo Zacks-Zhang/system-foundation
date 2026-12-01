@@ -13,7 +13,9 @@ from .loader import load_documents, validate_case_document, validate_matrix_docu
 from .reference import FeatureCatalog, ReferenceResult, evaluate, load_feature_catalog
 
 HERE = Path(__file__).resolve().parent
-FROZEN_MATRIX_SHA256 = "sha256:f0da8d4da488bc5bbf6123cdae9345708cd63240c10e6d33edb63ba1f96defc1"
+FROZEN_MATRIX_SHA256 = (
+    "sha256:f0da8d4da488bc5bbf6123cdae9345708cd63240c10e6d33edb63ba1f96defc1"
+)
 
 
 class RunFailure(RuntimeError):
@@ -23,10 +25,14 @@ class RunFailure(RuntimeError):
 def _projection(result: Any) -> dict[str, Any]:
     return {
         "accepted": result.accepted,
-        "canonical_base64": encode_base64(result.canonical) if result.canonical is not None else None,
+        "canonical_base64": encode_base64(result.canonical)
+        if result.canonical is not None
+        else None,
         "digest": result.digest,
         "error_code": result.error_code,
-        "side_effects": [] if result.side_effect_count == 0 else ["unexpected_side_effect"],
+        "side_effects": []
+        if result.side_effect_count == 0
+        else ["unexpected_side_effect"],
     }
 
 
@@ -56,14 +62,20 @@ def run_document(
         actual = _projection(result)
         if actual != case["expected"]:
             fields = sorted(
-                key for key in case["expected"] if actual.get(key) != case["expected"].get(key)
+                key
+                for key in case["expected"]
+                if actual.get(key) != case["expected"].get(key)
             )
             raise RunFailure(f"{case['case_id']}: expected mismatch in {fields}")
         if result.side_effect_count != 0:
-            raise RunFailure(f"{case['case_id']}: semantic evaluation produced side effects")
+            raise RunFailure(
+                f"{case['case_id']}: semantic evaluation produced side effects"
+            )
         accepted += int(result.accepted)
         family = case["matrix_refs"][0].removeprefix("matrix.")
-        counters = by_family.setdefault(family, {"accepted": 0, "rejected": 0, "total": 0})
+        counters = by_family.setdefault(
+            family, {"accepted": 0, "rejected": 0, "total": 0}
+        )
         counters["total"] += 1
         counters["accepted" if result.accepted else "rejected"] += 1
     return {

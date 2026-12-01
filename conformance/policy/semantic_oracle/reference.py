@@ -18,7 +18,9 @@ POLICY_SCOPE_DOMAIN = "omni.foundation.policy-scope.v1"
 POLICY_EXPR_DOMAIN = "omni.foundation.policy-expr.v1"
 DATA_SCOPE_DOMAIN = "omni.foundation.data-scope.v1"
 DATA_SCOPE_PLAN_DOMAIN = "omni.foundation.data-scope-plan.v1"
-DEFAULT_CATALOG = Path(__file__).resolve().parents[3] / "contract/generated/catalog.json"
+DEFAULT_CATALOG = (
+    Path(__file__).resolve().parents[3] / "contract/generated/catalog.json"
+)
 POLICY_EXPR_MAX_INSTRUCTIONS = 4096
 DATA_SCOPE_MAX_INSTRUCTIONS = 2048
 POLICY_EXPR_MAX_FANOUT = 64
@@ -75,7 +77,13 @@ POLICY_OPERATORS = frozenset(
     }
 )
 DATA_SCOPE_OPERATORS = POLICY_OPERATORS - {"EXISTS", "TIME_BEFORE", "TIME_AFTER"}
-DATA_SCOPE_SOURCES = {"TENANT", "CALLER", "RESOURCE_ATTRIBUTE", "RESOURCE_INSTANCE", "REQUEST"}
+DATA_SCOPE_SOURCES = {
+    "TENANT",
+    "CALLER",
+    "RESOURCE_ATTRIBUTE",
+    "RESOURCE_INSTANCE",
+    "REQUEST",
+}
 DATA_SCOPE_SOURCE_FEATURES = {
     "TENANT": frozenset(),
     "CALLER": frozenset(),
@@ -83,7 +91,9 @@ DATA_SCOPE_SOURCE_FEATURES = {
     "RESOURCE_INSTANCE": frozenset({"resource-instance-digest-v1"}),
     "REQUEST": frozenset(),
 }
-DATA_SCOPE_OPERATOR_FEATURES = {operator: frozenset() for operator in DATA_SCOPE_OPERATORS}
+DATA_SCOPE_OPERATOR_FEATURES = {
+    operator: frozenset() for operator in DATA_SCOPE_OPERATORS
+}
 POLICY_EXPR_SOURCE_FEATURES = {
     "ACTOR": frozenset(),
     "DELEGATION": frozenset(),
@@ -110,7 +120,9 @@ RESOURCE_TYPE = re.compile(
     r"[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}",
     re.ASCII,
 )
-DATA_SCOPE_OPERATIONS = frozenset({"list", "count", "aggregate", "sort", "export", "get"})
+DATA_SCOPE_OPERATIONS = frozenset(
+    {"list", "count", "aggregate", "sort", "export", "get"}
+)
 
 
 @dataclass(frozen=True)
@@ -167,7 +179,9 @@ def load_feature_catalog(path: Path | None = None) -> FeatureCatalog:
         raw = catalog_path.read_bytes()
         catalog = strict_json_loads(raw)
     except (OSError, StrictJsonError) as error:
-        raise _invalid(f"cannot load authoritative feature catalog: {catalog_path}") from error
+        raise _invalid(
+            f"cannot load authoritative feature catalog: {catalog_path}"
+        ) from error
     if not isinstance(catalog, dict):
         raise _invalid("authoritative catalog must be an object")
     contract_version = catalog.get("contract_version")
@@ -176,7 +190,10 @@ def load_feature_catalog(path: Path | None = None) -> FeatureCatalog:
         raise _invalid("authoritative catalog has no contract_version")
     if (
         not isinstance(features, list)
-        or any(not isinstance(item, str) or FEATURE_NAME.fullmatch(item) is None for item in features)
+        or any(
+            not isinstance(item, str) or FEATURE_NAME.fullmatch(item) is None
+            for item in features
+        )
         or len(features) != len(set(features))
     ):
         raise _invalid("authoritative catalog features must be unique canonical names")
@@ -216,20 +233,26 @@ def _time(value: Any, label: str) -> datetime:
     if not isinstance(value, str) or TIME_VALUE.fullmatch(value) is None:
         raise _invalid(f"{label} must be exact UTC RFC 3339 with milliseconds")
     try:
-        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
+        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%fZ").replace(
+            tzinfo=timezone.utc
+        )
     except ValueError as error:
         raise _invalid(f"{label} is outside the representable calendar") from error
 
 
 def validate_policy_scope(value: Any) -> dict[str, Any]:
-    scope = _object(value, {"scope_type", "tenant_id", "caller_id", "scope_key"}, "PolicyScope")
+    scope = _object(
+        value, {"scope_type", "tenant_id", "caller_id", "scope_key"}, "PolicyScope"
+    )
     scope_type = scope["scope_type"]
     tenant_id = scope["tenant_id"]
     caller_id = scope["caller_id"]
     scope_key = scope["scope_key"]
     if scope_type == "GLOBAL":
         if tenant_id is not None or caller_id is not None or scope_key != "global":
-            raise _invalid("GLOBAL PolicyScope has non-null identifiers or a noncanonical key")
+            raise _invalid(
+                "GLOBAL PolicyScope has non-null identifiers or a noncanonical key"
+            )
     elif scope_type == "TENANT":
         if not isinstance(tenant_id, str) or TENANT_ID.fullmatch(tenant_id) is None:
             raise _invalid("TENANT PolicyScope requires a valid tenant_id")
@@ -254,10 +277,16 @@ def _resource_attribute_types(value: Any) -> dict[str, str]:
     for name, declared_type in value.items():
         if not isinstance(name, str) or RESOURCE_ATTRIBUTE_NAME.fullmatch(name) is None:
             raise _invalid("resource_attribute_types contains an invalid name")
-        if not isinstance(declared_type, str) or declared_type not in POLICY_VALUE_TYPES:
+        if (
+            not isinstance(declared_type, str)
+            or declared_type not in POLICY_VALUE_TYPES
+        ):
             raise _invalid("resource_attribute_types contains an unsupported type")
         normalized[name] = declared_type
-    return {name: normalized[name] for name in sorted(normalized, key=lambda item: canonical_bytes(item))}
+    return {
+        name: normalized[name]
+        for name in sorted(normalized, key=lambda item: canonical_bytes(item))
+    }
 
 
 def _attribute_type(
@@ -303,8 +332,13 @@ def _literal_type(value: dict[str, Any]) -> str:
     elif literal_type == "STRING_SET":
         if not isinstance(literal, list) or not literal:
             raise _invalid("STRING_SET literal must be a non-empty array")
-        if any(not isinstance(item, str) or _utf8_size(item, "STRING_SET literal") > 2048 for item in literal):
-            raise _invalid("STRING_SET literal elements must be bounded Unicode scalar strings")
+        if any(
+            not isinstance(item, str) or _utf8_size(item, "STRING_SET literal") > 2048
+            for item in literal
+        ):
+            raise _invalid(
+                "STRING_SET literal elements must be bounded Unicode scalar strings"
+            )
         if len(set(literal)) != len(literal):
             raise _invalid("STRING_SET literal must contain unique strings")
     else:
@@ -359,7 +393,8 @@ def _expr_type(
     operator = expression["op"]
     operands = expression["args"]
     operand_types = [
-        _expr_operand_type(item, resource_attribute_types, scope_mode=scope_mode) for item in operands
+        _expr_operand_type(item, resource_attribute_types, scope_mode=scope_mode)
+        for item in operands
     ]
     if operator in {"AND", "OR"}:
         if any(item != "BOOLEAN" for item in operand_types):
@@ -402,7 +437,9 @@ def _expr_type(
     raise _invalid(f"operator is not supported: {operator}")
 
 
-def _preflight_expression_structure(value: Any, max_depth: int, max_containers: int) -> None:
+def _preflight_expression_structure(
+    value: Any, max_depth: int, max_containers: int
+) -> None:
     if not isinstance(value, (dict, list)):
         return
     stack: list[tuple[Any, int]] = [(value, 0)]
@@ -435,7 +472,11 @@ def validate_policy_expr(
 ) -> dict[str, Any]:
     allowed_operators = DATA_SCOPE_OPERATORS if scope_mode else POLICY_OPERATORS
     node_budget = 128 if scope_mode else 256
-    depth_budget = DATA_SCOPE_EXPRESSION_DEPTH_BUDGET if scope_mode else POLICY_EXPRESSION_DEPTH_BUDGET
+    depth_budget = (
+        DATA_SCOPE_EXPRESSION_DEPTH_BUDGET
+        if scope_mode
+        else POLICY_EXPRESSION_DEPTH_BUDGET
+    )
     container_budget = (
         DATA_SCOPE_EXPRESSION_CONTAINER_BUDGET
         if scope_mode
@@ -473,13 +514,20 @@ def validate_policy_expr(
                 normalized_args.append(visit(child, depth + 1))
                 continue
             State.nodes += 1
-            child_type = _expr_operand_type(child, attribute_types, scope_mode=scope_mode)
+            child_type = _expr_operand_type(
+                child, attribute_types, scope_mode=scope_mode
+            )
             if child_type == "ATTR":
-                raise AssertionError("attribute operands never return ATTR as a value type")
+                raise AssertionError(
+                    "attribute operands never return ATTR as a value type"
+                )
             if child.get("kind") == "ATTR":
                 State.attributes += 1
             normalized = copy.deepcopy(child)
-            if normalized.get("kind") == "LITERAL" and normalized.get("type") == "STRING_SET":
+            if (
+                normalized.get("kind") == "LITERAL"
+                and normalized.get("type") == "STRING_SET"
+            ):
                 normalized["value"] = sorted(
                     normalized["value"],
                     key=canonical_bytes,
@@ -490,7 +538,9 @@ def validate_policy_expr(
         if operator in {"AND", "OR"}:
             keys = [canonical_bytes(item) for item in normalized_args]
             if keys != sorted(keys) or len(keys) != len(set(keys)):
-                raise _invalid(f"{operator} arguments must be canonical, sorted, and unique")
+                raise _invalid(
+                    f"{operator} arguments must be canonical, sorted, and unique"
+                )
         _expr_type(normalized, attribute_types, scope_mode=scope_mode)
         return normalized
 
@@ -510,7 +560,10 @@ def resource_attribute_names(expression: Any) -> set[str]:
     names: set[str] = set()
     if not isinstance(expression, dict):
         return names
-    if expression.get("kind") == "ATTR" and expression.get("source") == "RESOURCE_ATTRIBUTE":
+    if (
+        expression.get("kind") == "ATTR"
+        and expression.get("source") == "RESOURCE_ATTRIBUTE"
+    ):
         name = expression.get("name")
         if isinstance(name, str):
             names.add(name)
@@ -535,7 +588,9 @@ def require_exact_attribute_mapping(
     return referenced
 
 
-def derive_feature_trace(expression: dict[str, Any], catalog: FeatureCatalog) -> FeatureDerivation:
+def derive_feature_trace(
+    expression: dict[str, Any], catalog: FeatureCatalog
+) -> FeatureDerivation:
     operator = expression["op"]
     features = set(DATA_SCOPE_OPERATOR_FEATURES[operator])
     operators = {operator}
@@ -578,14 +633,18 @@ def derive_policy_expr_feature_trace(
     minimum = 1 if operator in {"NOT", "EXISTS"} else 2
     maximum = POLICY_EXPR_MAX_FANOUT if operator in {"AND", "OR"} else 2
     if not minimum <= len(operands) <= maximum:
-        raise _invalid("PolicyExpr feature derivation encountered an invalid argument count")
+        raise _invalid(
+            "PolicyExpr feature derivation encountered an invalid argument count"
+        )
 
     features = set(POLICY_EXPR_OPERATOR_FEATURES[operator])
     operators = {operator}
     sources: set[str] = set()
     for operand in operands:
         if not isinstance(operand, dict):
-            raise _invalid("PolicyExpr feature derivation encountered an invalid operand")
+            raise _invalid(
+                "PolicyExpr feature derivation encountered an invalid operand"
+            )
         if set(operand) == {"op", "args"}:
             child = derive_policy_expr_feature_trace(operand, catalog)
             features.update(child.required)
@@ -600,17 +659,27 @@ def derive_policy_expr_feature_trace(
                 )
             continue
         if kind != "ATTR":
-            raise _invalid("PolicyExpr feature derivation encountered an invalid operand")
+            raise _invalid(
+                "PolicyExpr feature derivation encountered an invalid operand"
+            )
         if set(operand) != {"kind", "source", "name"}:
-            raise _invalid("PolicyExpr feature derivation encountered an invalid attribute")
+            raise _invalid(
+                "PolicyExpr feature derivation encountered an invalid attribute"
+            )
         source = operand.get("source")
         name = operand.get("name")
         if not isinstance(source, str) or not isinstance(name, str):
-            raise _invalid("PolicyExpr feature derivation encountered an invalid attribute")
+            raise _invalid(
+                "PolicyExpr feature derivation encountered an invalid attribute"
+            )
         if source not in POLICY_EXPR_SOURCE_FEATURES:
-            raise _invalid("PolicyExpr feature derivation encountered an unknown source")
+            raise _invalid(
+                "PolicyExpr feature derivation encountered an unknown source"
+            )
         if source != "RESOURCE_ATTRIBUTE" and name not in POLICY_SOURCES[source]:
-            raise _invalid("PolicyExpr feature derivation encountered an unknown attribute")
+            raise _invalid(
+                "PolicyExpr feature derivation encountered an unknown attribute"
+            )
         sources.add(source)
         features.update(POLICY_EXPR_SOURCE_FEATURES[source])
 
@@ -671,9 +740,15 @@ def validate_data_scope(
         DATA_SCOPE_EXPRESSION_CONTAINER_BUDGET,
     )
     scope = copy.deepcopy(raw_scope)
-    if not isinstance(scope["scope_id"], str) or ID.fullmatch(scope["scope_id"]) is None:
+    if (
+        not isinstance(scope["scope_id"], str)
+        or ID.fullmatch(scope["scope_id"]) is None
+    ):
         raise _invalid("DataScope scope_id is invalid")
-    if not isinstance(scope["resource_type"], str) or RESOURCE_TYPE.fullmatch(scope["resource_type"]) is None:
+    if (
+        not isinstance(scope["resource_type"], str)
+        or RESOURCE_TYPE.fullmatch(scope["resource_type"]) is None
+    ):
         raise _invalid("DataScope resource_type is invalid")
     if not resource_attribute_names(scope["expression"]).issubset(attribute_types):
         raise _invalid(
@@ -686,7 +761,9 @@ def validate_data_scope(
         scope_mode=True,
     )
     require_exact_attribute_mapping(scope["expression"], attribute_types)
-    declared_features = _feature_list(scope["required_features"], "required_features", catalog)
+    declared_features = _feature_list(
+        scope["required_features"], "required_features", catalog
+    )
     expected_features = derived_features(scope["expression"], catalog)
     if set(declared_features) != expected_features:
         raise _invalid(
@@ -700,16 +777,24 @@ def validate_data_scope(
     body = {key: item for key, item in scope.items() if key != "scope_digest"}
     expected_digest = domain_digest(DATA_SCOPE_DOMAIN, body)
     if supplied_digest != expected_digest:
-        raise _invalid("DataScope scope_digest does not match its body", "integrity_error")
+        raise _invalid(
+            "DataScope scope_digest does not match its body", "integrity_error"
+        )
     return scope
 
 
 def _operation_list(value: Any) -> list[str]:
-    if not isinstance(value, list) or not value or any(not isinstance(item, str) for item in value):
+    if (
+        not isinstance(value, list)
+        or not value
+        or any(not isinstance(item, str) for item in value)
+    ):
         raise _invalid("DataScope operations must be a non-empty unique array")
     if len(value) != len(set(value)):
         raise _invalid("DataScope operations must be a non-empty unique array")
-    if any(not isinstance(item, str) or item not in DATA_SCOPE_OPERATIONS for item in value):
+    if any(
+        not isinstance(item, str) or item not in DATA_SCOPE_OPERATIONS for item in value
+    ):
         raise _invalid("DataScope contains an unsupported operation")
     return sorted(value, key=canonical_bytes)
 
@@ -739,14 +824,21 @@ def compile_data_scope(
         resource_attribute_types=attribute_types,
         feature_catalog=catalog,
     )
-    referenced_attributes = require_exact_attribute_mapping(scope["expression"], attribute_types)
+    referenced_attributes = require_exact_attribute_mapping(
+        scope["expression"], attribute_types
+    )
     if scope["resource_type"] != payload["expected_resource_type"]:
         raise _invalid("DataScope resource_type differs from the target action")
     if scope["policy_revision"] != payload["expected_policy_revision"]:
         raise _invalid("DataScope policy_revision differs from the target policy")
-    field_mapping = _object(payload["field_mapping"], {"digest", "fields"}, "field_mapping")
+    field_mapping = _object(
+        payload["field_mapping"], {"digest", "fields"}, "field_mapping"
+    )
     if field_mapping["digest"] != scope["attribute_schema_digest"]:
-        raise _invalid("field_mapping digest differs from attribute_schema_digest", "integrity_error")
+        raise _invalid(
+            "field_mapping digest differs from attribute_schema_digest",
+            "integrity_error",
+        )
     if (
         not isinstance(field_mapping["fields"], dict)
         or set(field_mapping["fields"]) != referenced_attributes
@@ -793,7 +885,10 @@ def _runtime_value(value: Any, declared_type: str, label: str) -> Any:
         if (
             not isinstance(value, list)
             or not value
-            or any(not isinstance(item, str) or _utf8_size(item, label) > 2048 for item in value)
+            or any(
+                not isinstance(item, str) or _utf8_size(item, label) > 2048
+                for item in value
+            )
             or len(value) != len(set(value))
         ):
             raise _invalid(f"{label} is not a canonical STRING_SET")
@@ -804,10 +899,14 @@ def _runtime_value(value: Any, declared_type: str, label: str) -> Any:
 def _runtime_attribute(environment: Mapping[str, Any], operand: dict[str, Any]) -> Any:
     section = environment.get(operand["source"].lower())
     if not isinstance(section, Mapping) or operand["name"] not in section:
-        raise _invalid(f"attribute value is missing: {operand['source']}.{operand['name']}")
+        raise _invalid(
+            f"attribute value is missing: {operand['source']}.{operand['name']}"
+        )
     value = section[operand["name"]]
     if value is None:
-        raise _invalid(f"attribute value is null: {operand['source']}.{operand['name']}")
+        raise _invalid(
+            f"attribute value is null: {operand['source']}.{operand['name']}"
+        )
     return copy.deepcopy(value)
 
 
@@ -821,14 +920,18 @@ def _validate_runtime_budget(
         or not isinstance(max_instructions, int)
         or not 1 <= max_instructions <= instruction_limit
     ):
-        raise _invalid(f"max_instructions must be an integer from 1 through {instruction_limit}")
+        raise _invalid(
+            f"max_instructions must be an integer from 1 through {instruction_limit}"
+        )
     if (
         isinstance(max_duration_ms, bool)
         or not isinstance(max_duration_ms, (int, float))
         or not math.isfinite(max_duration_ms)
         or not 0 < max_duration_ms <= MAX_DURATION_MS
     ):
-        raise _invalid(f"max_duration_ms must be greater than 0 and at most {MAX_DURATION_MS}")
+        raise _invalid(
+            f"max_duration_ms must be greater than 0 and at most {MAX_DURATION_MS}"
+        )
 
 
 def _evaluate_expression(
@@ -910,7 +1013,12 @@ def _evaluate_expression(
             if left_type == "TIME":
                 left = _time(left, "left TIME")
                 right = _time(right, "right TIME")
-            return {"LT": left < right, "LE": left <= right, "GT": left > right, "GE": left >= right}[operator]
+            return {
+                "LT": left < right,
+                "LE": left <= right,
+                "GT": left > right,
+                "GE": left >= right,
+            }[operator]
         if operator == "TIME_BEFORE":
             return _time(left, "left TIME") < _time(right, "right TIME")
         if operator == "TIME_AFTER":

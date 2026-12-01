@@ -28,6 +28,7 @@ from policy.semantic_oracle.loader import load_documents
 from policy.semantic_oracle.loader import load_json as load_fixture_json
 from policy.semantic_oracle.rbac import (
     EFFECTIVE_ACTION_DESCRIPTOR_DOMAIN,
+    MANIFEST_SET_DOMAIN,
     POLICY_BUNDLE_DOMAIN,
     POLICY_COMPOSITION_DOMAIN,
     POLICY_FRAGMENT_DOMAIN,
@@ -129,7 +130,11 @@ def test_case_and_matrix_schemas_are_closed_and_current() -> None:
     assert len({case["input_sha256"] for case in cases["cases"]}) == 62
     for case in cases["cases"]:
         assert case["result_kind"] == RESULT_KINDS[case["operation"]]
-    assert set(load_json(CASE_SCHEMA_PATH)["$defs"]["case"]["properties"]["result_kind"]["enum"]) == {
+    assert set(
+        load_json(CASE_SCHEMA_PATH)["$defs"]["case"]["properties"]["result_kind"][
+            "enum"
+        ]
+    ) == {
         "POLICY_SCOPE",
         "POLICY_EXPR",
         "DATA_SCOPE_VALUE",
@@ -176,7 +181,9 @@ def test_semantic_oracle_runner_executes_every_case_without_side_effects() -> No
     }
 
 
-def test_accepted_goldens_are_canonical_and_domain_digests_recompute_independently() -> None:
+def test_accepted_goldens_are_canonical_and_domain_digests_recompute_independently() -> (
+    None
+):
     cases, _ = load_documents(CASE_PATH, MATRIX_PATH)
     for case in cases["cases"]:
         expected = case["expected"]
@@ -193,14 +200,18 @@ def test_accepted_goldens_are_canonical_and_domain_digests_recompute_independent
             assert value["scope_digest"] == expected["digest"]
             assert domain_digest(DATA_SCOPE_DOMAIN, body) == expected["digest"]
         elif case["operation"] == "rbac_compile":
-            assert domain_digest(
-                POLICY_FRAGMENT_DOMAIN, json.loads(canonical)["fragment"]
-            ) == expected["digest"]
+            assert (
+                domain_digest(POLICY_FRAGMENT_DOMAIN, json.loads(canonical)["fragment"])
+                == expected["digest"]
+            )
         else:
             domain = DOMAINS[case["operation"]]
-            recomputed = "sha256:" + hashlib.sha256(
-                domain.encode("ascii") + b"\x00" + canonical
-            ).hexdigest()
+            recomputed = (
+                "sha256:"
+                + hashlib.sha256(
+                    domain.encode("ascii") + b"\x00" + canonical
+                ).hexdigest()
+            )
             assert recomputed == expected["digest"]
 
 
@@ -231,7 +242,9 @@ def test_data_scope_digest_operation_returns_the_embedded_scope_digest() -> None
         "data-scope.digest.embedded-digest-tamper",
     ],
 )
-def test_committed_embedded_digest_tamper_fixtures_reject_with_empty_output(case_id) -> None:
+def test_committed_embedded_digest_tamper_fixtures_reject_with_empty_output(
+    case_id,
+) -> None:
     cases, _ = fresh_documents()
     case = case_by_id(cases, case_id)
     result = evaluate_case(case)
@@ -252,7 +265,9 @@ def test_duplicate_json_members_fail_before_last_wins_typed_construction() -> No
     cases, _ = fresh_documents()
     case = case_by_id(cases, "scope.duplicate-member.rejected")
     raw = decode_base64(case["input_base64"])
-    with pytest.raises(StrictJsonError, match="duplicate JSON object member: scope_type"):
+    with pytest.raises(
+        StrictJsonError, match="duplicate JSON object member: scope_type"
+    ):
         strict_json_loads(raw)
 
     last_wins = json.loads(raw)
@@ -274,7 +289,11 @@ def test_duplicate_json_member_cannot_be_disguised_as_accepted() -> None:
     target["input_base64"] = duplicate["input_base64"]
     target["input_sha256"] = duplicate["input_sha256"]
     cases["cases"].remove(duplicate)
-    matrix_item = next(item for item in matrix["matrices"] if item["matrix_id"] == "matrix.policy_scope")
+    matrix_item = next(
+        item
+        for item in matrix["matrices"]
+        if item["matrix_id"] == "matrix.policy_scope"
+    )
     matrix_item["case_ids"].remove(duplicate["case_id"])
     with pytest.raises(RunFailure, match="expected mismatch"):
         run_document(cases, matrix)
@@ -287,7 +306,9 @@ def test_duplicate_json_member_cannot_be_disguised_as_accepted() -> None:
         ("matrix.json", b'{"matrices":[],"matrices":[]}'),
     ],
 )
-def test_duplicate_json_members_are_rejected_by_shared_file_loader(tmp_path, filename, raw) -> None:
+def test_duplicate_json_members_are_rejected_by_shared_file_loader(
+    tmp_path, filename, raw
+) -> None:
     path = tmp_path / filename
     path.write_bytes(raw)
     with pytest.raises(FixtureError, match="cannot load JSON fixture"):
@@ -313,7 +334,9 @@ def test_duplicate_json_members_are_rejected_by_catalog_loader(tmp_path) -> None
         "data-scope.revision-over-boundary.rejected",
     ],
 )
-def test_f08_committed_malformed_inputs_fail_closed_without_partial_output(case_id) -> None:
+def test_f08_committed_malformed_inputs_fail_closed_without_partial_output(
+    case_id,
+) -> None:
     cases, _ = fresh_documents()
     case = case_by_id(cases, case_id)
     result = evaluate_case(case)
@@ -349,7 +372,9 @@ def test_f08_full_container_depth_eight_is_accepted_and_budgets_are_frozen() -> 
         )
 
 
-def test_strict_decoder_maps_parser_recursion_error_to_closed_failure(monkeypatch) -> None:
+def test_strict_decoder_maps_parser_recursion_error_to_closed_failure(
+    monkeypatch,
+) -> None:
     def recurse(*args, **kwargs):
         raise RecursionError("parser stack exhausted")
 
@@ -374,7 +399,9 @@ def test_strict_decoder_maps_parser_recursion_error_to_closed_failure(monkeypatc
         "expr.number.overflow.rejected",
     ],
 )
-def test_f09_committed_number_inputs_fail_closed_without_partial_output(case_id) -> None:
+def test_f09_committed_number_inputs_fail_closed_without_partial_output(
+    case_id,
+) -> None:
     cases, _ = fresh_documents()
     case = case_by_id(cases, case_id)
     result = evaluate_case(case)
@@ -423,13 +450,17 @@ def test_direct_unbounded_python_integer_is_rejected_without_math_overflow() -> 
             {"kind": "LITERAL", "type": "NUMBER", "value": 0},
         ],
     }
-    result = evaluate("policy_expr_validate", {"value": expression, "resource_attribute_types": {}})
+    result = evaluate(
+        "policy_expr_validate", {"value": expression, "resource_attribute_types": {}}
+    )
     assert result.accepted is False
     assert result.error_code == "invalid_request"
     assert result.canonical is None and result.digest is None
 
 
-def test_string_set_orders_by_complete_element_jcs_bytes_and_preserves_balance() -> None:
+def test_string_set_orders_by_complete_element_jcs_bytes_and_preserves_balance() -> (
+    None
+):
     cases, _ = fresh_documents()
     noncanonical_case = case_by_id(cases, "expr.string-set.noncanonical-input")
     permutation_case = case_by_id(cases, "expr.string-set.canonical-permutation")
@@ -440,8 +471,12 @@ def test_string_set_orders_by_complete_element_jcs_bytes_and_preserves_balance()
     assert canonical.digest == permuted.digest
     assert canonical.material["args"][1]["value"] == ["Z", "\n"]
 
-    noncanonical_case = case_by_id(cases, "data-scope.validate.string-set-noncanonical-input")
-    permutation_case = case_by_id(cases, "data-scope.validate.string-set-canonical-permutation")
+    noncanonical_case = case_by_id(
+        cases, "data-scope.validate.string-set-noncanonical-input"
+    )
+    permutation_case = case_by_id(
+        cases, "data-scope.validate.string-set-canonical-permutation"
+    )
     assert noncanonical_case["input_sha256"] != permutation_case["input_sha256"]
     canonical = evaluate_case(noncanonical_case)
     permuted = evaluate_case(permutation_case)
@@ -449,22 +484,63 @@ def test_string_set_orders_by_complete_element_jcs_bytes_and_preserves_balance()
     assert canonical.digest == permuted.digest
 
 
-def test_and_order_scope_relations_and_data_features_fail_at_the_precise_boundary() -> None:
+def test_and_order_scope_relations_and_data_features_fail_at_the_precise_boundary() -> (
+    None
+):
     cases, _ = fresh_documents()
-    assert evaluate_case(case_by_id(cases, "expr.and.relation-order-mutation")).error_code == "invalid_request"
-    assert evaluate_case(case_by_id(cases, "scope.tenant.scope-key-mutation")).error_code == "invalid_request"
-    assert evaluate_case(case_by_id(cases, "scope.caller.cross-scope-mapping")).error_code == "invalid_request"
-    assert evaluate_case(case_by_id(cases, "data-scope.validate.required-feature-mutation")).error_code == "integrity_error"
-    assert evaluate_case(case_by_id(cases, "data-scope.compile.mapping-extra-mutation")).error_code == "integrity_error"
-    assert evaluate_case(case_by_id(cases, "expr.or.fanout-plus-one")).error_code == "invalid_request"
-    assert evaluate_case(case_by_id(cases, "data-scope.validate.fanout-plus-one")).error_code == "invalid_request"
+    assert (
+        evaluate_case(case_by_id(cases, "expr.and.relation-order-mutation")).error_code
+        == "invalid_request"
+    )
+    assert (
+        evaluate_case(case_by_id(cases, "scope.tenant.scope-key-mutation")).error_code
+        == "invalid_request"
+    )
+    assert (
+        evaluate_case(case_by_id(cases, "scope.caller.cross-scope-mapping")).error_code
+        == "invalid_request"
+    )
+    assert (
+        evaluate_case(
+            case_by_id(cases, "data-scope.validate.required-feature-mutation")
+        ).error_code
+        == "integrity_error"
+    )
+    assert (
+        evaluate_case(
+            case_by_id(cases, "data-scope.compile.mapping-extra-mutation")
+        ).error_code
+        == "integrity_error"
+    )
+    assert (
+        evaluate_case(case_by_id(cases, "expr.or.fanout-plus-one")).error_code
+        == "invalid_request"
+    )
+    assert (
+        evaluate_case(
+            case_by_id(cases, "data-scope.validate.fanout-plus-one")
+        ).error_code
+        == "invalid_request"
+    )
     for suffix in ("hyphen-mutation", "dot-mutation", "over-boundary"):
-        assert evaluate_case(case_by_id(cases, f"expr.resource-attribute.{suffix}")).error_code == "invalid_request"
+        assert (
+            evaluate_case(
+                case_by_id(cases, f"expr.resource-attribute.{suffix}")
+            ).error_code
+            == "invalid_request"
+        )
     for suffix in ("hyphen", "dot", "over-boundary"):
-        assert evaluate_case(case_by_id(cases, f"data-scope.validate.resource-attribute-{suffix}")).error_code == "invalid_request"
+        assert (
+            evaluate_case(
+                case_by_id(cases, f"data-scope.validate.resource-attribute-{suffix}")
+            ).error_code
+            == "invalid_request"
+        )
 
 
-def test_data_scope_available_features_use_the_catalog_without_changing_derived_requirements() -> None:
+def test_data_scope_available_features_use_the_catalog_without_changing_derived_requirements() -> (
+    None
+):
     cases, _ = fresh_documents()
     case = case_by_id(cases, "data-scope.compile.accepted-plan")
     payload = json.loads(decode_base64(case["input_base64"]))
@@ -479,7 +555,9 @@ def test_data_scope_available_features_use_the_catalog_without_changing_derived_
     assert rejected.error_code == "invalid_request"
 
 
-def test_data_scope_duplicate_conflicting_and_missing_feature_sets_fail_closed() -> None:
+def test_data_scope_duplicate_conflicting_and_missing_feature_sets_fail_closed() -> (
+    None
+):
     cases, _ = fresh_documents()
     case = case_by_id(cases, "data-scope.compile.accepted-plan")
     payload = json.loads(decode_base64(case["input_base64"]))
@@ -505,18 +583,25 @@ def test_data_scope_duplicate_conflicting_and_missing_feature_sets_fail_closed()
     assert evaluate("data_scope_compile", missing).error_code == "invalid_request"
 
     duplicate_required = deepcopy(payload)
-    duplicate_required["value"]["required_features"].extend([
-        "approval-grant-v1",
-        "approval-grant-v1",
-    ])
-    assert evaluate("data_scope_compile", duplicate_required).error_code == "invalid_request"
+    duplicate_required["value"]["required_features"].extend(
+        [
+            "approval-grant-v1",
+            "approval-grant-v1",
+        ]
+    )
+    assert (
+        evaluate("data_scope_compile", duplicate_required).error_code
+        == "invalid_request"
+    )
 
     extra_mapping = deepcopy(payload)
     extra_mapping["field_mapping"]["fields"]["owner_name"] = "STRING"
     assert evaluate("data_scope_compile", extra_mapping).error_code == "integrity_error"
 
 
-def test_feature_catalog_is_dynamic_and_derivation_tracks_sources_and_operators(tmp_path) -> None:
+def test_feature_catalog_is_dynamic_and_derivation_tracks_sources_and_operators(
+    tmp_path,
+) -> None:
     current = load_feature_catalog()
     assert current.path == str(DEFAULT_CATALOG.resolve())
     assert current.sha256 == sha256_bytes(DEFAULT_CATALOG.read_bytes())
@@ -532,7 +617,11 @@ def test_feature_catalog_is_dynamic_and_derivation_tracks_sources_and_operators(
                 "op": "EQ",
                 "args": [
                     {"kind": "ATTR", "source": "RESOURCE_INSTANCE", "name": "digest"},
-                    {"kind": "LITERAL", "type": "STRING", "value": "sha256:" + "2" * 64},
+                    {
+                        "kind": "LITERAL",
+                        "type": "STRING",
+                        "value": "sha256:" + "2" * 64,
+                    },
                 ],
             },
             {
@@ -561,7 +650,9 @@ def test_feature_catalog_is_dynamic_and_derivation_tracks_sources_and_operators(
     assert rejected.error_code == "invalid_request"
 
 
-def test_all_data_scope_entrypoints_require_exact_referenced_attribute_mapping(tmp_path) -> None:
+def test_all_data_scope_entrypoints_require_exact_referenced_attribute_mapping(
+    tmp_path,
+) -> None:
     catalog_document = load_json(DEFAULT_CATALOG)
     catalog_document["features"].append("resource-attributes-v1")
     catalog_path = tmp_path / "catalog.json"
@@ -685,12 +776,22 @@ def test_policy_and_data_scope_runtime_instruction_and_time_budgets() -> None:
 @pytest.mark.parametrize(
     "mutator",
     [
-        lambda cases: cases["cases"][0].__setitem__("input_sha256", "sha256:" + "0" * 64),
-        lambda cases: cases["cases"][0]["expected"].__setitem__("canonical_base64", "e30="),
-        lambda cases: cases["cases"][0]["expected"].__setitem__("digest", "sha256:" + "0" * 64),
+        lambda cases: cases["cases"][0].__setitem__(
+            "input_sha256", "sha256:" + "0" * 64
+        ),
+        lambda cases: cases["cases"][0]["expected"].__setitem__(
+            "canonical_base64", "e30="
+        ),
+        lambda cases: cases["cases"][0]["expected"].__setitem__(
+            "digest", "sha256:" + "0" * 64
+        ),
         lambda cases: cases["cases"][0]["expected"].__setitem__("accepted", False),
-        lambda cases: cases["cases"][0]["expected"].__setitem__("error_code", "integrity_error"),
-        lambda cases: cases["cases"][0]["expected"]["side_effects"].append("business_write"),
+        lambda cases: cases["cases"][0]["expected"].__setitem__(
+            "error_code", "integrity_error"
+        ),
+        lambda cases: cases["cases"][0]["expected"]["side_effects"].append(
+            "business_write"
+        ),
         lambda cases: cases["cases"][0].__setitem__("zero_side_effects", False),
         lambda cases: cases["cases"][0].__setitem__("result_kind", "RBAC"),
     ],
@@ -714,21 +815,29 @@ def test_data_scope_secondary_hash_golden_is_rejected() -> None:
 def test_permutation_cases_cannot_share_the_same_input() -> None:
     cases, matrix = fresh_documents()
     first = case_by_id(cases, "data-scope.validate.string-set-noncanonical-input")
-    duplicate = case_by_id(cases, "data-scope.validate.string-set-canonical-permutation")
+    duplicate = case_by_id(
+        cases, "data-scope.validate.string-set-canonical-permutation"
+    )
     duplicate["input_base64"] = first["input_base64"]
     duplicate["input_sha256"] = first["input_sha256"]
-    with pytest.raises(FixtureError, match="duplicates an earlier operation/input pair"):
+    with pytest.raises(
+        FixtureError, match="duplicates an earlier operation/input pair"
+    ):
         run_document(cases, matrix)
 
 
-def test_raw_byte_tampering_fails_the_file_anchor_even_when_input_hash_is_updated(tmp_path) -> None:
+def test_raw_byte_tampering_fails_the_file_anchor_even_when_input_hash_is_updated(
+    tmp_path,
+) -> None:
     cases, _ = fresh_documents()
     target = cases["cases"][0]
     raw = decode_base64(target["input_base64"]) + b" "
     target["input_base64"] = base64.b64encode(raw).decode("ascii")
     target["input_sha256"] = sha256_bytes(raw)
     mutated = tmp_path / "cases.json"
-    mutated.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    mutated.write_text(
+        json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     with pytest.raises(FixtureError, match="case document digest"):
         run_fixture(mutated, MATRIX_PATH)
 
@@ -740,10 +849,14 @@ def test_case_and_matrix_anchor_cannot_be_rewritten_together(tmp_path) -> None:
     target["input_base64"] = base64.b64encode(raw).decode("ascii")
     target["input_sha256"] = sha256_bytes(raw)
     mutated_cases = tmp_path / "cases.json"
-    mutated_cases.write_text(json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    mutated_cases.write_text(
+        json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     matrix["cases"]["sha256"] = sha256_bytes(mutated_cases.read_bytes())
     mutated_matrix = tmp_path / "matrix.json"
-    mutated_matrix.write_text(json.dumps(matrix, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    mutated_matrix.write_text(
+        json.dumps(matrix, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     with pytest.raises(FixtureError, match="source-frozen oracle anchor"):
         run_fixture(mutated_cases, mutated_matrix)
 
@@ -886,13 +999,16 @@ def _rbac_nested_payload() -> dict:
     return payload
 
 
-def _effective_action_descriptor() -> dict:
+def _effective_action_descriptor(
+    action: str = "urn:omni:action:foundation:read",
+    resource_type: str = "urn:omni:resource:foundation:order",
+) -> dict:
     canonical_projection = {"fields": ["alpha", "zeta"]}
     body = {
         "schema": "omni.foundation.effective-action-descriptor.v1",
         "contract_version": "1.0",
-        "action": "urn:omni:action:foundation:read",
-        "resource_type": "urn:omni:resource:foundation:order",
+        "action": action,
+        "resource_type": resource_type,
         "declared_category": "CRITICAL_APPROVAL",
         "effective_category": "CRITICAL_APPROVAL",
         "effective_max_stale_ms": 0,
@@ -906,9 +1022,7 @@ def _effective_action_descriptor() -> dict:
     }
     return {
         **body,
-        "approval_request_field_projection": {
-            "fields": ["zeta", "alpha", "zeta"]
-        },
+        "approval_request_field_projection": {"fields": ["zeta", "alpha", "zeta"]},
         "action_descriptor_digest": domain_digest(
             EFFECTIVE_ACTION_DESCRIPTOR_DOMAIN, body
         ),
@@ -922,17 +1036,13 @@ def _raw_nested_rule(rule: dict) -> dict:
         for operand in raw["conditions"]["args"]:
             if operand["op"] == "IN":
                 operand["args"][1]["value"].reverse()
-                operand["args"][1]["value"].append(
-                    operand["args"][1]["value"][0]
-                )
+                operand["args"][1]["value"].append(operand["args"][1]["value"][0])
     if raw["data_scope"] is not None:
         raw["data_scope"]["expression"]["args"].reverse()
         for operand in raw["data_scope"]["expression"]["args"]:
             if operand["op"] == "IN":
                 operand["args"][1]["value"].reverse()
-                operand["args"][1]["value"].append(
-                    operand["args"][1]["value"][0]
-                )
+                operand["args"][1]["value"].append(operand["args"][1]["value"][0])
         raw["data_scope"]["required_features"] = [
             "resource-instance-digest-v1",
             "resource-instance-digest-v1",
@@ -968,6 +1078,32 @@ def _raw_policy_bundle(compilation) -> dict:
             "rbac_input_digest": compilation.rbac_input_digest,
         },
     ]
+    descriptor_inputs = []
+    seen_actions: set[str] = set()
+    for rule in compilation.fragment["rules"]:
+        for action in rule["actions"]:
+            if action in seen_actions:
+                continue
+            seen_actions.add(action)
+            descriptor_inputs.append(
+                _effective_action_descriptor(action, rule["resource_types"][0])
+            )
+    contract = load_array_order_contract()
+    normalized_descriptors = [
+        normalize_effective_action_descriptor(descriptor, contract)
+        for descriptor in descriptor_inputs
+    ]
+    normalized_descriptors = normalize_array_path(
+        contract, "policy_bundle.effective_actions", normalized_descriptors
+    )
+    manifest_items = [
+        {
+            "manifest_digest": descriptor["manifest_digest"],
+            "action": descriptor["action"],
+        }
+        for descriptor in normalized_descriptors
+    ]
+    manifest_items = sorted(manifest_items, key=rfc8785.dumps)
     normalized_body = {
         "schema": "omni.foundation.policy-bundle.v1",
         "contract_version": "1.0",
@@ -985,12 +1121,9 @@ def _raw_policy_bundle(compilation) -> dict:
         "rbac_input_digest": compilation.rbac_input_digest,
         "policy_dependencies": dependencies,
         "rules": deepcopy(compilation.fragment["rules"]),
-        "effective_actions": [normalize_effective_action_descriptor(
-            _effective_action_descriptor(),
-            load_array_order_contract(),
-        )],
+        "effective_actions": normalized_descriptors,
         "required_features": ["resource-instance-digest-v1"],
-        "manifest_set_digest": "sha256:" + "7" * 64,
+        "manifest_set_digest": domain_digest(MANIFEST_SET_DOMAIN, manifest_items),
     }
     composition_body = {
         "scope": scope,
@@ -999,9 +1132,7 @@ def _raw_policy_bundle(compilation) -> dict:
         "rbac_compiler_version": normalized_body["rbac_compiler_version"],
         "policy_dependencies": dependencies,
     }
-    composition_digest = domain_digest(
-        POLICY_COMPOSITION_DOMAIN, composition_body
-    )
+    composition_digest = domain_digest(POLICY_COMPOSITION_DOMAIN, composition_body)
     body_with_composition = {
         **normalized_body,
         "composition_digest": composition_digest,
@@ -1010,10 +1141,9 @@ def _raw_policy_bundle(compilation) -> dict:
     raw = {
         **deepcopy(body_with_composition),
         "rules": [
-            _raw_nested_rule(rule)
-            for rule in reversed(compilation.fragment["rules"])
+            _raw_nested_rule(rule) for rule in reversed(compilation.fragment["rules"])
         ],
-        "effective_actions": [_effective_action_descriptor()],
+        "effective_actions": deepcopy(descriptor_inputs),
         "required_features": [
             "resource-instance-digest-v1",
             "resource-instance-digest-v1",
@@ -1039,9 +1169,7 @@ def test_rbac_manifest_preserves_ordered_members_and_normalizes_sets() -> None:
             },
             {
                 "op": "EXISTS",
-                "args": [
-                    {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"}
-                ],
+                "args": [{"kind": "ATTR", "source": "TENANT", "name": "tenant_id"}],
             },
             {
                 "op": "EQ",
@@ -1064,9 +1192,7 @@ def test_rbac_manifest_preserves_ordered_members_and_normalizes_sets() -> None:
     ]
     assert role["permissions"][0]["actions"] == permission["actions"]
     assert role["permissions"][0]["resource_types"] == permission["resource_types"]
-    assert role["permissions"][0]["field_projection"] == {
-        "fields": ["alpha", "zeta"]
-    }
+    assert role["permissions"][0]["field_projection"] == {"fields": ["alpha", "zeta"]}
     rule = next(
         item
         for item in compilation.fragment["rules"]
@@ -1129,9 +1255,9 @@ def test_rbac_ordered_action_digest_sensitivity_and_source_provenance() -> None:
 def test_rbac_state_and_time_filters_do_not_mutate_input_digest_evidence() -> None:
     payload = _rbac_payload()
     compilation = compile_rbac(payload)
-    assert {rule["source_role_binding_id"] for rule in compilation.fragment["rules"]} == {
-        "zeta-binding"
-    }
+    assert {
+        rule["source_role_binding_id"] for rule in compilation.fragment["rules"]
+    } == {"zeta-binding"}
     assert len(compilation.fragment["rules"]) == 2
     without_disabled = deepcopy(compilation.normalized_input)
     without_disabled["role_definitions"] = [
@@ -1144,9 +1270,7 @@ def test_rbac_state_and_time_filters_do_not_mutate_input_digest_evidence() -> No
         for binding in without_disabled["role_bindings"]
         if binding["role_binding_id"] != "alpha-binding"
     ]
-    filtered_digest = domain_digest(
-        "omni.foundation.rbac-input.v1", [without_disabled]
-    )
+    filtered_digest = domain_digest("omni.foundation.rbac-input.v1", [without_disabled])
     assert compilation.rbac_input_digest != filtered_digest
 
 
@@ -1211,11 +1335,19 @@ def test_rbac_data_scope_digest_drift_is_integrity_failure() -> None:
     assert result.canonical is None and result.digest is None
 
 
-def test_array_normalizer_consumes_every_manifest_path_without_parallel_taxonomy() -> None:
+def test_array_normalizer_consumes_every_manifest_path_without_parallel_taxonomy() -> (
+    None
+):
     contract = load_array_order_contract()
     assert len(contract.arrays) == 26
-    assert sum(rule["classification"] == "ORDERED_PRESERVE" for rule in contract.arrays) == 10
-    assert sum(rule["classification"] == "UNORDERED_SORT" for rule in contract.arrays) == 16
+    assert (
+        sum(rule["classification"] == "ORDERED_PRESERVE" for rule in contract.arrays)
+        == 10
+    )
+    assert (
+        sum(rule["classification"] == "UNORDERED_SORT" for rule in contract.arrays)
+        == 16
+    )
 
     def identity_value(paths: list[str], index: int) -> dict:
         value: dict = {}
@@ -1233,8 +1365,7 @@ def test_array_normalizer_consumes_every_manifest_path_without_parallel_taxonomy
         identity = constraints["unique_by"]
         if identity is not None:
             values = [
-                identity_value(identity.split(","), index)
-                for index in range(count)
+                identity_value(identity.split(","), index) for index in range(count)
             ]
             if (
                 rule["sort_key"] == "SCOPE_PRECEDENCE"
@@ -1247,7 +1378,10 @@ def test_array_normalizer_consumes_every_manifest_path_without_parallel_taxonomy
                 {"kind": "LITERAL", "type": "BOOLEAN", "value": False},
                 {"kind": "LITERAL", "type": "BOOLEAN", "value": True},
             ]
-        elif rule["path_id"] in {"policy_expr.ordered.args", "policy_expr.string_set.value"}:
+        elif rule["path_id"] in {
+            "policy_expr.ordered.args",
+            "policy_expr.string_set.value",
+        }:
             values = ["value"]
         else:
             values = [f"item-{index}" for index in range(count)]
@@ -1269,9 +1403,7 @@ def test_array_normalizer_consumes_every_manifest_path_without_parallel_taxonomy
         lambda manifest: manifest["arrays"][0].__setitem__(
             "canonical_action", "SORT_AND_DEDUPE"
         ),
-        lambda manifest: manifest["digest_projections"][0][
-            "included_path_ids"
-        ].pop(),
+        lambda manifest: manifest["digest_projections"][0]["included_path_ids"].pop(),
         lambda manifest: manifest["arrays"][0]["digest_domains"].pop(),
         lambda manifest: manifest["source"].__setitem__("sha256", "0" * 64),
     ],
@@ -1328,7 +1460,9 @@ def test_rbac_duplicate_identity_and_policy_dependency_scope_are_generic() -> No
     "poison",
     ["input_hash", "source_digest", "result_digest", "acceptance", "side_effect"],
 )
-def test_rbac_committed_fixture_poison_cases_fail_independent_recomputation(poison) -> None:
+def test_rbac_committed_fixture_poison_cases_fail_independent_recomputation(
+    poison,
+) -> None:
     cases, matrix = fresh_documents()
     case = case_by_id(cases, "rbac.compile.accepted-control")
     if poison == "input_hash":
@@ -1387,8 +1521,7 @@ def test_rbac_raw_containers_recursively_normalize_closed_nested_members() -> No
         "scope": deepcopy(compilation.fragment["scope"]),
         "policy_revision": "9",
         "rules": [
-            _raw_nested_rule(rule)
-            for rule in reversed(compilation.fragment["rules"])
+            _raw_nested_rule(rule) for rule in reversed(compilation.fragment["rules"])
         ],
         "effective_actions": [_effective_action_descriptor()],
     }
@@ -1412,18 +1545,20 @@ def test_rbac_raw_containers_recursively_normalize_closed_nested_members() -> No
         normalize_policy_rbac_input(raw_rbac_input, contract)
         == compilation.normalized_input
     )
-    assert normalize_policy_rbac_inputs(
-        [deepcopy(raw_rbac_input)], contract
-    ) == [compilation.normalized_input]
+    assert normalize_policy_rbac_inputs([deepcopy(raw_rbac_input)], contract) == [
+        compilation.normalized_input
+    ]
 
     raw_bundle = _raw_policy_bundle(compilation)
     normalized_bundle = normalize_policy_bundle(raw_bundle, contract)
     assert normalized_bundle["rules"] == compilation.fragment["rules"]
-    assert normalized_bundle["effective_actions"] == [descriptor]
-    assert normalized_bundle["required_features"] == [
-        "resource-instance-digest-v1"
-    ]
-    assert [item["scope"]["scope_type"] for item in normalized_bundle["policy_dependencies"]] == [
+    assert {item["action"] for item in normalized_bundle["effective_actions"]} == {
+        action for rule in compilation.fragment["rules"] for action in rule["actions"]
+    }
+    assert normalized_bundle["required_features"] == ["resource-instance-digest-v1"]
+    assert [
+        item["scope"]["scope_type"] for item in normalized_bundle["policy_dependencies"]
+    ] == [
         "GLOBAL",
         "TENANT",
     ]
@@ -1486,6 +1621,96 @@ def test_rbac_raw_containers_reject_missing_unknown_and_malformed_fields() -> No
         assert error.value.code == "invalid_request"
 
 
+def test_rbac_raw_root_arrays_reject_null_and_integer_before_iteration() -> None:
+    contract = load_array_order_contract()
+    compilation = compile_rbac(_rbac_nested_payload())
+    canonical_fragment = {**deepcopy(compilation.fragment), "effective_actions": []}
+    valid_bundle = _raw_policy_bundle(compilation)
+    valid_rbac_input = {
+        "scope": deepcopy(compilation.normalized_input["scope"]),
+        "role_definitions": deepcopy(compilation.normalized_input["role_definitions"]),
+        "role_bindings": deepcopy(compilation.normalized_input["role_bindings"]),
+    }
+    cases = []
+    for field in ("rules", "effective_actions"):
+        for wrong in (None, 0):
+            value = deepcopy(canonical_fragment)
+            value[field] = wrong
+            cases.append(lambda value=value: normalize_policy_fragment(value, contract))
+    for field in ("policy_dependencies", "rules", "effective_actions"):
+        for wrong in (None, 0):
+            value = deepcopy(valid_bundle)
+            value[field] = wrong
+            cases.append(lambda value=value: normalize_policy_bundle(value, contract))
+    for field in ("role_definitions", "role_bindings"):
+        for wrong in (None, 0):
+            value = deepcopy(valid_rbac_input)
+            value[field] = wrong
+            cases.append(
+                lambda value=value: normalize_policy_rbac_input(value, contract)
+            )
+    for call in cases:
+        with pytest.raises(OracleError) as error:
+            call()
+        assert error.value.code == "invalid_request"
+
+
+def test_rbac_raw_rule_origin_effect_and_revision_relationships_are_closed() -> None:
+    contract = load_array_order_contract()
+    compilation = compile_rbac(_rbac_nested_payload())
+
+    rbac_deny = deepcopy(compilation.fragment)
+    rbac_deny["rules"][0]["effect"] = "DENY"
+    with pytest.raises(OracleError, match="effect must be ALLOW"):
+        normalize_policy_fragment(rbac_deny, contract)
+
+    direct_mismatch = deepcopy(compilation.fragment)
+    direct_rule = direct_mismatch["rules"][0]
+    direct_rule["rule_origin"] = "DIRECT"
+    direct_rule["rule_revision"] = "4"
+    direct_rule["source_revision"] = "3"
+    direct_rule["source_role_binding_id"] = None
+    direct_rule["source_role_binding_revision"] = None
+    direct_rule["source_role_definition_revision"] = None
+    direct_rule["source_permission_id"] = None
+    with pytest.raises(OracleError, match="source_revision must equal"):
+        normalize_policy_fragment(direct_mismatch, contract)
+
+    direct_valid = deepcopy(direct_mismatch)
+    direct_valid["rules"][0]["source_revision"] = "4"
+    direct_valid["rules"][0]["effect"] = "DENY"
+    normalized = normalize_policy_fragment(direct_valid, contract)
+    assert normalized["rules"][0]["rule_origin"] == "DIRECT"
+    assert normalized["rules"][0]["source_revision"] == "4"
+
+
+def test_rbac_policy_bundle_window_descriptor_and_manifest_set_graph() -> None:
+    contract = load_array_order_contract()
+    compilation = compile_rbac(_rbac_nested_payload())
+    base = _raw_policy_bundle(compilation)
+
+    interval = deepcopy(base)
+    interval["rules"][0]["not_before"] = "2026-11-01T00:00:00.000Z"
+    with pytest.raises(OracleError, match="starts outside"):
+        normalize_policy_bundle(interval, contract)
+
+    missing = deepcopy(base)
+    missing_action = missing["rules"][0]["actions"][0]
+    missing["effective_actions"] = [
+        item
+        for item in missing["effective_actions"]
+        if item["action"] != missing_action
+    ]
+    with pytest.raises(OracleError, match="has no descriptor"):
+        normalize_policy_bundle(missing, contract)
+
+    drift = deepcopy(base)
+    drift["manifest_set_digest"] = "sha256:" + "0" * 64
+    with pytest.raises(OracleError) as error:
+        normalize_policy_bundle(drift, contract)
+    assert error.value.code == "integrity_error"
+
+
 def test_rbac_raw_containers_preflight_depth_before_deepcopy() -> None:
     contract = load_array_order_contract()
     compilation = compile_rbac(_rbac_nested_payload())
@@ -1507,9 +1732,7 @@ def test_rbac_raw_containers_preflight_depth_before_deepcopy() -> None:
     fragment["rules"][0]["field_projection"] = deep_value()
     rbac_input = {
         "scope": deepcopy(compilation.normalized_input["scope"]),
-        "role_definitions": deepcopy(
-            compilation.normalized_input["role_definitions"]
-        ),
+        "role_definitions": deepcopy(compilation.normalized_input["role_definitions"]),
         "role_bindings": deepcopy(compilation.normalized_input["role_bindings"]),
     }
     rbac_input["role_definitions"][0]["permissions"][0]["field_projection"] = (
@@ -1568,7 +1791,9 @@ def test_rbac_raw_ordered_nested_members_change_fragment_digest() -> None:
     normalized_changed = normalize_policy_fragment(changed, contract)
     changed_rule_id = changed_rule["rule_id"]
     assert next(
-        rule for rule in normalized_changed["rules"] if rule["rule_id"] == changed_rule_id
+        rule
+        for rule in normalized_changed["rules"]
+        if rule["rule_id"] == changed_rule_id
     )["actions"] == list(
         reversed(
             next(
@@ -1600,7 +1825,12 @@ def test_rbac_budgets_are_frozen_and_structured() -> None:
 
 
 def test_semantic_import_graph_excludes_every_production_package() -> None:
-    forbidden = ("foundation_contract", "foundation_sdk", "foundation-sdk", "@foundation/sdk-core")
+    forbidden = (
+        "foundation_contract",
+        "foundation_sdk",
+        "foundation-sdk",
+        "@foundation/sdk-core",
+    )
     for path in sorted(ORACLE.glob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         imported: list[str] = []
@@ -1609,7 +1839,11 @@ def test_semantic_import_graph_excludes_every_production_package() -> None:
                 imported.extend(alias.name for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported.append(node.module)
-        assert not any(name == item or name.startswith(item + ".") for name in imported for item in forbidden), path
+        assert not any(
+            name == item or name.startswith(item + ".")
+            for name in imported
+            for item in forbidden
+        ), path
 
 
 def test_runtime_import_guard_allows_the_full_oracle_run() -> None:
@@ -1630,7 +1864,9 @@ report = run_fixture(Path('conformance/policy/semantic_oracle/cases.json'), Path
 assert report['status'] == 'PASS'
 assert report['side_effect_count'] == 0
 """
-    environment = dict(os.environ, PYTHONPATH=str(CONFORMANCE), PYTHONDONTWRITEBYTECODE="1")
+    environment = dict(
+        os.environ, PYTHONPATH=str(CONFORMANCE), PYTHONDONTWRITEBYTECODE="1"
+    )
     completed = subprocess.run(
         [sys.executable, "-c", script],
         cwd=REPOSITORY,
@@ -1650,11 +1886,20 @@ def test_oracle_is_outside_both_python_and_npm_distribution_roots() -> None:
     ):
         with pytest.raises(ValueError):
             ORACLE.relative_to(root)
-    pyproject = tomllib.loads((REPOSITORY / "sdks/python/pyproject.toml").read_text(encoding="utf-8"))
+    pyproject = tomllib.loads(
+        (REPOSITORY / "sdks/python/pyproject.toml").read_text(encoding="utf-8")
+    )
     wheel_packages = pyproject["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"]
     sdist_include = pyproject["tool"]["hatch"]["build"]["targets"]["sdist"]["include"]
     assert wheel_packages == ["src/foundation_sdk"]
-    assert all(item.startswith(("/pyproject.toml", "/src/foundation_sdk")) for item in sdist_include)
+    assert all(
+        item.startswith(("/pyproject.toml", "/src/foundation_sdk"))
+        for item in sdist_include
+    )
     package = load_json(REPOSITORY / "sdks/typescript/package.json")
-    assert all(item in {"README.md"} or item.startswith("dist/") for item in package["files"])
-    assert "semantic_oracle" not in "\n".join(wheel_packages + sdist_include + package["files"])
+    assert all(
+        item in {"README.md"} or item.startswith("dist/") for item in package["files"]
+    )
+    assert "semantic_oracle" not in "\n".join(
+        wheel_packages + sdist_include + package["files"]
+    )
