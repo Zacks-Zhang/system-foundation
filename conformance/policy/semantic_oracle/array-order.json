@@ -27,7 +27,7 @@
     "total": 26,
     "ordered": 10,
     "unordered": 16,
-    "inventory_sha256": "739f869a895af7e4a8b0b9d0a29caf2188fd7a720e377e6f779bbb06c08184cd",
+    "inventory_sha256": "146acce28cd1266d74150f96ee71823149ba927b7f2449b269a1dca6a6e5da33",
     "digest_projections": 9
   },
   "arrays": [
@@ -764,7 +764,7 @@
       "json_path": "$.PolicyBundle.policy_dependencies",
       "semantic_owner": "PolicyBundle",
       "classification": "ORDERED_PRESERVE",
-      "canonical_action": "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES",
+      "canonical_action": "PRESERVE_ORDER_REJECT_DUPLICATE_IDENTITY",
       "sort_key": null,
       "digest_domains": [
         "omni.foundation.policy-bundle.v1",
@@ -789,7 +789,7 @@
         "unique": true,
         "unique_by": "scope.scope_key"
       },
-      "validation": "Require GLOBAL, target TENANT, and target CALLER dependency order; reject duplicate or extra dependencies without reordering.",
+      "validation": "Require GLOBAL -> TENANT -> CALLER order; reject duplicate scope.scope_key identities and extra dependencies without reordering.",
       "output_rule": "COPY_SOURCE_ORDER",
       "guard": "SCOPE_PRECEDENCE"
     },

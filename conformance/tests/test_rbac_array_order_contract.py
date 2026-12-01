@@ -25,9 +25,9 @@ WIRE_LINES = tuple(WIRE_PATH.read_text(encoding="utf-8").splitlines())
 
 BASELINE_COMMIT = "20a6cd4fd96d4f69ae731358bdf2115dd7c6ba14"
 WIRE_SHA256 = "8e69cad0a841c12e9a1047057b9ee6ab78d2b5679d0e7dd5bd816108b26d440a"
-MANIFEST_SHA256 = "01996357e236139bea16ee8a8d88ca673ddddd16b7f9c5fe7861bf66a7cdc57f"
-SCHEMA_SHA256 = "99853da84be98a4951598395e6a6db98039f240eb7d749ac357f77111fd6f1ec"
-INVENTORY_SHA256 = "739f869a895af7e4a8b0b9d0a29caf2188fd7a720e377e6f779bbb06c08184cd"
+MANIFEST_SHA256 = "43bc140a9674910f8d8128f23d461761a684941b97a5cb57c646e014046c6a2a"
+SCHEMA_SHA256 = "6fa02148c97b94738143694c07a91320dd11be322244cc223b4ed482f8fe3c59"
+INVENTORY_SHA256 = "146acce28cd1266d74150f96ee71823149ba927b7f2449b269a1dca6a6e5da33"
 
 ORDERED = "ORDERED_PRESERVE"
 UNORDERED = "UNORDERED_SORT"
@@ -767,7 +767,7 @@ REVIEWED_CONTRACT_JSON = """{
       "json_path": "$.PolicyBundle.policy_dependencies",
       "semantic_owner": "PolicyBundle",
       "classification": "ORDERED_PRESERVE",
-      "canonical_action": "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES",
+      "canonical_action": "PRESERVE_ORDER_REJECT_DUPLICATE_IDENTITY",
       "sort_key": null,
       "digest_domains": [
         "omni.foundation.policy-bundle.v1",
@@ -792,7 +792,7 @@ REVIEWED_CONTRACT_JSON = """{
         "unique": true,
         "unique_by": "scope.scope_key"
       },
-      "validation": "Require GLOBAL, target TENANT, and target CALLER dependency order; reject duplicate or extra dependencies without reordering.",
+      "validation": "Require GLOBAL -> TENANT -> CALLER order; reject duplicate scope.scope_key identities and extra dependencies without reordering.",
       "output_rule": "COPY_SOURCE_ORDER",
       "guard": "SCOPE_PRECEDENCE"
     },
@@ -1248,7 +1248,7 @@ REVIEWED_CONTRACT_JSON = """{
 }"""
 REVIEWED_CONTRACT = json.loads(REVIEWED_CONTRACT_JSON)
 REVIEWED_CONTRACT_SHA256 = (
-    "3e379987f0a5facb40929b6a7ea29f5e63a04b02c69372596398875794f4a47c"
+    "73fecc4bfbca4c94b8d278cd4445df31b8e18a8409cf37a277885c9a4e4652cb"
 )
 EXPECTED_CLASSIFICATIONS = {
     rule["path_id"]: rule["classification"] for rule in REVIEWED_CONTRACT["arrays"]
@@ -1261,6 +1261,14 @@ CANONICAL_ACTION_SORT_KEYS = {
     "SORT_AND_REJECT_DUPLICATE_VALUES": "RFC8785_UTF8_BYTES",
     "SORT_AND_REJECT_DUPLICATE_IDENTITY": "RFC8785_UTF8_BYTES",
     "SORT_BY_SCOPE_PRECEDENCE_REJECT_DUPLICATE_SCOPE": "SCOPE_PRECEDENCE",
+}
+VALUE_UNIQUE_ACTIONS = {
+    "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES",
+    "SORT_AND_REJECT_DUPLICATE_VALUES",
+}
+IDENTITY_UNIQUE_ACTIONS = {
+    "PRESERVE_ORDER_REJECT_DUPLICATE_IDENTITY",
+    "SORT_AND_REJECT_DUPLICATE_IDENTITY",
 }
 
 
@@ -1368,6 +1376,26 @@ def validate_canonical_action_sort_key(rule: dict[str, Any]) -> None:
         raise ContractFailure("scope_sort_context_mismatch", rule["path_id"])
 
 
+def validate_duplicate_action_constraint(rule: dict[str, Any]) -> None:
+    action = rule["canonical_action"]
+    constraints = rule["constraints"]
+    unique_by = constraints["unique_by"]
+    if action in VALUE_UNIQUE_ACTIONS and (
+        not constraints["unique"] or unique_by is not None
+    ):
+        raise ContractFailure(
+            "duplicate_values_constraint_mismatch",
+            f"{rule['path_id']}: values-only uniqueness requires unique=true and unique_by=null",
+        )
+    if action in IDENTITY_UNIQUE_ACTIONS and (
+        not constraints["unique"] or not isinstance(unique_by, str) or not unique_by
+    ):
+        raise ContractFailure(
+            "duplicate_identity_constraint_mismatch",
+            f"{rule['path_id']}: identity uniqueness requires unique=true and non-empty unique_by",
+        )
+
+
 def validate_manifest(manifest: dict[str, Any], schema: dict[str, Any]) -> None:
     if schema == SCHEMA_DOCUMENT:
         validator = SCHEMA_VALIDATOR
@@ -1438,6 +1466,7 @@ def validate_manifest(manifest: dict[str, Any], schema: dict[str, Any]) -> None:
         if constraints["unique_by"] is not None and not constraints["unique"]:
             raise ContractFailure("invalid_unique_constraint", rule["path_id"])
         validate_canonical_action_sort_key(rule)
+        validate_duplicate_action_constraint(rule)
 
     path_id_set = set(path_ids)
     projection_ids = [
@@ -1583,6 +1612,7 @@ def normalize_array(
 ) -> list[Any]:
     rule = select_rule(manifest, observation)
     validate_canonical_action_sort_key(rule)
+    validate_duplicate_action_constraint(rule)
     action = rule["canonical_action"]
     constraints = rule["constraints"]
     normalized = list(values)
@@ -1879,6 +1909,90 @@ def test_canonical_action_sort_key_pair_fails_with_structured_error() -> None:
     unknown_rule["canonical_action"] = "INVENTED_ACTION"
     with pytest.raises(ContractFailure, match="unknown_canonical_action"):
         validate_canonical_action_sort_key(unknown_rule)
+
+
+def test_duplicate_action_uses_generic_identity_or_value_invariant() -> None:
+    manifest = load_json(MANIFEST_PATH)
+    rule = next(
+        item
+        for item in manifest["arrays"]
+        if item["path_id"] == "policy_bundle.policy_dependencies"
+    )
+    assert rule["canonical_action"] == "PRESERVE_ORDER_REJECT_DUPLICATE_IDENTITY"
+    assert rule["constraints"]["unique"] is True
+    assert rule["constraints"]["unique_by"] == "scope.scope_key"
+    observation = Observation(rule["semantic_owner"], rule["json_path"], {})
+
+    dependencies = [
+        {
+            "scope": {"scope_type": "TENANT", "scope_key": "tenant:a"},
+            "revision": 1,
+            "digest": "sha256:" + "1" * 64,
+            "rbac_input_digest": "sha256:" + "2" * 64,
+        },
+        {
+            "scope": {"scope_type": "TENANT", "scope_key": "tenant:a"},
+            "revision": 2,
+            "digest": "sha256:" + "3" * 64,
+            "rbac_input_digest": "sha256:" + "4" * 64,
+        },
+    ]
+    with pytest.raises(ContractFailure, match="duplicate_array_value"):
+        normalize_array(manifest, observation, dependencies)
+    with pytest.raises(ContractFailure, match="duplicate_array_value"):
+        normalize_array(
+            manifest, observation, [dependencies[0], deepcopy(dependencies[0])]
+        )
+
+    valid = [
+        {
+            "scope": {"scope_type": "GLOBAL", "scope_key": "global"},
+            "revision": 1,
+            "digest": "sha256:" + "5" * 64,
+            "rbac_input_digest": "sha256:" + "6" * 64,
+        },
+        {
+            "scope": {"scope_type": "TENANT", "scope_key": "tenant:a"},
+            "revision": 1,
+            "digest": "sha256:" + "7" * 64,
+            "rbac_input_digest": "sha256:" + "8" * 64,
+        },
+    ]
+    assert normalize_array(manifest, observation, valid) == valid
+
+    for action in VALUE_UNIQUE_ACTIONS:
+        values_action = deepcopy(rule)
+        values_action["canonical_action"] = action
+        with pytest.raises(
+            ContractFailure, match="duplicate_values_constraint_mismatch"
+        ):
+            validate_duplicate_action_constraint(values_action)
+
+    for action in IDENTITY_UNIQUE_ACTIONS:
+        identity_without_key = deepcopy(rule)
+        identity_without_key["canonical_action"] = action
+        identity_without_key["constraints"]["unique_by"] = None
+        with pytest.raises(
+            ContractFailure, match="duplicate_identity_constraint_mismatch"
+        ):
+            validate_duplicate_action_constraint(identity_without_key)
+
+    def values_with_identity_key(target: dict[str, Any]) -> None:
+        next(
+            item
+            for item in target["arrays"]
+            if item["path_id"] == "policy_bundle.policy_dependencies"
+        )["canonical_action"] = "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES"
+
+    def identity_without_unique_key(target: dict[str, Any]) -> None:
+        next(
+            item
+            for item in target["arrays"]
+            if item["path_id"] == "policy_bundle.policy_dependencies"
+        )["constraints"]["unique_by"] = None
+
+    expect_manifest_rejection(values_with_identity_key)
+    expect_manifest_rejection(identity_without_unique_key)
 
 
 def test_policy_expr_and_string_set_selectors_distinguish_order_semantics() -> None:

@@ -490,6 +490,59 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "canonical_action": {
+                "enum": [
+                  "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES",
+                  "SORT_AND_REJECT_DUPLICATE_VALUES"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "constraints": {
+                "properties": {
+                  "unique": {
+                    "const": true
+                  },
+                  "unique_by": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "canonical_action": {
+                "enum": [
+                  "PRESERVE_ORDER_REJECT_DUPLICATE_IDENTITY",
+                  "SORT_AND_REJECT_DUPLICATE_IDENTITY"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "constraints": {
+                "properties": {
+                  "unique": {
+                    "const": true
+                  },
+                  "unique_by": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
         }
       ]
     },
