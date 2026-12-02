@@ -1029,6 +1029,99 @@ def _effective_action_descriptor(
     }
 
 
+def _local_action_descriptor(
+    action: str,
+    resource_type: str,
+    manifest_digest: str = "sha256:" + "3" * 64,
+) -> dict:
+    body = {
+        "schema": "omni.foundation.effective-action-descriptor.v1",
+        "contract_version": "1.0",
+        "action": action,
+        "resource_type": resource_type,
+        "declared_category": "LOCAL_READ",
+        "effective_category": "LOCAL_READ",
+        "effective_max_stale_ms": 5000,
+        "approval_template_id": None,
+        "approval_template_revision": None,
+        "oa_capability": None,
+        "approval_request_action": None,
+        "approval_request_field_projection": None,
+        "manifest_digest": manifest_digest,
+        "effective_revision": "1",
+    }
+    return {
+        **body,
+        "action_descriptor_digest": domain_digest(
+            EFFECTIVE_ACTION_DESCRIPTOR_DOMAIN, body
+        ),
+    }
+
+
+def _fresh_action_descriptor(
+    action: str,
+    resource_type: str,
+    manifest_digest: str,
+) -> dict:
+    body = {
+        "schema": "omni.foundation.effective-action-descriptor.v1",
+        "contract_version": "1.0",
+        "action": action,
+        "resource_type": resource_type,
+        "declared_category": "LOCAL_WRITE",
+        "effective_category": "FRESH_SENSITIVE",
+        "effective_max_stale_ms": 0,
+        "approval_template_id": None,
+        "approval_template_revision": None,
+        "oa_capability": None,
+        "approval_request_action": None,
+        "approval_request_field_projection": None,
+        "manifest_digest": manifest_digest,
+        "effective_revision": "1",
+    }
+    return {
+        **body,
+        "action_descriptor_digest": domain_digest(
+            EFFECTIVE_ACTION_DESCRIPTOR_DOMAIN, body
+        ),
+    }
+
+
+def _direct_rule(
+    base_rule: dict,
+    *,
+    rule_id: str,
+    action: str,
+    resource_type: str,
+    effect: str,
+    approval_template: tuple[str, str] | None = None,
+) -> dict:
+    rule = deepcopy(base_rule)
+    rule["rule_id"] = rule_id
+    rule["rule_origin"] = "DIRECT"
+    rule["rule_revision"] = "7"
+    rule["effect"] = effect
+    rule["actions"] = [action]
+    rule["resource_types"] = [resource_type]
+    rule["conditions"] = None
+    rule["data_scope"] = None
+    rule["field_projection"] = None
+    rule["approval_template_id"] = (
+        approval_template[0] if approval_template is not None else None
+    )
+    rule["approval_template_revision"] = (
+        approval_template[1] if approval_template is not None else None
+    )
+    rule["source_role_binding_id"] = None
+    rule["source_role_binding_revision"] = None
+    rule["source_role_definition_revision"] = None
+    rule["source_permission_id"] = None
+    rule["source_revision"] = "7"
+    rule["source_digest"] = "sha256:" + "c" * 64
+    rule["required_features"] = []
+    return rule
+
+
 def _raw_nested_rule(rule: dict) -> dict:
     raw = deepcopy(rule)
     if raw["conditions"] is not None:
@@ -1056,7 +1149,11 @@ def _raw_nested_rule(rule: dict) -> dict:
     return raw
 
 
-def _raw_policy_bundle(compilation) -> dict:
+def _raw_policy_bundle(
+    compilation,
+    descriptors: list[dict] | None = None,
+    rules: list[dict] | None = None,
+) -> dict:
     scope = _rbac_scope()
     global_scope = {
         "scope_type": "GLOBAL",
@@ -1078,17 +1175,32 @@ def _raw_policy_bundle(compilation) -> dict:
             "rbac_input_digest": compilation.rbac_input_digest,
         },
     ]
-    descriptor_inputs = []
-    seen_actions: set[str] = set()
-    for rule in compilation.fragment["rules"]:
-        for action in rule["actions"]:
-            if action in seen_actions:
-                continue
-            seen_actions.add(action)
-            descriptor_inputs.append(
-                _effective_action_descriptor(action, rule["resource_types"][0])
-            )
+    rule_inputs = (
+        deepcopy(rules)
+        if rules is not None
+        else deepcopy(compilation.fragment["rules"])
+    )
+    descriptor_inputs = deepcopy(descriptors) if descriptors is not None else []
+    if descriptors is None:
+        seen_actions: set[str] = set()
+        for rule in rule_inputs:
+            for action in rule["actions"]:
+                if action in seen_actions:
+                    continue
+                seen_actions.add(action)
+                descriptor_inputs.append(
+                    _local_action_descriptor(action, rule["resource_types"][0])
+                )
     contract = load_array_order_contract()
+    normalized_fragment = normalize_policy_fragment(
+        {
+            "scope": deepcopy(scope),
+            "policy_revision": "9",
+            "rules": deepcopy(rule_inputs),
+            "effective_actions": deepcopy(descriptor_inputs),
+        },
+        contract,
+    )
     normalized_descriptors = [
         normalize_effective_action_descriptor(descriptor, contract)
         for descriptor in descriptor_inputs
@@ -1103,7 +1215,14 @@ def _raw_policy_bundle(compilation) -> dict:
         }
         for descriptor in normalized_descriptors
     ]
-    manifest_items = sorted(manifest_items, key=rfc8785.dumps)
+    manifest_items = sorted(
+        manifest_items,
+        key=lambda item: (item["manifest_digest"], item["action"]),
+    )
+    required_features = sorted(
+        {feature for rule in rule_inputs for feature in rule["required_features"]},
+        key=rfc8785.dumps,
+    )
     normalized_body = {
         "schema": "omni.foundation.policy-bundle.v1",
         "contract_version": "1.0",
@@ -1120,9 +1239,9 @@ def _raw_policy_bundle(compilation) -> dict:
         "rbac_compiler_revision": "1",
         "rbac_input_digest": compilation.rbac_input_digest,
         "policy_dependencies": dependencies,
-        "rules": deepcopy(compilation.fragment["rules"]),
+        "rules": normalized_fragment["rules"],
         "effective_actions": normalized_descriptors,
-        "required_features": ["resource-instance-digest-v1"],
+        "required_features": required_features,
         "manifest_set_digest": domain_digest(MANIFEST_SET_DOMAIN, manifest_items),
     }
     composition_body = {
@@ -1140,14 +1259,9 @@ def _raw_policy_bundle(compilation) -> dict:
     content_digest = domain_digest(POLICY_BUNDLE_DOMAIN, body_with_composition)
     raw = {
         **deepcopy(body_with_composition),
-        "rules": [
-            _raw_nested_rule(rule) for rule in reversed(compilation.fragment["rules"])
-        ],
+        "rules": [_raw_nested_rule(rule) for rule in reversed(rule_inputs)],
         "effective_actions": deepcopy(descriptor_inputs),
-        "required_features": [
-            "resource-instance-digest-v1",
-            "resource-instance-digest-v1",
-        ],
+        "required_features": required_features + required_features,
         "content_digest": content_digest,
         "content_signatures": ["a.b.c"],
     }
@@ -1709,6 +1823,147 @@ def test_rbac_policy_bundle_window_descriptor_and_manifest_set_graph() -> None:
     with pytest.raises(OracleError) as error:
         normalize_policy_bundle(drift, contract)
     assert error.value.code == "integrity_error"
+
+
+def test_manifest_set_orders_distinct_manifest_action_tuple() -> None:
+    contract = load_array_order_contract()
+    compilation = compile_rbac(_rbac_nested_payload())
+    read = "urn:omni:action:foundation:read"
+    update = "urn:omni:action:foundation:update"
+    order = "urn:omni:resource:foundation:order"
+    document = "urn:omni:resource:foundation:document"
+    descriptors = [
+        _local_action_descriptor(read, order, "sha256:" + "9" * 64),
+        _local_action_descriptor(update, document, "sha256:" + "1" * 64),
+    ]
+    bundle = _raw_policy_bundle(compilation, descriptors)
+    assert normalize_policy_bundle(bundle, contract)
+
+    contract_order = sorted(
+        [
+            {"manifest_digest": "sha256:" + "1" * 64, "action": update},
+            {"manifest_digest": "sha256:" + "9" * 64, "action": read},
+        ],
+        key=lambda item: (item["manifest_digest"], item["action"]),
+    )
+    canonical_object_order = sorted(contract_order, key=rfc8785.dumps)
+    assert canonical_object_order != contract_order
+
+    wrong = deepcopy(bundle)
+    wrong["manifest_set_digest"] = domain_digest(
+        MANIFEST_SET_DOMAIN, canonical_object_order
+    )
+    with pytest.raises(OracleError) as error:
+        normalize_policy_bundle(wrong, contract)
+    assert error.value.code == "integrity_error"
+
+
+def test_policy_bundle_approval_graph_closes_promotion_and_request_action() -> None:
+    contract = load_array_order_contract()
+    compilation = compile_rbac(_rbac_nested_payload())
+    update = "urn:omni:action:foundation:update"
+    approve = "urn:omni:action:foundation:approval"
+    document = "urn:omni:resource:foundation:document"
+    base_rule = compilation.fragment["rules"][0]
+    target_rule = _direct_rule(
+        base_rule,
+        rule_id="approval-target",
+        action=update,
+        resource_type=document,
+        effect="APPROVAL_REQUIRED",
+        approval_template=("orders-approval", "1"),
+    )
+    request_rule = _direct_rule(
+        base_rule,
+        rule_id="approval-request",
+        action=approve,
+        resource_type=document,
+        effect="ALLOW",
+    )
+    target_descriptor = _effective_action_descriptor(update, document)
+    request_descriptor = _fresh_action_descriptor(
+        approve, document, "sha256:" + "6" * 64
+    )
+
+    valid = _raw_policy_bundle(
+        compilation,
+        [target_descriptor, request_descriptor],
+        [target_rule, request_rule],
+    )
+    assert normalize_policy_bundle(valid, contract)
+
+    not_promoted = _raw_policy_bundle(
+        compilation,
+        [
+            _local_action_descriptor(update, document),
+            request_descriptor,
+        ],
+        [target_rule, request_rule],
+    )
+    with pytest.raises(OracleError, match="requires critical descriptor"):
+        normalize_policy_bundle(not_promoted, contract)
+    graph_before_digest = deepcopy(not_promoted)
+    graph_before_digest["manifest_set_digest"] = "sha256:" + "0" * 64
+    graph_before_digest["content_digest"] = "sha256:" + "0" * 64
+    with pytest.raises(OracleError) as error:
+        normalize_policy_bundle(graph_before_digest, contract)
+    assert error.value.code == "invalid_request"
+
+    missing_request_descriptor = _raw_policy_bundle(
+        compilation,
+        [target_descriptor],
+        [target_rule, request_rule],
+    )
+    with pytest.raises(OracleError, match="has no descriptor"):
+        normalize_policy_bundle(missing_request_descriptor, contract)
+
+    missing_request_rule = _raw_policy_bundle(
+        compilation,
+        [target_descriptor, request_descriptor],
+        [target_rule],
+    )
+    with pytest.raises(OracleError, match="no independent ALLOW rule"):
+        normalize_policy_bundle(missing_request_rule, contract)
+
+    local_request_descriptor = _local_action_descriptor(
+        approve, document, "sha256:" + "6" * 64
+    )
+    request_not_fresh = _raw_policy_bundle(
+        compilation,
+        [target_descriptor, local_request_descriptor],
+        [target_rule, request_rule],
+    )
+    with pytest.raises(OracleError, match="is not fresh"):
+        normalize_policy_bundle(request_not_fresh, contract)
+
+    wrong_resource = _fresh_action_descriptor(
+        approve, "urn:omni:resource:foundation:order", "sha256:" + "6" * 64
+    )
+    request_rule_order = deepcopy(request_rule)
+    request_rule_order["resource_types"] = ["urn:omni:resource:foundation:order"]
+    resource_mismatch = _raw_policy_bundle(
+        compilation,
+        [target_descriptor, wrong_resource],
+        [target_rule, request_rule_order],
+    )
+    with pytest.raises(OracleError, match="resource type differs"):
+        normalize_policy_bundle(resource_mismatch, contract)
+
+    conflicting_target = _direct_rule(
+        base_rule,
+        rule_id="approval-target-conflict",
+        action=update,
+        resource_type=document,
+        effect="APPROVAL_REQUIRED",
+        approval_template=("orders-approval-conflict", "1"),
+    )
+    conflicting_templates = _raw_policy_bundle(
+        compilation,
+        [target_descriptor, request_descriptor],
+        [target_rule, conflicting_target, request_rule],
+    )
+    with pytest.raises(OracleError, match="conflicting templates"):
+        normalize_policy_bundle(conflicting_templates, contract)
 
 
 def test_rbac_raw_containers_preflight_depth_before_deepcopy() -> None:

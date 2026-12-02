@@ -1363,12 +1363,76 @@ def _recompute_manifest_set_digest(
                 raise _fail(
                     f"PolicyBundle descriptor resource_type differs from rule: {action}"
                 )
-    unique_items: dict[bytes, dict[str, Any]] = {}
+    unique_items: dict[tuple[str, str], dict[str, Any]] = {}
     for action, descriptor in descriptor_by_action.items():
         item = {"manifest_digest": descriptor["manifest_digest"], "action": action}
-        unique_items[canonical_bytes(item)] = item
+        unique_items[(descriptor["manifest_digest"], action)] = item
     items = [unique_items[key] for key in sorted(unique_items)]
     return domain_digest(MANIFEST_SET_DOMAIN, items)
+
+
+def _validate_approval_graph(
+    rules: list[dict[str, Any]],
+    descriptors: list[dict[str, Any]],
+) -> None:
+    rules_by_action: dict[str, list[dict[str, Any]]] = {}
+    for rule in rules:
+        for action in rule["actions"]:
+            rules_by_action.setdefault(action, []).append(rule)
+    descriptor_by_action = {item["action"]: item for item in descriptors}
+
+    for action, action_rules in rules_by_action.items():
+        approval_rules = [
+            rule for rule in action_rules if rule["effect"] == "APPROVAL_REQUIRED"
+        ]
+        if not approval_rules:
+            continue
+        descriptor = descriptor_by_action.get(action)
+        if descriptor is None:
+            raise _fail(f"APPROVAL_REQUIRED rule action has no descriptor: {action}")
+        if descriptor["effective_category"] != "CRITICAL_APPROVAL":
+            raise _fail(
+                f"APPROVAL_REQUIRED rule requires critical descriptor: {action}"
+            )
+        templates = {
+            (
+                rule["approval_template_id"],
+                rule["approval_template_revision"],
+            )
+            for rule in approval_rules
+        }
+        if len(templates) != 1:
+            raise _fail(f"APPROVAL_REQUIRED rules use conflicting templates: {action}")
+        template = next(iter(templates))
+        if (
+            descriptor["approval_template_id"],
+            descriptor["approval_template_revision"],
+        ) != template:
+            raise _fail(f"critical descriptor template differs from rule: {action}")
+
+    for descriptor in descriptors:
+        if descriptor["effective_category"] != "CRITICAL_APPROVAL":
+            continue
+        request_action = descriptor["approval_request_action"]
+        request_descriptor = descriptor_by_action.get(request_action)
+        if request_descriptor is None:
+            raise _fail(f"approval request action has no descriptor: {request_action}")
+        if request_descriptor["effective_category"] != "FRESH_SENSITIVE":
+            raise _fail(f"approval request descriptor is not fresh: {request_action}")
+        if request_descriptor["resource_type"] != descriptor["resource_type"]:
+            raise _fail(f"approval request resource type differs: {request_action}")
+        target_rule_ids = {
+            rule["rule_id"] for rule in rules_by_action.get(descriptor["action"], [])
+        }
+        independent_rules = [
+            rule
+            for rule in rules_by_action.get(request_action, [])
+            if rule["rule_id"] not in target_rule_ids and rule["effect"] == "ALLOW"
+        ]
+        if not independent_rules:
+            raise _fail(
+                f"approval request action has no independent ALLOW rule: {request_action}"
+            )
 
 
 def normalize_policy_bundle(
@@ -1460,6 +1524,7 @@ def normalize_policy_bundle(
         "policy_bundle.effective_actions",
         effective_actions,
     )
+    _validate_approval_graph(rules, effective_actions)
     expected_manifest_set_digest = _recompute_manifest_set_digest(
         rules, effective_actions
     )

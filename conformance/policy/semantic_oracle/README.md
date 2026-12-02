@@ -31,6 +31,8 @@ Raw fragment, bundle, RBAC-input, rule, dependency and effective-action entry po
 
 Root arrays are closed to JSON arrays before any iteration, including fragment rules/effective actions, bundle dependencies/rules/effective actions/features/signatures, and RBAC role definitions/bindings. PolicyRule rejects non-ALLOW `ROLE_BINDING` rules and DIRECT revision/source drift. PolicyBundle validates rule windows against bundle validity, action-descriptor coverage and resource types, then independently recomputes both `manifest_set_digest` and the content digest.
 
+The manifest set follows the exact Wire member order: deduplicate `{manifest_digest,action}` by the tuple `(manifest_digest,action)`, then hash an initial array of canonical objects in that tuple order. PolicyBundle builds action-to-rule and action-to-descriptor indexes before digesting. Rule-driven approval must promote the target descriptor to `CRITICAL_APPROVAL` with the same template/revision; every critical descriptor must have an independent request-action descriptor and ALLOW rule using the same resource type, with the request descriptor fixed at `FRESH_SENSITIVE` and no recursive approval.
+
 The RBAC matrix includes accepted controls, an inactive-filter case, a DataScope/provenance case, unordered permutation invariance, ordered digest sensitivity, duplicate identities, missing/cross-scope relations, revision drift, closed-field failure, digest tamper and fanout rejection. All rejected results are structured, have null canonical/digest output and declare zero effects. The complete matrix now contains 62 cases: 19 accepted and 43 rejected.
 
 The design entry is `docs/design/foundation/s05-rbac-array-order-design.md`. Run the focused test from the repository root:
