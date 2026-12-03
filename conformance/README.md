@@ -1,16 +1,19 @@
-# S04 catalog-driven context-binding cross-language L0
+# Foundation catalog-driven conformance
 
 从仓库根目录执行：
 
 ```bash
 uv sync --project conformance --frozen
 uv run --project conformance --frozen pytest conformance/tests
+bash conformance/run-policy-oracle.sh --stage S05-01
 PYTHONPATH=conformance uv run --project conformance --frozen python -m policy.semantic_oracle.runner
 bash conformance/run-l0.sh
 bash conformance/check-isolation.sh
 ```
 
 ## S05 executable semantic oracle
+
+S05-01 stage-owned cases cover six strict raw-JSON foundations, six ordered error-precedence cases and four budget plus-one requests. The checked-in `policy/oracle/fixture-index.json` is the CI source for budget bytes: each case binds a fixture ID, path and SHA-256, while the runner derives request bytes, JSON nodes and the registered work formula from those bytes. Its payload and schema digests are bound as both design and product values; the design normalizer `--check` mode verifies both checked-in sides byte-for-byte, while the product runner verifies its self-contained registry without reading `.local-run`. The generator and runner accept only the canonical formula `json_nodes + policy_expr_nodes + 2*rule_count + 2*effective_action_count + relation_edge_count`. The request, node, work and deadline fixtures independently exceed only their own 1,048,576-byte, 8,192-node, 16,384-unit or 50-ms limit. Missing fixtures, hand-written measurements, path escape, a one-sided or rehashed fixture drift, hash/length/control drift, formula drift and any extra exceeded dimension fail closed. The node plus-one request has work 8,201; the work plus-one request has 8,179 nodes and work 16,385. These are test-only boundary probes, not Policy operations or production budget enforcement.
 
 ### S05 RBAC array-order contract
 
@@ -72,15 +75,15 @@ export FC04A_TS_TARBALL=/path/foundation-sdk-core-0.1.0.tgz
 
 ## Catalog、schema 与路由
 
-当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817`、catalog 文件 SHA-256 `sha256:434fa7c6c841b3bd73b6356857b93f01611a544c1df4ccbea9ce08061c77c394`、Wire SHA-256 `sha256:8e69cad0a841c12e9a1047057b9ee6ab78d2b5679d0e7dd5bd816108b26d440a`、OpenAPI SHA-256 `sha256:620335b3fa460c07eac29a35ab56695768d7965288051bee2eb59a730f3c16e9`、S04 context 向量 SHA-256 `sha256:d61626f6ab5212291c4dae327f64a1d1c53cb845dea67314c2258026d185fa24`。Catalog 包含 47 个 JSON Schema、9 个向量文件和 1 个 OpenAPI，共 57 个制品；47 个 schema 均有唯一 title，其中 46 个是顶层 object。
+当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:7d11e8fdefab2da06cf0759372387a06754b4d525176285b914a4df80b4c4ee2`、catalog 文件 SHA-256 `sha256:507134b3b732a7be1bff80adf9ea9baa9d5019fe630ed2e218d9c448721f7d5a`、Wire SHA-256 `sha256:7e46050973d4555585093a1ee05f871c6e7846a84f2236a4cb71f2e9d302cef9`、OpenAPI SHA-256 `sha256:414db7402cee2d8f371b1a110a7e59a3e7d1775a2f67bbc8b3a6569e7dbd07b2`。Catalog 包含 67 个 JSON Schema、10 个向量文件和 1 个 OpenAPI，共 78 个制品；67 个 schema 均有唯一 title，其中 63 个是顶层 object。
 
 Runner 会独立校验：
 
 - Wire source 的实际 SHA-256 与 catalog `source.sha256` 一致。
 - catalog artifact identities 经 RFC 8785 JCS 和 SHA-256 重算后等于声明的 catalog digest。
-- 57 个制品的实际摘要、唯一 path/source ID、47 个 schema 的 catalog binding、OpenAPI `info` 与全部 component binding。
-- OpenAPI 的 47 个 components 逐个通过 `Draft202012Validator.check_schema`；其中 37 个包含非空本地 `$defs`，所有 components 均不得保留 `$id`，全部根 `$ref` 必须可解析，component 数量为 438 个引用。
-- 9 个向量文件 envelope 的 catalog/contract/vector version 与 `source_id`，以及跨文件全局唯一 vector ID。
+- 78 个制品的实际摘要、唯一 path/source ID、67 个 schema 的 catalog binding、OpenAPI `info` 与全部 component binding。
+- OpenAPI 的 67 个 components 逐个通过 `Draft202012Validator.check_schema`；其中 57 个包含非空本地 `$defs`，所有 components 均不得保留 `$id`，全部根 `$ref` 必须可解析。
+- 10 个向量文件 envelope 的 catalog/contract/vector version 与 `source_id`；九份运行向量的跨文件 ID 全局唯一，Policy inventory 单独验证 92 条和空 runner allowlist。
 
 路由只按 catalog `source_id` 和 operation capability 选择，未知 source、operation 或错配组合立即失败：
 
@@ -106,6 +109,9 @@ Runner 会独立校验：
 | S02 Manifest/Resource/Action/URN | 103 | 27 | 76 |
 | S03 Principal/Execution/Assertion/Delegation | 64 | 14 | 50 |
 | S04 ContextEnvelope/Scope/Invocation/RequestBinding/Replay-Nonce/Async | 58 | 16 | 42 |
+| S05-01 Policy inventory-only | 92 | 32 | 60 |
+
+S05-01 inventory 不计入上述 395 条运行向量。92 条 inventory 实际覆盖 16 个 unique operations；runner 从 vectors 推导并精确校验该计数，manifest 手改成任意其它值必须失败。`run-policy-oracle.sh --stage S05-01` 只执行 raw JSON、错误优先级和预算边界共 20 个基础 case；`implemented_operation_count` 与 callable allowlist 必须同时为空。
 
 历史回归继续覆盖 JCS、兼容性、Problem、RegistrationFacts 和 Descriptor JWS。S02 保留 Manifest、effective category、审批提升、URN/namespace 和 submission 行为；S03 保留 UTC 毫秒、registered crit/base64、四种 RegistrationFacts 状态、identity trust 三元事实、逐 proof workload 绑定、Principal/Execution/ActorContext、ActorAssertion、ExternalSubject、FieldProjection 与 Delegation 的既有验证。`registration_revision` 首值、并发和恢复分配规则仍未选择。
 

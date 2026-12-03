@@ -187,7 +187,7 @@ def test_final_catalog_validates(monkeypatch: pytest.MonkeyPatch) -> None:
     assert catalog["catalog_digest"].startswith("sha256:")
     assert "artifact content hashes are excluded" in catalog["digest_scope"]
     assert len(catalog["problem_errors"]) == 22
-    assert len(catalog["artifacts"]) == 57
+    assert len(catalog["artifacts"]) == 78
     assert catalog["manifest_digest_domain"] == "omni.foundation.manifest.v1"
     assert catalog["approval_request_operation_digest_domain"] == "omni.foundation.approval-request-operation.v1"
     assert all(path.is_file() for path in GENERATED.rglob("*.json"))

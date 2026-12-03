@@ -4,6 +4,8 @@
 
 ### 新增
 
+- 新增 S05-01 阶段化 Policy 契约权威：Wire `PolicyOperationRegistry` 一次声明最终 18 个 operation，generator 派生 18 个闭合 request/result branch、Python/TypeScript 类型、operation inventory 与阶段 allowlist。Catalog 扩展至 67 个 schema；S05-01 callable/public router allowlist 为空，不生成 stub、alias 或兼容入口。
+- 冻结 92 条 Policy vectors 为 inventory-only 历史回归（32 accepted / 60 rejected），`policy_bundle_validate` 标记 removed-without-alias，并建立独立 test-only oracle skeleton、全局预算/错误优先级定义和 raw-byte 基础负例。Policy 后续语义、真实服务与副作用保持 UNCOVERED。
 - 导入 Foundation 平台、SDK、Wire Contract 和总体索引四份设计文档。
 - 建立 catalog 契约生成链，输出 47 份 closed schema、含 Manifest/Workload Registration 四条实际路径的局部 OpenAPI 和九份语言无关向量。
 - 增加 Python 3.12 和 Node.js 的 Descriptor/Context JWS 契约消费者，支持签名、验签、JCS/digest、RegistrationFacts 和 Problem 公共 API 及可执行示例。
@@ -18,6 +20,7 @@
 
 ### 修复
 
+- 修正 S05-01 两轮定向复审 F-01..F-07：新增四个完整、schema-valid raw 预算 fixture，由在库索引绑定 bytes、长度、SHA-256、受限 control 与唯一超限目标；保留 `json_nodes=8192` 和 work formula，将 work 上限调整为 `16384`，并要求 work plus-one 实际为 `16385`。runner 拒绝缺 fixture、hash/length/control 篡改、路径越界和额外目标超限；design/product fixture payload 与 schema 通过可执行摘要和 normalizer `--check` 双向绑定；work formula 由 generator 与安全受限 runner 精确绑定唯一规范表达式。operation predicates 必须是 global error precedence 的严格有序子序列；Contract/Python raw parser 在解析阶段拒绝超过 RFC 8785 safe integer 的整数；Policy inventory manifest 的 16-operation 计数从 92 条 vectors 推导校验；TypeScript OpenAPI `$defs` component 回归恢复为精确 57。
 - 三端签名前拒绝公私钥成员不一致的 Ed25519 JWK，并拒绝返回超过 16384 ASCII 上限的 Compact JWS；新增两条语言中立负例和合法边界回归。
 - 按未冻结 Contract 1.0 初始全集补齐 RegistrationFacts Manifest `DISABLED`：四态均可读取，只有 Manifest/workload 双方 ACTIVE 可执行，workload 三态不变；保持 `min_reader_minor=0`，不新增 feature/minor、状态映射或既有数据迁移。新增 25 条语言中立向量覆盖闭合结构、exact digest、跨对象绑定、错误分类和拒绝无副作用。
 - 新增 S02 Manifest/Resource/Action/URN 绿色纵切：闭合 Manifest、Resource、Action、API、Hook、Microfrontend、Event、Usage、URN/namespace 及嵌套对象；Python/TypeScript 实现 declared/effective category、审批提升、ManifestSet、submission、Approval operation/payload 双 digest 和 domain-separated canonical bytes/digest。新增 103 条向量（27 accepted / 76 rejected），历史六文件保持 170 条（41/129）。

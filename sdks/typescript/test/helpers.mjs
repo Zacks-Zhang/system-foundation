@@ -16,7 +16,7 @@ export async function readJson(pathname) {
 
 export const catalog = await readJson(catalogPath);
 
-export const vectorSets = await Promise.all(
+export const allVectorSets = await Promise.all(
   catalog.artifacts
     .filter((artifact) => artifact.kind === "vectors")
     .map(async (artifact) => ({
@@ -25,6 +25,12 @@ export const vectorSets = await Promise.all(
     })),
 );
 
+export const policyVectorSet = allVectorSets.find(
+  ({ document }) => document.source_id === "vectors.policy.v1",
+);
+export const vectorSets = allVectorSets.filter(
+  ({ document }) => document.inventory_only !== true,
+);
 export const vectors = vectorSets.flatMap(({ document }) => document.vectors);
 export const vectorById = new Map(vectors.map((vector) => [vector.vector_id, vector]));
 

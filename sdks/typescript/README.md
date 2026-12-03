@@ -1,6 +1,6 @@
 # @foundation/sdk-core
 
-FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其 catalog 指定的全部 JSON Schema 动态生成；不维护第二套手写字段模型。当前 S02/S03/S04 使用 catalog identity `sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817`、catalog file SHA-256 `sha256:434fa7c6c841b3bd73b6356857b93f01611a544c1df4ccbea9ce08061c77c394` 和 OpenAPI SHA-256 `sha256:620335b3fa460c07eac29a35ab56695768d7965288051bee2eb59a730f3c16e9`，生成 47 个 schema/57 个 artifacts，并提供 RFC 8785、Manifest/ManifestSet、EffectiveAction、审批请求摘要、URN/namespace、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation、Descriptor digest、Context Envelope/RequestBinding/Replay/Async Context 与 Ed25519 Compact JWS 语义。
+FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其全部 JSON Schema 动态生成；不维护第二套手写字段模型。当前 catalog identity 为 `sha256:7d11e8fdefab2da06cf0759372387a06754b4d525176285b914a4df80b4c4ee2`、catalog file SHA-256 为 `507134b3b732a7be1bff80adf9ea9baa9d5019fe630ed2e218d9c448721f7d5a`，生成 67 个 schema/78 个 artifacts。S05-01 只导出生成类型与 operation inventory，`policyOperationStageAllowlist` 为空，不提供 Policy dispatcher；S02–S04 公共语义保持。
 
 ## 安装与配置
 
@@ -47,7 +47,7 @@ npm run build
 node scripts/check-package.mjs
 ```
 
-测试逐一执行 catalog 指定的九份向量，共 395 条（98 条接受、297 条拒绝）。其中 Manifest 为 103 条（27 条接受、76 条拒绝），身份领域为 64 条（14 条接受、50 条拒绝），S04 Context 为 58 条（16 条接受、42 条拒绝），Descriptor JWS 为 75 条，RegistrationFacts 为 25 条（7 条接受、18 条拒绝）。历史 T01 子集仍固定为 170 条（41 条接受、129 条拒绝）。`dist/conformance.js` 是本地 probe：
+测试执行 catalog 指定的九份运行向量，共 395 条（98 条接受、297 条拒绝），并将第十份 92 条 Policy 文件单独按 inventory-only 校验，禁止进入 `runVector`。S05-01 callable allowlist 为空，任何未来 operation 都没有占位 route。
 
 ```sh
 node dist/conformance.js \

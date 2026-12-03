@@ -28,10 +28,16 @@ def repository_root() -> Path:
 def vector_documents(repository_root: Path) -> dict[str, dict]:
     root = repository_root / "contract/generated/vectors"
     documents = {path.name: json.loads(path.read_bytes()) for path in sorted(root.glob("*.json"))}
-    assert set(documents) == set(EXPECTED_VECTOR_COUNTS)
+    assert set(documents) == set(EXPECTED_VECTOR_COUNTS) | {"policy.json"}
     for name, count in EXPECTED_VECTOR_COUNTS.items():
         assert len(documents[name]["vectors"]) == count
-    vectors = [vector for document in documents.values() for vector in document["vectors"]]
+    policy = documents["policy.json"]
+    assert policy["source_id"] == "vectors.policy.v1"
+    assert policy["inventory_only"] is True
+    assert policy["runnable_operations"] == []
+    assert len(policy["vectors"]) == 92
+    runtime_documents = {name: document for name, document in documents.items() if name != "policy.json"}
+    vectors = [vector for document in runtime_documents.values() for vector in document["vectors"]]
     assert len(vectors) == 395
     assert len({vector["vector_id"] for vector in vectors}) == 395
     catalog = json.loads((repository_root / "contract/generated/catalog.json").read_bytes())
@@ -41,7 +47,7 @@ def vector_documents(repository_root: Path) -> dict[str, dict]:
         if artifact["kind"] == "vectors"
     ]
     assert set(catalog_vectors) == set(documents)
-    return documents
+    return runtime_documents
 
 
 @pytest.fixture(scope="session")

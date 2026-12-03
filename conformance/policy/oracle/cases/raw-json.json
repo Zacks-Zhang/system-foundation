@@ -1,0 +1,89 @@
+{
+  "schema_version": "1.0.0",
+  "cases": [
+    {
+      "case_id": "case.raw-json.accept-object",
+      "stage": "S05-01",
+      "operation": "policy_scope_validate",
+      "case_kind": "raw_json",
+      "raw_base64": "eyJ2YWx1ZSI6eyJzY29wZV90eXBlIjoiR0xPQkFMIiwidGVuYW50X2lkIjpudWxsLCJjYWxsZXJfaWQiOm51bGwsInNjb3BlX2tleSI6Imdsb2JhbCJ9fQ==",
+      "expected": {
+        "accepted": true,
+        "error_code": null
+      },
+      "properties": [
+        "raw_bytes_only"
+      ]
+    },
+    {
+      "case_id": "case.raw-json.reject-duplicate-top-level",
+      "stage": "S05-01",
+      "operation": "policy_scope_validate",
+      "case_kind": "raw_json",
+      "raw_base64": "eyJvcGVyYXRpb24iOiJwb2xpY3lfc2NvcGVfdmFsaWRhdGUiLCJvcGVyYXRpb24iOiJwb2xpY3lfZXhwcl92YWxpZGF0ZSJ9",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "properties": [
+        "duplicate_member_reject"
+      ]
+    },
+    {
+      "case_id": "case.raw-json.reject-duplicate-nested",
+      "stage": "S05-01",
+      "operation": "policy_scope_validate",
+      "case_kind": "raw_json",
+      "raw_base64": "eyJ2YWx1ZSI6eyJ4IjoxLCJ4IjoyfX0=",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "properties": [
+        "duplicate_member_reject"
+      ]
+    },
+    {
+      "case_id": "case.raw-json.reject-nan",
+      "stage": "S05-01",
+      "operation": "policy_scope_validate",
+      "case_kind": "raw_json",
+      "raw_base64": "eyJ2YWx1ZSI6TmFOfQ==",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "properties": [
+        "non_finite_number_reject"
+      ]
+    },
+    {
+      "case_id": "case.raw-json.reject-invalid-utf8",
+      "stage": "S05-01",
+      "operation": "policy_scope_validate",
+      "case_kind": "raw_json",
+      "raw_base64": "eyJ2YWx1ZSI6Iv8ifQ==",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "properties": [
+        "invalid_utf8_reject"
+      ]
+    },
+    {
+      "case_id": "case.raw-json.reject-lone-surrogate",
+      "stage": "S05-01",
+      "operation": "policy_scope_validate",
+      "case_kind": "raw_json",
+      "raw_base64": "eyJ2YWx1ZSI6Ilx1ZDgwMCJ9",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "properties": [
+        "invalid_unicode_reject"
+      ]
+    }
+  ]
+}

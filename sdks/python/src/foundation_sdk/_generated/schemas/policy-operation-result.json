@@ -1,0 +1,3439 @@
+{
+  "$defs": {
+    "AuthorizationDataScopeValidateResult": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": true,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!.*[\\r\\n])(?:[0-9a-f]{2})+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/digest"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error_code": {
+              "type": "null"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "operation": {
+              "const": "authorization_data_scope_validate",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": false,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "type": "null"
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "type": "null"
+            },
+            "error_code": {
+              "enum": [
+                "forbidden",
+                "integrity_error",
+                "internal",
+                "invalid_request",
+                "snapshot_stale"
+              ],
+              "type": "string"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "type": "array"
+            },
+            "operation": {
+              "const": "authorization_data_scope_validate",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "DataScopeCompileResult": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": true,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!.*[\\r\\n])(?:[0-9a-f]{2})+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/digest"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error_code": {
+              "type": "null"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "operation": {
+              "const": "data_scope_compile",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": false,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "type": "null"
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "type": "null"
+            },
+            "error_code": {
+              "enum": [
+                "integrity_error",
+                "internal",
+                "invalid_request"
+              ],
+              "type": "string"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "type": "array"
+            },
+            "operation": {
+              "const": "data_scope_compile",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "DataScopeDigestResult": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": true,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!.*[\\r\\n])(?:[0-9a-f]{2})+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/digest"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error_code": {
+              "type": "null"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "operation": {
+              "const": "data_scope_digest",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": false,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "type": "null"
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "type": "null"
+            },
+            "error_code": {
+              "enum": [
+                "integrity_error",
+                "internal",
+                "invalid_request"
+              ],
+              "type": "string"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "type": "array"
+            },
+            "operation": {
+              "const": "data_scope_digest",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "DataScopeValidateResult": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": true,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!.*[\\r\\n])(?:[0-9a-f]{2})+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/digest"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error_code": {
+              "type": "null"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "operation": {
+              "const": "data_scope_validate",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": false,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "type": "null"
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "type": "null"
+            },
+            "error_code": {
+              "enum": [
+                "integrity_error",
+                "internal",
+                "invalid_request"
+              ],
+              "type": "string"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "type": "array"
+            },
+            "operation": {
+              "const": "data_scope_validate",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "DelegationConstraintsValidateResult": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": true,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!.*[\\r\\n])(?:[0-9a-f]{2})+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/digest"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error_code": {
+              "type": "null"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "operation": {
+              "const": "delegation_constraints_validate",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": false,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "type": "null"
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "type": "null"
+            },
+            "error_code": {
+              "enum": [
+                "forbidden",
+                "integrity_error",
+                "internal",
+                "invalid_request",
+                "snapshot_stale"
+              ],
+              "type": "string"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "type": "array"
+            },
+            "operation": {
+              "const": "delegation_constraints_validate",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "HookExpressionValidateResult": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": true,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!.*[\\r\\n])(?:[0-9a-f]{2})+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/digest"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error_code": {
+              "type": "null"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "operation": {
+              "const": "hook_expression_validate",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": false,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "type": "null"
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "type": "null"
+            },
+            "error_code": {
+              "enum": [
+                "integrity_error",
+                "internal",
+                "invalid_request"
+              ],
+              "type": "string"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "type": "array"
+            },
+            "operation": {
+              "const": "hook_expression_validate",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PolicyBundleCompileResult": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": true,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!.*[\\r\\n])(?:[0-9a-f]{2})+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/digest"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error_code": {
+              "type": "null"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "operation": {
+              "const": "policy_bundle_compile",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": false,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "type": "null"
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "type": "null"
+            },
+            "error_code": {
+              "enum": [
+                "integrity_error",
+                "internal",
+                "invalid_request",
+                "revision_conflict",
+                "snapshot_stale"
+              ],
+              "type": "string"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "type": "array"
+            },
+            "operation": {
+              "const": "policy_bundle_compile",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PolicyBundleProvenanceValidateResult": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": true,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!.*[\\r\\n])(?:[0-9a-f]{2})+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/digest"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error_code": {
+              "type": "null"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "operation": {
+              "const": "policy_bundle_provenance_validate",
+              "type": "string"
+            },
+            "proof_kind": {
+              "const": "PROVENANCE",
+              "type": "string"
+            },
+            "provenance_proof": {
+              "additionalProperties": false,
+              "properties": {
+                "available_features": {
+                  "items": {
+                    "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9._-]{0,127}$",
+                    "type": "string"
+                  },
+                  "maxItems": 256,
+                  "type": "array",
+                  "uniqueItems": true,
+                  "x-unordered": true
+                },
+                "composition_digest": {
+                  "$ref": "#/$defs/digest"
+                },
+                "contract_version": {
+                  "const": "1.0",
+                  "type": "string"
+                },
+                "effective_now": {
+                  "$ref": "#/$defs/time"
+                },
+                "manifest_set_digest": {
+                  "$ref": "#/$defs/digest"
+                },
+                "policy_revision": {
+                  "$ref": "#/$defs/revision"
+                },
+                "proof_digest": {
+                  "$ref": "#/$defs/digest"
+                },
+                "rbac_inputs_digest": {
+                  "$ref": "#/$defs/digest"
+                },
+                "schema": {
+                  "const": "omni.foundation.policy-provenance-proof.v1",
+                  "type": "string"
+                },
+                "scope": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "caller_id": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/id"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "scope_key": {
+                      "pattern": "^(?!.*[\\r\\n])(?:global|tenant:[a-z][a-z0-9-]{0,55}|caller:[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9_-]{0,127})$",
+                      "type": "string"
+                    },
+                    "scope_type": {
+                      "enum": [
+                        "GLOBAL",
+                        "TENANT",
+                        "CALLER"
+                      ],
+                      "type": "string"
+                    },
+                    "tenant_id": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/tenant_id"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "scope_type",
+                    "tenant_id",
+                    "caller_id",
+                    "scope_key"
+                  ],
+                  "type": "object"
+                },
+                "source_digests": {
+                  "items": {
+                    "$ref": "#/$defs/digest"
+                  },
+                  "maxItems": 3,
+                  "minItems": 1,
+                  "type": "array",
+                  "uniqueItems": true
+                }
+              },
+              "required": [
+                "available_features",
+                "composition_digest",
+                "contract_version",
+                "effective_now",
+                "manifest_set_digest",
+                "policy_revision",
+                "proof_digest",
+                "rbac_inputs_digest",
+                "schema",
+                "scope",
+                "source_digests"
+              ],
+              "type": "object"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": false,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "type": "null"
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "type": "null"
+            },
+            "error_code": {
+              "enum": [
+                "integrity_error",
+                "internal",
+                "invalid_request",
+                "revision_conflict",
+                "snapshot_stale"
+              ],
+              "type": "string"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "type": "array"
+            },
+            "operation": {
+              "const": "policy_bundle_provenance_validate",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PolicyBundleSelfValidateResult": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": true,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!.*[\\r\\n])(?:[0-9a-f]{2})+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/digest"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error_code": {
+              "type": "null"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "operation": {
+              "const": "policy_bundle_self_validate",
+              "type": "string"
+            },
+            "proof_kind": {
+              "const": "SELF_ONLY",
+              "type": "string"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": false,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "type": "null"
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "type": "null"
+            },
+            "error_code": {
+              "enum": [
+                "integrity_error",
+                "internal",
+                "invalid_request",
+                "revision_conflict"
+              ],
+              "type": "string"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "type": "array"
+            },
+            "operation": {
+              "const": "policy_bundle_self_validate",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PolicyCompositionDigestResult": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": true,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!.*[\\r\\n])(?:[0-9a-f]{2})+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/digest"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error_code": {
+              "type": "null"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "operation": {
+              "const": "policy_composition_digest",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": false,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "type": "null"
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "type": "null"
+            },
+            "error_code": {
+              "enum": [
+                "integrity_error",
+                "internal",
+                "invalid_request"
+              ],
+              "type": "string"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "type": "array"
+            },
+            "operation": {
+              "const": "policy_composition_digest",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PolicyDecisionResult": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": true,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!.*[\\r\\n])(?:[0-9a-f]{2})+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decision": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ALLOW",
+                    "DENY",
+                    "APPROVAL_REQUIRED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "digest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/digest"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error_code": {
+              "type": "null"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "operation": {
+              "const": "policy_decision",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "enum": [
+                "ALLOW",
+                "DENY",
+                "APPROVAL_REQUIRED"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": false,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "type": "null"
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "type": "null"
+            },
+            "error_code": {
+              "enum": [
+                "forbidden",
+                "integrity_error",
+                "invalid_request",
+                "revision_conflict",
+                "snapshot_stale"
+              ],
+              "type": "string"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "type": "array"
+            },
+            "operation": {
+              "const": "policy_decision",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PolicyExprValidateResult": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": true,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!.*[\\r\\n])(?:[0-9a-f]{2})+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/digest"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error_code": {
+              "type": "null"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "operation": {
+              "const": "policy_expr_validate",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": false,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "type": "null"
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "type": "null"
+            },
+            "error_code": {
+              "enum": [
+                "integrity_error",
+                "internal",
+                "invalid_request"
+              ],
+              "type": "string"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "type": "array"
+            },
+            "operation": {
+              "const": "policy_expr_validate",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PolicyFragmentDigestResult": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": true,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!.*[\\r\\n])(?:[0-9a-f]{2})+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/digest"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error_code": {
+              "type": "null"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "operation": {
+              "const": "policy_fragment_digest",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": false,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "type": "null"
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "type": "null"
+            },
+            "error_code": {
+              "enum": [
+                "integrity_error",
+                "internal",
+                "invalid_request"
+              ],
+              "type": "string"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "type": "array"
+            },
+            "operation": {
+              "const": "policy_fragment_digest",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PolicyHeadValidateResult": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": true,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!.*[\\r\\n])(?:[0-9a-f]{2})+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/digest"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error_code": {
+              "type": "null"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "operation": {
+              "const": "policy_head_validate",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": false,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "type": "null"
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "type": "null"
+            },
+            "error_code": {
+              "enum": [
+                "integrity_error",
+                "internal",
+                "invalid_request",
+                "revision_conflict"
+              ],
+              "type": "string"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "type": "array"
+            },
+            "operation": {
+              "const": "policy_head_validate",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PolicyRbacCompileResult": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": true,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!.*[\\r\\n])(?:[0-9a-f]{2})+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/digest"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error_code": {
+              "type": "null"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "operation": {
+              "const": "policy_rbac_compile",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": false,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "type": "null"
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "type": "null"
+            },
+            "error_code": {
+              "enum": [
+                "integrity_error",
+                "internal",
+                "invalid_request",
+                "revision_conflict"
+              ],
+              "type": "string"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "type": "array"
+            },
+            "operation": {
+              "const": "policy_rbac_compile",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PolicyRbacInputsDigestResult": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": true,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!.*[\\r\\n])(?:[0-9a-f]{2})+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/digest"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error_code": {
+              "type": "null"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "operation": {
+              "const": "policy_rbac_inputs_digest",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": false,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "type": "null"
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "type": "null"
+            },
+            "error_code": {
+              "enum": [
+                "integrity_error",
+                "internal",
+                "invalid_request",
+                "revision_conflict"
+              ],
+              "type": "string"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "type": "array"
+            },
+            "operation": {
+              "const": "policy_rbac_inputs_digest",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PolicyScopeValidateResult": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": true,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!.*[\\r\\n])(?:[0-9a-f]{2})+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/digest"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error_code": {
+              "type": "null"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "operation": {
+              "const": "policy_scope_validate",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": false,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "type": "null"
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "type": "null"
+            },
+            "error_code": {
+              "enum": [
+                "integrity_error",
+                "internal",
+                "invalid_request"
+              ],
+              "type": "string"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "type": "array"
+            },
+            "operation": {
+              "const": "policy_scope_validate",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PolicySourceDigestResult": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": true,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "anyOf": [
+                {
+                  "pattern": "^(?!.*[\\r\\n])(?:[0-9a-f]{2})+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/digest"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error_code": {
+              "type": "null"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "operation": {
+              "const": "policy_source_digest",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "accepted": {
+              "const": false,
+              "type": "boolean"
+            },
+            "canonical_hex": {
+              "type": "null"
+            },
+            "decision": {
+              "type": "null"
+            },
+            "digest": {
+              "type": "null"
+            },
+            "error_code": {
+              "enum": [
+                "integrity_error",
+                "internal",
+                "invalid_request",
+                "revision_conflict"
+              ],
+              "type": "string"
+            },
+            "matched_rule_ids": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "type": "array"
+            },
+            "operation": {
+              "const": "policy_source_digest",
+              "type": "string"
+            },
+            "proof_kind": {
+              "type": "null"
+            },
+            "provenance_proof": {
+              "type": "null"
+            },
+            "suppressed_effects": {
+              "items": {
+                "enum": [
+                  "business_write",
+                  "grant_consumption",
+                  "permit_issuance",
+                  "success_audit",
+                  "external_send"
+                ],
+                "type": "string"
+              },
+              "maxItems": 5,
+              "minItems": 5,
+              "type": "array",
+              "uniqueItems": true,
+              "x-unordered": true
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "accepted",
+            "canonical_hex",
+            "decision",
+            "digest",
+            "error_code",
+            "matched_rule_ids",
+            "operation",
+            "proof_kind",
+            "provenance_proof",
+            "suppressed_effects",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
+      "type": "string"
+    }
+  },
+  "$id": "https://omni.foundation/schemas/policy-operation-result-v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/AuthorizationDataScopeValidateResult"
+    },
+    {
+      "$ref": "#/$defs/DataScopeCompileResult"
+    },
+    {
+      "$ref": "#/$defs/DataScopeDigestResult"
+    },
+    {
+      "$ref": "#/$defs/DataScopeValidateResult"
+    },
+    {
+      "$ref": "#/$defs/DelegationConstraintsValidateResult"
+    },
+    {
+      "$ref": "#/$defs/HookExpressionValidateResult"
+    },
+    {
+      "$ref": "#/$defs/PolicyBundleCompileResult"
+    },
+    {
+      "$ref": "#/$defs/PolicyBundleProvenanceValidateResult"
+    },
+    {
+      "$ref": "#/$defs/PolicyBundleSelfValidateResult"
+    },
+    {
+      "$ref": "#/$defs/PolicyCompositionDigestResult"
+    },
+    {
+      "$ref": "#/$defs/PolicyDecisionResult"
+    },
+    {
+      "$ref": "#/$defs/PolicyExprValidateResult"
+    },
+    {
+      "$ref": "#/$defs/PolicyFragmentDigestResult"
+    },
+    {
+      "$ref": "#/$defs/PolicyHeadValidateResult"
+    },
+    {
+      "$ref": "#/$defs/PolicyRbacCompileResult"
+    },
+    {
+      "$ref": "#/$defs/PolicyRbacInputsDigestResult"
+    },
+    {
+      "$ref": "#/$defs/PolicyScopeValidateResult"
+    },
+    {
+      "$ref": "#/$defs/PolicySourceDigestResult"
+    }
+  ],
+  "title": "PolicyOperationResult",
+  "x-catalog-digest": "sha256:7d11e8fdefab2da06cf0759372387a06754b4d525176285b914a4df80b4c4ee2",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.policy-operation-result.v1"
+}

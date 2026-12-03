@@ -1,0 +1,89 @@
+{
+  "schema_version": "1.0.0",
+  "profile_id": "S05_OPERATION_BUDGET_V1",
+  "profile": {
+    "exceed_error": "invalid_request",
+    "limits": {
+      "deadline_ms": 50,
+      "json_nodes": 8192,
+      "request_bytes": 1048576,
+      "work_units": 16384
+    },
+    "predicate_id": "AGGREGATE_BUDGET",
+    "work_units_formula": "json_nodes + policy_expr_nodes + 2*rule_count + 2*effective_action_count + relation_edge_count"
+  },
+  "cases": [
+    {
+      "case_id": "case.budget.request-bytes-plus-one",
+      "stage": "S05-01",
+      "operation": "policy_bundle_provenance_validate",
+      "case_kind": "budget",
+      "fixture_id": "case.budget.request-bytes-plus-one",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:bf401e6a4df483e9254d999a7de8c8085e2a4c242d354540f6f283f52f3a4802",
+      "oracle_control": "AGGREGATE_BUDGET",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "properties": [
+        "aggregate_budget",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.budget.json-nodes-plus-one",
+      "stage": "S05-01",
+      "operation": "policy_bundle_provenance_validate",
+      "case_kind": "budget",
+      "fixture_id": "case.budget.json-nodes-plus-one",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:ecd4e745792687705dc4c54a416fa0c636c6a4c1716b9bfd69368bff40535ba4",
+      "oracle_control": "AGGREGATE_BUDGET",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "properties": [
+        "aggregate_budget",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.budget.work-units-plus-one",
+      "stage": "S05-01",
+      "operation": "policy_bundle_provenance_validate",
+      "case_kind": "budget",
+      "fixture_id": "case.budget.work-units-plus-one",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:c3e739689dd8105045d661f05f5ebf9e74f5caf35dd0ee02e119c946f95e6c20",
+      "oracle_control": "AGGREGATE_BUDGET",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "properties": [
+        "aggregate_budget",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.budget.deadline-plus-one",
+      "stage": "S05-01",
+      "operation": "policy_bundle_provenance_validate",
+      "case_kind": "budget",
+      "fixture_id": "case.budget.deadline-plus-one",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:1a1291fb469ab9a3a3c8d1c86505116e1e5848384e7fa66d23fdca445ff2ad32",
+      "oracle_control": "AGGREGATE_BUDGET",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "properties": [
+        "aggregate_budget",
+        "zero_side_effects"
+      ]
+    }
+  ]
+}

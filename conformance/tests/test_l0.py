@@ -447,19 +447,19 @@ def test_catalog_identity_digest_matches_the_frozen_source_and_artifacts():
 
 def test_actual_catalog_inventory_and_source_bindings_are_derived():
     inspected = inspect_catalog()
-    assert inspected["schema_count"] == 47
-    assert inspected["object_schema_count"] == 46
-    assert inspected["title_count"] == 47
-    assert inspected["vector_file_count"] == 9
-    assert inspected["artifact_count"] == 57
+    assert inspected["schema_count"] == 67
+    assert inspected["object_schema_count"] == 63
+    assert inspected["title_count"] == 67
+    assert inspected["vector_file_count"] == 10
+    assert inspected["artifact_count"] == 78
     assert len(inspected["artifact_digests"]) == inspected["artifact_count"]
     assert inspected["source"]["sha256"] == inspected["source"]["actual_sha256"]
     assert inspected["catalog_digest"] == inspected["catalog"]["catalog_digest"]
     assert inspected["openapi_summary"] == {
-        "component_count": 47,
-        "component_defs_count": 37,
+        "component_count": 67,
+        "component_defs_count": 57,
         "component_id_count": 0,
-        "component_ref_count": 438,
+        "component_ref_count": 1813,
         "draft_2020_12_validated": True,
         "document_root_refs_validated": True,
     }

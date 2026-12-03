@@ -17,7 +17,7 @@ from openapi_spec_validator import validate as validate_openapi
 from .errors import ContractError
 from .jsonio import canonicalize, parse_json
 
-GENERATOR_VERSION = "0.4.0"
+GENERATOR_VERSION = "0.5.0"
 CONTRACT_VERSION = "1.0"
 BEGIN_MARKER = "<!-- BEGIN GENERATED: foundation-contract -->"
 END_MARKER = "<!-- END GENERATED: foundation-contract -->"
@@ -53,6 +53,10 @@ PROBLEM_STATUSES = {
     "internal": 500,
 }
 MAX_REVISION = "18446744073709551615"
+POLICY_WORK_UNITS_FORMULA = (
+    "json_nodes + policy_expr_nodes + 2*rule_count + "
+    "2*effective_action_count + relation_edge_count"
+)
 IDENTITY_DIGEST_DOMAINS = {
     "principal_context_digest_domain",
     "execution_context_digest_domain",
@@ -110,6 +114,20 @@ class VectorBlock:
     artifact: str
     vectors: list[dict[str, Any]]
     test_only: bool = False
+    inventory_only: bool = False
+    values: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class PolicyOperationRegistry:
+    source_id: str
+    current_stage: str
+    public_router_allowlist: tuple[str, ...]
+    stage_allowlists: dict[str, tuple[str, ...]]
+    operations: tuple[dict[str, Any], ...]
+    error_precedence: tuple[dict[str, Any], ...]
+    budget_profiles: dict[str, dict[str, Any]]
+    removed_operations: tuple[dict[str, Any], ...]
 
 
 @dataclass(frozen=True)
@@ -119,6 +137,7 @@ class Specification:
     schemas: tuple[SchemaBlock, ...]
     problem_errors: tuple[dict[str, Any], ...]
     vector_blocks: tuple[VectorBlock, ...]
+    policy_registry: PolicyOperationRegistry
 
 
 def _blocks(source: str) -> list[tuple[int, dict[str, Any]]]:
@@ -1132,11 +1151,227 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
     return resolved
 
 
+def _policy_pointer_name(value: Any, root: str) -> str:
+    if not isinstance(value, str) or not value.startswith(f"{root}#/$defs/"):
+        _fail(f"policy operation schema reference must target {root}#/$defs/<Name>: {value!r}")
+    name = value.rsplit("/", 1)[-1]
+    if not name or "/" in name or "~" in name:
+        _fail(f"invalid policy operation schema definition name: {value!r}")
+    return name
+
+
+def _parse_policy_registry(source_id: str, payload: dict[str, Any]) -> PolicyOperationRegistry:
+    _require_keys(
+        payload,
+        {
+            "registry_symbol",
+            "input",
+            "current_stage",
+            "public_router_allowlist",
+            "stage_allowlists",
+            "removed_operations",
+            "budget_profiles",
+            "error_precedence",
+            "operations",
+        },
+    )
+    if payload["registry_symbol"] != "executePolicyOperation":
+        _fail("policy registry symbol must be executePolicyOperation")
+    if payload["input"] != "raw UTF-8 JSON bytes only":
+        _fail("policy registry input boundary must be raw UTF-8 JSON bytes only")
+    current_stage = payload["current_stage"]
+    stages = payload["stage_allowlists"]
+    if current_stage != "S05-01" or not isinstance(stages, dict):
+        _fail("S05-01 policy registry must declare the six stage allowlists")
+    expected_stages = [f"S05-0{number}" for number in range(1, 7)]
+    if sorted(stages) != expected_stages:
+        _fail("policy registry must declare exactly S05-01 through S05-06")
+    operations = payload["operations"]
+    if not isinstance(operations, list) or len(operations) != 18:
+        _fail("policy registry must declare exactly 18 operations")
+    operation_ids: list[str] = []
+    request_names: set[str] = set()
+    result_names: set[str] = set()
+    stage_sets: dict[str, list[str]] = {}
+    for stage, values in stages.items():
+        if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
+            _fail(f"stage allowlist must be a string array: {stage}")
+        if len(values) != len(set(values)):
+            _fail(f"stage allowlist contains duplicates: {stage}")
+        stage_sets[stage] = values
+    for index, operation in enumerate(operations):
+        if not isinstance(operation, dict):
+            _fail("policy operation registry records must be objects")
+        _require_keys(
+            operation,
+            {
+                "operation",
+                "request_schema",
+                "result_schema",
+                "implemented_in_stage",
+                "effective_now_required",
+                "proof_kind",
+                "budget_profile",
+                "predicate_ids",
+                "allowed_error_codes",
+                "required_case_ids",
+                "effects",
+                "surface",
+                "uncovered",
+                "request",
+                "accepted_value_schema",
+            },
+        )
+        operation_id = operation["operation"]
+        if not isinstance(operation_id, str) or not operation_id or operation_id in operation_ids:
+            _fail("policy operation IDs must be unique non-empty strings")
+        operation_ids.append(operation_id)
+        request_name = _policy_pointer_name(operation["request_schema"], "PolicyOperationRequest")
+        result_name = _policy_pointer_name(operation["result_schema"], "PolicyOperationResult")
+        if request_name in request_names or result_name in result_names:
+            _fail(f"duplicate policy operation schema branch: {operation_id}")
+        request_names.add(request_name)
+        result_names.add(result_name)
+        if operation["implemented_in_stage"] not in expected_stages[1:5]:
+            _fail(f"operation {operation_id} has an invalid implementation stage")
+        if not isinstance(operation["effective_now_required"], bool):
+            _fail(f"operation {operation_id} effective_now_required must be boolean")
+        if operation["proof_kind"] not in {None, "SELF_ONLY", "PROVENANCE"}:
+            _fail(f"operation {operation_id} has an unsupported proof_kind")
+        budget_profiles = payload["budget_profiles"]
+        if not isinstance(budget_profiles, dict) or operation["budget_profile"] not in budget_profiles:
+            _fail(f"operation {operation_id} references an unknown budget profile")
+        predicates = operation["predicate_ids"]
+        if (
+            not isinstance(predicates, list)
+            or not predicates
+            or not all(isinstance(value, str) and value for value in predicates)
+            or len(predicates) != len(set(predicates))
+        ):
+            _fail(f"operation {operation_id} predicate_ids must be unique non-empty strings")
+        errors = operation["allowed_error_codes"]
+        if not isinstance(errors, list) or not errors or not all(isinstance(value, str) and value for value in errors):
+            _fail(f"operation {operation_id} allowed_error_codes must be non-empty strings")
+        case_ids = operation["required_case_ids"]
+        if not isinstance(case_ids, list) or not case_ids or not all(isinstance(value, str) and value for value in case_ids):
+            _fail(f"operation {operation_id} required_case_ids must be non-empty strings")
+        for field in ("effects", "surface", "uncovered"):
+            values = operation[field]
+            if not isinstance(values, list) or not all(isinstance(value, str) and value for value in values):
+                _fail(f"operation {operation_id} {field} must be a non-empty string array")
+        request = operation["request"]
+        accepted_value = operation["accepted_value_schema"]
+        for label, schema in (("request", request), ("accepted_value_schema", accepted_value)):
+            if not isinstance(schema, dict) or not schema:
+                _fail(f"operation {operation_id} {label} must be a non-empty schema")
+            _check_closed_objects(schema)
+            try:
+                Draft202012Validator.check_schema(schema)
+            except SchemaError as error:
+                raise ContractError("invalid_request", f"invalid {label} schema for {operation_id}") from error
+        if request.get("type") != "object" or request.get("additionalProperties") is not False:
+            _fail(f"operation {operation_id} request schema must be a closed object")
+        if "operation" in request.get("properties", {}):
+            _fail(f"operation {operation_id} request must not redeclare the discriminator")
+        if operation["implemented_in_stage"] not in stage_sets:
+            _fail(f"operation {operation_id} is absent from its implementation stage allowlist")
+        if operation_id not in stage_sets[operation["implemented_in_stage"]]:
+            _fail(f"operation {operation_id} is absent from {operation['implemented_in_stage']} allowlist")
+        if index and operation_ids[index - 1] > operation_id:
+            _fail("policy operation registry records must be sorted by operation ID")
+    for stage in expected_stages:
+        unknown = set(stage_sets[stage]) - set(operation_ids)
+        if unknown:
+            _fail(f"stage allowlist contains unknown operations: {stage}: {sorted(unknown)}")
+        if stage_sets[stage] != sorted(stage_sets[stage]):
+            _fail(f"stage allowlist must be sorted: {stage}")
+    for operation in operations:
+        stage = operation["implemented_in_stage"]
+        if not set(stage_sets[stage]).issubset(stage_sets["S05-05"]):
+            _fail(f"operation {operation['operation']} is not in the final cumulative allowlist")
+    if stage_sets["S05-05"] != sorted(operation_ids):
+        _fail("S05-05 cumulative allowlist must equal the 18-operation union")
+    if stage_sets["S05-01"] or payload["public_router_allowlist"] != []:
+        _fail("S05-01 public router allowlist must be empty")
+
+    error_precedence = payload["error_precedence"]
+    if not isinstance(error_precedence, list) or len(error_precedence) != 13:
+        _fail("policy error precedence must contain exactly 13 predicates")
+    predicate_errors: dict[str, str] = {}
+    global_predicate_order: list[str] = []
+    for rank, item in enumerate(error_precedence, start=1):
+        if not isinstance(item, dict):
+            _fail("policy error precedence entries must be objects")
+        _require_keys(item, {"rank", "predicate_id", "error_code", "outcome_kind", "applicability"})
+        if item["rank"] != rank or item["predicate_id"] in predicate_errors:
+            _fail("policy error precedence ranks must be contiguous and predicate IDs unique")
+        predicate_errors[item["predicate_id"]] = item["error_code"]
+        global_predicate_order.append(item["predicate_id"])
+    for operation in operations:
+        operation_predicates = operation["predicate_ids"]
+        unknown = set(operation_predicates) - set(predicate_errors)
+        if unknown:
+            _fail(f"operation {operation['operation']} references unknown predicates: {sorted(unknown)}")
+        expected_order = [
+            predicate for predicate in global_predicate_order if predicate in set(operation_predicates)
+        ]
+        if operation_predicates != expected_order:
+            _fail(
+                f"operation {operation['operation']} predicate_ids must be a strictly ordered "
+                "subsequence of global error_precedence"
+            )
+        mapped_errors = {
+            predicate_errors[predicate]
+            for predicate in operation_predicates
+            if predicate_errors[predicate] != "DENY"
+        }
+        accepted_errors = set(operation["allowed_error_codes"])
+        if not mapped_errors.issubset(accepted_errors):
+            _fail(f"operation {operation['operation']} has predicate errors outside its allowlist")
+
+    budget_profiles = payload["budget_profiles"]
+    if not isinstance(budget_profiles, dict) or "S05_OPERATION_BUDGET_V1" not in budget_profiles:
+        _fail("policy registry is missing S05_OPERATION_BUDGET_V1")
+    for profile_id, profile in budget_profiles.items():
+        _require_keys(profile, {"limits", "exceed_error", "predicate_id", "work_units_formula"})
+        _require_keys(profile["limits"], {"request_bytes", "json_nodes", "work_units", "deadline_ms"})
+        if profile["exceed_error"] != "invalid_request" or profile["predicate_id"] != "AGGREGATE_BUDGET":
+            _fail(f"budget profile has an invalid error mapping: {profile_id}")
+        if profile["work_units_formula"] != POLICY_WORK_UNITS_FORMULA:
+            _fail(f"budget profile has a non-canonical work formula: {profile_id}")
+        if not all(isinstance(value, int) and not isinstance(value, bool) and value > 0 for value in profile["limits"].values()):
+            _fail(f"budget profile limits must be positive integers: {profile_id}")
+
+    removed = payload["removed_operations"]
+    if not isinstance(removed, list) or len(removed) != 1:
+        _fail("policy registry must declare exactly one removed operation")
+    _require_keys(removed[0], {"operation", "disposition", "replacement_operations"})
+    if removed[0] != {
+        "operation": "policy_bundle_validate",
+        "disposition": "removed-without-alias",
+        "replacement_operations": ["policy_bundle_self_validate", "policy_bundle_provenance_validate"],
+    }:
+        _fail("policy_bundle_validate must be removed without alias and replaced by the two split operations")
+    if "policy_bundle_validate" in operation_ids:
+        _fail("removed policy_bundle_validate cannot remain in the target registry")
+    return PolicyOperationRegistry(
+        source_id=source_id,
+        current_stage=current_stage,
+        public_router_allowlist=tuple(payload["public_router_allowlist"]),
+        stage_allowlists={stage: tuple(values) for stage, values in stages.items()},
+        operations=tuple(copy.deepcopy(operations)),
+        error_precedence=tuple(copy.deepcopy(error_precedence)),
+        budget_profiles=copy.deepcopy(budget_profiles),
+        removed_operations=tuple(copy.deepcopy(removed)),
+    )
+
+
 def parse_specification(source: str) -> Specification:
     catalogs: list[tuple[str, dict[str, Any]]] = []
     schemas: list[SchemaBlock] = []
     vector_blocks: list[VectorBlock] = []
     problem_errors: list[dict[str, Any]] = []
+    policy_registry: PolicyOperationRegistry | None = None
     seen_ids: set[str] = set()
     seen_vectors: set[str] = set()
     for line, block in _blocks(source):
@@ -1222,6 +1457,39 @@ def parse_specification(source: str) -> Specification:
                     _fail(f"duplicate vector ID: {vector['vector_id']}")
                 seen_vectors.add(vector["vector_id"])
             vector_blocks.append(VectorBlock(source_id, payload["artifact"], resolved, payload.get("test_only", False)))
+        elif kind == "inventory-vectors":
+            _require_keys(
+                payload,
+                {"artifact", "values", "forbidden_side_effects", "vectors", "inventory_only"},
+                {"test_only"},
+            )
+            _artifact_path(payload["artifact"], "vectors")
+            if payload["inventory_only"] is not True:
+                _fail("inventory vector blocks must be explicitly inventory_only")
+            if payload["forbidden_side_effects"] != FORBIDDEN_SIDE_EFFECTS:
+                _fail("inventory vector side-effect list is incomplete")
+            if not isinstance(payload["values"], dict) or not isinstance(payload["vectors"], list) or not payload["vectors"]:
+                _fail("inventory vector values or vectors are invalid")
+            for vector in payload["vectors"]:
+                if not isinstance(vector, dict):
+                    _fail("inventory vectors must be objects")
+                _require_keys(vector, {"vector_id", "operation", "input", "expected", "provenance"}, {"form", "domain", "signature_semantics"})
+                if vector["vector_id"] in seen_vectors:
+                    _fail(f"duplicate vector ID: {vector['vector_id']}")
+                seen_vectors.add(vector["vector_id"])
+            vector_blocks.append(
+                VectorBlock(
+                    source_id,
+                    payload["artifact"],
+                    copy.deepcopy(payload["vectors"]),
+                    inventory_only=True,
+                    values=copy.deepcopy(payload["values"]),
+                )
+            )
+        elif kind == "policy-operation-registry":
+            if policy_registry is not None:
+                _fail("exactly one PolicyOperationRegistry machine block is allowed")
+            policy_registry = _parse_policy_registry(source_id, payload)
         else:
             _fail(f"unknown machine block kind: {kind}")
     if len(catalogs) != 1:
@@ -1251,7 +1519,42 @@ def parse_specification(source: str) -> Specification:
             _fail(f"invalid Problem retryable rule for {error['error_code']}")
     if not problem_errors or not vector_blocks:
         _fail("Problem mappings and vectors are required")
-    return Specification(catalogs[0][0], catalogs[0][1], tuple(schemas), tuple(problem_errors), tuple(vector_blocks))
+    if policy_registry is None:
+        _fail("exactly one PolicyOperationRegistry machine block is required")
+    schema_titles = {schema.name for schema in schemas}
+    required_policy_schemas = {
+        "PolicyOperationRequest",
+        "PolicyOperationResult",
+        "PolicyBundleValidationContext",
+        "PolicyProvenanceProof",
+    }
+    if not required_policy_schemas.issubset(schema_titles):
+        _fail(f"policy operation schemas are missing: {sorted(required_policy_schemas - schema_titles)}")
+    if len(schemas) != 67:
+        _fail(f"S05-01 requires exactly 67 JSON schemas, got {len(schemas)}")
+    target_operations = {operation["operation"] for operation in policy_registry.operations}
+    for block in vector_blocks:
+        if block.inventory_only:
+            historical_operations = {vector["operation"] for vector in block.vectors}
+            unknown = historical_operations - target_operations - {"policy_bundle_validate"}
+            if unknown:
+                _fail(f"Policy inventory vectors contain unknown operations: {sorted(unknown)}")
+            if any(not isinstance(value["expected"].get("accepted"), bool) for value in block.vectors):
+                _fail("Policy inventory vectors require boolean expected.accepted")
+    if len(policy_registry.operations) != 18:
+        _fail("target Policy operation count must be 18")
+    request_root = next(schema.schema for schema in schemas if schema.name == "PolicyOperationRequest")
+    result_root = next(schema.schema for schema in schemas if schema.name == "PolicyOperationResult")
+    if request_root.get("properties") != {} or result_root.get("properties") != {}:
+        _fail("policy operation request/result source schemas must be registry-generated placeholders")
+    return Specification(
+        catalogs[0][0],
+        catalogs[0][1],
+        tuple(schemas),
+        tuple(problem_errors),
+        tuple(vector_blocks),
+        policy_registry,
+    )
 
 
 def _render_fragment(spec: Specification) -> str:
@@ -1287,6 +1590,105 @@ def _json_bytes(value: Any) -> bytes:
     return (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
 
 
+def _materialize_policy_operation_schemas(
+    schemas: dict[str, dict[str, Any]], registry: PolicyOperationRegistry
+) -> None:
+    request_root = schemas["PolicyOperationRequest"]
+    result_root = schemas["PolicyOperationResult"]
+    request_defs: dict[str, Any] = {}
+    result_defs: dict[str, Any] = {}
+    request_branches: list[dict[str, str]] = []
+    result_branches: list[dict[str, str]] = []
+    side_effects = {
+        "type": "array",
+        "items": {"type": "string", "enum": FORBIDDEN_SIDE_EFFECTS},
+        "maxItems": len(FORBIDDEN_SIDE_EFFECTS),
+        "uniqueItems": True,
+        "x-unordered": True,
+    }
+    for operation in registry.operations:
+        operation_id = operation["operation"]
+        request_name = _policy_pointer_name(operation["request_schema"], "PolicyOperationRequest")
+        result_name = _policy_pointer_name(operation["result_schema"], "PolicyOperationResult")
+        request = copy.deepcopy(operation["request"])
+        request["properties"] = {"operation": {"type": "string", "const": operation_id}, **request["properties"]}
+        request["required"] = sorted([*request["required"], "operation"])
+        request_defs[request_name] = request
+        request_branches.append({"$ref": f"#/$defs/{request_name}"})
+
+        common_properties = {
+            "operation": {"type": "string", "const": operation_id},
+            "accepted": {},
+            "error_code": {},
+            "canonical_hex": {"anyOf": [{"type": "string", "pattern": "^(?!.*[\\r\\n])(?:[0-9a-f]{2})+$"}, {"type": "null"}]},
+            "digest": {"anyOf": [{"$ref": "schema://CommonTypes#/$defs/digest"}, {"type": "null"}]},
+            "value": operation["accepted_value_schema"],
+            "proof_kind": {"anyOf": [{"type": "string", "enum": ["SELF_ONLY", "PROVENANCE"]}, {"type": "null"}]},
+            "provenance_proof": {"anyOf": [{"$ref": "schema://PolicyProvenanceProof"}, {"type": "null"}]},
+            "decision": {"anyOf": [{"type": "string", "enum": ["ALLOW", "DENY", "APPROVAL_REQUIRED"]}, {"type": "null"}]},
+            "matched_rule_ids": {"type": "array", "items": {"type": "string", "maxLength": 16384}, "uniqueItems": True, "x-unordered": True},
+            "suppressed_effects": side_effects,
+        }
+        accepted = copy.deepcopy(common_properties)
+        accepted["accepted"] = {"type": "boolean", "const": True}
+        accepted["error_code"] = {"type": "null"}
+        if operation["proof_kind"] is None:
+            accepted["proof_kind"] = {"type": "null"}
+            accepted["provenance_proof"] = {"type": "null"}
+        else:
+            accepted["proof_kind"] = {"type": "string", "const": operation["proof_kind"]}
+            if operation["proof_kind"] == "SELF_ONLY":
+                accepted["provenance_proof"] = {"type": "null"}
+            else:
+                accepted["provenance_proof"] = {"$ref": "schema://PolicyProvenanceProof"}
+        if operation_id != "policy_decision":
+            accepted["decision"] = {"type": "null"}
+        rejected = copy.deepcopy(common_properties)
+        rejected.update(
+            {
+                "accepted": {"type": "boolean", "const": False},
+                "error_code": {"type": "string", "enum": operation["allowed_error_codes"]},
+                "canonical_hex": {"type": "null"},
+                "digest": {"type": "null"},
+                "value": {"type": "null"},
+                "proof_kind": {"type": "null"},
+                "provenance_proof": {"type": "null"},
+                "decision": {"type": "null"},
+                "matched_rule_ids": {"type": "array", "items": {"type": "string"}, "maxItems": 0},
+                "suppressed_effects": {"type": "array", "items": {"type": "string", "enum": FORBIDDEN_SIDE_EFFECTS}, "minItems": len(FORBIDDEN_SIDE_EFFECTS), "maxItems": len(FORBIDDEN_SIDE_EFFECTS), "uniqueItems": True, "x-unordered": True},
+            }
+        )
+        accepted_schema = {"type": "object", "additionalProperties": False, "required": sorted(accepted), "properties": accepted}
+        rejected_schema = {"type": "object", "additionalProperties": False, "required": sorted(rejected), "properties": rejected}
+        result_defs[result_name] = {"oneOf": [accepted_schema, rejected_schema]}
+        result_branches.append({"$ref": f"#/$defs/{result_name}"})
+    request_root.clear()
+    request_root.update(
+        {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "https://omni.foundation/schemas/policy-operation-request-v1.json",
+            "title": "PolicyOperationRequest",
+            "oneOf": request_branches,
+            "$defs": request_defs,
+        }
+    )
+    result_root.clear()
+    result_root.update(
+        {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "https://omni.foundation/schemas/policy-operation-result-v1.json",
+            "title": "PolicyOperationResult",
+            "oneOf": result_branches,
+            "$defs": result_defs,
+        }
+    )
+    for schema in (request_root, result_root):
+        try:
+            Draft202012Validator.check_schema(schema)
+        except SchemaError as error:
+            raise ContractError("invalid_request", f"generated policy operation schema is invalid: {error.message}") from error
+
+
 def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
     catalog = spec.catalog
     artifact_identities = [
@@ -1312,6 +1714,7 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
     openapi_schemas: dict[str, dict[str, Any]] = {}
     contents: dict[str, bytes] = {}
     source_schemas = {block.name: block.schema for block in spec.schemas}
+    _materialize_policy_operation_schemas(source_schemas, spec.policy_registry)
     for block in spec.schemas:
         materialized = copy.deepcopy(block.schema)
         value = _inline_schema_references(materialized, source_schemas, root=materialized)
@@ -1340,6 +1743,14 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
             "catalog_digest": catalog_digest,
             "vectors": block.vectors,
         }
+        if block.inventory_only:
+            vector_artifact["inventory_only"] = True
+            vector_artifact["values"] = block.values
+            vector_artifact["runnable_operations"] = []
+            vector_artifact["vectors"] = [
+                {**vector, "forbidden_side_effects": list(FORBIDDEN_SIDE_EFFECTS)}
+                for vector in block.vectors
+            ]
         if block.test_only:
             vector_artifact["test_only"] = True
             vector_artifact["production_trust_bundle"] = "UNCOVERED"
@@ -1500,6 +1911,44 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
         "uncovered": catalog["uncovered"],
         "problem_errors": spec.problem_errors,
         "artifacts": artifacts,
+        "policy_operation_registry": {
+            "source_id": spec.policy_registry.source_id,
+            "registry_symbol": "executePolicyOperation",
+            "input": "raw UTF-8 JSON bytes only",
+            "current_stage": spec.policy_registry.current_stage,
+            "public_router_allowlist": list(spec.policy_registry.public_router_allowlist),
+            "stage_allowlists": {
+                stage: list(spec.policy_registry.stage_allowlists[stage])
+                for stage in sorted(spec.policy_registry.stage_allowlists)
+            },
+            "removed_operations": list(spec.policy_registry.removed_operations),
+        },
+        "policy_operation_inventory": [
+            {
+                key: copy.deepcopy(operation[key])
+                for key in (
+                    "operation",
+                    "request_schema",
+                    "result_schema",
+                    "implemented_in_stage",
+                    "effective_now_required",
+                    "proof_kind",
+                    "budget_profile",
+                    "predicate_ids",
+                    "allowed_error_codes",
+                    "required_case_ids",
+                    "effects",
+                    "surface",
+                    "uncovered",
+                )
+            }
+            for operation in spec.policy_registry.operations
+        ],
+        "policy_operation_stage_allowlist": list(
+            spec.policy_registry.stage_allowlists[spec.policy_registry.current_stage]
+        ),
+        "policy_error_precedence": list(spec.policy_registry.error_precedence),
+        "policy_budget_profiles": copy.deepcopy(spec.policy_registry.budget_profiles),
     }
     contents["catalog.json"] = _json_bytes(catalog_value)
     return contents

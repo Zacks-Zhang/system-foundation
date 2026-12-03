@@ -330,7 +330,7 @@
   ],
   "title": "EffectiveActionDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
+  "x-catalog-digest": "sha256:7d11e8fdefab2da06cf0759372387a06754b4d525176285b914a4df80b4c4ee2",
   "x-contract-version": "1.0",
   "x-source-id": "schema.effective-action-descriptor.v1"
 }

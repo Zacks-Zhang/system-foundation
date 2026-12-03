@@ -1,6 +1,6 @@
 # Foundation Contract
 
-本包从 `docs/design/foundation/wire-contract.md` 的 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量。当前交付是 Foundation FC/FS-00 的 S04 Context Envelope/AuthorizationScope/ActionInvocation/RequestBinding/Replay/Async 领域纵切，并保留 T01/S02/S03 全部行为；它不是完整线对象、真实 Foundation Core、生产许可或 SDK GA。
+本包从 `docs/design/foundation/wire-contract.md` 的 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量。当前交付是 S05-01 Policy operation 机器契约，并保留 T01/S02–S04 全部行为；它不是完整 Policy 实现、真实 Foundation Core、生产许可或 SDK GA。
 
 ## 安装与生成
 
@@ -22,9 +22,19 @@ uv run --project contract --frozen pytest contract/tests
 
 Wire Markdown 机器块是唯一机器输入。生成器维护 Wire 中 `BEGIN/END GENERATED: foundation-contract` 标记之间的片段；`--check` 只检测 source、生成片段、制品 hash、缺漏和额外文件，不写回。禁止手改 `contract/generated` 或生成片段绕过生成器。`schema://Name#/fragment` 是 Wire 构造块内的机械引用；生成器把引用定义合并到消费 schema 的本地 `$defs`，生成物不残留该自定义引用，所有独立 JSON Schema 的 `#/$defs/...` 都可在其自身 canonical absolute `$id` 下解析。OpenAPI component 副本移除 `$id`，递归引用机械改写为 `#/components/schemas/<name>/$defs/...`，由文档根解析；全部 components 必须通过 Draft 2020-12 metaschema 和 OpenAPI 校验，不得含非空 fragment `$id`。
 
+## S05-01 Policy operation registry
+
+`PolicyOperationRegistry` 是 18 个目标 operation 的唯一机器权威。每条记录包含 request/result schema、`implemented_in_stage`、`effective_now`、`proof_kind`、预算 profile、ordered predicates、allowed errors、required cases、surface 与 UNCOVERED 边界。`PolicyOperationRequest` 和 `PolicyOperationResult` 的 18 个闭合分支、Python/TypeScript 线类型及 catalog inventory 均由该 registry 生成。
+
+每个 operation 的 `predicate_ids` 必须是 global `error_precedence` 的严格有序子序列；generator 同时校验 rank、适用 predicate 与顺序，改变顺序会使生成失败。Python Contract raw parser 在 schema/canonicalization 前拒绝绝对值超过 `9007199254740991` 的整数。
+
+S05-01 的 `public_router_allowlist` 与 `policy_operation_stage_allowlist` 均为空。`policy_bundle_validate` 只保留 removed-without-alias 历史记录，不生成 wrapper、fallback 或 callable entry。92 条 Policy vectors 由 `vectors/policy.json` 以 `inventory_only=true` 冻结，`runnable_operations=[]`；这些 data 只证明历史输入/期望仍在，不证明任何 operation 已实现。
+
+测试只执行 6 个 raw JSON 基础 case、6 个错误优先级 case 和 4 个完整 raw 请求的 plus-one 预算 case。预算 case 只引用仓库内 `conformance/policy/oracle/fixture-index.json`；runner 从 bytes 重算 1,048,576-byte、8,192-node、16,384-work-unit 和 50-ms 边界。work formula 只能精确等于 Wire registry 的规范表达式；generator 与 runner 分别拒绝声明漂移和只改 budgets profile。fixture index 的 payload/schema 摘要同时绑定 design 与 product 两侧，规范器 `--check` 逐字节验证设计产物与仓库 fixture。node plus-one 的 work 为 8,201，work plus-one 为 16,385；fixture 的 hash、长度、受限 control、路径或唯一超限目标发生漂移时均 fail closed。真实 Policy 语义、SDK dispatcher、业务查询、持久状态、审计、Grant/Permit 和网络副作用均为 UNCOVERED。
+
 ## S04 对象与 schema
 
-生成 catalog 当前包含 47 个 schema 和 58 个生成文件（其中 57 个进入 artifact identity，catalog 自身不计入自引用列表）。S04 在 T01/S02/S03 基线上新增：
+生成 catalog 当前包含 67 个 schema、10 个向量文件和 78 个 artifacts（连同 catalog 共 79 个生成文件）。S04 在 T01/S02/S03 基线上新增：
 
 - ContextEnvelope、AuthorizationScope、ResourceFacts、ActionInvocation；
 - RequestBinding、SemanticHeaders、HTTPBody；
@@ -47,7 +57,7 @@ Wire Markdown 机器块是唯一机器输入。生成器维护 Wire 中 `BEGIN/E
 
 S03 身份 extensions 与 S04 Context 对象的 extensions 只检查 namespace 语法、bounded JSON 和凭证材料拒绝；本片没有 namespace 注册事实源，因此 registered namespace enforcement 明确为 UNCOVERED。ContextEnvelope 与 AsyncContextRecord 的闭合 schema 明确拒绝 `scope_digest`、顶层重复身份字段和原始凭证。
 
-OpenAPI 继续包含既有最小路径：Manifest 提交、Manifest revision 读取、Workload registration 提交和 RegistrationFacts 状态读取。S03 身份对象与 S04 Context 对象均作为标准 OpenAPI components 发布，没有虚构身份或 Context HTTP 路径；第 10 章其余路径、审批 Case/Grant/Permit 端点和真实 HTTP handler 仍由后续切片实现。
+OpenAPI 继续包含既有最小路径：Manifest 提交、Manifest revision 读取、Workload registration 提交和 RegistrationFacts 状态读取。S03 身份、S04 Context 与 S05 Policy request/result 均作为共享 components 发布，没有虚构 Policy HTTP 路径；真实 handler 仍由后续切片实现。
 
 ## 可调用 API
 
@@ -93,11 +103,11 @@ OpenAPI 继续包含既有最小路径：Manifest 提交、Manifest revision 读
 
 固定 digest domain 由 generated catalog 提供，调用方不能替换：Manifest、ManifestSet、EffectiveActionDescriptor、ApprovalOperation、ApprovalRequest operation/payload、EventSchema，S03 的 PrincipalContext、ExecutionContext、ActorContext、ActorAssertion、ExternalSubject、FieldProjection、DelegationGrant/Chain，以及 S04 的 ContextEnvelope、AuthorizationScope、ResourceFacts、RequestBinding、SemanticHeaders、HTTPBody 与 AsyncContextRecord 分别使用 Wire 第 1.3 章/第 5 章既定 domain。除 HTTPBody 对 raw bytes 使用 `SHA-256(UTF-8(domain) || 0x00 || raw_body)` 外，JCS 对象统一为 `SHA-256(UTF-8(domain) || 0x00 || JCS(value))`。
 
-兼容元数据仍为 Contract `1.0`、`min_reader_minor=0`，feature 集继续保持 `approval-grant-v1` 与 `resource-instance-digest-v1`，S04 通过公开 schema/vector/API 表达而不增加 reader feature 门槛；本片把生成的 catalog/schema/vector 与 generator 局部版本推进到 `0.4.0`。T01 的 170 条历史向量字节、RegistrationFacts 四态、S02 103 条与 S03 64 条向量保持不变，没有引入别名、默认 revision、可降级 category、派生 digest 信任或兼容层。
+兼容元数据仍为 Contract `1.0`、`min_reader_minor=0`，feature 集保持 `approval-grant-v1` 与 `resource-instance-digest-v1`。S05 catalog/schema/vector 与 generator 局部版本推进到 `0.5.0`；历史运行向量、RegistrationFacts 四态和 S02–S04 行为保持不变。
 
 ## 向量与回归
 
-`contract/generated/vectors/` 当前执行 395 条向量（98 accepted / 297 rejected）：T01 历史 170 条保持 41/129；RegistrationFacts 25 条保持 7/18 和四态 A；S02 103 条保持 27/76；S03 64 条保持 14/50；S04 新增 58 条为 16 accepted / 42 rejected。S02/S03 向量操作名不变，S04 新增 `authorization_scope_validate`、`resource_facts_validate`、`action_invocation_validate`、`request_binding_build`、`request_binding_validate`、`semantic_headers_digest`、`http_body_digest`、`raw_envelope_digest`、`context_envelope_validate`、`scope_attenuate`、`replay_consume`、`nonce_consume`、`async_context_validate`、`async_context_restore`。
+`contract/generated/vectors/` 当前执行九份共 395 条运行向量（98 accepted / 297 rejected），并冻结第十份 92 条 inventory-only Policy vectors（32/60）。T01、RegistrationFacts、S02、S03 与 S04 的既有操作名和期望保持；Policy inventory 只用于追踪，不进入运行器。
 
 下游 runner 的输入和输出形状固定如下；`value_ref` 已由生成器展开为 `value`，跨语言实现不需要读取 Wire 的引用语法：
 

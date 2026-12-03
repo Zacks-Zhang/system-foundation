@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omni.foundation/conformance/policy-oracle-case-v1.json",
+  "title": "PolicyOracleCase",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["case_id", "stage", "operation", "case_kind", "expected", "properties"],
+  "properties": {
+    "case_id": {"type": "string", "pattern": "^(?!.*[\\r\\n])[a-z0-9][a-z0-9._-]{0,255}$"},
+    "stage": {"type": "string", "enum": ["S05-01"]},
+    "operation": {"type": "string", "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,127}$"},
+    "case_kind": {"type": "string", "enum": ["raw_json", "budget", "error_priority"]},
+    "raw_base64": {"type": "string", "contentEncoding": "base64"},
+    "fixture_id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,255}$"
+    },
+    "fixture_path": {"const": "fixture-index.json"},
+    "input_sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "oracle_control": {"const": "AGGREGATE_BUDGET"},
+    "predicate_ids": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^(?!.*[\\r\\n])[A-Z][A-Z0-9_]{0,127}$"},
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "expected": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["accepted", "error_code"],
+      "properties": {
+        "accepted": {"type": "boolean"},
+        "error_code": {"type": ["string", "null"]}
+      }
+    },
+    "properties": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,127}$"},
+      "uniqueItems": true
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"case_kind": {"const": "budget"}}, "required": ["case_kind"]},
+      "then": {
+        "required": ["fixture_id", "fixture_path", "input_sha256", "oracle_control"],
+        "not": {
+          "anyOf": [
+            {"required": ["raw_base64"]},
+            {"required": ["predicate_ids"]},
+            {"required": ["measurement"]}
+          ]
+        }
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {"required": ["fixture_id"]},
+            {"required": ["fixture_path"]},
+            {"required": ["input_sha256"]},
+            {"required": ["oracle_control"]},
+            {"required": ["measurement"]}
+          ]
+        }
+      }
+    },
+    {
+      "if": {"properties": {"case_kind": {"const": "raw_json"}}, "required": ["case_kind"]},
+      "then": {
+        "required": ["raw_base64"],
+        "not": {"required": ["predicate_ids"]}
+      }
+    },
+    {
+      "if": {"properties": {"case_kind": {"const": "error_priority"}}, "required": ["case_kind"]},
+      "then": {
+        "required": ["predicate_ids"],
+        "not": {"required": ["raw_base64"]}
+      }
+    }
+  ]
+}

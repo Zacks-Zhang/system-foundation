@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0.0",
+  "stage": "S05-01",
+  "callable_allowlist": [],
+  "inventory_only": [
+    {
+      "path": "cases/current-policy-vectors.json",
+      "source_id": "vectors.policy.v1",
+      "operation_count": 16,
+      "vector_count": 92
+    }
+  ],
+  "stage_owned_cases": [
+    "cases/raw-json.json",
+    "cases/error-priority.json",
+    "cases/budgets.json"
+  ],
+  "fixture_index": "fixture-index.json",
+  "fixture_schema": "fixture-index.schema.json",
+  "execution": "test-only; inventory and S05-01 foundations only; no production adapter is invoked"
+}

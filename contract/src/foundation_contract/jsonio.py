@@ -8,6 +8,8 @@ import rfc8785
 
 from .errors import ContractError
 
+MAX_SAFE_INTEGER = (1 << 53) - 1
+
 
 def _invalid(message: str) -> ContractError:
     return ContractError("invalid_request", message)
@@ -24,6 +26,13 @@ def _object_without_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 def _reject_constant(value: str) -> None:
     raise _invalid(f"non-finite JSON number: {value}")
+
+
+def _parse_integer(value: str) -> int:
+    parsed = int(value)
+    if abs(parsed) > MAX_SAFE_INTEGER:
+        raise _invalid("JSON integer exceeds the RFC 8785 safe integer range")
+    return parsed
 
 
 def _check_scalars(value: Any) -> None:
@@ -53,6 +62,7 @@ def parse_json(raw: bytes) -> Any:
         value = json.loads(
             text,
             object_pairs_hook=_object_without_duplicates,
+            parse_int=_parse_integer,
             parse_constant=_reject_constant,
         )
     except ContractError:

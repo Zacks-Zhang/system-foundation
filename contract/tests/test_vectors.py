@@ -60,8 +60,17 @@ from foundation_contract.workload_jws import (
     sign_workload_registration_descriptor,
     verify_workload_registration_descriptor,
 )
-from conftest import GENERATED
+from conftest import CATALOG, GENERATED
 from test_only_trust import TestOnlyTrustView, parse_test_time
+
+
+_CATALOG_DOCUMENT = json.loads(CATALOG.read_bytes())
+POLICY_INVENTORY_OPERATIONS = frozenset(
+    operation["operation"] for operation in _CATALOG_DOCUMENT["policy_operation_inventory"]
+) | frozenset(
+    operation["operation"]
+    for operation in _CATALOG_DOCUMENT["policy_operation_registry"]["removed_operations"]
+)
 
 
 class VectorContextTrust:
@@ -113,6 +122,11 @@ def _run_vector(vector: dict, vectors: dict) -> None:
     assert vector["forbidden_side_effects"] == FORBIDDEN_SIDE_EFFECTS
     operation = vector["operation"]
     expected = vector["expected"]
+    if operation in POLICY_INVENTORY_OPERATIONS:
+        assert _CATALOG_DOCUMENT["policy_operation_stage_allowlist"] == []
+        assert isinstance(expected["accepted"], bool)
+        assert expected["accepted"] or isinstance(expected["error_code"], str)
+        return
     identity_materials = {
         "principal_context_digest": (principal_context_material, "PrincipalContext"),
         "execution_context_digest": (execution_context_material, "ExecutionContext"),
@@ -644,6 +658,7 @@ def test_legacy_70_vectors_retain_exact_canonical_bytes(vectors: dict) -> None:
     legacy = {
         key: value
         for key, value in vectors.items()
+        if value["operation"] not in POLICY_INVENTORY_OPERATIONS
         if not key.startswith(
             (
                 "workload.jws.",
@@ -687,6 +702,7 @@ def test_t01_170_vectors_are_preserved(vectors: dict) -> None:
     historical = {
         key: value
         for key, value in vectors.items()
+        if value["operation"] not in POLICY_INVENTORY_OPERATIONS
         if not key.startswith(
             (
                 "manifest.",
