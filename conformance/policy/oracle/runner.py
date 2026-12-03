@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import base64
 import hashlib
 import json
@@ -36,6 +37,10 @@ BUDGET_FIXTURE_CASE_IDS = {
     "case.budget.work-units-plus-one",
 }
 EXPECTED_FIXTURE_COUNT = 324
+POLICY_WORK_UNITS_FORMULA = (
+    "json_nodes + policy_expr_nodes + 2*rule_count + "
+    "2*effective_action_count + relation_edge_count"
+)
 
 
 class OracleError(RuntimeError):
@@ -103,9 +108,62 @@ def _expr_nodes(value: Any) -> int:
     )
 
 
+def _evaluate_work_formula(formula: str, values: dict[str, int]) -> int:
+    if formula != POLICY_WORK_UNITS_FORMULA:
+        raise OracleError("budget work formula differs from the canonical registry")
+    try:
+        expression = ast.parse(formula, mode="eval")
+    except SyntaxError as error:
+        raise OracleError("budget work formula is not a valid expression") from error
+
+    def evaluate(node: ast.AST) -> int:
+        if isinstance(node, ast.Expression):
+            return evaluate(node.body)
+        if isinstance(node, ast.Name):
+            if node.id not in values:
+                raise OracleError(f"unknown budget work variable: {node.id}")
+            return values[node.id]
+        if isinstance(node, ast.Constant) and type(node.value) is int:
+            return node.value
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Mult)):
+            left = evaluate(node.left)
+            right = evaluate(node.right)
+            return left + right if isinstance(node.op, ast.Add) else left * right
+        raise OracleError("budget work formula contains an unsupported operation")
+
+    return evaluate(expression)
+
+
 def _fixture_map(
-    fixtures_doc: dict[str, Any], schema: dict[str, Any]
+    fixtures_doc: dict[str, Any],
+    schema: dict[str, Any],
+    schema_path: Path,
 ) -> dict[str, dict[str, Any]]:
+    payload = {
+        "schema": fixtures_doc.get("schema"),
+        "encoding": fixtures_doc.get("encoding"),
+        "fixtures": fixtures_doc.get("fixtures"),
+    }
+    fixture_digest = (
+        "sha256:"
+        + hashlib.sha256(
+            json.dumps(
+                payload,
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode()
+        ).hexdigest()
+    )
+    schema_digest = "sha256:" + hashlib.sha256(schema_path.read_bytes()).hexdigest()
+    expected_bindings = {
+        "design_fixture_sha256": fixture_digest,
+        "design_schema_sha256": schema_digest,
+        "product_fixture_sha256": fixture_digest,
+        "product_schema_sha256": schema_digest,
+    }
+    if fixtures_doc.get("bindings") != expected_bindings:
+        raise OracleError("Policy fixture design/product binding digest mismatch")
     Draft202012Validator.check_schema(schema)
     try:
         Draft202012Validator(schema).validate(fixtures_doc)
@@ -141,6 +199,7 @@ def _budget_metrics(
     request: dict[str, Any],
     controls: dict[str, Any],
     request_schema: dict[str, Any],
+    work_formula: str,
 ) -> dict[str, int]:
     try:
         Draft202012Validator(request_schema).validate(request)
@@ -192,12 +251,15 @@ def _budget_metrics(
     injected_deadline = controls.get("injected_monotonic_elapsed_ms", 50)
     if not isinstance(injected_deadline, int) or isinstance(injected_deadline, bool):
         raise OracleError("deadline fixture injection must be an integer")
-    work_units = (
-        json_nodes
-        + policy_expr_nodes
-        + 2 * rule_count
-        + 2 * effective_action_count
-        + relation_edges
+    work_units = _evaluate_work_formula(
+        work_formula,
+        {
+            "json_nodes": json_nodes,
+            "policy_expr_nodes": policy_expr_nodes,
+            "rule_count": rule_count,
+            "effective_action_count": effective_action_count,
+            "relation_edge_count": relation_edges,
+        },
     )
     return {
         "request_bytes": len(raw),
@@ -255,7 +317,13 @@ def _run_budgets(
         ):
             raise OracleError(f"budget fixture operation mismatch: {case_id}")
         controls = fixture["oracle_controls"]
-        metrics = _budget_metrics(raw, request, controls, request_schema)
+        metrics = _budget_metrics(
+            raw,
+            request,
+            controls,
+            request_schema,
+            profile["work_units_formula"],
+        )
         budget_key = controls["budget_key"]
         if budget_key not in BUDGET_KEYS:
             raise OracleError(f"unsupported budget target: {case_id}")
@@ -308,7 +376,9 @@ def _run_budgets(
 def run(
     stage: str,
     *,
+    catalog_override: dict[str, Any] | None = None,
     manifest_override: dict[str, Any] | None = None,
+    budget_document_override: dict[str, Any] | None = None,
     fixture_index_override: dict[str, Any] | None = None,
     repository: Path | None = None,
     oracle_root: Path | None = None,
@@ -317,12 +387,16 @@ def run(
         raise OracleError(f"stage runner semantics are not implemented for {stage}")
     repository = (repository or REPOSITORY).resolve()
     oracle_root = (oracle_root or ORACLE_ROOT).resolve()
-    catalog = _load(repository / "contract/generated/catalog.json")
+    catalog = catalog_override or _load(repository / "contract/generated/catalog.json")
     manifest = manifest_override or _load(oracle_root / "case-manifest.json")
     schema = _load(oracle_root / "case.schema.json")
     fixture_schema = _load(oracle_root / "fixture-index.schema.json")
     fixtures_doc = fixture_index_override or _load(oracle_root / "fixture-index.json")
-    fixtures = _fixture_map(fixtures_doc, fixture_schema)
+    fixtures = _fixture_map(
+        fixtures_doc,
+        fixture_schema,
+        oracle_root / "fixture-index.schema.json",
+    )
     Draft202012Validator.check_schema(schema)
 
     if manifest.get("stage") != stage or manifest.get("callable_allowlist") != []:
@@ -436,7 +510,9 @@ def run(
             case["expected"],
         )
 
-    budget_document = _load(oracle_root / "cases/budgets.json")
+    budget_document = budget_document_override or _load(
+        oracle_root / "cases/budgets.json"
+    )
     budget_cases = budget_document.get("cases")
     profile = catalog.get("policy_budget_profiles", {}).get("S05_OPERATION_BUDGET_V1")
     if not isinstance(profile, dict) or not isinstance(budget_cases, list):

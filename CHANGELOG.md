@@ -20,7 +20,7 @@
 
 ### 修复
 
-- 修正 S05-01 定向复审 F-01..F-05：新增四个完整、schema-valid raw 预算 fixture，由在库索引绑定 bytes、长度、SHA-256、受限 control 与唯一超限目标；保留 `json_nodes=8192` 和 work formula，将 work 上限调整为 `16384`，并要求 work plus-one 实际为 `16385`。runner 拒绝缺 fixture、hash/length/control 篡改、路径越界和额外目标超限。operation predicates 必须是 global error precedence 的严格有序子序列；Contract/Python raw parser 在解析阶段拒绝超过 RFC 8785 safe integer 的整数；Policy inventory manifest 的 16-operation 计数从 92 条 vectors 推导校验；TypeScript OpenAPI `$defs` component 回归恢复为精确 57。
+- 修正 S05-01 两轮定向复审 F-01..F-07：新增四个完整、schema-valid raw 预算 fixture，由在库索引绑定 bytes、长度、SHA-256、受限 control 与唯一超限目标；保留 `json_nodes=8192` 和 work formula，将 work 上限调整为 `16384`，并要求 work plus-one 实际为 `16385`。runner 拒绝缺 fixture、hash/length/control 篡改、路径越界和额外目标超限；design/product fixture payload 与 schema 通过可执行摘要和 normalizer `--check` 双向绑定；work formula 由 generator 与安全受限 runner 精确绑定唯一规范表达式。operation predicates 必须是 global error precedence 的严格有序子序列；Contract/Python raw parser 在解析阶段拒绝超过 RFC 8785 safe integer 的整数；Policy inventory manifest 的 16-operation 计数从 92 条 vectors 推导校验；TypeScript OpenAPI `$defs` component 回归恢复为精确 57。
 - 三端签名前拒绝公私钥成员不一致的 Ed25519 JWK，并拒绝返回超过 16384 ASCII 上限的 Compact JWS；新增两条语言中立负例和合法边界回归。
 - 按未冻结 Contract 1.0 初始全集补齐 RegistrationFacts Manifest `DISABLED`：四态均可读取，只有 Manifest/workload 双方 ACTIVE 可执行，workload 三态不变；保持 `min_reader_minor=0`，不新增 feature/minor、状态映射或既有数据迁移。新增 25 条语言中立向量覆盖闭合结构、exact digest、跨对象绑定、错误分类和拒绝无副作用。
 - 新增 S02 Manifest/Resource/Action/URN 绿色纵切：闭合 Manifest、Resource、Action、API、Hook、Microfrontend、Event、Usage、URN/namespace 及嵌套对象；Python/TypeScript 实现 declared/effective category、审批提升、ManifestSet、submission、Approval operation/payload 双 digest 和 domain-separated canonical bytes/digest。新增 103 条向量（27 accepted / 76 rejected），历史六文件保持 170 条（41/129）。

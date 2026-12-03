@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import base64
 import copy
+import hashlib
 import importlib.util
 import json
 import shutil
@@ -184,32 +186,83 @@ def test_budget_fixture_hash_length_and_controls_fail_closed(
     node_index = cases["case.budget.json-nodes-plus-one"]
     work_index = cases["case.budget.work-units-plus-one"]
 
+    def rebind(document: dict) -> None:
+        payload = {
+            "schema": document["schema"],
+            "encoding": document["encoding"],
+            "fixtures": document["fixtures"],
+        }
+        fixture_digest = (
+            "sha256:"
+            + hashlib.sha256(
+                json.dumps(
+                    payload,
+                    ensure_ascii=False,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ).encode()
+            ).hexdigest()
+        )
+        schema_digest = (
+            "sha256:"
+            + hashlib.sha256(
+                (copied / "fixture-index.schema.json").read_bytes()
+            ).hexdigest()
+        )
+        document["bindings"] = {
+            "design_fixture_sha256": fixture_digest,
+            "design_schema_sha256": schema_digest,
+            "product_fixture_sha256": fixture_digest,
+            "product_schema_sha256": schema_digest,
+        }
+
+    internally_rehashed = copy.deepcopy(fixture_index)
+    changed_raw = (
+        base64.b64decode(
+            internally_rehashed["fixtures"][node_index]["raw_base64"],
+            validate=True,
+        )
+        + b" "
+    )
+    fixture = internally_rehashed["fixtures"][node_index]
+    fixture["raw_base64"] = base64.b64encode(changed_raw).decode("ascii")
+    fixture["byte_length"] = len(changed_raw)
+    fixture["input_sha256"] = "sha256:" + hashlib.sha256(changed_raw).hexdigest()
+    index_path.write_text(json.dumps(internally_rehashed))
+    with pytest.raises(OracleError, match="design/product binding"):
+        run("S05-01", oracle_root=copied)
+
     hash_tampered = copy.deepcopy(fixture_index)
     hash_tampered["fixtures"][node_index]["input_sha256"] = "sha256:" + "0" * 64
+    rebind(hash_tampered)
     index_path.write_text(json.dumps(hash_tampered))
     with pytest.raises(OracleError, match="hash mismatch"):
         run("S05-01", oracle_root=copied)
 
     length_tampered = copy.deepcopy(fixture_index)
     length_tampered["fixtures"][node_index]["byte_length"] += 1
+    rebind(length_tampered)
     index_path.write_text(json.dumps(length_tampered))
     with pytest.raises(OracleError, match="length mismatch"):
         run("S05-01", oracle_root=copied)
 
     control_tampered = copy.deepcopy(fixture_index)
     control_tampered["fixtures"][work_index]["oracle_controls"]["measured"] -= 1
+    rebind(control_tampered)
     index_path.write_text(json.dumps(control_tampered))
     with pytest.raises(OracleError, match="controls are not derived measurements"):
         run("S05-01", oracle_root=copied)
 
     extra_target = copy.deepcopy(fixture_index)
     extra_target["fixtures"][node_index]["oracle_controls"]["deadline_ms"] = 51
+    rebind(extra_target)
     index_path.write_text(json.dumps(extra_target))
     with pytest.raises(OracleError, match="controls are not derived measurements"):
         run("S05-01", oracle_root=copied)
 
     missing = copy.deepcopy(fixture_index)
     missing["fixtures"].pop(node_index)
+    rebind(missing)
     index_path.write_text(json.dumps(missing))
     with pytest.raises(OracleError, match="fixture index"):
         run("S05-01", oracle_root=copied)
@@ -245,6 +298,28 @@ def test_budget_case_cannot_handwrite_measurement_or_escape_fixture_path(
     budget_path.write_text(json.dumps(missing_fixture))
     with pytest.raises(OracleError, match="fixture hash differs|missing fixture"):
         run("S05-01", oracle_root=copied)
+
+
+def test_budget_work_formula_is_the_machine_execution_authority() -> None:
+    catalog = _json(ROOT / "contract/generated/catalog.json")
+    budget = _json(ORACLE / "cases/budgets.json")
+    changed_catalog = copy.deepcopy(catalog)
+    changed_budget = copy.deepcopy(budget)
+    changed_catalog["policy_budget_profiles"]["S05_OPERATION_BUDGET_V1"][
+        "work_units_formula"
+    ] = "json_nodes"
+    changed_budget["profile"]["work_units_formula"] = "json_nodes"
+    with pytest.raises(OracleError, match="canonical registry"):
+        run(
+            "S05-01",
+            catalog_override=changed_catalog,
+            budget_document_override=changed_budget,
+        )
+
+    one_sided_budget = copy.deepcopy(budget)
+    one_sided_budget["profile"]["work_units_formula"] = "json_nodes"
+    with pytest.raises(OracleError, match="drifted"):
+        run("S05-01", budget_document_override=one_sided_budget)
 
 
 def test_policy_adapter_skeletons_accept_raw_bytes_only_and_are_not_callable_routes() -> (

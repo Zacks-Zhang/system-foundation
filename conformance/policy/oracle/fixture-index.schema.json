@@ -4,10 +4,11 @@
   "title": "S05FixtureIndex",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "encoding", "fixtures"],
+  "required": ["schema", "encoding", "bindings", "fixtures"],
   "properties": {
     "schema": {"const": "s05-fixture-index.v1"},
     "encoding": {"const": "utf-8"},
+    "bindings": {"$ref": "#/$defs/Bindings"},
     "fixtures": {
       "type": "array",
       "minItems": 324,
@@ -16,6 +17,26 @@
     }
   },
   "$defs": {
+    "Bindings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "design_fixture_sha256",
+        "design_schema_sha256",
+        "product_fixture_sha256",
+        "product_schema_sha256"
+      ],
+      "properties": {
+        "design_fixture_sha256": {"$ref": "#/$defs/Digest"},
+        "design_schema_sha256": {"$ref": "#/$defs/Digest"},
+        "product_fixture_sha256": {"$ref": "#/$defs/Digest"},
+        "product_schema_sha256": {"$ref": "#/$defs/Digest"}
+      }
+    },
+    "Digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
     "Fixture": {
       "type": "object",
       "additionalProperties": false,

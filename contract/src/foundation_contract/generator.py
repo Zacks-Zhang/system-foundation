@@ -53,6 +53,10 @@ PROBLEM_STATUSES = {
     "internal": 500,
 }
 MAX_REVISION = "18446744073709551615"
+POLICY_WORK_UNITS_FORMULA = (
+    "json_nodes + policy_expr_nodes + 2*rule_count + "
+    "2*effective_action_count + relation_edge_count"
+)
 IDENTITY_DIGEST_DOMAINS = {
     "principal_context_digest_domain",
     "execution_context_digest_domain",
@@ -1333,6 +1337,8 @@ def _parse_policy_registry(source_id: str, payload: dict[str, Any]) -> PolicyOpe
         _require_keys(profile["limits"], {"request_bytes", "json_nodes", "work_units", "deadline_ms"})
         if profile["exceed_error"] != "invalid_request" or profile["predicate_id"] != "AGGREGATE_BUDGET":
             _fail(f"budget profile has an invalid error mapping: {profile_id}")
+        if profile["work_units_formula"] != POLICY_WORK_UNITS_FORMULA:
+            _fail(f"budget profile has a non-canonical work formula: {profile_id}")
         if not all(isinstance(value, int) and not isinstance(value, bool) and value > 0 for value in profile["limits"].values()):
             _fail(f"budget profile limits must be positive integers: {profile_id}")
 

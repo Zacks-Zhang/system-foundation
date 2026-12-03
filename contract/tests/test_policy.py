@@ -119,6 +119,17 @@ def test_operation_predicates_must_follow_global_error_precedence() -> None:
         parse_specification(changed)
 
 
+def test_budget_work_formula_is_exact_machine_authority() -> None:
+    def replace_formula(payload: dict) -> None:
+        payload["budget_profiles"]["S05_OPERATION_BUDGET_V1"]["work_units_formula"] = (
+            "json_nodes"
+        )
+
+    changed = _mutate_registry(SOURCE.read_text(encoding="utf-8"), replace_formula)
+    with pytest.raises(ContractError, match="non-canonical work formula"):
+        parse_specification(changed)
+
+
 def test_policy_schema_surface_has_exact_target_count_and_new_boundaries() -> None:
     catalog = _json(GENERATED / "catalog.json")
     schemas = [

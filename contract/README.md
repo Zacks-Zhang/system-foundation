@@ -30,7 +30,7 @@ Wire Markdown 机器块是唯一机器输入。生成器维护 Wire 中 `BEGIN/E
 
 S05-01 的 `public_router_allowlist` 与 `policy_operation_stage_allowlist` 均为空。`policy_bundle_validate` 只保留 removed-without-alias 历史记录，不生成 wrapper、fallback 或 callable entry。92 条 Policy vectors 由 `vectors/policy.json` 以 `inventory_only=true` 冻结，`runnable_operations=[]`；这些 data 只证明历史输入/期望仍在，不证明任何 operation 已实现。
 
-测试只执行 6 个 raw JSON 基础 case、6 个错误优先级 case 和 4 个完整 raw 请求的 plus-one 预算 case。预算 case 只引用仓库内 `conformance/policy/oracle/fixture-index.json`；runner 从 bytes 重算 1,048,576-byte、8,192-node、16,384-work-unit 和 50-ms 边界。node plus-one 的 work 为 8,201，work plus-one 为 16,385；fixture 的 hash、长度、受限 control、路径或唯一超限目标发生漂移时均 fail closed。真实 Policy 语义、SDK dispatcher、业务查询、持久状态、审计、Grant/Permit 和网络副作用均为 UNCOVERED。
+测试只执行 6 个 raw JSON 基础 case、6 个错误优先级 case 和 4 个完整 raw 请求的 plus-one 预算 case。预算 case 只引用仓库内 `conformance/policy/oracle/fixture-index.json`；runner 从 bytes 重算 1,048,576-byte、8,192-node、16,384-work-unit 和 50-ms 边界。work formula 只能精确等于 Wire registry 的规范表达式；generator 与 runner 分别拒绝声明漂移和只改 budgets profile。fixture index 的 payload/schema 摘要同时绑定 design 与 product 两侧，规范器 `--check` 逐字节验证设计产物与仓库 fixture。node plus-one 的 work 为 8,201，work plus-one 为 16,385；fixture 的 hash、长度、受限 control、路径或唯一超限目标发生漂移时均 fail closed。真实 Policy 语义、SDK dispatcher、业务查询、持久状态、审计、Grant/Permit 和网络副作用均为 UNCOVERED。
 
 ## S04 对象与 schema
 

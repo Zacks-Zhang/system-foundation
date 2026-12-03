@@ -3309,5 +3309,11 @@
       "builder_algorithm": "envelope(frozen_policy_vector_input)",
       "oracle_controls": {}
     }
-  ]
+  ],
+  "bindings": {
+    "design_fixture_sha256": "sha256:5150200546fd8c5a7547d087313c14d23b12bcc6b167c7d19491c70a353795c7",
+    "design_schema_sha256": "sha256:1108b5538a3a76db006ea1c1a889d7eee737871033a1e7381d16e1e1de205c99",
+    "product_fixture_sha256": "sha256:5150200546fd8c5a7547d087313c14d23b12bcc6b167c7d19491c70a353795c7",
+    "product_schema_sha256": "sha256:1108b5538a3a76db006ea1c1a889d7eee737871033a1e7381d16e1e1de205c99"
+  }
 }
