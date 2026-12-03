@@ -34899,7 +34899,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         "limits": {
           "request_bytes": 1048576,
           "json_nodes": 8192,
-          "work_units": 8000,
+          "work_units": 16384,
           "deadline_ms": 50
         },
         "exceed_error": "invalid_request",

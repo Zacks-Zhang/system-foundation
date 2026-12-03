@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import copy
 import importlib.util
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -37,7 +39,9 @@ def test_s05_01_policy_oracle_executes_only_stage_owned_foundations() -> None:
     assert report["implemented_operation_count"] == 0
     assert report["callable_allowlist"] == []
     assert report["inventory_policy_vectors"] == 92
-    assert report["stage_owned_case_count"] == 20
+    assert report["stage_owned_case_count"] == 16
+    assert report["budget_case_count"] == 4
+    assert report["fixture_count"] == 324
     assert report["future_operation_count"] == 18
 
 
@@ -114,17 +118,133 @@ def test_raw_oracle_never_accepts_a_decoded_object_bypass() -> None:
         parse_raw_json({"value": "already-decoded"})  # type: ignore[arg-type]
 
 
-def test_budget_boundary_uses_machine_profile() -> None:
+def test_budget_boundaries_are_independent_complete_requests() -> None:
     catalog = _json(ROOT / "contract/generated/catalog.json")
     profile = catalog["policy_budget_profiles"]["S05_OPERATION_BUDGET_V1"]
-    assert evaluate_budget(profile["limits"], profile)["accepted"] is True
-    over = dict(profile["limits"])
-    over["json_nodes"] += 1
-    assert evaluate_budget(over, profile) == {
-        "accepted": False,
-        "error_code": "invalid_request",
-        "exceeded": ["json_nodes"],
+    assert profile["limits"]["work_units"] == 16384
+    report = run("S05-01")
+    results = {item["case_id"]: item for item in report["budget_results"]}
+    expected = {
+        "case.budget.request-bytes-plus-one": {
+            "request_bytes": 1048577,
+            "json_nodes": 228,
+            "work_units": 236,
+            "deadline_ms": 50,
+        },
+        "case.budget.json-nodes-plus-one": {
+            "request_bytes": 290590,
+            "json_nodes": 8193,
+            "work_units": 8201,
+            "deadline_ms": 50,
+        },
+        "case.budget.work-units-plus-one": {
+            "request_bytes": 190869,
+            "json_nodes": 8179,
+            "work_units": 16385,
+            "deadline_ms": 50,
+        },
+        "case.budget.deadline-plus-one": {
+            "request_bytes": 5667,
+            "json_nodes": 228,
+            "work_units": 236,
+            "deadline_ms": 51,
+        },
     }
+    assert {
+        case_id: item["measurement"] for case_id, item in results.items()
+    } == expected
+    for item in results.values():
+        actual = evaluate_budget(item["measurement"], profile)
+        assert actual == {
+            "accepted": False,
+            "error_code": "invalid_request",
+            "exceeded": [item["budget_key"]],
+        }
+
+    original_f01_probe = {
+        "request_bytes": 1048576,
+        "json_nodes": 8193,
+        "work_units": 8201,
+        "deadline_ms": 50,
+    }
+    assert evaluate_budget(original_f01_probe, profile)["exceeded"] == ["json_nodes"]
+
+
+def test_budget_fixture_hash_length_and_controls_fail_closed(
+    tmp_path: Path,
+) -> None:
+    copied = tmp_path / "oracle"
+    shutil.copytree(ORACLE, copied)
+    index_path = copied / "fixture-index.json"
+    fixture_index = _json(index_path)
+    cases = {
+        item["fixture_id"]: index
+        for index, item in enumerate(fixture_index["fixtures"])
+    }
+    node_index = cases["case.budget.json-nodes-plus-one"]
+    work_index = cases["case.budget.work-units-plus-one"]
+
+    hash_tampered = copy.deepcopy(fixture_index)
+    hash_tampered["fixtures"][node_index]["input_sha256"] = "sha256:" + "0" * 64
+    index_path.write_text(json.dumps(hash_tampered))
+    with pytest.raises(OracleError, match="hash mismatch"):
+        run("S05-01", oracle_root=copied)
+
+    length_tampered = copy.deepcopy(fixture_index)
+    length_tampered["fixtures"][node_index]["byte_length"] += 1
+    index_path.write_text(json.dumps(length_tampered))
+    with pytest.raises(OracleError, match="length mismatch"):
+        run("S05-01", oracle_root=copied)
+
+    control_tampered = copy.deepcopy(fixture_index)
+    control_tampered["fixtures"][work_index]["oracle_controls"]["measured"] -= 1
+    index_path.write_text(json.dumps(control_tampered))
+    with pytest.raises(OracleError, match="controls are not derived measurements"):
+        run("S05-01", oracle_root=copied)
+
+    extra_target = copy.deepcopy(fixture_index)
+    extra_target["fixtures"][node_index]["oracle_controls"]["deadline_ms"] = 51
+    index_path.write_text(json.dumps(extra_target))
+    with pytest.raises(OracleError, match="controls are not derived measurements"):
+        run("S05-01", oracle_root=copied)
+
+    missing = copy.deepcopy(fixture_index)
+    missing["fixtures"].pop(node_index)
+    index_path.write_text(json.dumps(missing))
+    with pytest.raises(OracleError, match="fixture index"):
+        run("S05-01", oracle_root=copied)
+
+
+def test_budget_case_cannot_handwrite_measurement_or_escape_fixture_path(
+    tmp_path: Path,
+) -> None:
+    copied = tmp_path / "oracle"
+    shutil.copytree(ORACLE, copied)
+    budget_path = copied / "cases/budgets.json"
+    document = _json(budget_path)
+
+    rewritten = copy.deepcopy(document)
+    rewritten["cases"][0]["measurement"] = {
+        "request_bytes": 1048577,
+        "json_nodes": 0,
+        "work_units": 0,
+        "deadline_ms": 0,
+    }
+    budget_path.write_text(json.dumps(rewritten))
+    with pytest.raises(OracleError, match="invalid Policy oracle case"):
+        run("S05-01", oracle_root=copied)
+
+    escaped = copy.deepcopy(document)
+    escaped["cases"][0]["fixture_path"] = "../fixture-index.json"
+    budget_path.write_text(json.dumps(escaped))
+    with pytest.raises(OracleError, match="invalid Policy oracle case"):
+        run("S05-01", oracle_root=copied)
+
+    missing_fixture = copy.deepcopy(document)
+    missing_fixture["cases"][1]["fixture_id"] = "case.budget.missing"
+    budget_path.write_text(json.dumps(missing_fixture))
+    with pytest.raises(OracleError, match="fixture hash differs|missing fixture"):
+        run("S05-01", oracle_root=copied)
 
 
 def test_policy_adapter_skeletons_accept_raw_bytes_only_and_are_not_callable_routes() -> (

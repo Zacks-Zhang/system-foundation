@@ -64,7 +64,7 @@ Operation predicate IDs 必须遵循 global error precedence；Python raw parser
 
 当前 catalog 扩展到 67 个 schema，并包含 10 个向量文件、78 个 artifacts。九份运行向量仍为 395 条（98 accepted / 297 rejected）；第十份 Policy 文件包含 92 条 inventory-only vectors（32/60）并明确 `runnable_operations=[]`。S05-01 test-only oracle 只执行 raw JSON、错误优先级和预算边界基础 case，不把未来语义计为 green。回退本阶段必须整体 revert；不得恢复旧宽 payload、alias 或把 inventory vectors 视为已实现。
 
-当前 Wire source SHA-256 为 `sha256:9f9581cbc167fb90e656b2d9835603f9b402fa86d0fd5b3e5ef1845c1c385546`，catalog identity 为 `sha256:cb83f40abd6c359c359b16b44f4fd34c90d42e3a133dd5d1c3bb0a8955d15128`，catalog 文件 SHA-256 为 `sha256:5967ef301cf4a3a2840874d092202ecd31191a8c9fc66eeb031d061846a3d459`，OpenAPI SHA-256 为 `sha256:5482d645cbe2d135283335722da1893a66c3b587ab24465f8c2f68982447a7bc`，Policy inventory SHA-256 为 `sha256:8d1fbaa989488671a649f8c12b9c6a47ef4dc47c8b9e1972559d93634af88f0f`。
+当前 Wire source SHA-256 为 `sha256:7e46050973d4555585093a1ee05f871c6e7846a84f2236a4cb71f2e9d302cef9`，catalog identity 为 `sha256:7d11e8fdefab2da06cf0759372387a06754b4d525176285b914a4df80b4c4ee2`，catalog 文件 SHA-256 为 `sha256:507134b3b732a7be1bff80adf9ea9baa9d5019fe630ed2e218d9c448721f7d5a`，OpenAPI SHA-256 为 `sha256:414db7402cee2d8f371b1a110a7e59a3e7d1775a2f67bbc8b3a6569e7dbd07b2`，Policy inventory SHA-256 为 `sha256:cfd476ed049359037f902ee0d29107e233e47585630825164b6dbdcea748882c`。
 
 ## 线与执行语义
 

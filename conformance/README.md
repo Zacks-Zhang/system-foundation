@@ -13,6 +13,8 @@ bash conformance/check-isolation.sh
 
 ## S05 executable semantic oracle
 
+S05-01 stage-owned cases cover six strict raw-JSON foundations, six ordered error-precedence cases and four budget plus-one requests. The checked-in `policy/oracle/fixture-index.json` is the CI source for budget bytes: each case binds a fixture ID, path and SHA-256, while the runner derives request bytes, JSON nodes and the Wire work formula from those bytes. The request, node, work and deadline fixtures independently exceed only their own 1,048,576-byte, 8,192-node, 16,384-unit or 50-ms limit. Missing fixtures, hand-written measurements, path escape, hash/length/control drift and any extra exceeded dimension fail closed. The node plus-one request has work 8,201; the work plus-one request has 8,179 nodes and work 16,385. These are test-only boundary probes, not Policy operations or production budget enforcement.
+
 ### S05 RBAC array-order contract
 
 The test-only design entry for RBAC array order is `docs/design/foundation/s05-rbac-array-order-design.md`. Its machine-readable source is `conformance/policy/semantic_oracle/array-order.json`, validated by `array-order.schema.json`. The closed inventory covers 26 array paths across RBAC compile inputs, role permissions, PolicyExpr/DataScope, PolicyRule, PolicyFragment, PolicyBundle, EffectiveActionDescriptor, and both RBAC digest input forms. Ten paths are `ORDERED_PRESERVE`; sixteen are `UNORDERED_SORT`.
@@ -73,7 +75,7 @@ export FC04A_TS_TARBALL=/path/foundation-sdk-core-0.1.0.tgz
 
 ## Catalog、schema 与路由
 
-当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:cb83f40abd6c359c359b16b44f4fd34c90d42e3a133dd5d1c3bb0a8955d15128`、catalog 文件 SHA-256 `sha256:5967ef301cf4a3a2840874d092202ecd31191a8c9fc66eeb031d061846a3d459`、Wire SHA-256 `sha256:9f9581cbc167fb90e656b2d9835603f9b402fa86d0fd5b3e5ef1845c1c385546`、OpenAPI SHA-256 `sha256:5482d645cbe2d135283335722da1893a66c3b587ab24465f8c2f68982447a7bc`。Catalog 包含 67 个 JSON Schema、10 个向量文件和 1 个 OpenAPI，共 78 个制品；67 个 schema 均有唯一 title，其中 63 个是顶层 object。
+当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:7d11e8fdefab2da06cf0759372387a06754b4d525176285b914a4df80b4c4ee2`、catalog 文件 SHA-256 `sha256:507134b3b732a7be1bff80adf9ea9baa9d5019fe630ed2e218d9c448721f7d5a`、Wire SHA-256 `sha256:7e46050973d4555585093a1ee05f871c6e7846a84f2236a4cb71f2e9d302cef9`、OpenAPI SHA-256 `sha256:414db7402cee2d8f371b1a110a7e59a3e7d1775a2f67bbc8b3a6569e7dbd07b2`。Catalog 包含 67 个 JSON Schema、10 个向量文件和 1 个 OpenAPI，共 78 个制品；67 个 schema 均有唯一 title，其中 63 个是顶层 object。
 
 Runner 会独立校验：
 

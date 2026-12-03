@@ -4,8 +4,8 @@
 
 当前 catalog 包含 67 份 JSON Schema、78 个 artifacts、395 条运行向量（98 accepted / 297 rejected），并另有 92 条 inventory-only Policy vectors（32 accepted / 60 rejected）。
 
-- Catalog digest：`sha256:cb83f40abd6c359c359b16b44f4fd34c90d42e3a133dd5d1c3bb0a8955d15128`
-- Catalog file SHA-256：`5967ef301cf4a3a2840874d092202ecd31191a8c9fc66eeb031d061846a3d459`
+- Catalog digest：`sha256:7d11e8fdefab2da06cf0759372387a06754b4d525176285b914a4df80b4c4ee2`
+- Catalog file SHA-256：`507134b3b732a7be1bff80adf9ea9baa9d5019fe630ed2e218d9c448721f7d5a`
 - Identity vector SHA-256：`3773559c6b5264939aafc603fea1bca31e7fc220df4945ea495cd49c5e0ae8c8`
 - Context vector SHA-256：`3ad92ba4074e55479f62a4c3b21ecd2f7663ee02e989faddd96b3623886582dd`
 

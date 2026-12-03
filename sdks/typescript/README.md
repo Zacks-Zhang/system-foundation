@@ -1,6 +1,6 @@
 # @foundation/sdk-core
 
-FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其全部 JSON Schema 动态生成；不维护第二套手写字段模型。当前 catalog identity 为 `sha256:cb83f40abd6c359c359b16b44f4fd34c90d42e3a133dd5d1c3bb0a8955d15128`、catalog file SHA-256 为 `5967ef301cf4a3a2840874d092202ecd31191a8c9fc66eeb031d061846a3d459`，生成 67 个 schema/78 个 artifacts。S05-01 只导出生成类型与 operation inventory，`policyOperationStageAllowlist` 为空，不提供 Policy dispatcher；S02–S04 公共语义保持。
+FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其全部 JSON Schema 动态生成；不维护第二套手写字段模型。当前 catalog identity 为 `sha256:7d11e8fdefab2da06cf0759372387a06754b4d525176285b914a4df80b4c4ee2`、catalog file SHA-256 为 `507134b3b732a7be1bff80adf9ea9baa9d5019fe630ed2e218d9c448721f7d5a`，生成 67 个 schema/78 个 artifacts。S05-01 只导出生成类型与 operation inventory，`policyOperationStageAllowlist` 为空，不提供 Policy dispatcher；S02–S04 公共语义保持。
 
 ## 安装与配置
 

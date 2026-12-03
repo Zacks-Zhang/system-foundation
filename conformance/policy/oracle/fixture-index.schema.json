@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omni.foundation/conformance/s05-fixture-index.schema.json",
+  "title": "S05FixtureIndex",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "encoding", "fixtures"],
+  "properties": {
+    "schema": {"const": "s05-fixture-index.v1"},
+    "encoding": {"const": "utf-8"},
+    "fixtures": {
+      "type": "array",
+      "minItems": 324,
+      "maxItems": 324,
+      "items": {"$ref": "#/$defs/Fixture"}
+    }
+  },
+  "$defs": {
+    "Fixture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fixture_id", "operation", "encoding", "raw_base64", "input_sha256", "byte_length", "builder_algorithm", "oracle_controls"],
+      "properties": {
+        "fixture_id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,255}$"},
+        "operation": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,127}$"},
+        "encoding": {"const": "utf-8"},
+        "raw_base64": {"type": "string", "contentEncoding": "base64"},
+        "input_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+        "byte_length": {"type": "integer", "minimum": 1},
+        "builder_algorithm": {"type": "string", "minLength": 1},
+        "oracle_controls": {
+          "anyOf": [
+            {"$ref": "#/$defs/EmptyControls"},
+            {"$ref": "#/$defs/BudgetControls"},
+            {"$ref": "#/$defs/RuntimeFaultControls"},
+            {"$ref": "#/$defs/ProjectionControls"}
+          ]
+        }
+      }
+    },
+    "EmptyControls": {
+      "type": "object",
+      "additionalProperties": false,
+      "maxProperties": 0
+    },
+    "BudgetControls": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["budget_key", "limit", "measured", "request_bytes", "json_nodes", "policy_expr_nodes", "rule_count", "effective_action_count", "relation_edge_count", "work_units", "deadline_ms", "all_children_schema_valid", "only_target_aggregate_exceeds"],
+      "properties": {
+        "budget_key": {"enum": ["request_bytes", "json_nodes", "work_units", "deadline_ms"]},
+        "limit": {"type": "integer", "minimum": 0},
+        "measured": {"type": "integer", "minimum": 0},
+        "request_bytes": {"type": "integer", "minimum": 0},
+        "json_nodes": {"type": "integer", "minimum": 0},
+        "policy_expr_nodes": {"type": "integer", "minimum": 0},
+        "rule_count": {"type": "integer", "minimum": 0},
+        "effective_action_count": {"type": "integer", "minimum": 0},
+        "relation_edge_count": {"type": "integer", "minimum": 0},
+        "work_units": {"type": "integer", "minimum": 0},
+        "deadline_ms": {"type": "integer", "minimum": 0},
+        "injected_monotonic_elapsed_ms": {"type": "integer", "minimum": 0},
+        "all_children_schema_valid": {"const": true},
+        "only_target_aggregate_exceeds": {"const": true}
+      }
+    },
+    "RuntimeFaultControls": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["injected_runtime_fault"],
+      "properties": {
+        "injected_runtime_fault": {"enum": ["combined authorizer failure before decision evaluation", "internal evaluator fault after schema and child validation"]}
+      }
+    },
+    "ProjectionControls": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projection_mutation"],
+      "properties": {
+        "projection_mutation": {"enum": ["canonical-only", "digest-only", "proof-only"]}
+      }
+    }
+  }
+}

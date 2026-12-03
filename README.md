@@ -16,7 +16,7 @@ system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权�
 - [L0 conformance](conformance/README.md)：按 catalog source/operation 路由，比较 Python、TypeScript 与 source expected 三方结果，并验证 wheel、sdist 和 npm tarball 的内容及隔离安装。
 - [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts、S02–S04 与 S05-01 机器契约、无数据迁移的前提和未覆盖边界。
 
-当前 Wire source SHA-256 为 `sha256:9f9581cbc167fb90e656b2d9835603f9b402fa86d0fd5b3e5ef1845c1c385546`，catalog identity 为 `sha256:cb83f40abd6c359c359b16b44f4fd34c90d42e3a133dd5d1c3bb0a8955d15128`，catalog 文件 SHA-256 为 `sha256:5967ef301cf4a3a2840874d092202ecd31191a8c9fc66eeb031d061846a3d459`，OpenAPI SHA-256 为 `sha256:5482d645cbe2d135283335722da1893a66c3b587ab24465f8c2f68982447a7bc`，Policy inventory 向量 SHA-256 为 `sha256:8d1fbaa989488671a649f8c12b9c6a47ef4dc47c8b9e1972559d93634af88f0f`。
+当前 Wire source SHA-256 为 `sha256:7e46050973d4555585093a1ee05f871c6e7846a84f2236a4cb71f2e9d302cef9`，catalog identity 为 `sha256:7d11e8fdefab2da06cf0759372387a06754b4d525176285b914a4df80b4c4ee2`，catalog 文件 SHA-256 为 `sha256:507134b3b732a7be1bff80adf9ea9baa9d5019fe630ed2e218d9c448721f7d5a`，OpenAPI SHA-256 为 `sha256:414db7402cee2d8f371b1a110a7e59a3e7d1775a2f67bbc8b3a6569e7dbd07b2`，Policy inventory 向量 SHA-256 为 `sha256:cfd476ed049359037f902ee0d29107e233e47585630825164b6dbdcea748882c`。
 
 按当前机器源复算，可运行向量仍为九份合计 395 条（98 accepted / 297 rejected）；另有一份 92 条 Policy inventory-only 文件（32 accepted / 60 rejected），不计作 callable 实现。S05-01 只冻结 67 个 schema 和 18-operation registry，不实现或暴露任何 Policy 操作。全部 Policy 语义、真实 Policy 服务、持久存储、业务 SQL、网络与副作用仍为 UNCOVERED。
 
