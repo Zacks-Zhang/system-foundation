@@ -1421,13 +1421,16 @@ def _validate_approval_graph(
             raise _fail(f"approval request descriptor is not fresh: {request_action}")
         if request_descriptor["resource_type"] != descriptor["resource_type"]:
             raise _fail(f"approval request resource type differs: {request_action}")
-        target_rule_ids = {
-            rule["rule_id"] for rule in rules_by_action.get(descriptor["action"], [])
+        target_rule_identities = {
+            (rule["source_scope"]["scope_key"], rule["rule_id"])
+            for rule in rules_by_action.get(descriptor["action"], [])
         }
         independent_rules = [
             rule
             for rule in rules_by_action.get(request_action, [])
-            if rule["rule_id"] not in target_rule_ids and rule["effect"] == "ALLOW"
+            if (rule["source_scope"]["scope_key"], rule["rule_id"])
+            not in target_rule_identities
+            and rule["effect"] == "ALLOW"
         ]
         if not independent_rules:
             raise _fail(

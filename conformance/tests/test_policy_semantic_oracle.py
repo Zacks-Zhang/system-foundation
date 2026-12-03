@@ -11,6 +11,7 @@ from copy import deepcopy
 from pathlib import Path
 
 import policy.semantic_oracle.jsonio as oracle_jsonio
+import policy.semantic_oracle.rbac as oracle_rbac
 import pytest
 import rfc8785
 import tomllib
@@ -1192,14 +1193,13 @@ def _raw_policy_bundle(
                     _local_action_descriptor(action, rule["resource_types"][0])
                 )
     contract = load_array_order_contract()
-    normalized_fragment = normalize_policy_fragment(
-        {
-            "scope": deepcopy(scope),
-            "policy_revision": "9",
-            "rules": deepcopy(rule_inputs),
-            "effective_actions": deepcopy(descriptor_inputs),
-        },
-        contract,
+    catalog = load_feature_catalog()
+    normalized_rules = [
+        oracle_rbac._normalize_policy_rule(rule, contract, catalog)
+        for rule in rule_inputs
+    ]
+    normalized_rules = normalize_array_path(
+        contract, "policy_bundle.rules", normalized_rules
     )
     normalized_descriptors = [
         normalize_effective_action_descriptor(descriptor, contract)
@@ -1239,7 +1239,7 @@ def _raw_policy_bundle(
         "rbac_compiler_revision": "1",
         "rbac_input_digest": compilation.rbac_input_digest,
         "policy_dependencies": dependencies,
-        "rules": normalized_fragment["rules"],
+        "rules": normalized_rules,
         "effective_actions": normalized_descriptors,
         "required_features": required_features,
         "manifest_set_digest": domain_digest(MANIFEST_SET_DOMAIN, manifest_items),
@@ -1964,6 +1964,60 @@ def test_policy_bundle_approval_graph_closes_promotion_and_request_action() -> N
     )
     with pytest.raises(OracleError, match="conflicting templates"):
         normalize_policy_bundle(conflicting_templates, contract)
+
+
+def test_approval_request_rule_independence_uses_full_wire_identity() -> None:
+    contract = load_array_order_contract()
+    compilation = compile_rbac(_rbac_nested_payload())
+    update = "urn:omni:action:foundation:update"
+    approve = "urn:omni:action:foundation:approval"
+    document = "urn:omni:resource:foundation:document"
+    global_scope = {
+        "scope_type": "GLOBAL",
+        "tenant_id": None,
+        "caller_id": None,
+        "scope_key": "global",
+    }
+    base_rule = compilation.fragment["rules"][0]
+    target_rule = _direct_rule(
+        base_rule,
+        rule_id="shared-approval-rule",
+        action=update,
+        resource_type=document,
+        effect="APPROVAL_REQUIRED",
+        approval_template=("orders-approval", "1"),
+    )
+    request_rule = _direct_rule(
+        base_rule,
+        rule_id="shared-approval-rule",
+        action=approve,
+        resource_type=document,
+        effect="ALLOW",
+    )
+    request_rule["source_scope"] = deepcopy(global_scope)
+    descriptors = [
+        _effective_action_descriptor(update, document),
+        _fresh_action_descriptor(approve, document, "sha256:" + "6" * 64),
+    ]
+
+    cross_scope = _raw_policy_bundle(
+        compilation,
+        descriptors,
+        [target_rule, request_rule],
+    )
+    assert normalize_policy_bundle(cross_scope, contract)
+
+    same_rule = _direct_rule(
+        base_rule,
+        rule_id="shared-approval-rule",
+        action=update,
+        resource_type=document,
+        effect="ALLOW",
+    )
+    same_rule["actions"] = [update, approve]
+    one_rule = _raw_policy_bundle(compilation, descriptors, [same_rule])
+    with pytest.raises(OracleError, match="no independent ALLOW rule"):
+        normalize_policy_bundle(one_rule, contract)
 
 
 def test_rbac_raw_containers_preflight_depth_before_deepcopy() -> None:
