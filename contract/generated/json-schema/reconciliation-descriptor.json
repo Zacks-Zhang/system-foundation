@@ -22,7 +22,7 @@
   ],
   "title": "ReconciliationDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817",
+  "x-catalog-digest": "sha256:e57b6733f2e2b4bd4d32031842854383632ccea2161c174da5622154900ec3fb",
   "x-contract-version": "1.0",
   "x-source-id": "schema.reconciliation-descriptor.v1"
 }

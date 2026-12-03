@@ -1,10 +1,11 @@
-# S04 catalog-driven context-binding cross-language L0
+# Foundation catalog-driven conformance
 
 从仓库根目录执行：
 
 ```bash
 uv sync --project conformance --frozen
 uv run --project conformance --frozen pytest conformance/tests
+bash conformance/run-policy-oracle.sh --stage S05-01
 PYTHONPATH=conformance uv run --project conformance --frozen python -m policy.semantic_oracle.runner
 bash conformance/run-l0.sh
 bash conformance/check-isolation.sh
@@ -72,15 +73,15 @@ export FC04A_TS_TARBALL=/path/foundation-sdk-core-0.1.0.tgz
 
 ## Catalog、schema 与路由
 
-当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817`、catalog 文件 SHA-256 `sha256:434fa7c6c841b3bd73b6356857b93f01611a544c1df4ccbea9ce08061c77c394`、Wire SHA-256 `sha256:8e69cad0a841c12e9a1047057b9ee6ab78d2b5679d0e7dd5bd816108b26d440a`、OpenAPI SHA-256 `sha256:620335b3fa460c07eac29a35ab56695768d7965288051bee2eb59a730f3c16e9`、S04 context 向量 SHA-256 `sha256:d61626f6ab5212291c4dae327f64a1d1c53cb845dea67314c2258026d185fa24`。Catalog 包含 47 个 JSON Schema、9 个向量文件和 1 个 OpenAPI，共 57 个制品；47 个 schema 均有唯一 title，其中 46 个是顶层 object。
+当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:e57b6733f2e2b4bd4d32031842854383632ccea2161c174da5622154900ec3fb`、catalog 文件 SHA-256 `sha256:eca70270f533c7b403be1c147a3340d722c1b741e0306ce34bc5d72cee2459e3`、Wire SHA-256 `sha256:4f846e806f6246b18b5fb1252228d53192807fac27d3bcba92d002949c594967`、OpenAPI SHA-256 `sha256:f5123d34dc73b440122efa3b31807d99b1ff88e6c00d00fb1ac931068640aff3`。Catalog 包含 67 个 JSON Schema、10 个向量文件和 1 个 OpenAPI，共 78 个制品；67 个 schema 均有唯一 title，其中 63 个是顶层 object。
 
 Runner 会独立校验：
 
 - Wire source 的实际 SHA-256 与 catalog `source.sha256` 一致。
 - catalog artifact identities 经 RFC 8785 JCS 和 SHA-256 重算后等于声明的 catalog digest。
-- 57 个制品的实际摘要、唯一 path/source ID、47 个 schema 的 catalog binding、OpenAPI `info` 与全部 component binding。
-- OpenAPI 的 47 个 components 逐个通过 `Draft202012Validator.check_schema`；其中 37 个包含非空本地 `$defs`，所有 components 均不得保留 `$id`，全部根 `$ref` 必须可解析，component 数量为 438 个引用。
-- 9 个向量文件 envelope 的 catalog/contract/vector version 与 `source_id`，以及跨文件全局唯一 vector ID。
+- 78 个制品的实际摘要、唯一 path/source ID、67 个 schema 的 catalog binding、OpenAPI `info` 与全部 component binding。
+- OpenAPI 的 67 个 components 逐个通过 `Draft202012Validator.check_schema`；其中 57 个包含非空本地 `$defs`，所有 components 均不得保留 `$id`，全部根 `$ref` 必须可解析。
+- 10 个向量文件 envelope 的 catalog/contract/vector version 与 `source_id`；九份运行向量的跨文件 ID 全局唯一，Policy inventory 单独验证 92 条和空 runner allowlist。
 
 路由只按 catalog `source_id` 和 operation capability 选择，未知 source、operation 或错配组合立即失败：
 
@@ -106,6 +107,9 @@ Runner 会独立校验：
 | S02 Manifest/Resource/Action/URN | 103 | 27 | 76 |
 | S03 Principal/Execution/Assertion/Delegation | 64 | 14 | 50 |
 | S04 ContextEnvelope/Scope/Invocation/RequestBinding/Replay-Nonce/Async | 58 | 16 | 42 |
+| S05-01 Policy inventory-only | 92 | 32 | 60 |
+
+S05-01 inventory 不计入上述 395 条运行向量。`run-policy-oracle.sh --stage S05-01` 只执行 raw JSON、错误优先级和预算边界共 20 个基础 case；`implemented_operation_count` 与 callable allowlist 必须同时为空。
 
 历史回归继续覆盖 JCS、兼容性、Problem、RegistrationFacts 和 Descriptor JWS。S02 保留 Manifest、effective category、审批提升、URN/namespace 和 submission 行为；S03 保留 UTC 毫秒、registered crit/base64、四种 RegistrationFacts 状态、identity trust 三元事实、逐 proof workload 绑定、Principal/Execution/ActorContext、ActorAssertion、ExternalSubject、FieldProjection 与 Delegation 的既有验证。`registration_revision` 首值、并发和恢复分配规则仍未选择。
 

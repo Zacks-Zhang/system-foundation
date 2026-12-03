@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omni.foundation/conformance/policy-oracle-case-v1.json",
+  "title": "PolicyOracleCase",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["case_id", "stage", "operation", "case_kind", "expected", "properties"],
+  "properties": {
+    "case_id": {"type": "string", "pattern": "^(?!.*[\\r\\n])[a-z0-9][a-z0-9._-]{0,255}$"},
+    "stage": {"type": "string", "enum": ["S05-01"]},
+    "operation": {"type": "string", "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,127}$"},
+    "case_kind": {"type": "string", "enum": ["raw_json", "budget", "error_priority"]},
+    "raw_base64": {"type": "string", "contentEncoding": "base64"},
+    "measurement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "request_bytes": {"type": "integer", "minimum": 0},
+        "json_nodes": {"type": "integer", "minimum": 0},
+        "work_units": {"type": "integer", "minimum": 0},
+        "deadline_ms": {"type": "integer", "minimum": 0}
+      }
+    },
+    "predicate_ids": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^(?!.*[\\r\\n])[A-Z][A-Z0-9_]{0,127}$"},
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "expected": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["accepted", "error_code"],
+      "properties": {
+        "accepted": {"type": "boolean"},
+        "error_code": {"type": ["string", "null"]}
+      }
+    },
+    "properties": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,127}$"},
+      "uniqueItems": true
+    }
+  }
+}

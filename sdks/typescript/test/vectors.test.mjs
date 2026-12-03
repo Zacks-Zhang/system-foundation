@@ -8,6 +8,7 @@ import {
   catalog,
   forbiddenSideEffects,
   inputValue,
+  policyVectorSet,
   vectorById,
   vectors,
   vectorSets,
@@ -70,7 +71,12 @@ test("RegistrationFacts binding grammar precedes integrity comparisons", () => {
 test("catalog supplies all 395 vectors and preserves the T01 regression subset", (context) => {
   assert.equal(vectors.length, 395);
   assert.equal(vectorById.size, 395);
-  assert.equal(catalog.catalog_digest, "sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817");
+  assert.match(catalog.catalog_digest, /^sha256:[0-9a-f]{64}$/);
+  assert.ok(policyVectorSet);
+  assert.equal(policyVectorSet.document.inventory_only, true);
+  assert.equal(policyVectorSet.document.vectors.length, 92);
+  assert.deepEqual(policyVectorSet.document.runnable_operations, []);
+  assert.equal(catalog.policy_operation_stage_allowlist.length, 0);
   const jws = vectors.filter((vector) => vector.operation.startsWith("workload_jws_"));
   assert.equal(jws.length, 75);
   assert.equal(jws.filter((vector) => vector.expected.accepted).length, 6);

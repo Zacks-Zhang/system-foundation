@@ -56,7 +56,13 @@ S04 的语义边界是：
 - AsyncContextRecord 独立签名完整 actor、scope、原请求绑定、原 workload、原 deadline 与材料位置，不含派生 `scope_digest`、原始凭证或原 Envelope JWS。纯记录验证只校验签名、结构、原 workload 与记录自身绑定；restore/admission 必须强制 current actor。恢复时从 `authorization_scope` 重算摘要，按机械缩权、当前身份/注册状态和新 deadline 重新验证；session/delegation/assertion presence 必须双向一致，原 null 时 current 必须 null，原非 null 时 session/delegation 必须完整 canonical 对象相等，assertion reference 必须完整相等。伪造、篡改、跨 actor/operation/revision、单边 null 或过期 continuation 均拒绝。
 - Context Envelope 保留 schema NumericDate 上界；语言原生时间转换溢出统一返回 `invalid_request`，不得泄漏 `ValueError`/`RangeError` 或在失败前产生副作用。 Python 仅用模块私有 WeakKeyDictionary 按对象身份登记 verified 对象，registry 只存私有 canonical bytes；实例不保存 security snapshot，反射、替换公开字段或 re-copy 不能伪造 provenance；Replay/异步只从 registry 派生校验输入。
 
-当前 Wire source SHA-256 为 `sha256:8e69cad0a841c12e9a1047057b9ee6ab78d2b5679d0e7dd5bd816108b26d440a`，catalog identity 为 `sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817`，catalog 文件 SHA-256 为 `sha256:434fa7c6c841b3bd73b6356857b93f01611a544c1df4ccbea9ce08061c77c394`，OpenAPI SHA-256 为 `sha256:620335b3fa460c07eac29a35ab56695768d7965288051bee2eb59a730f3c16e9`，S04 向量文件 SHA-256 为 `sha256:d61626f6ab5212291c4dae327f64a1d1c53cb845dea67314c2258026d185fa24`。catalog 包含 47 个 schema、9 个向量文件和 1 个 OpenAPI，共 57 个制品；连同 catalog 文件共 58 个可复算文件。总向量 395 条（98 accepted / 297 rejected），其中历史六文件保持 337 条（82/255），S04 为 58 条（16/42）。Python wheel、sdist 与 npm tarball 的最终逐向量执行结果必须由同一 PR 的 conformance 证据给出，不能根据 Contract 计数推断。
+## S05-01 阶段化 Policy operation 契约
+
+S05-01 不迁移已发布数据，也不增加生产 callable。Wire 机器块一次声明最终 18 个 Policy operation，并生成 18 个闭合 request/result branch、Python/TypeScript 类型、operation inventory 与阶段 allowlist。当前 stage allowlist 为空；未来 operation 不得生成 stub、旧 alias 或固定错误 route。`policy_bundle_validate` 标记 removed-without-alias，由后续 `policy_bundle_self_validate` 与 `policy_bundle_provenance_validate` 替代。
+
+当前 catalog 扩展到 67 个 schema，并包含 10 个向量文件、78 个 artifacts。九份运行向量仍为 395 条（98 accepted / 297 rejected）；第十份 Policy 文件包含 92 条 inventory-only vectors（32/60）并明确 `runnable_operations=[]`。S05-01 test-only oracle 只执行 raw JSON、错误优先级和预算边界基础 case，不把未来语义计为 green。回退本阶段必须整体 revert；不得恢复旧宽 payload、alias 或把 inventory vectors 视为已实现。
+
+当前 Wire source SHA-256 为 `sha256:4f846e806f6246b18b5fb1252228d53192807fac27d3bcba92d002949c594967`，catalog identity 为 `sha256:e57b6733f2e2b4bd4d32031842854383632ccea2161c174da5622154900ec3fb`，catalog 文件 SHA-256 为 `sha256:eca70270f533c7b403be1c147a3340d722c1b741e0306ce34bc5d72cee2459e3`，OpenAPI SHA-256 为 `sha256:f5123d34dc73b440122efa3b31807d99b1ff88e6c00d00fb1ac931068640aff3`，Policy inventory SHA-256 为 `sha256:d7d661946444ffb0356916222058be4165d7bd14775ea2f4dabc46008f3b1ff3`。
 
 ## 线与执行语义
 

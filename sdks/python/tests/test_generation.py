@@ -63,8 +63,8 @@ def test_checked_in_generated_files_cover_complete_catalog(repository_root: Path
         if artifact["kind"] == "json-schema"
     }
     assert HISTORICAL <= generated_titles
-    assert len(generated["schemas"]) == 47
-    assert len(catalog_titles) == 47
+    assert len(generated["schemas"]) == 67
+    assert len(catalog_titles) == 67
     schema_titles = {
         json.loads((catalog_path.parent / artifact["path"]).read_bytes())["title"]
         for artifact in catalog["artifacts"]

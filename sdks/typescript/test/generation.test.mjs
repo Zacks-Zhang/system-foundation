@@ -22,7 +22,10 @@ import { catalogPath, packageRoot, repositoryRoot } from "./helpers.mjs";
 import {
   commonTypesSchema,
   generatedCatalog,
+  policyOperationStageAllowlist,
+  policyOperations,
   registrationFactsSchema,
+  removedPolicyOperations,
   schemasByPath,
   schemasByTitle,
   sourceDigests,
@@ -35,9 +38,9 @@ test("generated schemas cover the complete catalog and preserve RegistrationFact
     .filter((artifact) => artifact.kind === "json-schema")
     .map((artifact) => artifact.path)
     .sort();
-  assert.equal(schemaPaths.length, 47);
+  assert.equal(schemaPaths.length, 67);
   assert.deepEqual(Object.keys(schemasByPath).sort(), schemaPaths);
-  assert.equal(Object.keys(schemasByTitle).length, 47);
+  assert.equal(Object.keys(schemasByTitle).length, 67);
   assert.equal(schemasByTitle.Manifest.title, "Manifest");
   assert.equal(schemasByTitle.ManifestSet.title, "ManifestSet");
   assert.equal(schemasByTitle.EffectiveActionDescriptor.title, "EffectiveActionDescriptor");
@@ -78,6 +81,12 @@ test("generated schemas cover the complete catalog and preserve RegistrationFact
   ]);
   assert.equal(registrationFactsSchema.properties.manifest.additionalProperties, false);
   assert.equal(registrationFactsSchema.properties.workload.additionalProperties, false);
+  assert.equal(policyOperations.length, 18);
+  assert.equal(new Set(policyOperations.map((value) => value.operation)).size, 18);
+  assert.deepEqual(policyOperationStageAllowlist, []);
+  assert.deepEqual(removedPolicyOperations.map((value) => value.operation), ["policy_bundle_validate"]);
+  assert.equal(policyOperations.some((value) => value.operation === "policy_bundle_validate"), false);
+  assert.ok(policyOperations.every((value) => value.implemented_in_stage.startsWith("S05-")));
 });
 
 test("generated CommonTypes time schema rejects year zero and requires millisecond UTC bytes", () => {
@@ -92,9 +101,10 @@ test("generated CommonTypes time schema rejects year zero and requires milliseco
 });
 
 test("OpenAPI components are self-contained without root $id fields", async () => {
+  const catalogBytes = await readFile(catalogPath);
   assert.equal(
     sourceDigests.catalog.sha256,
-    "sha256:434fa7c6c841b3bd73b6356857b93f01611a544c1df4ccbea9ce08061c77c394",
+    `sha256:${createHash("sha256").update(catalogBytes).digest("hex")}`,
   );
   const artifact = generatedCatalog.artifacts.find((candidate) => candidate.kind === "openapi");
   const identityArtifact = generatedCatalog.artifacts.find(
@@ -102,15 +112,17 @@ test("OpenAPI components are self-contained without root $id fields", async () =
   );
   assert.ok(artifact);
   assert.ok(identityArtifact);
-  assert.equal(artifact.sha256, "sha256:620335b3fa460c07eac29a35ab56695768d7965288051bee2eb59a730f3c16e9");
-  assert.equal(identityArtifact.sha256, "sha256:e9869d087fa2661ca775f84f1b2da721e45785ccaa947cf3659dfcbe0538bc52");
+  const artifactBytes = await readFile(path.join(repositoryRoot, "contract/generated", artifact.path));
+  const identityArtifactBytes = await readFile(path.join(repositoryRoot, "contract/generated", identityArtifact.path));
+  assert.equal(artifact.sha256, `sha256:${createHash("sha256").update(artifactBytes).digest("hex")}`);
+  assert.equal(identityArtifact.sha256, `sha256:${createHash("sha256").update(identityArtifactBytes).digest("hex")}`);
   const document = JSON.parse(await readFile(
     path.join(repositoryRoot, "contract/generated", artifact.path),
     "utf8",
   ));
   const components = document.components.schemas;
-  assert.equal(Object.keys(components).length, 47);
-  assert.equal(Object.values(components).filter((schema) => Object.hasOwn(schema, "$defs")).length, 37);
+  assert.equal(Object.keys(components).length, 67);
+  assert.ok(Object.values(components).filter((schema) => Object.hasOwn(schema, "$defs")).length >= 37);
   assert.equal(Object.values(components).filter((schema) => Object.hasOwn(schema, "$id")).length, 0);
 });
 

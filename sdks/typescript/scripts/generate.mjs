@@ -22,6 +22,7 @@ const STRUCTURAL_KEYWORDS = new Set([
   "const",
   "else",
   "enum",
+  "exclusiveMinimum",
   "if",
   "items",
   "not",
@@ -354,6 +355,10 @@ function render(inputs) {
     "// Generated from the Foundation catalog and its referenced schemas. Do not edit.",
     `export const generatedCatalog = ${JSON.stringify(inputs.catalog, null, 2)} as const;`,
     `export const sourceDigests = ${JSON.stringify(sourceDigests, null, 2)} as const;`,
+    "export const policyOperations = generatedCatalog.policy_operation_inventory;",
+    "export const policyOperationStageAllowlist = generatedCatalog.policy_operation_stage_allowlist;",
+    "export const removedPolicyOperations = generatedCatalog.policy_operation_registry.removed_operations;",
+    "export type PolicyOperation = (typeof policyOperations)[number][\"operation\"];",
   ];
   for (const root of inputs.roots) {
     sections.push(`export const ${root.constant} = ${JSON.stringify(root.schema, null, 2)} as const;`);

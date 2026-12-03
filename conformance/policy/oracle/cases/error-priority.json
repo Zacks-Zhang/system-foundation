@@ -1,0 +1,199 @@
+{
+  "schema_version": "1.0.0",
+  "predicates": [
+    {
+      "applicability": "all public operations",
+      "error_code": "invalid_request",
+      "outcome_kind": "rejected",
+      "predicate_id": "RAW_JSON_DUPLICATES",
+      "rank": 1
+    },
+    {
+      "applicability": "all public operations",
+      "error_code": "invalid_request",
+      "outcome_kind": "rejected",
+      "predicate_id": "UNKNOWN_OPERATION",
+      "rank": 2
+    },
+    {
+      "applicability": "all public operations",
+      "error_code": "invalid_request",
+      "outcome_kind": "rejected",
+      "predicate_id": "REQUEST_SCHEMA",
+      "rank": 3
+    },
+    {
+      "applicability": "time-bearing operations",
+      "error_code": "invalid_request",
+      "outcome_kind": "rejected",
+      "predicate_id": "REQUIRED_TIME",
+      "rank": 4
+    },
+    {
+      "applicability": "all public operations",
+      "error_code": "invalid_request",
+      "outcome_kind": "rejected",
+      "predicate_id": "AGGREGATE_BUDGET",
+      "rank": 5
+    },
+    {
+      "applicability": "scope/source operations",
+      "error_code": "integrity_error",
+      "outcome_kind": "rejected",
+      "predicate_id": "CROSS_SCOPE_SOURCE",
+      "rank": 6
+    },
+    {
+      "applicability": "digest/proof operations",
+      "error_code": "integrity_error",
+      "outcome_kind": "rejected",
+      "predicate_id": "DIGEST_PREIMAGE",
+      "rank": 7
+    },
+    {
+      "applicability": "relation operations",
+      "error_code": "integrity_error",
+      "outcome_kind": "rejected",
+      "predicate_id": "OBJECT_RELATION",
+      "rank": 8
+    },
+    {
+      "applicability": "revision operations",
+      "error_code": "revision_conflict",
+      "outcome_kind": "rejected",
+      "predicate_id": "REVISION_MONOTONICITY",
+      "rank": 9
+    },
+    {
+      "applicability": "time-bearing operations",
+      "error_code": "snapshot_stale",
+      "outcome_kind": "rejected",
+      "predicate_id": "MATERIAL_TIME_WINDOW",
+      "rank": 10
+    },
+    {
+      "applicability": "authorization/delegation/decision",
+      "error_code": "forbidden",
+      "outcome_kind": "rejected",
+      "predicate_id": "AUTHORIZATION_WIDENING",
+      "rank": 11
+    },
+    {
+      "applicability": "policy_decision only",
+      "error_code": "DENY",
+      "outcome_kind": "accepted_decision",
+      "predicate_id": "RUNTIME_EVALUATION_ERROR",
+      "rank": 12
+    },
+    {
+      "applicability": "all non-decision public operations",
+      "error_code": "internal",
+      "outcome_kind": "rejected",
+      "predicate_id": "RUNTIME_INTERNAL_FAILURE",
+      "rank": 13
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "case.priority.invalid-over-all",
+      "stage": "S05-01",
+      "operation": "policy_bundle_provenance_validate",
+      "case_kind": "error_priority",
+      "predicate_ids": [
+        "REQUEST_SCHEMA",
+        "DIGEST_PREIMAGE"
+      ],
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "properties": [
+        "first_failure_wins"
+      ]
+    },
+    {
+      "case_id": "case.priority.integrity-over-stale",
+      "stage": "S05-01",
+      "operation": "policy_bundle_provenance_validate",
+      "case_kind": "error_priority",
+      "predicate_ids": [
+        "DIGEST_PREIMAGE",
+        "MATERIAL_TIME_WINDOW"
+      ],
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error"
+      },
+      "properties": [
+        "first_failure_wins"
+      ]
+    },
+    {
+      "case_id": "case.priority.scope-over-stale",
+      "stage": "S05-01",
+      "operation": "policy_bundle_provenance_validate",
+      "case_kind": "error_priority",
+      "predicate_ids": [
+        "CROSS_SCOPE_SOURCE",
+        "MATERIAL_TIME_WINDOW"
+      ],
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error"
+      },
+      "properties": [
+        "first_failure_wins"
+      ]
+    },
+    {
+      "case_id": "case.priority.stale-over-forbidden",
+      "stage": "S05-01",
+      "operation": "delegation_constraints_validate",
+      "case_kind": "error_priority",
+      "predicate_ids": [
+        "MATERIAL_TIME_WINDOW",
+        "AUTHORIZATION_WIDENING"
+      ],
+      "expected": {
+        "accepted": false,
+        "error_code": "snapshot_stale"
+      },
+      "properties": [
+        "first_failure_wins"
+      ]
+    },
+    {
+      "case_id": "case.runtime.forbidden-over-runtime",
+      "stage": "S05-01",
+      "operation": "policy_decision",
+      "case_kind": "error_priority",
+      "predicate_ids": [
+        "AUTHORIZATION_WIDENING",
+        "RUNTIME_EVALUATION_ERROR"
+      ],
+      "expected": {
+        "accepted": false,
+        "error_code": "forbidden"
+      },
+      "properties": [
+        "first_failure_wins"
+      ]
+    },
+    {
+      "case_id": "case.runtime.nondecision-internal",
+      "stage": "S05-01",
+      "operation": "policy_bundle_compile",
+      "case_kind": "error_priority",
+      "predicate_ids": [
+        "RUNTIME_INTERNAL_FAILURE"
+      ],
+      "expected": {
+        "accepted": false,
+        "error_code": "internal"
+      },
+      "properties": [
+        "first_failure_wins"
+      ]
+    }
+  ]
+}

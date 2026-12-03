@@ -176,7 +176,7 @@ def test_semantic_oracle_runner_executes_every_case_without_side_effects() -> No
         "side_effect_count": 0,
         "feature_catalog": {
             "contract_version": "1.0",
-            "sha256": "sha256:434fa7c6c841b3bd73b6356857b93f01611a544c1df4ccbea9ce08061c77c394",
+            "sha256": "sha256:eca70270f533c7b403be1c147a3340d722c1b741e0306ce34bc5d72cee2459e3",
             "supported_features": ["approval-grant-v1", "resource-instance-digest-v1"],
         },
     }

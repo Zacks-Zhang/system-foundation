@@ -1,13 +1,13 @@
-# Foundation Python SDK（Contract 1.0 S04 上下文绑定纵切）
+# Foundation Python SDK（Contract 1.0 S05-01 机器契约）
 
 本包提供 Python 3.12 的生成类型、JCS/摘要、Manifest/Resource/Action/URN、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation，以及 ContextEnvelope、AuthorizationScope、ActionInvocation、RequestBinding、Replay/Nonce 与 AsyncContextRecord 语义。当前不是完整 SDK GA，不包含真实 IdP/Fence/Core、生产 TrustBundle、持久 replay 或本地 PEP。
 
-当前冻结 S04 catalog 包含 47 份 JSON Schema、57 个 artifacts 和 395 条向量（98 accepted / 297 rejected），其中身份领域 64 条（14 accepted / 50 rejected），上下文领域 58 条（16 accepted / 42 rejected）。
+当前 catalog 包含 67 份 JSON Schema、78 个 artifacts、395 条运行向量（98 accepted / 297 rejected），并另有 92 条 inventory-only Policy vectors（32 accepted / 60 rejected）。
 
-- Catalog digest：`sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817`
-- Catalog file SHA-256：`434fa7c6c841b3bd73b6356857b93f01611a544c1df4ccbea9ce08061c77c394`
-- Identity vector SHA-256：`e9869d087fa2661ca775f84f1b2da721e45785ccaa947cf3659dfcbe0538bc52`
-- Context vector SHA-256：`d61626f6ab5212291c4dae327f64a1d1c53cb845dea67314c2258026d185fa24`
+- Catalog digest：`sha256:e57b6733f2e2b4bd4d32031842854383632ccea2161c174da5622154900ec3fb`
+- Catalog file SHA-256：`eca70270f533c7b403be1c147a3340d722c1b741e0306ce34bc5d72cee2459e3`
+- Identity vector SHA-256：`b4a9788582c00a802d207d005371f077e723b2fe58b6cd4f001b687e4a9f762d`
+- Context vector SHA-256：`058fdb81f624ce5b511034b995c849bc60f882c5eca167bdf139b56503091438`
 
 ## 安装与生成
 
@@ -21,7 +21,7 @@ uv run --project sdks/python --frozen foundation-sdk-generate \
   --catalog contract/generated/catalog.json --check
 ```
 
-线类型只能从上述 catalog 及其 digest 绑定的 47 份 JSON Schema 生成。生成器支持当前 Contract 使用的 `$ref`、`$defs`、`oneOf`、`anyOf`、`allOf`、nullable/type 数组、`Literal` 和有界 map；未知或无法准确表达的结构直接失败，不用 `Any` 掩盖。若独立 schema 与同一闭合内联结构生成相同 Python 类型名，生成器只复用完全一致的字段与必填集合，其它碰撞仍失败。不要手改 `src/foundation_sdk/_generated`，也不要在业务代码中另建线对象默认值。
+线类型只能从上述 catalog 及其 digest 绑定的 67 份 JSON Schema 生成。S05-01 生成 `PolicyOperationRequest`、`PolicyOperationResult` 的 18 个闭合分支，以及 `POLICY_OPERATIONS`、阶段 allowlist 和 removed-without-alias inventory。当前没有 `execute_policy_operation` 或其他 Policy callable export；92 条 Policy vectors 只作 inventory，不进入 `run_vector`。生成器仍以未知结构直接失败的方式处理 schema，不用 `Any` 掩盖。
 
 ## Manifest、Resource、Action 与 URN
 

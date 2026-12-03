@@ -119,6 +119,7 @@ REGISTRATION_SOURCE_ID = "vectors.registration-facts.v1"
 MANIFEST_SOURCE_ID = "vectors.manifest.v1"
 IDENTITY_SOURCE_ID = "vectors.identity-context.v1"
 CONTEXT_ENVELOPE_SOURCE_ID = "vectors.context-envelope.v1"
+POLICY_INVENTORY_SOURCE_ID = "vectors.policy.v1"
 HISTORICAL_SOURCE_IDS = {
     "vectors.compatibility.v1",
     "vectors.jcs.v1",
@@ -1654,6 +1655,20 @@ def _load_vectors(catalog_path: Path, artifact: dict[str, Any], catalog: dict[st
     vectors = document.get("vectors")
     if not isinstance(vectors, list) or not vectors or not all(isinstance(item, dict) for item in vectors):
         raise ComparisonError(f"{artifact['path']}: vectors must be a non-empty object array")
+    if document.get("inventory_only") is True:
+        if artifact["source_id"] != POLICY_INVENTORY_SOURCE_ID:
+            raise ComparisonError(f"unexpected inventory-only vector source: {artifact['source_id']}")
+        if len(vectors) != 92 or document.get("runnable_operations") != []:
+            raise ComparisonError("Policy inventory must contain 92 vectors and no runnable operations")
+        target_operations = {item["operation"] for item in catalog["policy_operation_inventory"]}
+        removed_operations = {
+            item["operation"] for item in catalog["policy_operation_registry"]["removed_operations"]
+        }
+        historical_operations = {item.get("operation") for item in vectors}
+        unknown = historical_operations - target_operations - removed_operations
+        if unknown:
+            raise ComparisonError(f"Policy inventory contains unknown operations: {sorted(unknown)}")
+        return vectors
     route = SOURCE_ROUTES.get(artifact["source_id"])
     if route is None:
         raise ComparisonError(f"unknown vector source route: {artifact['source_id']}")
@@ -1763,6 +1778,8 @@ def main() -> int:
     all_vectors = []
     domain_summaries = []
     for source_id, (artifact, vectors) in vector_documents.items():
+        if source_id == POLICY_INVENTORY_SOURCE_ID:
+            continue
         all_vectors.extend(vectors)
         route = SOURCE_ROUTES[source_id]
         vector_path = catalog_path.parent / artifact["path"]

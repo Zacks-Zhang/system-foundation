@@ -307,12 +307,12 @@ def test_identity_runtime_is_present_in_real_wheel_and_sdist(
         names = archive.namelist()
     assert "foundation_sdk/identity_context.py" in names
     assert "foundation_sdk/context_envelope.py" in names
-    assert sum(name.startswith("foundation_sdk/_generated/schemas/") for name in names) == 47
+    assert sum(name.startswith("foundation_sdk/_generated/schemas/") for name in names) == 67
     with tarfile.open(sdist) as archive:
         names = archive.getnames()
     assert sum(name.endswith("/src/foundation_sdk/identity_context.py") for name in names) == 1
     assert sum(name.endswith("/src/foundation_sdk/context_envelope.py") for name in names) == 1
-    assert sum("/src/foundation_sdk/_generated/schemas/" in name for name in names) == 47
+    assert sum("/src/foundation_sdk/_generated/schemas/" in name for name in names) == 67
 
 
 def test_actor_assertion_signs_then_derives_reference_and_full_context() -> None:

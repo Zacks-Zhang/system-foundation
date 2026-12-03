@@ -1,0 +1,177 @@
+{
+  "schema_version": "1.0.0",
+  "profile_id": "S05_OPERATION_BUDGET_V1",
+  "profile": {
+    "exceed_error": "invalid_request",
+    "limits": {
+      "deadline_ms": 50,
+      "json_nodes": 8192,
+      "request_bytes": 1048576,
+      "work_units": 8000
+    },
+    "predicate_id": "AGGREGATE_BUDGET",
+    "work_units_formula": "json_nodes + policy_expr_nodes + 2*rule_count + 2*effective_action_count + relation_edge_count"
+  },
+  "cases": [
+    {
+      "case_id": "case.budget.request-bytes.at-limit",
+      "stage": "S05-01",
+      "operation": "policy_bundle_provenance_validate",
+      "case_kind": "budget",
+      "measurement": {
+        "request_bytes": 1048576,
+        "json_nodes": 0,
+        "work_units": 0,
+        "deadline_ms": 0
+      },
+      "expected": {
+        "accepted": true,
+        "error_code": null
+      },
+      "properties": [
+        "aggregate_budget",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.budget.request-bytes.plus-one",
+      "stage": "S05-01",
+      "operation": "policy_bundle_provenance_validate",
+      "case_kind": "budget",
+      "measurement": {
+        "request_bytes": 1048577,
+        "json_nodes": 0,
+        "work_units": 0,
+        "deadline_ms": 0
+      },
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "properties": [
+        "aggregate_budget",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.budget.json-nodes.at-limit",
+      "stage": "S05-01",
+      "operation": "policy_bundle_provenance_validate",
+      "case_kind": "budget",
+      "measurement": {
+        "request_bytes": 0,
+        "json_nodes": 8192,
+        "work_units": 0,
+        "deadline_ms": 0
+      },
+      "expected": {
+        "accepted": true,
+        "error_code": null
+      },
+      "properties": [
+        "aggregate_budget",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.budget.json-nodes.plus-one",
+      "stage": "S05-01",
+      "operation": "policy_bundle_provenance_validate",
+      "case_kind": "budget",
+      "measurement": {
+        "request_bytes": 0,
+        "json_nodes": 8193,
+        "work_units": 0,
+        "deadline_ms": 0
+      },
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "properties": [
+        "aggregate_budget",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.budget.work-units.at-limit",
+      "stage": "S05-01",
+      "operation": "policy_bundle_provenance_validate",
+      "case_kind": "budget",
+      "measurement": {
+        "request_bytes": 0,
+        "json_nodes": 0,
+        "work_units": 8000,
+        "deadline_ms": 0
+      },
+      "expected": {
+        "accepted": true,
+        "error_code": null
+      },
+      "properties": [
+        "aggregate_budget",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.budget.work-units.plus-one",
+      "stage": "S05-01",
+      "operation": "policy_bundle_provenance_validate",
+      "case_kind": "budget",
+      "measurement": {
+        "request_bytes": 0,
+        "json_nodes": 0,
+        "work_units": 8001,
+        "deadline_ms": 0
+      },
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "properties": [
+        "aggregate_budget",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.budget.deadline-ms.at-limit",
+      "stage": "S05-01",
+      "operation": "policy_bundle_provenance_validate",
+      "case_kind": "budget",
+      "measurement": {
+        "request_bytes": 0,
+        "json_nodes": 0,
+        "work_units": 0,
+        "deadline_ms": 50
+      },
+      "expected": {
+        "accepted": true,
+        "error_code": null
+      },
+      "properties": [
+        "aggregate_budget",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.budget.deadline-ms.plus-one",
+      "stage": "S05-01",
+      "operation": "policy_bundle_provenance_validate",
+      "case_kind": "budget",
+      "measurement": {
+        "request_bytes": 0,
+        "json_nodes": 0,
+        "work_units": 0,
+        "deadline_ms": 51
+      },
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "properties": [
+        "aggregate_budget",
+        "zero_side_effects"
+      ]
+    }
+  ]
+}

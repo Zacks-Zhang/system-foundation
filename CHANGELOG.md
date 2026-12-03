@@ -4,6 +4,8 @@
 
 ### 新增
 
+- 新增 S05-01 阶段化 Policy 契约权威：Wire `PolicyOperationRegistry` 一次声明最终 18 个 operation，generator 派生 18 个闭合 request/result branch、Python/TypeScript 类型、operation inventory 与阶段 allowlist。Catalog 扩展至 67 个 schema；S05-01 callable/public router allowlist 为空，不生成 stub、alias 或兼容入口。
+- 冻结 92 条 Policy vectors 为 inventory-only 历史回归（32 accepted / 60 rejected），`policy_bundle_validate` 标记 removed-without-alias，并建立独立 test-only oracle skeleton、全局预算/错误优先级定义和 raw-byte 基础负例。Policy 后续语义、真实服务与副作用保持 UNCOVERED。
 - 导入 Foundation 平台、SDK、Wire Contract 和总体索引四份设计文档。
 - 建立 catalog 契约生成链，输出 47 份 closed schema、含 Manifest/Workload Registration 四条实际路径的局部 OpenAPI 和九份语言无关向量。
 - 增加 Python 3.12 和 Node.js 的 Descriptor/Context JWS 契约消费者，支持签名、验签、JCS/digest、RegistrationFacts 和 Problem 公共 API 及可执行示例。

@@ -2,7 +2,7 @@
 
 system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权、日志与审计，以及业务模块强制接入使用的 Foundation SDK。Foundation 不承载知识库、模型、Agent 等具体业务概念。
 
-> 当前交付为 S04/OP305 的 Context Envelope、AuthorizationScope、ResourceFacts/ActionInvocation、RequestBinding、Replay/Nonce 与 AsyncContextRecord 局部绿色纵切，并保留 S03 Principal/Execution/ActorAssertion/Delegation、S02 Manifest/Resource/Action/URN 与 T01 RegistrationFacts 回归：包含机器可读契约、Python/TypeScript 公共消费者、可执行示例和跨语言制品验证。仓库仍无可部署的 Foundation Core、真实 IdP/RegistrationFacts 服务，也未实现生产 TrustBundle/bootstrap、持久 Replay/Nonce 和完整 Foundation SDK。
+> 当前交付为 S05-01 的 Policy operation 机器契约与阶段化 registry。本片冻结 67 个 schema、18 个未来 operation、92 条 inventory-only Policy vectors 和 test-only oracle skeleton，同时保留 S02–S04 公共行为。S05-01 的 callable/public router allowlist 为空；Policy 语义、真实 Foundation Core、生产 TrustBundle/bootstrap、持久 Replay/Nonce 和完整 SDK 仍为 UNCOVERED。
 
 ## 当前内容
 
@@ -10,15 +10,15 @@ system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权�
 - [Foundation 平台设计](docs/design/foundation/platform-design.md)：身份组织、策略、审批、审计观测、Portal、存储与部署。
 - [Foundation SDK 设计](docs/design/foundation/sdk-design.md)：Python、TypeScript Node/Web 的公共 API、运行时和发布契约。
 - [Wire Contract 与兼容性](docs/design/foundation/wire-contract.md)：跨进程、跨语言的 schema、签名、摘要、事件、错误和兼容规则。
-- [契约工具](contract/README.md)：从 Wire 机器块生成 catalog、47 份 closed schema、局部 OpenAPI 和九份向量，并提供 JCS/digest、RegistrationFacts、Manifest、Principal/Execution/ActorAssertion/Delegation、Context/Scope/RequestBinding、Replay/Nonce、AsyncContextRecord、Descriptor JWS、兼容性和 Problem 校验。
+- [契约工具](contract/README.md)：从 Wire 机器块生成 catalog、67 份 closed schema、10 份向量和局部 OpenAPI，并提供 S05 Policy operation inventory、JCS/digest、RegistrationFacts、Manifest、身份、Context 和 Problem 校验。
 - [Python SDK](sdks/python/README.md)：Python 3.12 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力。
 - [TypeScript SDK](sdks/typescript/README.md)：Node.js 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力；当前不包含 Web 运行时。
 - [L0 conformance](conformance/README.md)：按 catalog source/operation 路由，比较 Python、TypeScript 与 source expected 三方结果，并验证 wheel、sdist 和 npm tarball 的内容及隔离安装。
-- [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts、S02、S03 与 S04 初始全集补齐、无数据迁移的前提和未覆盖边界。
+- [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts、S02–S04 与 S05-01 机器契约、无数据迁移的前提和未覆盖边界。
 
-当前 Wire source SHA-256 为 `sha256:8e69cad0a841c12e9a1047057b9ee6ab78d2b5679d0e7dd5bd816108b26d440a`，catalog identity 为 `sha256:e980ec05bfbfab772427905608935c0d7aa03f7c2ace334398e85fc5b4e29817`，catalog 文件 SHA-256 为 `sha256:434fa7c6c841b3bd73b6356857b93f01611a544c1df4ccbea9ce08061c77c394`，OpenAPI SHA-256 为 `sha256:620335b3fa460c07eac29a35ab56695768d7965288051bee2eb59a730f3c16e9`，S04 向量文件 SHA-256 为 `sha256:d61626f6ab5212291c4dae327f64a1d1c53cb845dea67314c2258026d185fa24`。
+当前 Wire source SHA-256 为 `sha256:4f846e806f6246b18b5fb1252228d53192807fac27d3bcba92d002949c594967`，catalog identity 为 `sha256:e57b6733f2e2b4bd4d32031842854383632ccea2161c174da5622154900ec3fb`，catalog 文件 SHA-256 为 `sha256:eca70270f533c7b403be1c147a3340d722c1b741e0306ce34bc5d72cee2459e3`，OpenAPI SHA-256 为 `sha256:f5123d34dc73b440122efa3b31807d99b1ff88e6c00d00fb1ac931068640aff3`，Policy inventory 向量 SHA-256 为 `sha256:d7d661946444ffb0356916222058be4165d7bd14775ea2f4dabc46008f3b1ff3`。
 
-按当前机器源复算，九份向量合计 395 条，包含 98 accepted 和 297 rejected。历史六文件保持 337 条（82/255）；S02 Manifest/Resource/Action/URN 为 103 条（27/76）；S03 身份上下文为 64 条（14/50）；S04 调用绑定为 58 条（16/42）。S04 新增 `ContextEnvelope`、`AuthorizationScope`、`ResourceFacts`、`ActionInvocation`、`RequestBinding`、`SemanticHeaders`、`HTTPBody`、`ReplayRecord`、`NonceRecord` 与 `AsyncContextRecord`，复用 S03 `FieldProjection`。ActionInvocation 只接受由验签 Envelope 或受信派生器生成的不透明 `VerifiedAuthorizationScope` provenance seal，普通对象、裸 dict 和自报摘要都拒绝；Async 区分纯记录验证与强制 current actor 的 restore/admission，session/delegation/assertion presence 必须双向一致，非 null 的 session/delegation 必须完整 canonical 相等。凭证扫描按结构路径豁免，只有明确的 `authorization_scope` 与 `token_id_digest` 结构位置可通过，任意 extension 或同名 semantic header 不获得豁免；凭证键仍跨 camel/kebab/snake 识别；HTTPBody 的 raw bytes 只作为私有同调用状态，content type 限 1..256 字符，线对象和诊断不出现 raw；Python 仅用模块私有 WeakKeyDictionary 按对象身份保存 verified registry，registry 中只存私有 bytes；VerifiedContext/VerifiedAuthorizationScope 实例不保存 security snapshot，反射、替换公开字段或 re-copy 都不能伪造 provenance；NumericDate schema 上界内但语言时间转换溢出的输入统一为 `invalid_request`。同一 audience 的多 tenant/caller mapping 仍属未实现的注册事实源，保持 UNCOVERED；audience 本身不决定 tenant。Replay owner 固定为 `(iss,aud,jti)`，Nonce owner 固定为 `(purpose,nonce)`，`LOCAL_READ` 必须消费 jti；`InMemoryReplayStore`/`InMemoryNonceStore` 只是本片 test adapter，不证明持久、跨实例或重启防重放。
+按当前机器源复算，可运行向量仍为九份合计 395 条（98 accepted / 297 rejected）；另有一份 92 条 Policy inventory-only 文件（32 accepted / 60 rejected），不计作 callable 实现。S05-01 只冻结 67 个 schema 和 18-operation registry，不实现或暴露任何 Policy 操作。全部 Policy 语义、真实 Policy 服务、持久存储、业务 SQL、网络与副作用仍为 UNCOVERED。
 
 S03 继续覆盖稳定 `principal_digest`、完整 `execution_context_digest`、ActorAssertion 验签后 reference 单向合成、ExternalSubject 与 DelegationGrant root→leaf 结构衰减；session、delegation 和角色变化不能改变 principal，issuer、实际 key thumbprint、assertion digest/reference 错绑和委托扩权、断链均拒绝。S02 继续固定 Manifest namespace/event/风险/审批边界，T01 继续固定 Manifest 四态与只有双方 ACTIVE 可执行。以上范围只证明当前契约、双语言公共消费者和三个隔离安装制品的 L0 行为，不构成真实服务、生产互操作或准入证明。
 
@@ -71,7 +71,7 @@ uv run --project contract --frozen pytest contract/tests
 
 Wire Markdown 机器块是唯一机器输入；`contract/generated` 和 Wire 中标记包围的生成片段均由生成器维护。`--check` 检测 source/artifact drift、漏文件和手改，不写回。Workload 与 RegistrationFacts canonical bytes/digest、四态读取和仅 ACTIVE 执行、RFC 8785、重复键、domain separator、版本/feature、S04 scope/request/async/replay/nonce 和 Problem 的正负语义测试均由该项目执行，`scripts/check_docs.py` 不再维护另一套近似实现。
 
-局部 OpenAPI 包含 47 个本片与历史 components，以及 Manifest 提交/读取和 Workload Registration 的四条实际路径。全部 components 通过标准 Draft 2020-12 metaschema 校验，且均不保留 `$id`；含非空 fragment 的 `$id` 或非法 component schema 会由 conformance 拒绝。Context Envelope 等 S04 对象只有语言中立 schema 和 SDK 本地校验，没有生产 HTTP/MCP/WebSocket 路径；第 10 章其余 API、真实服务以及 Policy/Trust/Fence 组件仍未实现，不能当作完整 Foundation API。
+局部 OpenAPI 包含 67 个共享 components，以及 Manifest 提交/读取和 Workload Registration 的四条实际路径。S05 Policy request/result 只以闭合 types 存在，不增加 Policy 路径或 runtime。全部 components 通过 Draft 2020-12 与 OpenAPI 校验；Context、Policy、Trust 和 Fence 的生产 HTTP/MCP/WebSocket 行为仍为 UNCOVERED。
 
 ## Python SDK 验证与构建
 
