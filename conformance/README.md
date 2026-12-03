@@ -73,7 +73,7 @@ export FC04A_TS_TARBALL=/path/foundation-sdk-core-0.1.0.tgz
 
 ## Catalog、schema 与路由
 
-当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:e57b6733f2e2b4bd4d32031842854383632ccea2161c174da5622154900ec3fb`、catalog 文件 SHA-256 `sha256:eca70270f533c7b403be1c147a3340d722c1b741e0306ce34bc5d72cee2459e3`、Wire SHA-256 `sha256:4f846e806f6246b18b5fb1252228d53192807fac27d3bcba92d002949c594967`、OpenAPI SHA-256 `sha256:f5123d34dc73b440122efa3b31807d99b1ff88e6c00d00fb1ac931068640aff3`。Catalog 包含 67 个 JSON Schema、10 个向量文件和 1 个 OpenAPI，共 78 个制品；67 个 schema 均有唯一 title，其中 63 个是顶层 object。
+当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:cb83f40abd6c359c359b16b44f4fd34c90d42e3a133dd5d1c3bb0a8955d15128`、catalog 文件 SHA-256 `sha256:5967ef301cf4a3a2840874d092202ecd31191a8c9fc66eeb031d061846a3d459`、Wire SHA-256 `sha256:9f9581cbc167fb90e656b2d9835603f9b402fa86d0fd5b3e5ef1845c1c385546`、OpenAPI SHA-256 `sha256:5482d645cbe2d135283335722da1893a66c3b587ab24465f8c2f68982447a7bc`。Catalog 包含 67 个 JSON Schema、10 个向量文件和 1 个 OpenAPI，共 78 个制品；67 个 schema 均有唯一 title，其中 63 个是顶层 object。
 
 Runner 会独立校验：
 
@@ -109,7 +109,7 @@ Runner 会独立校验：
 | S04 ContextEnvelope/Scope/Invocation/RequestBinding/Replay-Nonce/Async | 58 | 16 | 42 |
 | S05-01 Policy inventory-only | 92 | 32 | 60 |
 
-S05-01 inventory 不计入上述 395 条运行向量。`run-policy-oracle.sh --stage S05-01` 只执行 raw JSON、错误优先级和预算边界共 20 个基础 case；`implemented_operation_count` 与 callable allowlist 必须同时为空。
+S05-01 inventory 不计入上述 395 条运行向量。92 条 inventory 实际覆盖 16 个 unique operations；runner 从 vectors 推导并精确校验该计数，manifest 手改成任意其它值必须失败。`run-policy-oracle.sh --stage S05-01` 只执行 raw JSON、错误优先级和预算边界共 20 个基础 case；`implemented_operation_count` 与 callable allowlist 必须同时为空。
 
 历史回归继续覆盖 JCS、兼容性、Problem、RegistrationFacts 和 Descriptor JWS。S02 保留 Manifest、effective category、审批提升、URN/namespace 和 submission 行为；S03 保留 UTC 毫秒、registered crit/base64、四种 RegistrationFacts 状态、identity trust 三元事实、逐 proof workload 绑定、Principal/Execution/ActorContext、ActorAssertion、ExternalSubject、FieldProjection 与 Delegation 的既有验证。`registration_revision` 首值、并发和恢复分配规则仍未选择。
 

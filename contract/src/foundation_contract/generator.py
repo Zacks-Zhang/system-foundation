@@ -1294,6 +1294,7 @@ def _parse_policy_registry(source_id: str, payload: dict[str, Any]) -> PolicyOpe
     if not isinstance(error_precedence, list) or len(error_precedence) != 13:
         _fail("policy error precedence must contain exactly 13 predicates")
     predicate_errors: dict[str, str] = {}
+    global_predicate_order: list[str] = []
     for rank, item in enumerate(error_precedence, start=1):
         if not isinstance(item, dict):
             _fail("policy error precedence entries must be objects")
@@ -1301,13 +1302,23 @@ def _parse_policy_registry(source_id: str, payload: dict[str, Any]) -> PolicyOpe
         if item["rank"] != rank or item["predicate_id"] in predicate_errors:
             _fail("policy error precedence ranks must be contiguous and predicate IDs unique")
         predicate_errors[item["predicate_id"]] = item["error_code"]
+        global_predicate_order.append(item["predicate_id"])
     for operation in operations:
-        unknown = set(operation["predicate_ids"]) - set(predicate_errors)
+        operation_predicates = operation["predicate_ids"]
+        unknown = set(operation_predicates) - set(predicate_errors)
         if unknown:
             _fail(f"operation {operation['operation']} references unknown predicates: {sorted(unknown)}")
+        expected_order = [
+            predicate for predicate in global_predicate_order if predicate in set(operation_predicates)
+        ]
+        if operation_predicates != expected_order:
+            _fail(
+                f"operation {operation['operation']} predicate_ids must be a strictly ordered "
+                "subsequence of global error_precedence"
+            )
         mapped_errors = {
             predicate_errors[predicate]
-            for predicate in operation["predicate_ids"]
+            for predicate in operation_predicates
             if predicate_errors[predicate] != "DENY"
         }
         accepted_errors = set(operation["allowed_error_codes"])

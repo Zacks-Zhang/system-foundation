@@ -20,6 +20,7 @@
 
 ### 修复
 
+- 修正 S05-01 定向复审 F-02..F-05：operation predicates 必须是 global error precedence 的严格有序子序列；Contract/Python raw parser 在解析阶段拒绝超过 RFC 8785 safe integer 的整数；Policy inventory manifest 的 16-operation 计数改为从 92 条 vectors 推导校验；TypeScript OpenAPI `$defs` component 回归恢复为精确 57。
 - 三端签名前拒绝公私钥成员不一致的 Ed25519 JWK，并拒绝返回超过 16384 ASCII 上限的 Compact JWS；新增两条语言中立负例和合法边界回归。
 - 按未冻结 Contract 1.0 初始全集补齐 RegistrationFacts Manifest `DISABLED`：四态均可读取，只有 Manifest/workload 双方 ACTIVE 可执行，workload 三态不变；保持 `min_reader_minor=0`，不新增 feature/minor、状态映射或既有数据迁移。新增 25 条语言中立向量覆盖闭合结构、exact digest、跨对象绑定、错误分类和拒绝无副作用。
 - 新增 S02 Manifest/Resource/Action/URN 绿色纵切：闭合 Manifest、Resource、Action、API、Hook、Microfrontend、Event、Usage、URN/namespace 及嵌套对象；Python/TypeScript 实现 declared/effective category、审批提升、ManifestSet、submission、Approval operation/payload 双 digest 和 domain-separated canonical bytes/digest。新增 103 条向量（27 accepted / 76 rejected），历史六文件保持 170 条（41/129）。

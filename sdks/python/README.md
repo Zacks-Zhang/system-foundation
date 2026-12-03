@@ -4,10 +4,10 @@
 
 当前 catalog 包含 67 份 JSON Schema、78 个 artifacts、395 条运行向量（98 accepted / 297 rejected），并另有 92 条 inventory-only Policy vectors（32 accepted / 60 rejected）。
 
-- Catalog digest：`sha256:e57b6733f2e2b4bd4d32031842854383632ccea2161c174da5622154900ec3fb`
-- Catalog file SHA-256：`eca70270f533c7b403be1c147a3340d722c1b741e0306ce34bc5d72cee2459e3`
-- Identity vector SHA-256：`b4a9788582c00a802d207d005371f077e723b2fe58b6cd4f001b687e4a9f762d`
-- Context vector SHA-256：`058fdb81f624ce5b511034b995c849bc60f882c5eca167bdf139b56503091438`
+- Catalog digest：`sha256:cb83f40abd6c359c359b16b44f4fd34c90d42e3a133dd5d1c3bb0a8955d15128`
+- Catalog file SHA-256：`5967ef301cf4a3a2840874d092202ecd31191a8c9fc66eeb031d061846a3d459`
+- Identity vector SHA-256：`3773559c6b5264939aafc603fea1bca31e7fc220df4945ea495cd49c5e0ae8c8`
+- Context vector SHA-256：`3ad92ba4074e55479f62a4c3b21ecd2f7663ee02e989faddd96b3623886582dd`
 
 ## 安装与生成
 
@@ -22,6 +22,8 @@ uv run --project sdks/python --frozen foundation-sdk-generate \
 ```
 
 线类型只能从上述 catalog 及其 digest 绑定的 67 份 JSON Schema 生成。S05-01 生成 `PolicyOperationRequest`、`PolicyOperationResult` 的 18 个闭合分支，以及 `POLICY_OPERATIONS`、阶段 allowlist 和 removed-without-alias inventory。当前没有 `execute_policy_operation` 或其他 Policy callable export；92 条 Policy vectors 只作 inventory，不进入 `run_vector`。生成器仍以未知结构直接失败的方式处理 schema，不用 `Any` 掩盖。
+
+`foundation_sdk.contract.parse_json` 与 Contract owner 使用同一 raw JSON 前置边界：重复键、非法 UTF-8/Unicode、NaN/Infinity 和绝对值超过 RFC 8785 safe integer `9007199254740991` 的整数直接返回 `invalid_request`，不等待后续 schema 或 canonicalization。
 
 ## Manifest、Resource、Action 与 URN
 

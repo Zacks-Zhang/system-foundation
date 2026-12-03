@@ -60,9 +60,11 @@ S04 的语义边界是：
 
 S05-01 不迁移已发布数据，也不增加生产 callable。Wire 机器块一次声明最终 18 个 Policy operation，并生成 18 个闭合 request/result branch、Python/TypeScript 类型、operation inventory 与阶段 allowlist。当前 stage allowlist 为空；未来 operation 不得生成 stub、旧 alias 或固定错误 route。`policy_bundle_validate` 标记 removed-without-alias，由后续 `policy_bundle_self_validate` 与 `policy_bundle_provenance_validate` 替代。
 
+Operation predicate IDs 必须遵循 global error precedence；Python raw parser 在解析阶段拒绝超出 RFC 8785 safe integer 的整数。这些是未发布 Contract 1.0 候选的机读一致性修正，不改变 reader minor、feature 或既有运行向量。
+
 当前 catalog 扩展到 67 个 schema，并包含 10 个向量文件、78 个 artifacts。九份运行向量仍为 395 条（98 accepted / 297 rejected）；第十份 Policy 文件包含 92 条 inventory-only vectors（32/60）并明确 `runnable_operations=[]`。S05-01 test-only oracle 只执行 raw JSON、错误优先级和预算边界基础 case，不把未来语义计为 green。回退本阶段必须整体 revert；不得恢复旧宽 payload、alias 或把 inventory vectors 视为已实现。
 
-当前 Wire source SHA-256 为 `sha256:4f846e806f6246b18b5fb1252228d53192807fac27d3bcba92d002949c594967`，catalog identity 为 `sha256:e57b6733f2e2b4bd4d32031842854383632ccea2161c174da5622154900ec3fb`，catalog 文件 SHA-256 为 `sha256:eca70270f533c7b403be1c147a3340d722c1b741e0306ce34bc5d72cee2459e3`，OpenAPI SHA-256 为 `sha256:f5123d34dc73b440122efa3b31807d99b1ff88e6c00d00fb1ac931068640aff3`，Policy inventory SHA-256 为 `sha256:d7d661946444ffb0356916222058be4165d7bd14775ea2f4dabc46008f3b1ff3`。
+当前 Wire source SHA-256 为 `sha256:9f9581cbc167fb90e656b2d9835603f9b402fa86d0fd5b3e5ef1845c1c385546`，catalog identity 为 `sha256:cb83f40abd6c359c359b16b44f4fd34c90d42e3a133dd5d1c3bb0a8955d15128`，catalog 文件 SHA-256 为 `sha256:5967ef301cf4a3a2840874d092202ecd31191a8c9fc66eeb031d061846a3d459`，OpenAPI SHA-256 为 `sha256:5482d645cbe2d135283335722da1893a66c3b587ab24465f8c2f68982447a7bc`，Policy inventory SHA-256 为 `sha256:8d1fbaa989488671a649f8c12b9c6a47ef4dc47c8b9e1972559d93634af88f0f`。
 
 ## 线与执行语义
 

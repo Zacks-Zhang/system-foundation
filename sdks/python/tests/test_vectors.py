@@ -17,6 +17,17 @@ from foundation_sdk import (
     validate_registration_facts,
 )
 from foundation_sdk.conformance_probe import run_vector
+from foundation_sdk.contract import parse_json
+
+
+def test_raw_json_parser_rejects_integers_outside_rfc8785_safe_range() -> None:
+    assert parse_json(b'{"max":9007199254740991,"min":-9007199254740991}') == {
+        "max": 9007199254740991,
+        "min": -9007199254740991,
+    }
+    for raw in (b'{"value":9007199254740992}', b'{"value":-9007199254740992}'):
+        with pytest.raises(ContractError, match="safe integer range"):
+            parse_json(raw)
 
 
 def _registration_probe(repository_root: Path):

@@ -71,6 +71,8 @@ bash conformance/check-isolation.sh
 
 上述命令对应 CI 的 docs、contract、Python、TypeScript 和 conformance 五类检查。当前 catalog 应有 67 个 schema、10 个向量文件和 78 个 artifact（连同 catalog 共 79 个生成文件）；其中九份运行向量保持 395 条（98 accepted / 297 rejected），Policy inventory 另为 92 条（32/60）且 `runnable_operations=[]`。S05-01 的 18-operation registry 只冻结类型和阶段，callable/public allowlist 必须为空。提交 PR 前必须本地执行完整命令并记录退出码；PR 上必须核对五类真实 check 全部成功。S05-01 不证明任何 Policy 语义、真实服务、持久存储、网络副作用或 GA。
 
+Policy raw parser 必须在解析阶段拒绝超出 RFC 8785 safe integer 的整数；registry 的 operation predicates 必须保持 global error precedence 的严格有序子序列。inventory manifest 的 16-operation 计数由 92 条 vectors 推导校验，不允许手填漂移。
+
 ## 提交变更
 
 1. 从最新的 `main` 创建短生命周期分支，使用 `feat/...`、`fix/...`、`docs/...` 等可读名称。

@@ -882,6 +882,8 @@ S04 当前局部 L0 支持面是：使用注入 trust view 验证 ContextEnvelop
 
 S05-01 的 SDK 支持面是生成契约，不是 Policy runtime。Contract、Python 和 TypeScript generator 从同一 Wire `PolicyOperationRegistry` 生成 18 个 request/result discriminated branches、线类型、operation inventory 与阶段 allowlist。S05-01 的 stage allowlist 为空，因此三个包不得导出 `execute_policy_operation`、`executePolicyOperation`、stub、固定错误 route、旧 `policy_bundle_validate` 或 decoded-object 宽入口。后续阶段只在实际 `implemented_in_stage` 到达时增加 raw-byte dispatcher；生成类型、callable set、dispatcher set 与 runnable case set 必须保持一致。
 
+所有 raw-byte parser 必须在 schema 之前拒绝重复成员、非法 UTF-8/Unicode、非有限数值和超出 RFC 8785 safe integer 的整数。operation registry 的 predicate 列表只能按其项在 global `error_precedence` 中的 rank 排序；不得由各实现临时重排。
+
 | 类别 | 待实测内容 | 目标/通过条件 | 失败判据 |
 |---|---|---|---|
 | 本地性能 | Python/TypeScript 纯同步 PEP 附加 p99、策略/DataScope 复杂度、内存上界 | 参考平台初始目标 p99≤5ms，按语言和策略形状分别报告；无正缓存时内存稳定 | 平均值代替 p99；测试含业务查询/外部副作用；连续负载内存无界 |

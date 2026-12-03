@@ -122,7 +122,7 @@ test("OpenAPI components are self-contained without root $id fields", async () =
   ));
   const components = document.components.schemas;
   assert.equal(Object.keys(components).length, 67);
-  assert.ok(Object.values(components).filter((schema) => Object.hasOwn(schema, "$defs")).length >= 37);
+  assert.equal(Object.values(components).filter((schema) => Object.hasOwn(schema, "$defs")).length, 57);
   assert.equal(Object.values(components).filter((schema) => Object.hasOwn(schema, "$id")).length, 0);
 });
 

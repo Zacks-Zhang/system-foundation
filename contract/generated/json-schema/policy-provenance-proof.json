@@ -302,7 +302,7 @@
   ],
   "title": "PolicyProvenanceProof",
   "type": "object",
-  "x-catalog-digest": "sha256:e57b6733f2e2b4bd4d32031842854383632ccea2161c174da5622154900ec3fb",
+  "x-catalog-digest": "sha256:cb83f40abd6c359c359b16b44f4fd34c90d42e3a133dd5d1c3bb0a8955d15128",
   "x-contract-version": "1.0",
   "x-source-id": "schema.policy-provenance-proof.v1"
 }

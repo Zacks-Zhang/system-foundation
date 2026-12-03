@@ -77,11 +77,13 @@ def _assert_outcome(
         )
 
 
-def run(stage: str) -> dict[str, Any]:
+def run(
+    stage: str, *, manifest_override: dict[str, Any] | None = None
+) -> dict[str, Any]:
     if stage != "S05-01":
         raise OracleError(f"stage runner semantics are not implemented for {stage}")
     catalog = _load(REPOSITORY / "contract/generated/catalog.json")
-    manifest = _load(ORACLE_ROOT / "case-manifest.json")
+    manifest = manifest_override or _load(ORACLE_ROOT / "case-manifest.json")
     schema = _load(ORACLE_ROOT / "case.schema.json")
     Draft202012Validator.check_schema(schema)
 
@@ -137,6 +139,20 @@ def run(stage: str) -> dict[str, Any]:
     if unknown_historical:
         raise OracleError(
             f"Policy inventory contains unknown operations: {sorted(unknown_historical)}"
+        )
+    inventory_entries = manifest.get("inventory_only")
+    if not isinstance(inventory_entries, list) or len(inventory_entries) != 1:
+        raise OracleError("manifest must declare exactly one Policy inventory source")
+    inventory_manifest = inventory_entries[0]
+    expected_manifest = {
+        "path": "cases/current-policy-vectors.json",
+        "source_id": "vectors.policy.v1",
+        "operation_count": len(historical_operations),
+        "vector_count": len(current_vectors),
+    }
+    if inventory_manifest != expected_manifest:
+        raise OracleError(
+            f"Policy inventory manifest differs from derived inventory: {inventory_manifest!r}"
         )
 
     raw_document = _load(ORACLE_ROOT / "cases/raw-json.json")

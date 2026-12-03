@@ -65,6 +65,15 @@ def test_policy_inventory_is_exact_and_has_no_removed_alias_route() -> None:
     assert catalog["policy_operation_stage_allowlist"] == []
 
 
+def test_inventory_manifest_counts_are_derived_and_tampering_fails() -> None:
+    manifest = _json(ORACLE / "case-manifest.json")
+    assert manifest["inventory_only"][0]["operation_count"] == 16
+    tampered = json.loads(json.dumps(manifest))
+    tampered["inventory_only"][0]["operation_count"] = 999
+    with pytest.raises(OracleError, match="differs from derived inventory"):
+        run("S05-01", manifest_override=tampered)
+
+
 def test_case_schema_validates_stage_owned_cases_and_rejects_decoded_object_fields() -> (
     None
 ):

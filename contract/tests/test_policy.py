@@ -8,7 +8,9 @@ from pathlib import Path
 import foundation_contract
 import pytest
 import rfc8785
+from conftest import SOURCE
 from foundation_contract.errors import ContractError
+from foundation_contract.generator import parse_specification
 from foundation_contract.jsonio import parse_json
 from jsonschema import Draft202012Validator, ValidationError
 
@@ -23,6 +25,22 @@ def _branch_name(reference: str, root: str) -> str:
     prefix = f"{root}#/$defs/"
     assert reference.startswith(prefix)
     return reference.removeprefix(prefix)
+
+
+def _mutate_registry(source: str, mutation) -> str:
+    marker = "```foundation-contract\n"
+    offset = 0
+    while (start := source.find(marker, offset)) >= 0:
+        body_start = start + len(marker)
+        end = source.find("\n```", body_start)
+        assert end >= 0
+        block = json.loads(source[body_start:end])
+        if block.get("kind") == "policy-operation-registry":
+            mutation(block["payload"])
+            replacement = json.dumps(block, ensure_ascii=False, indent=2)
+            return source[:body_start] + replacement + source[end:]
+        offset = end + 4
+    raise AssertionError("PolicyOperationRegistry source block not found")
 
 
 def test_policy_operation_registry_is_the_single_closed_authority() -> None:
@@ -77,6 +95,28 @@ def test_policy_operation_registry_is_the_single_closed_authority() -> None:
         request_validator.validate(
             {"operation": "policy_scope_validate", "value": {}, "unexpected": True}
         )
+
+
+def test_operation_predicates_must_follow_global_error_precedence() -> None:
+    def reverse_time_and_budget(payload: dict) -> None:
+        operation = next(
+            item
+            for item in payload["operations"]
+            if item["operation"] == "policy_bundle_provenance_validate"
+        )
+        predicates = operation["predicate_ids"]
+        required_time = predicates.index("REQUIRED_TIME")
+        aggregate_budget = predicates.index("AGGREGATE_BUDGET")
+        predicates[required_time], predicates[aggregate_budget] = (
+            predicates[aggregate_budget],
+            predicates[required_time],
+        )
+
+    changed = _mutate_registry(
+        SOURCE.read_text(encoding="utf-8"), reverse_time_and_budget
+    )
+    with pytest.raises(ContractError, match="strictly ordered subsequence"):
+        parse_specification(changed)
 
 
 def test_policy_schema_surface_has_exact_target_count_and_new_boundaries() -> None:
@@ -157,6 +197,16 @@ def test_s05_01_has_no_policy_callable_or_compatibility_entry() -> None:
         parse_json(
             b'{"operation":"policy_bundle_self_validate","operation":"policy_bundle_validate"}'
         )
+
+
+def test_raw_json_parser_rejects_python_integers_outside_the_safe_range() -> None:
+    assert parse_json(b'{"max":9007199254740991,"min":-9007199254740991}') == {
+        "max": 9007199254740991,
+        "min": -9007199254740991,
+    }
+    for raw in (b'{"value":9007199254740992}', b'{"value":-9007199254740992}'):
+        with pytest.raises(ContractError, match="safe integer range"):
+            parse_json(raw)
 
 
 @pytest.mark.parametrize(

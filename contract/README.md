@@ -26,6 +26,8 @@ Wire Markdown 机器块是唯一机器输入。生成器维护 Wire 中 `BEGIN/E
 
 `PolicyOperationRegistry` 是 18 个目标 operation 的唯一机器权威。每条记录包含 request/result schema、`implemented_in_stage`、`effective_now`、`proof_kind`、预算 profile、ordered predicates、allowed errors、required cases、surface 与 UNCOVERED 边界。`PolicyOperationRequest` 和 `PolicyOperationResult` 的 18 个闭合分支、Python/TypeScript 线类型及 catalog inventory 均由该 registry 生成。
 
+每个 operation 的 `predicate_ids` 必须是 global `error_precedence` 的严格有序子序列；generator 同时校验 rank、适用 predicate 与顺序，改变顺序会使生成失败。Python Contract raw parser 在 schema/canonicalization 前拒绝绝对值超过 `9007199254740991` 的整数。
+
 S05-01 的 `public_router_allowlist` 与 `policy_operation_stage_allowlist` 均为空。`policy_bundle_validate` 只保留 removed-without-alias 历史记录，不生成 wrapper、fallback 或 callable entry。92 条 Policy vectors 由 `vectors/policy.json` 以 `inventory_only=true` 冻结，`runnable_operations=[]`；这些 data 只证明历史输入/期望仍在，不证明任何 operation 已实现。
 
 测试只执行 6 个 raw JSON 基础 case、6 个错误优先级 case 和 8 个预算边界 case。真实 Policy 语义、SDK dispatcher、业务查询、持久状态、审计、Grant/Permit 和网络副作用均为 UNCOVERED。
