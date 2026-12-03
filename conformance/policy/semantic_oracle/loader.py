@@ -7,7 +7,6 @@ from .canonical import decode_base64, sha256_bytes
 from .errors import FixtureError
 from .jsonio import StrictJsonError, strict_json_loads
 
-
 COVERAGE_LABELS = frozenset(
     {
         "ACCEPTED_CONTROL",
@@ -24,6 +23,7 @@ OPERATIONS = frozenset(
         "data_scope_validate",
         "data_scope_digest",
         "data_scope_compile",
+        "rbac_compile",
     }
 )
 OPERATION_RESULT_KINDS = {
@@ -32,6 +32,7 @@ OPERATION_RESULT_KINDS = {
     "data_scope_validate": "DATA_SCOPE_VALUE",
     "data_scope_digest": "DATA_SCOPE_DIGEST",
     "data_scope_compile": "DATA_SCOPE_PLAN",
+    "rbac_compile": "RBAC_COMPILATION",
 }
 ERROR_CODES = frozenset({"invalid_request", "integrity_error"})
 
@@ -47,7 +48,11 @@ def _object(value: Any, fields: set[str], label: str) -> dict[str, Any]:
 
 
 def _text_list(value: Any, label: str) -> list[str]:
-    if not isinstance(value, list) or not value or any(not isinstance(item, str) or not item for item in value):
+    if (
+        not isinstance(value, list)
+        or not value
+        or any(not isinstance(item, str) or not item for item in value)
+    ):
         _fail(f"{label} must be a non-empty unique string array")
     if len(value) != len(set(value)):
         _fail(f"{label} must be a non-empty unique string array")
@@ -85,7 +90,10 @@ def validate_case_document(document: Any) -> dict[str, Any]:
         if not isinstance(case_id, str) or not case_id or case_id in seen:
             _fail(f"case[{index}] has a missing or duplicate case_id")
         seen.add(case_id)
-        if not isinstance(case["operation"], str) or case["operation"] not in OPERATIONS:
+        if (
+            not isinstance(case["operation"], str)
+            or case["operation"] not in OPERATIONS
+        ):
             _fail(f"{case_id}: unsupported operation")
         expected_result_kind = OPERATION_RESULT_KINDS[case["operation"]]
         if case["result_kind"] != expected_result_kind:
@@ -103,7 +111,10 @@ def validate_case_document(document: Any) -> dict[str, Any]:
         if input_identity in seen_inputs:
             _fail(f"{case_id}: duplicates an earlier operation/input pair")
         seen_inputs.add(input_identity)
-        if not isinstance(case["coverage"], str) or case["coverage"] not in COVERAGE_LABELS:
+        if (
+            not isinstance(case["coverage"], str)
+            or case["coverage"] not in COVERAGE_LABELS
+        ):
             _fail(f"{case_id}: unknown coverage label")
         if case["zero_side_effects"] is not True:
             _fail(f"{case_id}: zero_side_effects must be true")
@@ -124,12 +135,20 @@ def validate_case_document(document: Any) -> dict[str, Any]:
             canonical = decode_base64(expected["canonical_base64"])
             if not canonical:
                 _fail(f"{case_id}: accepted canonical bytes must not be empty")
-            if not isinstance(expected["digest"], str) or not expected["digest"].startswith("sha256:"):
+            if not isinstance(expected["digest"], str) or not expected[
+                "digest"
+            ].startswith("sha256:"):
                 _fail(f"{case_id}: accepted case requires a sha256 digest")
         elif expected["accepted"] is False:
-            if expected["canonical_base64"] is not None or expected["digest"] is not None:
+            if (
+                expected["canonical_base64"] is not None
+                or expected["digest"] is not None
+            ):
                 _fail(f"{case_id}: rejected case must have null canonical/digest")
-            if not isinstance(expected["error_code"], str) or expected["error_code"] not in ERROR_CODES:
+            if (
+                not isinstance(expected["error_code"], str)
+                or expected["error_code"] not in ERROR_CODES
+            ):
                 _fail(f"{case_id}: rejected case has an unknown error_code")
         else:
             _fail(f"{case_id}: expected.accepted must be a boolean")
@@ -159,24 +178,31 @@ def validate_matrix_document(matrix: Any, cases: dict[str, Any]) -> dict[str, An
             f"matrix[{index}]",
         )
         matrix_id = item["matrix_id"]
-        if not isinstance(matrix_id, str) or not matrix_id or matrix_id in known_matrix_ids:
+        if (
+            not isinstance(matrix_id, str)
+            or not matrix_id
+            or matrix_id in known_matrix_ids
+        ):
             _fail(f"matrix[{index}] has a missing or duplicate matrix_id")
         known_matrix_ids.add(matrix_id)
-        if not isinstance(item["semantic_family"], str) or item["semantic_family"] not in {
+        if not isinstance(item["semantic_family"], str) or item[
+            "semantic_family"
+        ] not in {
             "policy_scope",
             "policy_expr",
             "data_scope",
+            "rbac_compilation",
         }:
             _fail(f"{matrix_id}: unsupported semantic_family")
         coverage = _text_list(item["coverage"], f"{matrix_id}.coverage")
-        if not set(coverage).issubset(COVERAGE_LABELS) or not COVERAGE_LABELS.issubset(coverage):
+        if not set(coverage).issubset(COVERAGE_LABELS) or not COVERAGE_LABELS.issubset(
+            coverage
+        ):
             _fail(f"{matrix_id}: coverage must contain every required runtime category")
         covered.update(coverage)
         case_ids = _text_list(item["case_ids"], f"{matrix_id}.case_ids")
         actual_case_coverage = {
-            case["coverage"]
-            for case in cases["cases"]
-            if case["case_id"] in case_ids
+            case["coverage"] for case in cases["cases"] if case["case_id"] in case_ids
         }
         if actual_case_coverage != set(coverage):
             _fail(f"{matrix_id}: declared coverage differs from the actual case labels")
@@ -204,7 +230,9 @@ def load_json(path: Path) -> Any:
         raise FixtureError(f"cannot load JSON fixture: {path}") from error
 
 
-def load_documents(case_path: Path, matrix_path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
+def load_documents(
+    case_path: Path, matrix_path: Path
+) -> tuple[dict[str, Any], dict[str, Any]]:
     cases_path = case_path.resolve()
     matrix_path = matrix_path.resolve()
     case_bytes = cases_path.read_bytes()
