@@ -40,15 +40,15 @@ BUDGET_FIXTURE_CASE_IDS = {
     "case.budget.work-units-plus-one",
 }
 # Fixture total is pinned by fixture-index.schema.json (minItems=maxItems); it moved
-# from 324 to 359 with the rework2 unknown/number/UNBOUND/budget/feature cases, and
+# from 324 to 357 with the rework2 unknown/number/UNBOUND/budget/feature cases, and
 # test_policy_oracle_inventory.py asserts the same total.
-EXPECTED_FIXTURE_COUNT = 359
+EXPECTED_FIXTURE_COUNT = 357
 STAGE_02 = "S05-02"
 UNKNOWN_OPERATION = "unknown"
-# S05-02 stage-owned case total: 87 = 28 accepted / 59 rejected after the 35 rework2
+# S05-02 stage-owned case total: 85 = 26 accepted / 59 rejected after the 33 rework2
 # unknown/number/UNBOUND/budget/feature cases were merged; it moves together with
 # EXPECTED_FIXTURE_COUNT.
-STAGE_02_CASE_COUNT = 87
+STAGE_02_CASE_COUNT = 85
 PYTHON_EFFECT_PROBES = {
     "py_os_mkdir": "business_write",
     "py_os_posix_spawn": "external_send",

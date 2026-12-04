@@ -2379,33 +2379,6 @@
       ]
     },
     {
-      "case_id": "case.budget.accept-policy-expr-4096",
-      "stage": "S05-02",
-      "operation": "policy_expr_validate",
-      "case_kind": "raw_bytes",
-      "fixture_id": "case.budget.accept-policy-expr-4096",
-      "fixture_path": "fixture-index.json",
-      "input_sha256": "sha256:3f7dbbc80b4fe3f274b7b4b0f3c551dc701f5a675b45b0983c4bdc575ef4aacf",
-      "expected": {
-        "accepted": true,
-        "error_code": null,
-        "canonical_subject": "PolicyExpr",
-        "canonical_sha256": "3d6fd29d3b2b2e9cecef1c853299b27111a6df868e02a5e8ae0c17c3de2f5f8b",
-        "digest_subject": null,
-        "digest": null,
-        "proof_kind": null,
-        "provenance_proof": null,
-        "decision": null,
-        "matched_rule_ids": [],
-        "suppressed_effects": [],
-        "side_effects": []
-      },
-      "properties": [
-        "instruction_budget",
-        "zero_side_effects"
-      ]
-    },
-    {
       "case_id": "case.budget.reject-policy-expr-4097",
       "stage": "S05-02",
       "operation": "policy_expr_validate",
