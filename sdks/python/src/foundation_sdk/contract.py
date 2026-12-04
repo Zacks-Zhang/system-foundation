@@ -6,7 +6,7 @@ import json
 import math
 import re
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from importlib.resources import files
 from typing import Any
@@ -58,6 +58,60 @@ def _parse_integer(value: str) -> int:
     if abs(parsed) > MAX_SAFE_INTEGER:
         raise _invalid("JSON integer exceeds the RFC 8785 safe integer range")
     return parsed
+
+
+def _string_end(text: str, start: int) -> int | None:
+    index = start + 1
+    escaped = False
+    while index < len(text):
+        character = text[index]
+        if escaped:
+            escaped = False
+        elif character == "\\":
+            escaped = True
+        elif character == '"':
+            return index + 1
+        elif ord(character) < 0x20:
+            return None
+        index += 1
+    return None
+
+
+def contains_unsafe_integral_number(raw: bytes) -> bool:
+    """Detect an integral JSON number outside the safe range without decoding it."""
+
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    pattern = re.compile(
+        r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?"
+    )
+    index = 0
+    while index < len(text):
+        if text[index] == '"':
+            end = _string_end(text, index)
+            if end is None:
+                return False
+            index = end
+            continue
+        match = pattern.match(text, index)
+        if match is None:
+            index += 1
+            continue
+        try:
+            value = Decimal(match.group(0))
+        except InvalidOperation:
+            index = match.end()
+            continue
+        if (
+            value.is_finite()
+            and value == value.to_integral_value()
+            and abs(value) > MAX_SAFE_INTEGER
+        ):
+            return True
+        index = match.end()
+    return False
 
 
 def _check_scalars(value: Any) -> None:

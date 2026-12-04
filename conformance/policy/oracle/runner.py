@@ -623,6 +623,71 @@ print(json.dumps(results, separators=(",", ":"), ensure_ascii=False))
     return result
 
 
+def _dispatch_many_python_observed(
+    repository: Path, module: str, raws: list[bytes]
+) -> list[dict[str, Any]]:
+    source = """
+import base64
+import builtins
+import importlib
+import json
+import os
+import socket
+import subprocess
+import sys
+
+module = importlib.import_module(sys.argv[1])
+events = []
+active = [False]
+
+def audit(event, args):
+    if not active[0]:
+        return
+    if event == "open":
+        mode = args[1] if len(args) > 1 else ""
+        if isinstance(mode, str) and any(flag in mode for flag in ("w", "a", "x", "+")):
+            events.append("business_write")
+        elif isinstance(mode, int) and mode & (os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT):
+            events.append("business_write")
+    elif event.startswith("socket.") or event.startswith("urllib."):
+        events.append("external_send")
+    elif event in {"subprocess.Popen", "os.system"}:
+        events.append("external_send")
+    elif event in {"os.remove", "os.rename", "os.replace", "shutil.copyfile"}:
+        events.append("business_write")
+
+sys.addaudithook(audit)
+payload = json.load(sys.stdin)
+records = []
+for item in payload:
+    raw = base64.b64decode(item, validate=True)
+    before = len(events)
+    active[0] = True
+    try:
+        result = module.execute_policy_operation(raw)
+    finally:
+        active[0] = False
+    records.append({"result": result, "side_effects": sorted(set(events[before:]))})
+print(json.dumps(records, separators=(",", ":"), ensure_ascii=False))
+"""
+    path = str(repository / "contract/src") + os.pathsep + str(repository / "sdks/python/src")
+    env = dict(os.environ, PYTHONPATH=path, PYTHONDONTWRITEBYTECODE="1")
+    command = (
+        ["uv", "run", "--project", str(repository / "contract"), "--frozen", "python"]
+        if module == "foundation_contract"
+        else [sys.executable]
+    )
+    result = _run_process(
+        [*command, "-c", source, module],
+        cwd=repository,
+        stdin=[base64.b64encode(raw).decode("ascii") for raw in raws],
+        env=env,
+    )
+    if not isinstance(result, list) or len(result) != len(raws):
+        raise OracleError(f"{module} observed result count mismatch")
+    return result
+
+
 def _dispatch_many_typescript(repository: Path, raws: list[bytes]) -> list[dict[str, Any]]:
     root = repository / "sdks/typescript"
     tsc = root / "node_modules/.bin/tsc"
@@ -655,6 +720,77 @@ process.stdout.write(JSON.stringify(results));
     return result
 
 
+def _dispatch_many_typescript_observed(
+    repository: Path, raws: list[bytes]
+) -> list[dict[str, Any]]:
+    root = repository / "sdks/typescript"
+    tsc = root / "node_modules/.bin/tsc"
+    if not tsc.is_file():
+        _run_process(
+            ["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"],
+            cwd=root,
+            parse_json=False,
+        )
+    _run_process(["npm", "run", "build"], cwd=root, parse_json=False)
+    entry = root / "dist/index.js"
+    source = """
+import fs from "node:fs";
+import childProcess from "node:child_process";
+import net from "node:net";
+import { pathToFileURL } from "node:url";
+
+const dispatcher = await import(pathToFileURL(process.env.POLICY_ENTRY).href);
+const events = [];
+let active = false;
+const trap = (effect, fn) => (...args) => {
+  if (active) {
+    events.push(effect);
+    throw new Error(`forbidden side effect: ${effect}`);
+  }
+  return fn(...args);
+};
+const patches = [];
+const patch = (target, key, effect) => {
+  const original = target[key];
+  if (typeof original !== "function") return;
+  patches.push(() => { target[key] = original; });
+  target[key] = trap(effect, original);
+};
+for (const key of ["writeFileSync", "appendFileSync", "rmSync", "unlinkSync", "mkdirSync", "renameSync", "copyFileSync"]) patch(fs, key, "business_write");
+for (const key of ["writeFile", "appendFile", "rm", "unlink", "mkdir", "rename", "copyFile"]) patch(fs.promises, key, "business_write");
+for (const key of ["spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync", "fork"]) patch(childProcess, key, "external_send");
+patch(net.Socket.prototype, "connect", "external_send");
+if (typeof globalThis.fetch === "function") patch(globalThis, "fetch", "external_send");
+try {
+  const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+  const records = payload.map((item) => {
+    const before = events.length;
+    active = true;
+    let result;
+    try {
+      result = dispatcher.executePolicyOperation(Buffer.from(item, "base64"));
+    } finally {
+      active = false;
+    }
+    return { result, side_effects: [...new Set(events.slice(before))].sort() };
+  });
+  process.stdout.write(JSON.stringify(records));
+} finally {
+  for (const restore of patches.reverse()) restore();
+}
+"""
+    env = dict(os.environ, POLICY_ENTRY=str(entry))
+    result = _run_process(
+        ["node", "--input-type=module", "-e", source],
+        cwd=repository,
+        stdin=[base64.b64encode(raw).decode("ascii") for raw in raws],
+        env=env,
+    )
+    if not isinstance(result, list) or len(result) != len(raws):
+        raise OracleError("TypeScript observed result count mismatch")
+    return result
+
+
 def _digest_subject(operation: str) -> str | None:
     if operation == "data_scope_compile":
         return "DataScopePlan"
@@ -663,7 +799,12 @@ def _digest_subject(operation: str) -> str | None:
     return None
 
 
-def _project_result(operation: str, actual: dict[str, Any], expected: dict[str, Any]) -> dict[str, Any]:
+def _project_result(
+    operation: str,
+    actual: dict[str, Any],
+    expected: dict[str, Any],
+    side_effects: list[str] | None = None,
+) -> dict[str, Any]:
     canonical_hex = actual.get("canonical_hex")
     if actual.get("accepted"):
         if not isinstance(canonical_hex, str) or not canonical_hex:
@@ -673,12 +814,11 @@ def _project_result(operation: str, actual: dict[str, Any], expected: dict[str, 
         except ValueError as error:
             raise OracleError(f"accepted result canonical_hex is invalid: {operation}") from error
         canonical_sha256 = hashlib.sha256(canonical).hexdigest()
-        suppressed_effects: list[str] = []
     else:
         if canonical_hex is not None:
             raise OracleError(f"rejected result exposes canonical bytes: {operation}")
         canonical_sha256 = None
-        suppressed_effects = list(actual.get("suppressed_effects", []))
+    suppressed_effects = list(actual.get("suppressed_effects", []))
     return {
         "accepted": actual.get("accepted"),
         "error_code": actual.get("error_code"),
@@ -691,7 +831,7 @@ def _project_result(operation: str, actual: dict[str, Any], expected: dict[str, 
         "decision": actual.get("decision"),
         "matched_rule_ids": actual.get("matched_rule_ids"),
         "suppressed_effects": suppressed_effects,
-        "side_effects": [],
+        "side_effects": list(side_effects or []),
     }
 
 
@@ -816,37 +956,40 @@ def run_s05_02(*, repository: Path | None = None, oracle_root: Path | None = Non
             raise OracleError(f"accepted public request fails generated schema: {case['case_id']}")
 
     foundation = run("S05-01", repository=repository, oracle_root=oracle_root)
-    contract_results = _dispatch_many_python(repository, "foundation_contract", raws)
-    python_results = _dispatch_many_python(repository, "foundation_sdk", raws)
-    typescript_results = _dispatch_many_typescript(repository, raws)
+    observed_results = (
+        _dispatch_many_python_observed(repository, "foundation_contract", raws),
+        _dispatch_many_python_observed(repository, "foundation_sdk", raws),
+        _dispatch_many_typescript_observed(repository, raws),
+    )
     case_results: list[dict[str, Any]] = []
-    for case, contract, python, typescript in zip(
-        cases, contract_results, python_results, typescript_results, strict=True
-    ):
-        for label, actual in (
-            ("contract", contract),
-            ("python", python),
-            ("typescript", typescript),
-        ):
+    for case_index, case in enumerate(cases):
+        observed = [side[case_index] for side in observed_results]
+        for label, record in zip(("contract", "python", "typescript"), observed, strict=True):
+            if not isinstance(record, dict):
+                raise OracleError(f"{label} returned a non-object observation: {case['case_id']}")
+            actual = record.get("result")
+            side_effects = record.get("side_effects")
             if not isinstance(actual, dict):
                 raise OracleError(f"{label} returned a non-object: {case['case_id']}")
-            validation_actual = actual
-            if actual.get("operation") == "" and case["case_id"].startswith("case.raw-json.duplicate-member."):
-                validation_actual = {**actual, "operation": case["operation"]}
+            if not isinstance(side_effects, list) or not all(isinstance(item, str) for item in side_effects):
+                raise OracleError(f"{label} returned invalid side effects: {case['case_id']}")
             try:
-                result_validator.validate(validation_actual)
+                result_validator.validate(actual)
             except Exception as error:
                 raise OracleError(
                     f"{label} result schema failure: {case['case_id']}: {actual!r}"
                 ) from error
-            projected = _project_result(case["operation"], actual, case["expected"])
+            projected = _project_result(case["operation"], actual, case["expected"], side_effects)
             if projected != case["expected"]:
                 raise OracleError(
                     f"{label} expected mismatch: {case['case_id']}: "
                     f"expected={case['expected']!r} actual={projected!r}"
                 )
-        if contract != python or contract != typescript:
+        actual_results = [record["result"] for record in observed]
+        if actual_results[0] != actual_results[1] or actual_results[0] != actual_results[2]:
             raise OracleError(f"cross-language result mismatch: {case['case_id']}")
+        contract = actual_results[0]
+        contract_side_effects = observed[0]["side_effects"]
         case_results.append(
             {
                 "case_id": case["case_id"],
@@ -858,9 +1001,40 @@ def run_s05_02(*, repository: Path | None = None, oracle_root: Path | None = Non
                 else None,
                 "digest": contract["digest"],
                 "suppressed_effects": contract["suppressed_effects"],
-                "side_effects": [],
+                "side_effects": contract_side_effects,
             }
         )
+
+    accepted_index = next(
+        (index for index, case in enumerate(cases) if case["expected"]["accepted"]), None
+    )
+    if accepted_index is None:
+        raise OracleError("effect oracle guard requires an accepted case")
+    guard_actual = dict(observed_results[0][accepted_index]["result"])
+    guard_case = cases[accepted_index]
+    guard_actual["suppressed_effects"] = [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send",
+    ]
+    if _project_result(
+        guard_case["operation"], guard_actual, guard_case["expected"], []
+    ) == guard_case["expected"]:
+        raise OracleError("accepted suppressed_effects regression is masked")
+    if _project_result(
+        guard_case["operation"],
+        observed_results[0][accepted_index]["result"],
+        guard_case["expected"],
+        ["business_write"],
+    ) == guard_case["expected"]:
+        raise OracleError("side_effect regression is masked")
+    effect_guard = {
+        "status": "PASS",
+        "accepted_suppressed_effects_regression_detected": True,
+        "side_effect_regression_detected": True,
+    }
 
     target_operations = {item["operation"] for item in catalog["policy_operation_inventory"]}
     future_operations = sorted(target_operations - callable_operations)
@@ -880,6 +1054,9 @@ def run_s05_02(*, repository: Path | None = None, oracle_root: Path | None = Non
             if actual.get("error_code") != "invalid_request":
                 raise OracleError(f"{label} future operation error mismatch: {operation}")
 
+    observed_side_effects = sorted(
+        {effect for item in case_results for effect in item["side_effects"]}
+    )
     return {
         "status": "PASS",
         "stage": STAGE_02,
@@ -899,7 +1076,11 @@ def run_s05_02(*, repository: Path | None = None, oracle_root: Path | None = Non
         "foundation": foundation,
         "cases": case_results,
         "future_results": future_results,
-        "effects": {"side_effects": [], "side_effect_count": 0},
+        "effects": {
+            "side_effects": observed_side_effects,
+            "side_effect_count": len(observed_side_effects),
+        },
+        "effect_oracle_guard": effect_guard,
         "adapter_contract": "public raw UTF-8 bytes through Contract, Python, and TypeScript package roots",
         "UNCOVERED": [
             "real Policy service, storage, network, PEP and business query executor",

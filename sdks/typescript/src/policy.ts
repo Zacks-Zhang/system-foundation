@@ -12,7 +12,7 @@ import {
 import type { PolicyOperationResult } from "./_generated/index.js";
 import { ContractError, invalidRequest } from "./errors.js";
 import { canonicalHex, canonicalize } from "./json.js";
-import { parseJson } from "./raw.js";
+import { parseJson, topLevelOperationCandidates } from "./raw.js";
 
 type RecordValue = Record<string, unknown>;
 type PolicyValueType = "STRING" | "NUMBER" | "BOOLEAN" | "TIME" | "STRING_SET";
@@ -22,7 +22,7 @@ const CURRENT_STAGE = "S05-02";
 const STAGE_OPERATIONS = new Set<string>(
   generatedCatalog.policy_operation_registry.stage_allowlists[CURRENT_STAGE],
 );
-const TARGET_OPERATIONS = new Set(
+const TARGET_OPERATIONS = new Set<string>(
   generatedCatalog.policy_operation_inventory.map((entry) => entry.operation),
 );
 const POLICY_VALUE_TYPES = new Set<PolicyValueType>([
@@ -90,10 +90,33 @@ const DATA_SCOPE_DOMAIN = "omni.foundation.data-scope.v1";
 const DATA_SCOPE_PLAN_DOMAIN = "omni.foundation.data-scope-plan.v1";
 const RESOURCE_ATTRIBUTE_FEATURE = "resource-attributes-v1";
 const RESOURCE_INSTANCE_FEATURE = "resource-instance-digest-v1";
+const SUPPORTED_FEATURES = new Set<string>([
+  ...generatedCatalog.features,
+  ...Object.values({
+    RESOURCE_ATTRIBUTE: RESOURCE_ATTRIBUTE_FEATURE,
+    RESOURCE_INSTANCE: RESOURCE_INSTANCE_FEATURE,
+  }),
+]);
 const REQUEST_BUDGET = generatedCatalog.policy_budget_profiles.S05_OPERATION_BUDGET_V1.limits;
 const EXPR_BUDGETS = Object.freeze({
-  policy: { depth: 16, fanout: 64, nodes: 256, attributes: 64, serialized: 65536 },
-  dataScope: { depth: 8, fanout: 32, nodes: 128, attributes: 32, serialized: 32768 },
+  policy: {
+    depth: 16,
+    fanout: 64,
+    nodes: 256,
+    attributes: 64,
+    serialized: 65536,
+    instructions: 4096,
+    deadlineMs: 10,
+  },
+  dataScope: {
+    depth: 8,
+    fanout: 32,
+    nodes: 128,
+    attributes: 32,
+    serialized: 32768,
+    instructions: 2048,
+    deadlineMs: 10,
+  },
 } as const);
 const encoder = new TextEncoder();
 
@@ -180,18 +203,22 @@ function operationExpression(value: unknown): unknown {
   return null;
 }
 
-function enforceBudget(raw: Uint8Array, request: RecordValue, startedAt: number): void {
+function enforceAggregateStructure(raw: Uint8Array, request: RecordValue): void {
   const jsonNodes = nodeCount(request);
   const exprNodes = expressionNodes(operationExpression(request));
   const workUnits = jsonNodes + exprNodes;
-  const elapsedMs = performance.now() - startedAt;
   if (
     raw.byteLength > REQUEST_BUDGET.request_bytes
     || jsonNodes > REQUEST_BUDGET.json_nodes
     || workUnits > REQUEST_BUDGET.work_units
-    || elapsedMs > REQUEST_BUDGET.deadline_ms
   ) {
     throw invalidRequest("Policy request exceeds the aggregate operation budget");
+  }
+}
+
+function enforceAggregateDeadline(startedAt: number): void {
+  if (performance.now() - startedAt > REQUEST_BUDGET.deadline_ms) {
+    throw invalidRequest("Policy request exceeds the aggregate operation deadline");
   }
 }
 
@@ -355,6 +382,20 @@ function expressionType(
     if (operand.kind === "LITERAL") return literalType(operand);
     throw invalidRequest("expression operand is not one of the closed forms");
   });
+  const matches = (patterns: ReadonlySet<readonly PolicyValueType[]>): boolean => {
+    const candidates = [...patterns];
+    if (candidates.some((pattern) =>
+      operandTypes.length === pattern.length
+      && operandTypes.every((actual, index) => actual === pattern[index])
+    )) return true;
+    if (!allowUnboundResourceAttribute || operandTypes.filter((type) => type === "UNBOUND").length !== 1) {
+      return false;
+    }
+    return candidates.some((pattern) =>
+      operandTypes.length === pattern.length
+      && operandTypes.every((actual, index) => actual === "UNBOUND" || actual === pattern[index]),
+    );
+  };
   if (op === "AND" || op === "OR") {
     if (operandTypes.some((type) => type !== "BOOLEAN" && type !== "UNBOUND")) {
       throw invalidRequest(`${op} operands must be BOOLEAN`);
@@ -374,52 +415,32 @@ function expressionType(
     return "BOOLEAN";
   }
   if (op === "EQ" || op === "NE") {
-    const sameConcreteType = operandTypes[0] !== "UNBOUND"
-      && operandTypes[0] !== undefined
-      && operandTypes[0] === operandTypes[1];
-    const oneUnbound = operandTypes.filter((type) => type === "UNBOUND").length === 1
-      && operandTypes.some((type) => type !== "UNBOUND");
-    if (operandTypes.length !== 2 || (!sameConcreteType && !oneUnbound)) {
+    if (operandTypes.length !== 2 || !matches(new Set([...POLICY_VALUE_TYPES].map((type) => [type, type])))) {
       throw invalidRequest(`${op} requires equal types`);
     }
     return "BOOLEAN";
   }
   if (op === "IN" || op === "NOT_IN") {
-    const validSets = operandTypes[0] === "STRING" && operandTypes[1] === "STRING_SET";
-    const setMembership = operandTypes[0] === "STRING_SET" && operandTypes[1] === "STRING_SET";
-    const wildcardMembership = operandTypes.length === 2
-      && operandTypes.filter((type) => type === "UNBOUND").length === 1
-      && operandTypes.some((type) => type === "STRING" || type === "STRING_SET");
-    if (operandTypes.length !== 2 || (!validSets && !setMembership && !wildcardMembership)) {
+    const patterns: PolicyValueType[][] = [["STRING", "STRING_SET"]];
+    if (scopeMode) patterns.push(["STRING_SET", "STRING_SET"]);
+    if (!matches(new Set(patterns))) {
       throw invalidRequest(`${op} requires a string or string set membership comparison`);
     }
     return "BOOLEAN";
   }
   if (["LT", "LE", "GT", "GE", "TIME_BEFORE", "TIME_AFTER"].includes(op)) {
     const allowed = op.startsWith("TIME_") ? new Set(["TIME"]) : new Set(["NUMBER", "TIME"]);
-    const sameConcreteType = operandTypes[0] !== "UNBOUND"
-      && operandTypes[0] !== undefined
-      && operandTypes[0] === operandTypes[1];
-    const wildcardConcreteType = operandTypes.length === 2
-      && operandTypes.filter((type) => type === "UNBOUND").length === 1
-      && operandTypes.some((type) => allowed.has(type));
-    if (!sameConcreteType && !wildcardConcreteType) {
-      throw invalidRequest(`${op} operands have incompatible types`);
-    }
-    if (sameConcreteType && !allowed.has(operandTypes[0] ?? "")) {
+    const patterns = [...allowed].map((type) => [type, type] as PolicyValueType[]);
+    if (!matches(new Set(patterns))) {
       throw invalidRequest(`${op} operands have incompatible types`);
     }
     return "BOOLEAN";
   }
   if (op === "STARTS_WITH" || op === "ENDS_WITH" || op === "CONTAINS") {
-    const wildcardString = operandTypes.length === 2
-      && operandTypes.filter((type) => type === "UNBOUND").length === 1
-      && operandTypes.some((type) => type === "STRING");
-    const valid = op === "CONTAINS"
-      ? (((operandTypes[0] === "STRING" || operandTypes[0] === "STRING_SET") && operandTypes[1] === "STRING")
-        || wildcardString)
-      : (operandTypes.length === 2 && operandTypes.every((type) => type === "STRING") || wildcardString);
-    if (!valid) throw invalidRequest(`${op} operand types are incompatible`);
+    const patterns: readonly PolicyValueType[][] = op === "CONTAINS"
+      ? [["STRING", "STRING"], ["STRING_SET", "STRING"]]
+      : [["STRING", "STRING"]];
+    if (!matches(new Set(patterns))) throw invalidRequest(`${op} operand types are incompatible`);
     return "BOOLEAN";
   }
   throw invalidRequest(`Policy operator is not whitelisted: ${op}`);
@@ -472,7 +493,7 @@ function walkExpression(
   scopeMode: boolean,
   enforceCanonicalArguments: boolean,
   allowUnboundResourceAttribute: boolean,
-): void {
+): number {
   const budget = scopeMode ? EXPR_BUDGETS.dataScope : EXPR_BUDGETS.policy;
   let nodes = 0;
   let attributes = 0;
@@ -522,6 +543,7 @@ function walkExpression(
   if (nodes > budget.nodes || attributes > budget.attributes || canonicalize(expression).length > budget.serialized) {
     throw invalidRequest("PolicyExpr exceeds its local budget");
   }
+  return nodes;
 }
 
 function validateExpression(
@@ -531,9 +553,30 @@ function validateExpression(
   allowUnboundResourceAttribute = false,
 ): RecordValue {
   if (!isRecord(value)) throw invalidRequest("PolicyExpr must be an object");
-  walkExpression(value, resourceAttributes, scopeMode, true, allowUnboundResourceAttribute);
+  const startedAt = performance.now();
+  const strictInstructions = walkExpression(
+    value,
+    resourceAttributes,
+    scopeMode,
+    true,
+    allowUnboundResourceAttribute,
+  );
   const normalized = normalizeExpression(value, resourceAttributes, scopeMode, allowUnboundResourceAttribute);
-  walkExpression(normalized, resourceAttributes, scopeMode, false, allowUnboundResourceAttribute);
+  const normalizedInstructions = walkExpression(
+    normalized,
+    resourceAttributes,
+    scopeMode,
+    false,
+    allowUnboundResourceAttribute,
+  );
+  const budget = scopeMode ? EXPR_BUDGETS.dataScope : EXPR_BUDGETS.policy;
+  if (
+    strictInstructions > budget.instructions
+    || normalizedInstructions > budget.instructions
+    || performance.now() - startedAt > budget.deadlineMs
+  ) {
+    throw invalidRequest("PolicyExpr exceeds its local instruction or deadline budget");
+  }
   return normalized;
 }
 
@@ -552,6 +595,12 @@ function featureSet(expression: RecordValue): Set<string> {
   };
   visit(expression);
   return features;
+}
+
+function validateSupportedFeatures(value: readonly string[], label: string): void {
+  if (value.some((feature) => !SUPPORTED_FEATURES.has(feature))) {
+    throw invalidRequest(`${label} contains an unsupported feature`);
+  }
 }
 
 function resourceAttributeNames(expression: unknown, names = new Set<string>()): Set<string> {
@@ -574,7 +623,12 @@ function normalizeDataScope(
   if (!Array.isArray(scope.required_features) || scope.required_features.some((item) => typeof item !== "string")) {
     throw invalidRequest("DataScope required_features must be a string array");
   }
-  scope.required_features = sortCanonical(scope.required_features as string[]);
+  const requiredFeatures = scope.required_features as string[];
+  if (new Set(requiredFeatures).size !== requiredFeatures.length) {
+    throw invalidRequest("DataScope required_features must be unique");
+  }
+  validateSupportedFeatures(requiredFeatures, "required_features");
+  scope.required_features = sortCanonical(requiredFeatures);
   const actual = featureSet(scope.expression as RecordValue);
   const declared = new Set(scope.required_features as string[]);
   if (actual.size !== declared.size || [...actual].some((item) => !declared.has(item))) {
@@ -619,6 +673,12 @@ function validateDataScopeWithMap(request: RecordValue): { scope: RecordValue; t
 }
 
 function compileDataScope(request: RecordValue): { canonical: Uint8Array; digest: string } {
+  if (!Array.isArray(request.available_features)) throw invalidRequest("available_features must be an array");
+  const availableFeatures = request.available_features as string[];
+  if (availableFeatures.some((feature) => typeof feature !== "string")) {
+    throw invalidRequest("available_features must be a string array");
+  }
+  validateSupportedFeatures(availableFeatures, "available_features");
   const resourceAttributes = validateTypeMap(request.resource_attribute_types);
   const mapping = request.field_mapping;
   if (!isRecord(mapping) || !isRecord(mapping.fields)) throw invalidRequest("field_mapping must contain digest and fields");
@@ -641,8 +701,7 @@ function compileDataScope(request: RecordValue): { canonical: Uint8Array; digest
   if (scope.attribute_schema_digest !== mapping.digest) {
     throw new ContractError("integrity_error", "DataScope attribute_schema_digest differs from field_mapping.digest");
   }
-  if (!Array.isArray(request.available_features)) throw invalidRequest("available_features must be an array");
-  const available = new Set(request.available_features);
+  const available = new Set(availableFeatures);
   if ((scope.required_features as string[]).some((feature) => !available.has(feature))) {
     throw invalidRequest("DataScope requires an unavailable feature");
   }
@@ -673,8 +732,10 @@ function executeValidated(request: RecordValue): PolicyOperationResult {
     return accept(operation, canonicalize(validateExpression(request.value, attributes, false, true)));
   }
   if (operation === "hook_expression_validate") {
-    if (request.value !== true) validateExpression(request.value, attributes, false);
-    return accept(operation, canonicalize(request.value));
+    const normalized = request.value === true
+      ? true
+      : validateExpression(request.value, attributes, false, true);
+    return accept(operation, canonicalize(normalized));
   }
   if (operation === "data_scope_validate") {
     const { scope } = validateDataScopeWithMap(request);
@@ -700,7 +761,7 @@ export function executePolicyOperation(rawBytes: Uint8Array): PolicyOperationRes
   const startedAt = performance.now();
   let operation = "";
   try {
-    const parsed = parseJson(rawBytes);
+    const parsed = parseJson(rawBytes, { strictMathematicalIntegers: true });
     if (!isRecord(parsed)) throw invalidRequest("PolicyOperationRequest must be an object");
     if (typeof parsed.operation === "string") operation = parsed.operation;
     if (!STAGE_OPERATIONS.has(operation)) {
@@ -712,9 +773,15 @@ export function executePolicyOperation(rawBytes: Uint8Array): PolicyOperationRes
         `PolicyOperationRequest validation failed at ${first?.instancePath || "<root>"}: ${first?.message || "invalid value"}`,
       );
     }
-    enforceBudget(rawBytes, parsed, startedAt);
-    return executeValidated(parsed);
+    enforceAggregateStructure(rawBytes, parsed);
+    enforceAggregateDeadline(startedAt);
+    const result = executeValidated(parsed);
+    enforceAggregateDeadline(startedAt);
+    return result;
   } catch (error) {
+    if (!operation) {
+      operation = topLevelOperationCandidates(rawBytes).find((candidate) => TARGET_OPERATIONS.has(candidate)) ?? "";
+    }
     if (error instanceof ContractError) return reject(operation, error.error_code);
     return reject(operation, "internal");
   }

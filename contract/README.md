@@ -32,7 +32,7 @@ S05-02 从 catalog 的 `policy_operation_registry.stage_allowlists["S05-02"]` �
 
 `data_scope_validate` 的 request 固定为闭合的 `{operation,value,resource_attribute_type_map}`。type map 始终必填且 key 集必须精确等于 `value.expression` 实际引用到的 `RESOURCE_ATTRIBUTE.name`；无资源属性时写 `{}`。成功返回 canonical DataScope 和 `digest=value.scope_digest`；拒绝返回全空 canonical/digest/派生 proof/decision、空 `matched_rule_ids`、固定五项 `suppressed_effects`，实际 `side_effects=[]`。accepted 的 `suppressed_effects` 为空。
 
-所有入口只接收原始 UTF-8 bytes。重复 object member、非法 UTF-8/Unicode、NaN/Infinity 和越界整数在 schema 前返回 `invalid_request`。PolicyExpr 限制为 256 nodes / depth 16 / fanout 64 / 64 属性引用 / 65,536 canonical bytes；DataScope 限制为 128 nodes / depth 8 / fanout 32 / 32 属性引用 / 32,768 canonical bytes。`AND`/`OR` 必须已按元素 JCS bytes 排序且唯一；`STRING_SET` 自动按完整元素 canonical bytes 排序。
+所有入口只接收原始 UTF-8 bytes。重复 object member、非法 UTF-8/Unicode、NaN/Infinity，以及数学值为整数但绝对值超过 RFC 8785 safe integer `9007199254740991` 的普通、小数或指数数字，都在 schema/canonicalization 前返回 `invalid_request`。重复请求仍以 pre-parse 阶段识别到的首个顶层合法 operation 作为结果判别值，不构造 last-wins object。PolicyExpr 限制为 256 nodes / depth 16 / fanout 64 / 64 属性引用 / 65,536 canonical bytes / 4,096 instructions / 10 ms；DataScope 限制为 128 nodes / depth 8 / fanout 32 / 32 属性引用 / 32,768 canonical bytes / 2,048 instructions / 10 ms。公共调用的 50 ms aggregate deadline 使用真实 monotonic clock，覆盖 raw parse、generated schema、语义执行和成功返回前最终检查。`AND`/`OR` 必须已按元素 JCS bytes 排序且唯一；`STRING_SET` 自动按完整元素 canonical bytes 排序。
 
 `policy_expr_validate` 没有 resource attribute type map，因此 `RESOURCE_ATTRIBUTE.name` 在该 operation 中只作受限未绑定操作数：可与一个明确受支持的类型完成结构比较，普通来源或两个明确类型之间仍执行严格类型匹配。`data_scope_validate/digest/compile` 不做这种通配，必须用精确 type map 解析实际资源属性。
 

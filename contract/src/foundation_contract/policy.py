@@ -2,16 +2,18 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import json
 import math
 import re
+import time
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping
 
 from jsonschema import Draft202012Validator, FormatChecker
 
 from .errors import ContractError
-from .jsonio import canonicalize, parse_json
+from .jsonio import canonicalize, contains_unsafe_integral_number, parse_json
 
 GENERATED = Path(__file__).resolve().parents[2] / "generated"
 CURRENT_STAGE = "S05-02"
@@ -24,6 +26,10 @@ REJECTED_EFFECTS = [
 ]
 POLICY_VALUE_TYPES = {"STRING", "NUMBER", "BOOLEAN", "TIME", "STRING_SET"}
 RESOURCE_ATTRIBUTE_UNBOUND = "RESOURCE_ATTRIBUTE_UNBOUND"
+LOCAL_BUDGETS = {
+    "PolicyExpr": {"instructions": 4096, "deadline_ms": 10},
+    "DataScope": {"instructions": 2048, "deadline_ms": 10},
+}
 POLICY_SOURCES = {
     "ACTOR": {
         "actor_kind": "STRING",
@@ -86,6 +92,100 @@ TIME_VALUE = re.compile(
 
 def _invalid(message: str, code: str = "invalid_request") -> ContractError:
     return ContractError(code, message)
+
+
+def _string_token(text: str, start: int) -> tuple[str, int] | None:
+    index = start + 1
+    escaped = False
+    while index < len(text):
+        character = text[index]
+        if escaped:
+            escaped = False
+        elif character == "\\":
+            escaped = True
+        elif character == '"':
+            try:
+                value = json.loads(text[start : index + 1])
+            except (TypeError, ValueError):
+                return None
+            return value, index + 1
+        elif ord(character) < 0x20:
+            return None
+        index += 1
+    return None
+
+
+def _skip_json_value(text: str, start: int) -> int | None:
+    index = start
+    if index >= len(text):
+        return None
+    if text[index] == '"':
+        parsed = _string_token(text, index)
+        return parsed[1] if parsed else None
+    if text[index] in "[{":
+        stack: list[str] = []
+        while index < len(text):
+            character = text[index]
+            if character == '"':
+                parsed = _string_token(text, index)
+                if parsed is None:
+                    return None
+                index = parsed[1]
+                continue
+            if character in "[{":
+                stack.append(character)
+            elif character in "]}":
+                if not stack:
+                    return None
+                opening = stack.pop()
+                if (opening, character) not in (("{", "}"), ("[", "]")):
+                    return None
+                if not stack:
+                    return index + 1
+            index += 1
+        return None
+    while index < len(text) and text[index] not in ",}":
+        index += 1
+    return index
+
+
+def _first_top_level_operation(raw: bytes) -> str | None:
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    index = 0
+    while index < len(text) and text[index].isspace():
+        index += 1
+    if index >= len(text) or text[index] != "{":
+        return None
+    index += 1
+    while index < len(text):
+        while index < len(text) and (text[index].isspace() or text[index] == ","):
+            index += 1
+        if index >= len(text) or text[index] == "}":
+            return None
+        if text[index] != '"':
+            return None
+        key_token = _string_token(text, index)
+        if key_token is None:
+            return None
+        key, index = key_token
+        while index < len(text) and text[index].isspace():
+            index += 1
+        if index >= len(text) or text[index] != ":":
+            return None
+        index += 1
+        while index < len(text) and text[index].isspace():
+            index += 1
+        if key == "operation" and index < len(text) and text[index] == '"':
+            operation = _string_token(text, index)
+            return operation[0] if operation and isinstance(operation[0], str) else None
+        next_index = _skip_json_value(text, index)
+        if next_index is None:
+            return None
+        index = next_index
+    return None
 
 
 @lru_cache(maxsize=1)
@@ -204,7 +304,6 @@ def _normalize_expr(
     data_scope: bool,
 ) -> dict[str, Any]:
     parsed = copy.deepcopy(value)
-    _validate_schema(parsed, "PolicyExpr")
     if data_scope and parsed["op"] not in DATA_SCOPE_OPERATORS:
         raise _invalid(f"DataScope operator is not whitelisted: {parsed['op']}")
     args: list[dict[str, Any]] = []
@@ -255,24 +354,23 @@ def _expr_type(
         else:
             operand_types.append(_literal_type(operand))
     def matches(patterns: set[tuple[str, ...]]) -> bool:
-        if tuple(operand_types) in patterns:
-            return True
-        return any(
-            operand_types.count(RESOURCE_ATTRIBUTE_UNBOUND) == 1
-            and len(operand_types) == len(pattern)
+        candidates = [
+            pattern
+            for pattern in patterns
+            if len(operand_types) == len(pattern)
             and all(
                 actual == expected or actual == RESOURCE_ATTRIBUTE_UNBOUND
                 for actual, expected in zip(operand_types, pattern)
             )
-            for pattern in patterns
-        )
+        ]
+        return len(candidates) == 1
 
     if op in {"AND", "OR"}:
-        if any(item != "BOOLEAN" for item in operand_types):
+        if not matches({("BOOLEAN",) * len(operand_types)}):
             raise _invalid(f"{op} operands must be BOOLEAN")
         return "BOOLEAN"
     if op == "NOT":
-        if operand_types != ["BOOLEAN"]:
+        if not matches({("BOOLEAN",)}):
             raise _invalid("NOT requires one BOOLEAN operand")
         return "BOOLEAN"
     if op == "EXISTS":
@@ -359,12 +457,48 @@ def _walk_expr(
     return nodes
 
 
+def _instruction_count(value: Any) -> int:
+    if not isinstance(value, dict):
+        return 1
+    if "op" in value:
+        return 2 + len(value.get("args", [])) + sum(
+            _instruction_count(item) for item in value.get("args", [])
+        )
+    if value.get("kind") == "LITERAL" and value.get("type") == "STRING_SET":
+        return 1 + len(value.get("value", []))
+    return 1
+
+
+def _elapsed_ms(start: float, clock: Callable[[], float]) -> float:
+    return (clock() - start) * 1000.0
+
+
+def _enforce_local_budget(
+    profile: str,
+    instructions: int,
+    elapsed_ms: float,
+) -> None:
+    budget = LOCAL_BUDGETS[profile]
+    if instructions > budget["instructions"]:
+        raise _invalid(f"{profile} exceeds its instruction budget")
+    if elapsed_ms > budget["deadline_ms"]:
+        raise _invalid(f"{profile} exceeds its local deadline budget")
+
+
 def _normalize_policy_expr(
     value: Any,
     resource_attribute_types: Mapping[str, str] | None = None,
+    *,
+    clock: Callable[[], float] = time.monotonic,
 ) -> dict[str, Any]:
+    started = clock()
     normalized = _normalize_expr(value, resource_attribute_types, data_scope=False)
     _walk_expr(normalized, resource_attribute_types, data_scope=False)
+    _enforce_local_budget(
+        "PolicyExpr",
+        _instruction_count(normalized),
+        _elapsed_ms(started, clock),
+    )
     return normalized
 
 
@@ -413,12 +547,19 @@ def _supported_features() -> set[str]:
 def _normalize_data_scope(
     value: Any,
     resource_attribute_type_map: Mapping[str, Any],
+    *,
+    clock: Callable[[], float] = time.monotonic,
 ) -> dict[str, Any]:
+    started = clock()
     scope = copy.deepcopy(value)
-    _validate_schema(scope, "DataScope")
     type_map = _normalize_type_map(resource_attribute_type_map)
     expression = _normalize_expr(scope["expression"], type_map, data_scope=True)
     _walk_expr(expression, type_map, data_scope=True)
+    _enforce_local_budget(
+        "DataScope",
+        _instruction_count(expression),
+        _elapsed_ms(started, clock),
+    )
     names = _resource_attribute_names(expression)
     if set(type_map) != names:
         raise _invalid(
@@ -445,8 +586,17 @@ def _normalize_data_scope(
     return scope
 
 
-def _compile_data_scope(request: dict[str, Any]) -> tuple[dict[str, Any], bytes, str]:
-    scope = _normalize_data_scope(request["value"], request["resource_attribute_types"])
+def _compile_data_scope(
+    request: dict[str, Any],
+    *,
+    clock: Callable[[], float] = time.monotonic,
+) -> tuple[dict[str, Any], bytes, str]:
+    started = clock()
+    scope = _normalize_data_scope(
+        request["value"],
+        request["resource_attribute_types"],
+        clock=clock,
+    )
     if scope["resource_type"] != request["expected_resource_type"]:
         raise _invalid("DataScope resource_type differs from the expected target")
     if scope["policy_revision"] != request["expected_policy_revision"]:
@@ -472,6 +622,11 @@ def _compile_data_scope(request: dict[str, Any]) -> tuple[dict[str, Any], bytes,
         "predicate": scope["expression"],
         "operations": _canonical_sorted(request["operations"]),
     }
+    _enforce_local_budget(
+        "DataScope",
+        _instruction_count(scope["expression"]),
+        _elapsed_ms(started, clock),
+    )
     return plan, canonicalize(plan), _digest("omni.foundation.data-scope-plan.v1", plan)
 
 
@@ -540,9 +695,23 @@ def _enforce_budget(raw: bytes, request: dict[str, Any], elapsed_ms: int) -> Non
         raise _invalid("request exceeds deadline budget")
 
 
-def _execute_policy_operation(raw: bytes, *, elapsed_ms: int = 0) -> dict[str, Any]:
-    operation: str | None = None
+def _execute_policy_operation(
+    raw: bytes,
+    *,
+    clock: Callable[[], float] = time.monotonic,
+) -> dict[str, Any]:
+    started = clock()
+    operation = _first_top_level_operation(raw)
+
+    def finish(result: dict[str, Any]) -> dict[str, Any]:
+        limits = _catalog()["policy_budget_profiles"]["S05_OPERATION_BUDGET_V1"]["limits"]
+        if _elapsed_ms(started, clock) > limits["deadline_ms"]:
+            raise _invalid("request exceeds aggregate deadline budget")
+        return result
+
     try:
+        if contains_unsafe_integral_number(raw):
+            raise _invalid("JSON integral number exceeds the RFC 8785 safe integer range")
         request = parse_json(raw)
         if not isinstance(request, dict):
             raise _invalid("PolicyOperationRequest must be an object")
@@ -553,7 +722,7 @@ def _execute_policy_operation(raw: bytes, *, elapsed_ms: int = 0) -> dict[str, A
         if operation not in _stage_operations():
             raise _invalid(f"Policy operation is not routed in {CURRENT_STAGE}")
         _validate_schema(request, "PolicyOperationRequest")
-        _enforce_budget(raw, request, elapsed_ms)
+        _enforce_budget(raw, request, _elapsed_ms(started, clock))
         value = request["value"]
         if operation == "policy_scope_validate":
             scope = copy.deepcopy(value)
@@ -569,22 +738,34 @@ def _execute_policy_operation(raw: bytes, *, elapsed_ms: int = 0) -> dict[str, A
             }[scope["scope_type"]]
             if (scope["tenant_id"], scope["caller_id"]) != expected_fields or scope["scope_key"] != expected_key:
                 raise _invalid("PolicyScope fields and scope_key disagree")
-            return _success(operation, scope)
+            return finish(_success(operation, scope))
         if operation == "policy_expr_validate":
-            return _success(operation, _normalize_policy_expr(value))
+            return finish(
+                _success(operation, _normalize_policy_expr(value, clock=clock))
+            )
         if operation == "hook_expression_validate":
             if value is True:
-                return _success(operation, True)
-            return _success(operation, _normalize_policy_expr(value))
+                return finish(_success(operation, True))
+            return finish(
+                _success(operation, _normalize_policy_expr(value, clock=clock))
+            )
         if operation == "data_scope_validate":
-            scope = _normalize_data_scope(value, request["resource_attribute_type_map"])
-            return _success(operation, scope, digest=scope["scope_digest"])
+            scope = _normalize_data_scope(
+                value,
+                request["resource_attribute_type_map"],
+                clock=clock,
+            )
+            return finish(_success(operation, scope, digest=scope["scope_digest"]))
         if operation == "data_scope_digest":
-            scope = _normalize_data_scope(value, request["resource_attribute_type_map"])
-            return _success(operation, scope, digest=scope["scope_digest"])
+            scope = _normalize_data_scope(
+                value,
+                request["resource_attribute_type_map"],
+                clock=clock,
+            )
+            return finish(_success(operation, scope, digest=scope["scope_digest"]))
         if operation == "data_scope_compile":
-            plan, _, digest = _compile_data_scope(request)
-            return _success(operation, plan, digest=digest)
+            plan, _, digest = _compile_data_scope(request, clock=clock)
+            return finish(_success(operation, plan, digest=digest))
         raise _invalid("routed operation has no implementation")
     except ContractError as error:
         result = _rejected(operation or "", error.error_code)
@@ -603,6 +784,12 @@ def execute_policy_operation(raw_bytes: bytes) -> dict[str, Any]:
     if not isinstance(raw_bytes, bytes):
         raise TypeError("execute_policy_operation accepts raw UTF-8 bytes only")
     return _execute_policy_operation(raw_bytes)
+
+
+# Loading static generated validators is initialization, not request work. Keep
+# their one-time I/O outside the per-operation monotic deadline.
+_schema("PolicyOperationRequest")
+_schema("PolicyOperationResult")
 
 
 __all__ = ["execute_policy_operation"]

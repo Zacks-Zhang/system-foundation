@@ -29,11 +29,11 @@ uv run --project sdks/python --frozen foundation-sdk-generate \
 
 `execute_policy_operation(raw_bytes)` 只接收原始 UTF-8 bytes，返回 generated `PolicyOperationResult` 闭结果。成功返回 schema 规定的 JCS `canonical_hex` 和 digest；`data_scope_validate` 必须携带始终存在的 `resource_attribute_type_map`，其 key 集精确等于表达式引用的 `RESOURCE_ATTRIBUTE.name`，无资源属性时为空对象。接受结果 `suppressed_effects=[]`；拒绝结果 canonical/digest/proof/decision 全空、`matched_rule_ids=[]`、固定五项 suppressed effects，实际 `side_effects=[]`。
 
-PolicyExpr 接受闭合算子/来源/类型组合，限制 256 nodes、depth 16、fanout 64、64 个属性引用和 65,536 canonical bytes；DataScope 限制 128 nodes、depth 8、fanout 32、32 个属性引用和 32,768 canonical bytes。`AND`/`OR` 必须由调用方按元素 JCS bytes 排序且唯一；`STRING_SET` 自动规范排序，重复或非字符串仍拒绝。全局 1,048,576 bytes、8,192 nodes、16,384 work units 和 50 ms deadline 在语义执行前 fail closed。
+PolicyExpr 接受闭合算子/来源/类型组合，限制 256 nodes、depth 16、fanout 64、64 个属性引用、65,536 canonical bytes、4,096 instructions 和 10 ms local deadline；DataScope 限制 128/8/32/32/32,768/2,048 instructions/10 ms。每条 operator 计入 2 加参数数，每个 ATTR/标量 LITERAL 计入 1，STRING_SET 另计其元素数；局部 deadline 覆盖 normalization、类型推断和结构遍历，compile 还覆盖映射关系与 plan 派生。`AND`/`OR` 必须由调用方按元素 JCS bytes 排序且唯一；`STRING_SET` 自动规范排序，重复或非字符串仍拒绝。全局 1,048,576 bytes、8,192 nodes、16,384 work units 和 50 ms aggregate deadline 使用 public wrapper 的真实 monotonic clock，覆盖 parse、schema、语义和成功返回前最终检查。
 
 `policy_expr_validate` 没有 type map；其中 `RESOURCE_ATTRIBUTE.name` 只作为受限未绑定操作数与一个明确受支持类型进行结构校验。普通类型 mismatch 仍拒绝。DataScope validate/digest/compile 必须使用精确 type map 解析资源属性，不使用该通配。
 
-可执行示例只通过 package root dispatcher 展示 accepted DataScope、精确 map 负例和 future-operation 拒绝：
+可执行示例只通过 package root dispatcher 展示六项 accepted 操作，并逐个断言 missing、unused 和 expression/type mismatch 三种 `resource_attribute_type_map` 负例，以及 future-operation 拒绝：
 
 ```bash
 uv run --project sdks/python --frozen python sdks/python/examples/policy.py

@@ -6,7 +6,8 @@ import json
 
 import foundation_sdk
 import foundation_sdk.policy as policy_module
-from foundation_sdk.contract import _catalog, canonicalize
+import pytest
+from foundation_sdk.contract import ContractError, _catalog, canonicalize
 
 
 def _raw(value: dict) -> bytes:
@@ -144,8 +145,7 @@ def test_scope_expr_hook_budget_and_raw_duplicate() -> None:
     assert foundation_sdk.execute_policy_operation(
         _raw({"operation": "hook_expression_validate", "value": True})
     )["accepted"] is True
-    assert policy_module._execute_policy_operation(request, elapsed_ms=50)["accepted"] is True
-    assert policy_module._execute_policy_operation(request, elapsed_ms=51)["error_code"] == "invalid_request"
+    assert policy_module._execute_policy_operation(request)["accepted"] is True
 
 
 def test_unbound_resource_attribute_is_limited_and_data_scope_remains_bound() -> None:
@@ -205,3 +205,189 @@ def test_unbound_resource_attribute_is_limited_and_data_scope_remains_bound() ->
         )
     )
     assert unbound["error_code"] == "invalid_request"
+
+
+def test_duplicate_rejection_preserves_first_operation_and_validates_result_schema() -> None:
+    for raw in (
+        b'{"operation":"policy_scope_validate","operation":"policy_expr_validate","value":{}}',
+        b'{"operation":"policy_scope_validate","value":{"x":1,"x":2}}',
+    ):
+        result = foundation_sdk.execute_policy_operation(raw)
+        assert result["operation"] == "policy_scope_validate"
+        assert result["error_code"] == "invalid_request"
+        policy_module._validate_schema(result, "PolicyOperationResult")
+
+
+def test_unbound_slots_and_hook_canonical_are_consistent() -> None:
+    resource_attribute = {
+        "kind": "ATTR",
+        "source": "RESOURCE_ATTRIBUTE",
+        "name": "owner-id",
+    }
+    eq = {
+        "op": "EQ",
+        "args": [
+            resource_attribute,
+            {"kind": "LITERAL", "type": "STRING", "value": "acme"},
+        ],
+    }
+    not_unbound = foundation_sdk.execute_policy_operation(
+        _raw(
+            {
+                "operation": "policy_expr_validate",
+                "value": {"op": "NOT", "args": [resource_attribute]},
+            }
+        )
+    )
+    assert not_unbound["accepted"] is True
+    policy_eq = foundation_sdk.execute_policy_operation(
+        _raw({"operation": "policy_expr_validate", "value": eq})
+    )
+    hook_eq = foundation_sdk.execute_policy_operation(
+        _raw({"operation": "hook_expression_validate", "value": eq})
+    )
+    assert policy_eq["canonical_hex"] == hook_eq["canonical_hex"]
+
+    for expression in (
+        {
+            "op": "IN",
+            "args": [
+                resource_attribute,
+                {"kind": "LITERAL", "type": "STRING", "value": "acme"},
+            ],
+        },
+        {
+            "op": "IN",
+            "args": [
+                {"kind": "LITERAL", "type": "STRING_SET", "value": ["a"]},
+                {"kind": "LITERAL", "type": "STRING_SET", "value": ["b"]},
+            ],
+        },
+    ):
+        result = foundation_sdk.execute_policy_operation(
+            _raw({"operation": "policy_expr_validate", "value": expression})
+        )
+        assert result["error_code"] == "invalid_request"
+
+
+def test_deadline_and_local_budgets_use_injected_monotonic_clock() -> None:
+    scope_request = _raw(
+        {
+            "operation": "policy_scope_validate",
+            "value": {
+                "scope_type": "GLOBAL",
+                "tenant_id": None,
+                "caller_id": None,
+                "scope_key": "global",
+            },
+        }
+    )
+    values = iter((0.0, 0.001, 0.060))
+    result = policy_module._execute_policy_operation(
+        scope_request,
+        clock=lambda: next(values),
+    )
+    assert result["error_code"] == "invalid_request"
+
+    values = iter((0.0, 0.060))
+    result = policy_module._execute_policy_operation(
+        scope_request,
+        clock=lambda: next(values),
+    )
+    assert result["error_code"] == "invalid_request"
+
+    values = iter((0.0, 0.001, 0.002, 0.013))
+    expression = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+            {"kind": "LITERAL", "type": "STRING", "value": "acme"},
+        ],
+    }
+    local = policy_module._execute_policy_operation(
+        _raw({"operation": "policy_expr_validate", "value": expression}),
+        clock=lambda: next(values),
+    )
+    assert local["error_code"] == "invalid_request"
+
+    data_scope = _data_scope(
+        expression={
+            "op": "EQ",
+            "args": [
+                {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+                {"kind": "LITERAL", "type": "STRING", "value": "acme"},
+            ],
+        },
+        features=[],
+    )
+    values = iter((0.0, 0.001, 0.002, 0.013))
+    data_scope_result = policy_module._execute_policy_operation(
+        _raw(
+            {
+                "operation": "data_scope_validate",
+                "value": data_scope,
+                "resource_attribute_type_map": {},
+            }
+        ),
+        clock=lambda: next(values),
+    )
+    assert data_scope_result["error_code"] == "invalid_request"
+
+    policy_value = {
+        "kind": "LITERAL",
+        "type": "STRING_SET",
+        "value": [str(i) for i in range(4094)],
+    }
+    policy_expression = {
+        "op": "IN",
+        "args": [
+            {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+            policy_value,
+        ],
+    }
+    assert policy_module._instruction_count(policy_expression) > 4096
+    assert foundation_sdk.execute_policy_operation(
+        _raw({"operation": "policy_expr_validate", "value": policy_expression})
+    )["error_code"] == "invalid_request"
+
+    data_scope_expression = {
+        "op": "IN",
+        "args": [
+            {"kind": "ATTR", "source": "CALLER", "name": "caller_id"},
+            {
+                "kind": "LITERAL",
+                "type": "STRING_SET",
+                "value": [str(i) for i in range(2048)],
+            },
+        ],
+    }
+    data_scope = _data_scope(expression=data_scope_expression, features=[])
+    assert foundation_sdk.execute_policy_operation(
+        _raw(
+            {
+                "operation": "data_scope_validate",
+                "value": data_scope,
+                "resource_attribute_type_map": {},
+            }
+        )
+    )["error_code"] == "invalid_request"
+
+    with pytest.raises(ContractError, match="instruction budget"):
+        policy_module._enforce_local_budget("PolicyExpr", 4097, 0.0)
+    with pytest.raises(ContractError, match="instruction budget"):
+        policy_module._enforce_local_budget("DataScope", 2049, 0.0)
+
+
+@pytest.mark.parametrize(
+    "token",
+    ["9007199254740992", "9007199254740992.0", "9007199254740992e0"],
+)
+def test_raw_parser_rejects_all_unsafe_integral_spellings(token: str) -> None:
+    raw = (
+        b'{"operation":"policy_expr_validate","value":{"op":"EQ","args":['
+        b'{"kind":"LITERAL","type":"NUMBER","value":'
+        + token.encode()
+        + b'},{"kind":"LITERAL","type":"NUMBER","value":0}]}}'
+    )
+    result = foundation_sdk.execute_policy_operation(raw)
+    assert result["error_code"] == "invalid_request"

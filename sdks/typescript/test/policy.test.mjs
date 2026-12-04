@@ -7,6 +7,7 @@ import addFormatsModule from "ajv-formats";
 
 import {
   canonicalize,
+  ContractError,
   executePolicyOperation,
 } from "../dist/index.js";
 import * as packageRoot from "../dist/index.js";
@@ -15,6 +16,7 @@ import {
   policyOperationRequestSchema,
   policyOperationResultSchema,
 } from "../dist/_generated/index.js";
+import { parseJson } from "../dist/raw.js";
 
 const effects = [
   "business_write",
@@ -209,14 +211,45 @@ test("policy_expr_validate enforces types, caller ordering and local limits", ()
   };
   assertRejected(execute({ operation: "policy_expr_validate", value: typeMismatch }), "policy_expr_validate", "invalid_request");
 
+  const unbound = { kind: "ATTR", source: "RESOURCE_ATTRIBUTE", name: "owner-id" };
   const unboundOwner = {
     op: "EQ",
     args: [
-      { kind: "ATTR", source: "RESOURCE_ATTRIBUTE", name: "owner-id" },
+      unbound,
       { kind: "LITERAL", type: "STRING", value: "u1" },
     ],
   };
   assert.equal(execute({ operation: "policy_expr_validate", value: unboundOwner }).accepted, true);
+
+  assert.equal(
+    execute({ operation: "policy_expr_validate", value: { op: "NOT", args: [unbound] } }).accepted,
+    true,
+  );
+  assertRejected(
+    execute({
+      operation: "policy_expr_validate",
+      value: {
+        op: "IN",
+        args: [unbound, { kind: "LITERAL", type: "STRING", value: "u1" }],
+      },
+    }),
+    "policy_expr_validate",
+    "invalid_request",
+  );
+  assertRejected(
+    execute({
+      operation: "policy_expr_validate",
+      value: {
+        op: "IN",
+        args: [
+          { kind: "LITERAL", type: "STRING_SET", value: ["u1"] },
+          { kind: "LITERAL", type: "STRING_SET", value: ["u1"] },
+        ],
+      },
+    }),
+    "policy_expr_validate",
+    "invalid_request",
+  );
 
   const unboundNumeric = {
     op: "GT",
@@ -228,16 +261,37 @@ test("policy_expr_validate enforces types, caller ordering and local limits", ()
   assert.equal(execute({ operation: "policy_expr_validate", value: unboundNumeric }).accepted, true);
 
   assertRejected(
-    execute({ operation: "hook_expression_validate", value: unboundOwner }),
-    "hook_expression_validate",
+    execute({ operation: "policy_expr_validate", value: typeMismatch }),
+    "policy_expr_validate",
     "invalid_request",
   );
+  assert.equal(execute({ operation: "hook_expression_validate", value: unboundOwner }).accepted, true);
 });
 
 test("hook_expression_validate accepts the closed boolean true form", () => {
   const accepted = execute({ operation: "hook_expression_validate", value: true });
   assert.equal(accepted.accepted, true);
   assert.equal(Buffer.from(accepted.canonical_hex, "hex").toString(), "true");
+  const unsortedHook = {
+    op: "IN",
+    args: [
+      { kind: "ATTR", source: "RESOURCE_ATTRIBUTE", name: "tags" },
+      { kind: "LITERAL", type: "STRING_SET", value: ["a_z", "a", "Z", "a-z"] },
+    ],
+  };
+  const normalizedHook = {
+    ...unsortedHook,
+    args: [
+      unsortedHook.args[0],
+      { ...unsortedHook.args[1], value: ["Z", "a", "a-z", "a_z"] },
+    ],
+  };
+  const normalizedResult = execute({ operation: "hook_expression_validate", value: unsortedHook });
+  assert.equal(normalizedResult.accepted, true);
+  assert.equal(
+    Buffer.from(normalizedResult.canonical_hex, "hex").toString(),
+    Buffer.from(canonicalize(normalizedHook)).toString(),
+  );
   assertRejected(
     execute({ operation: "hook_expression_validate", value: { operator: "TRUE" } }),
     "hook_expression_validate",
@@ -315,6 +369,91 @@ test("data_scope_compile returns the canonical deterministic plan", () => {
   assertRejected(execute(features), "data_scope_compile", "invalid_request");
 });
 
+test("feature names are validated against the generated catalog closure before semantics", () => {
+  const unknownRequired = tenantScope();
+  unknownRequired.required_features = ["unknown-feature"];
+  assertRejected(
+    execute(dataScopeValidate(unknownRequired)),
+    "data_scope_validate",
+    "invalid_request",
+  );
+
+  const unknownAvailable = compileRequest();
+  unknownAvailable.available_features = ["unknown-feature"];
+  assertRejected(
+    execute(unknownAvailable),
+    "data_scope_compile",
+    "invalid_request",
+  );
+});
+
+test("safe integer grammar rejects mathematical integers beyond 2^53-1 before schema", () => {
+  for (const token of ["9007199254740992.0", "9007199254740992e0"]) {
+    assert.throws(
+      () => parseJson(Buffer.from(token)),
+      (error) => error instanceof ContractError && error.error_code === "invalid_request",
+      token,
+    );
+  }
+  assert.equal(
+    parseJson(Buffer.from("9007199254740991.0"), { strictMathematicalIntegers: true }),
+    9007199254740991,
+  );
+  assert.equal(
+    parseJson(Buffer.from("-9007199254740991e0"), { strictMathematicalIntegers: true }),
+    -9007199254740991,
+  );
+  assert.equal(parseJson(Buffer.from("1e30")), 1e30);
+});
+
+test("real monotonic deadline covers the complete public path and keeps a final check", (context) => {
+  const clock = [0, 0, 60];
+  let index = 0;
+  context.mock.method(performance, "now", () => clock[Math.min(index++, clock.length - 1)]);
+  const request = {
+    operation: "policy_scope_validate",
+    value: {
+      scope_type: "CALLER",
+      tenant_id: "acme",
+      caller_id: "portal",
+      scope_key: "caller:acme:portal",
+    },
+  };
+  assertRejected(execute(request), "policy_scope_validate", "invalid_request");
+});
+
+test("PolicyExpr local deadline accepts 10 ms and rejects 11 ms", (context) => {
+  const request = {
+    operation: "policy_expr_validate",
+    value: {
+      op: "EQ",
+      args: [
+        { kind: "ATTR", source: "TENANT", name: "tenant_id" },
+        { kind: "LITERAL", type: "STRING", value: "acme" },
+      ],
+    },
+  };
+
+  let atLimit = 0;
+  const atLimitClock = [0, 0, 0, 10, 10];
+  context.mock.method(
+    performance,
+    "now",
+    () => atLimitClock[Math.min(atLimit++, atLimitClock.length - 1)],
+  );
+  assert.equal(execute(request).accepted, true);
+
+  context.mock.restoreAll();
+  let overLimit = 0;
+  const overLimitClock = [0, 0, 0, 11, 11];
+  context.mock.method(
+    performance,
+    "now",
+    () => overLimitClock[Math.min(overLimit++, overLimitClock.length - 1)],
+  );
+  assertRejected(execute(request), "policy_expr_validate", "invalid_request");
+});
+
 test("duplicate raw members and future operations fail closed with zero side effects", () => {
   const duplicate = executePolicyOperation(bytes(
     '{"operation":"policy_scope_validate","operation":"policy_expr_validate","value":{}}',
@@ -323,6 +462,15 @@ test("duplicate raw members and future operations fail closed with zero side eff
   assert.equal(duplicate.error_code, "invalid_request");
   assert.deepEqual(duplicate.suppressed_effects, effects);
   assert.equal(Object.hasOwn(duplicate, "side_effects"), false);
+  assert.equal(validateResult(duplicate), true, JSON.stringify(validateResult.errors));
+
+  const nestedDuplicate = executePolicyOperation(bytes(
+    '{"operation":"policy_scope_validate","value":{"scope_type":"GLOBAL","scope_type":"TENANT"}}',
+  ));
+  assert.equal(nestedDuplicate.accepted, false);
+  assert.equal(nestedDuplicate.operation, "policy_scope_validate");
+  assert.equal(nestedDuplicate.error_code, "invalid_request");
+  assert.equal(validateResult(nestedDuplicate), true, JSON.stringify(validateResult.errors));
 
   const future = execute({ operation: "policy_decision", value: {} });
   assertRejected(future, "policy_decision", "invalid_request");

@@ -80,14 +80,48 @@ export function assertJsonValueForRaw(value: unknown): void {
   assertJsonValue(value, new Set<object>());
 }
 
-export function assertCanonicalIntegerToken(token: string): void {
-  const value = BigInt(token);
+export function assertCanonicalIntegerToken(token: string, strictMathematicalInteger = false): void {
+  if (!strictMathematicalInteger && /[eE]/.test(token)) {
+    const exponent = /[eE]([+-]?\d+)$/.exec(token)?.[1];
+    if (exponent === undefined || BigInt(exponent) !== 0n) return;
+  }
+  const match = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(token);
+  if (!match) throw invalidRequest("JSON number token is not canonical");
+  const sign = match[1] ?? "";
+  const integerPart = match[2] ?? "";
+  const fractionPart = match[3] ?? "";
+  const exponentPart = match[4] ?? "0";
+  const digits = `${integerPart}${fractionPart}`.replace(/^0+/, "") || "0";
+  if (digits === "0") return;
+
+  let exponent: bigint;
+  try {
+    exponent = BigInt(exponentPart);
+  } catch {
+    throw invalidRequest("JSON number exponent is invalid");
+  }
+  const effectiveExponent = exponent - BigInt(fractionPart.length);
+  let integerDigits: string;
+  if (effectiveExponent >= 0n) {
+    if (BigInt(digits.length) + effectiveExponent > 16n) {
+      throw invalidRequest("JSON integer is outside the RFC 8785 safe integer range");
+    }
+    integerDigits = digits + "0".repeat(Number(effectiveExponent));
+  } else {
+    const removedDigits = -effectiveExponent;
+    if (removedDigits >= BigInt(digits.length)) return;
+    const keep = digits.length - Number(removedDigits);
+    if (!/^0*$/.test(digits.slice(keep))) return;
+    integerDigits = digits.slice(0, keep);
+  }
+
+  const value = BigInt(sign + integerDigits);
   if (value > MAX_SAFE_INTEGER || value < -MAX_SAFE_INTEGER) {
     throw invalidRequest("JSON integer is outside the RFC 8785 safe integer range");
   }
 }
 
-function checkNode(node: ValueNode, source: string): void {
+function checkNode(node: ValueNode, source: string, strictMathematicalInteger: boolean): void {
   switch (node.type) {
     case "String":
       assertUnicodeScalars(node.value);
@@ -100,14 +134,12 @@ function checkNode(node: ValueNode, source: string): void {
       if (!Number.isFinite(node.value)) {
         throw invalidRequest("JSON number overflowed to a non-finite value");
       }
-      if (!/[.eE]/.test(token)) {
-        assertCanonicalIntegerToken(token);
-      }
+      assertCanonicalIntegerToken(token, strictMathematicalInteger);
       return;
     }
     case "Array":
       for (const element of node.elements) {
-        checkNode(element.value, source);
+        checkNode(element.value, source, strictMathematicalInteger);
       }
       return;
     case "Object": {
@@ -121,7 +153,7 @@ function checkNode(node: ValueNode, source: string): void {
           throw invalidRequest("duplicate object key");
         }
         keys.add(member.name.value);
-        checkNode(member.value, source);
+        checkNode(member.value, source, strictMathematicalInteger);
       }
       return;
     }
@@ -133,11 +165,35 @@ function checkNode(node: ValueNode, source: string): void {
   }
 }
 
-export function parseJson(raw: Uint8Array): unknown {
+export function topLevelOperationCandidates(raw: Uint8Array): string[] {
   try {
     const source = decoder.decode(raw);
     const document = parse(source, { ranges: true });
-    checkNode(document.body, source);
+    if (document.body.type !== "Object") return [];
+    const operations: string[] = [];
+    for (const member of document.body.members) {
+      if (
+        member.name.type === "String"
+        && member.name.value === "operation"
+        && member.value.type === "String"
+      ) {
+        operations.push(member.value.value);
+      }
+    }
+    return operations;
+  } catch {
+    return [];
+  }
+}
+
+export function parseJson(
+  raw: Uint8Array,
+  options: { readonly strictMathematicalIntegers?: boolean } = {},
+): unknown {
+  try {
+    const source = decoder.decode(raw);
+    const document = parse(source, { ranges: true });
+    checkNode(document.body, source, options.strictMathematicalIntegers === true);
     const value: unknown = evaluate(document);
     assertJsonValueForRaw(value);
     return value;

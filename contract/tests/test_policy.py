@@ -370,6 +370,74 @@ def test_unbound_resource_attribute_is_limited_to_compatible_operations() -> Non
     assert rejected["error_code"] == "invalid_request"
 
 
+def test_unbound_slot_inference_and_hook_normalization_are_frozen() -> None:
+    resource_attribute = {
+        "kind": "ATTR",
+        "source": "RESOURCE_ATTRIBUTE",
+        "name": "owner-id",
+    }
+    accepted = (
+        ("policy_expr_validate", {"op": "NOT", "args": [resource_attribute]}),
+        (
+            "hook_expression_validate",
+            {
+                "op": "EQ",
+                "args": [
+                    resource_attribute,
+                    {"kind": "LITERAL", "type": "STRING", "value": "acme"},
+                ],
+            },
+        ),
+    )
+    canonical: list[str] = []
+    for operation, expression in accepted:
+        result = foundation_contract.execute_policy_operation(
+            _raw_request({"operation": operation, "value": expression})
+        )
+        assert result["accepted"] is True
+        canonical.append(result["canonical_hex"])
+    assert canonical[0] != canonical[1]
+
+    invalid_expressions = (
+        {
+            "op": "IN",
+            "args": [
+                resource_attribute,
+                {"kind": "LITERAL", "type": "STRING", "value": "acme"},
+            ],
+        },
+        {
+            "op": "IN",
+            "args": [
+                {"kind": "LITERAL", "type": "STRING_SET", "value": ["a"]},
+                {"kind": "LITERAL", "type": "STRING_SET", "value": ["b"]},
+            ],
+        },
+    )
+    for expression in invalid_expressions:
+        result = foundation_contract.execute_policy_operation(
+            _raw_request(
+                {"operation": "policy_expr_validate", "value": expression}
+            )
+        )
+        assert result["error_code"] == "invalid_request"
+
+    hook_eq = {
+        "op": "EQ",
+        "args": [
+            resource_attribute,
+            {"kind": "LITERAL", "type": "STRING", "value": "acme"},
+        ],
+    }
+    policy_eq = foundation_contract.execute_policy_operation(
+        _raw_request({"operation": "policy_expr_validate", "value": hook_eq})
+    )
+    hook_result = foundation_contract.execute_policy_operation(
+        _raw_request({"operation": "hook_expression_validate", "value": hook_eq})
+    )
+    assert policy_eq["canonical_hex"] == hook_result["canonical_hex"]
+
+
 def test_data_scope_still_rejects_undeclared_resource_attribute() -> None:
     expression = {
         "op": "EQ",
@@ -466,11 +534,20 @@ def test_data_scope_compile_derives_plan_and_checks_exact_mapping() -> None:
     assert failed["error_code"] == "integrity_error"
 
 
-def test_raw_duplicates_precede_schema_and_deadline_is_injectable() -> None:
-    duplicate = b'{"operation":"policy_scope_validate","operation":"policy_expr_validate","value":{}}'
-    result = foundation_contract.execute_policy_operation(duplicate)
-    assert result["accepted"] is False
-    assert result["error_code"] == "invalid_request"
+def test_raw_duplicates_precede_schema() -> None:
+    duplicates = (
+        b'{"operation":"policy_scope_validate","operation":"policy_expr_validate","value":{}}',
+        b'{"operation":"policy_scope_validate","value":{"x":1,"x":2}}',
+    )
+    for duplicate in duplicates:
+        result = foundation_contract.execute_policy_operation(duplicate)
+        assert result["accepted"] is False
+        assert result["error_code"] == "invalid_request"
+        assert result["operation"] == "policy_scope_validate"
+        policy_module._validate_schema(result, "PolicyOperationResult")
+
+
+def test_public_deadline_uses_injected_clock_through_final_success() -> None:
     request = _raw_request(
         {
             "operation": "policy_scope_validate",
@@ -482,8 +559,113 @@ def test_raw_duplicates_precede_schema_and_deadline_is_injectable() -> None:
             },
         }
     )
-    assert policy_module._execute_policy_operation(request, elapsed_ms=50)["accepted"] is True
-    assert policy_module._execute_policy_operation(request, elapsed_ms=51)["error_code"] == "invalid_request"
+    values = iter((0.0, 0.001, 0.060))
+    result = policy_module._execute_policy_operation(request, clock=lambda: next(values))
+    assert result["accepted"] is False
+    assert result["error_code"] == "invalid_request"
+
+    values = iter((0.0, 0.060))
+    result = policy_module._execute_policy_operation(request, clock=lambda: next(values))
+    assert result["accepted"] is False
+    assert result["error_code"] == "invalid_request"
+
+    expression = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+            {"kind": "LITERAL", "type": "STRING", "value": "acme"},
+        ],
+    }
+    values = iter((0.0, 0.001, 0.002, 0.013))
+    local = policy_module._execute_policy_operation(
+        _raw_request({"operation": "policy_expr_validate", "value": expression}),
+        clock=lambda: next(values),
+    )
+    assert local["accepted"] is False
+    assert local["error_code"] == "invalid_request"
+
+    data_scope = _data_scope(
+        expression={
+            "op": "EQ",
+            "args": [
+                {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+                {"kind": "LITERAL", "type": "STRING", "value": "acme"},
+            ],
+        },
+        features=[],
+    )
+    values = iter((0.0, 0.001, 0.002, 0.013))
+    data_scope_result = policy_module._execute_policy_operation(
+        _raw_request(
+            {
+                "operation": "data_scope_validate",
+                "value": data_scope,
+                "resource_attribute_type_map": {},
+            }
+        ),
+        clock=lambda: next(values),
+    )
+    assert data_scope_result["accepted"] is False
+    assert data_scope_result["error_code"] == "invalid_request"
+
+
+def test_local_instruction_budgets_are_exact() -> None:
+    policy_value = {"kind": "LITERAL", "type": "STRING_SET", "value": [str(i) for i in range(4094)]}
+    policy_expression = {
+        "op": "IN",
+        "args": [
+            {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+            policy_value,
+        ],
+    }
+    assert policy_module._instruction_count(policy_expression) > 4096
+    policy_result = foundation_contract.execute_policy_operation(
+        _raw_request(
+            {"operation": "policy_expr_validate", "value": policy_expression}
+        )
+    )
+    assert policy_result["error_code"] == "invalid_request"
+    with pytest.raises(ContractError, match="instruction budget"):
+        policy_module._enforce_local_budget("PolicyExpr", 4097, 0.0)
+
+    data_scope_value = {"kind": "LITERAL", "type": "STRING_SET", "value": [str(i) for i in range(2048)]}
+    data_scope_expression = {
+        "op": "IN",
+        "args": [
+            {"kind": "ATTR", "source": "CALLER", "name": "caller_id"},
+            data_scope_value,
+        ],
+    }
+    assert policy_module._instruction_count(data_scope_expression) > 2048
+    data_scope = _data_scope(expression=data_scope_expression, features=[])
+    data_scope_result = foundation_contract.execute_policy_operation(
+        _raw_request(
+            {
+                "operation": "data_scope_validate",
+                "value": data_scope,
+                "resource_attribute_type_map": {},
+            }
+        )
+    )
+    assert data_scope_result["error_code"] == "invalid_request"
+    with pytest.raises(ContractError, match="instruction budget"):
+        policy_module._enforce_local_budget("DataScope", 2049, 0.0)
+
+
+@pytest.mark.parametrize(
+    "token",
+    ["9007199254740992", "9007199254740992.0", "9007199254740992e0"],
+)
+def test_raw_parser_rejects_all_unsafe_integral_spellings(token: str) -> None:
+    raw = (
+        b'{"operation":"policy_expr_validate","value":{"op":"EQ","args":['
+        b'{"kind":"LITERAL","type":"NUMBER","value":'
+        + token.encode()
+        + b'},{"kind":"LITERAL","type":"NUMBER","value":0}]}}'
+    )
+    result = foundation_contract.execute_policy_operation(raw)
+    assert result["accepted"] is False
+    assert result["error_code"] == "invalid_request"
 
 
 def test_raw_json_parser_rejects_python_integers_outside_the_safe_range() -> None:

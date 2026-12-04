@@ -59,11 +59,13 @@ TypeScript 使用 NodeNext ESM 和 `tsc`，构建输出 `dist`，包含声明文
 
 ## Policy AST 与 DataScope
 
-`executePolicyOperation(rawBytes)` 只接受 `Uint8Array` 原始 UTF-8 bytes。请求必须是 generated `PolicyOperationRequest` 的顶层闭合分支；duplicate member、非法 UTF-8/Unicode、非有限值和越界整数在 schema 前拒绝。成功返回 JCS canonical bytes 与 schema 规定的 digest；`data_scope_validate` 的 `resource_attribute_type_map` 永远必填，key 集必须精确等于表达式引用的 `RESOURCE_ATTRIBUTE.name`，无资源属性时为空对象。接受结果 `suppressed_effects=[]`；拒绝结果 canonical/digest/proof/decision 全空、`matched_rule_ids=[]`、固定五项 suppressed effects，实际 `side_effects=[]`。
+`executePolicyOperation(rawBytes)` 只接受 `Uint8Array` 原始 UTF-8 bytes。请求必须是 generated `PolicyOperationRequest` 的顶层闭合分支；duplicate member、非法 UTF-8/Unicode、非有限值和越界整数在 schema 前拒绝。数学值为整数且绝对值超过 `2^53-1` 时，即使写作 `.0` 或 `e0` 也在 schema 前拒绝。成功返回 JCS canonical bytes 与 schema 规定的 digest；`data_scope_validate` 的 `resource_attribute_type_map` 永远必填，key 集必须精确等于表达式引用的 `RESOURCE_ATTRIBUTE.name`，无资源属性时为空对象。接受结果 `suppressed_effects=[]`；拒绝结果 canonical/digest/proof/decision 全空、`matched_rule_ids=[]`、固定五项 suppressed effects，实际 `side_effects=[]`。
 
-PolicyExpr 限制 256 nodes / depth 16 / fanout 64 / 64 属性引用 / 65,536 canonical bytes；DataScope 限制 128 nodes / depth 8 / fanout 32 / 32 属性引用 / 32,768 canonical bytes。`AND`/`OR` 必须按元素 JCS bytes 排序且唯一；`STRING_SET` 自动 canonical sort。全局 1,048,576 bytes、8,192 nodes、16,384 work units 和 50 ms deadline 在语义执行前 fail closed。validator 初始化预热门槛只覆盖首次 Ajv 编译成本，不改变 50 ms 语义 deadline。
+PolicyExpr 限制 256 nodes / depth 16 / fanout 64 / 64 属性引用 / 65,536 canonical bytes / 4,096 instructions / 10 ms；DataScope 限制 128 nodes / depth 8 / fanout 32 / 32 属性引用 / 32,768 canonical bytes / 2,048 instructions / 10 ms。`AND`/`OR` 必须按元素 JCS bytes 排序且唯一；`STRING_SET` 自动 canonical sort。全局 1,048,576 bytes、8,192 nodes、16,384 work units 和 50 ms monotonic deadline 覆盖 parse、generated schema、语义求值，并在成功返回前再次检查。validator 初始化热身只移除了首次 Ajv 分支编译成本，不改变 50 ms 语义 deadline。
 
-`policy_expr_validate` 的 request 没有 type map；`RESOURCE_ATTRIBUTE.name` 只作受限未绑定操作数与一个明确类型进行结构校验，普通类型 mismatch 仍拒绝。DataScope validate/digest/compile 仍要求精确 type map，不使用该通配。
+`policy_expr_validate` 与 Hook 的 Expr 没有 type map；`RESOURCE_ATTRIBUTE.name` 按算子槽位绑定，例如 `NOT(unbound)`、Hook `EQ(unbound, STRING)` 合法，`IN(unbound, STRING)` 不合法。普通 PolicyExpr 的 `IN` 只接受 `STRING, STRING_SET`，`STRING_SET, STRING_SET` 仅限 DataScope 的显式集合语义；两侧都有确定类型时普通 mismatch 仍拒绝。DataScope validate/digest/compile 始终要求精确 type map，不使用未绑定推断。Hook 的 canonical subject 是规范化后的表达式；boolean `true` 的 canonical bytes 固定为 `true`。
+
+DataScope `required_features` 和 compile `available_features` 先按 generated catalog feature namespace 与冻结的 DataScope source feature 词汇校验；未知名称返回 `invalid_request`，再比较 required/available 和表达式实际 source。成功的 feature 声明还必须与表达式语义精确一致。
 
 ```sh
 npm run build
