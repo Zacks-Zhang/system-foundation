@@ -1,6 +1,6 @@
 # @foundation/sdk-core
 
-FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其全部 JSON Schema 动态生成；不维护第二套手写字段模型。当前 catalog identity 为 `sha256:7d11e8fdefab2da06cf0759372387a06754b4d525176285b914a4df80b4c4ee2`、catalog file SHA-256 为 `507134b3b732a7be1bff80adf9ea9baa9d5019fe630ed2e218d9c448721f7d5a`，生成 67 个 schema/78 个 artifacts。S05-02 在 package root 新增唯一 `executePolicyOperation(rawBytes)`，从 catalog 的 S05-02 stage allowlist 精确路由六项有界 AST/DataScope operation；S02–S04 公共语义保持。
+FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其全部 JSON Schema 动态生成；不维护第二套手写字段模型。当前 catalog identity 为 `sha256:607e780cfc9771128d49034d2e01a00d09c9d34d91ffa1b31157ad993d08d329`、catalog file SHA-256 为 `f9df37e6011fce08125f8e17a0aac0fb52144817fea9d45e974bfa86f60ee9c9`，生成 67 个 schema/78 个 artifacts。S05-02 在 package root 新增唯一 `executePolicyOperation(rawBytes)`，从 catalog 的 S05-02 stage allowlist 精确路由六项有界 AST/DataScope operation；`required_features`/`available_features` 只以 generated `catalog.features` 为权威（含 `resource-attributes-v1`），SDK 不维护私有 feature allowlist。raw 拒绝路径按有界 raw-prefix 扫描确定 operation identity：identity 不在 operation inventory 或无法确定时返回 generated `PolicyOperationResult` 中的 `unknown` 哨兵（仅 `invalid_request`、结果字段全空、五项 suppressed effects、零副作用，不 route）；policy 请求中的 JSON number 按解析后 IEEE-754 值限定在 `|v| <= 2^53-1`，leading UTF-8 BOM 被拒绝。S02–S04 公共语义与历史 JCS 向量保持。
 
 ## 安装与配置
 
@@ -47,7 +47,7 @@ npm run build
 node scripts/check-package.mjs
 ```
 
-测试执行 catalog 指定的九份运行向量，共 395 条（98 条接受、297 条拒绝），并将第十份 92 条 Policy 文件单独按 inventory-only 校验。S05-02 另有 52 条 raw-byte cases，覆盖 `data_scope_compile`、`data_scope_digest`、`data_scope_validate`、`hook_expression_validate`、`policy_expr_validate` 与 `policy_scope_validate`。12 个未来 operation 只验证 `invalid_request`，没有 stub、alias 或占位 route。
+测试执行 catalog 指定的九份运行向量，共 395 条（98 条接受、297 条拒绝），并将第十份 92 条 Policy 文件单独按 inventory-only 校验。S05-02 另有 87 条 raw-byte cases（28 accepted / 59 rejected），覆盖 `data_scope_compile`、`data_scope_digest`、`data_scope_validate`、`hook_expression_validate`、`policy_expr_validate` 与 `policy_scope_validate`。12 个未来 operation 只验证 `invalid_request`，没有 stub、alias 或占位 route。
 
 ```sh
 node dist/conformance.js \

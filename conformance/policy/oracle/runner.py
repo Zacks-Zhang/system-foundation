@@ -39,8 +39,27 @@ BUDGET_FIXTURE_CASE_IDS = {
     "case.budget.request-bytes-plus-one",
     "case.budget.work-units-plus-one",
 }
-EXPECTED_FIXTURE_COUNT = 324
+# Fixture total is pinned by fixture-index.schema.json (minItems=maxItems); it moved
+# from 324 to 359 with the rework2 unknown/number/UNBOUND/budget/feature cases, and
+# test_policy_oracle_inventory.py asserts the same total.
+EXPECTED_FIXTURE_COUNT = 359
 STAGE_02 = "S05-02"
+UNKNOWN_OPERATION = "unknown"
+# S05-02 stage-owned case total: 87 = 28 accepted / 59 rejected after the 35 rework2
+# unknown/number/UNBOUND/budget/feature cases were merged; it moves together with
+# EXPECTED_FIXTURE_COUNT.
+STAGE_02_CASE_COUNT = 87
+PYTHON_EFFECT_PROBES = {
+    "py_os_mkdir": "business_write",
+    "py_os_posix_spawn": "external_send",
+    "py_os_remove": "business_write",
+    "py_os_open_fd_write": "business_write",
+}
+TYPESCRIPT_EFFECT_PROBES = {
+    "ts_fs_open_write": "business_write",
+    "ts_dgram_udp_send": "external_send",
+    "ts_fs_mkdir_sync": "business_write",
+}
 POLICY_WORK_UNITS_FORMULA = (
     "json_nodes + policy_expr_nodes + 2*rule_count + "
     "2*effective_action_count + relation_edge_count"
@@ -625,36 +644,44 @@ print(json.dumps(results, separators=(",", ":"), ensure_ascii=False))
 
 def _dispatch_many_python_observed(
     repository: Path, module: str, raws: list[bytes]
-) -> list[dict[str, Any]]:
+) -> dict[str, Any]:
     source = """
 import base64
-import builtins
 import importlib
 import json
 import os
-import socket
-import subprocess
+import shutil
 import sys
+import tempfile
 
 module = importlib.import_module(sys.argv[1])
 events = []
 active = [False]
+WRITE_EVENTS = {
+    "os.mkdir", "os.rmdir", "os.remove", "os.rename", "os.replace", "os.link",
+    "os.symlink", "os.truncate", "os.chmod", "shutil.copyfile", "shutil.move",
+    "shutil.rmtree",
+}
+SEND_EVENTS = {
+    "subprocess.Popen", "os.system", "os.posix_spawn", "os.posix_spawnp",
+    "os.spawn", "os.exec", "os.fork", "pty.spawn",
+}
+WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC
 
 def audit(event, args):
     if not active[0]:
         return
     if event == "open":
-        mode = args[1] if len(args) > 1 else ""
-        if isinstance(mode, str) and any(flag in mode for flag in ("w", "a", "x", "+")):
+        mode = args[1] if len(args) > 1 else None
+        flags = args[2] if len(args) > 2 else 0
+        if (isinstance(mode, str) and any(flag in mode for flag in ("w", "a", "x", "+"))) or (
+            isinstance(flags, int) and flags & WRITE_FLAGS
+        ):
             events.append("business_write")
-        elif isinstance(mode, int) and mode & (os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT):
-            events.append("business_write")
-    elif event.startswith("socket.") or event.startswith("urllib."):
-        events.append("external_send")
-    elif event in {"subprocess.Popen", "os.system"}:
-        events.append("external_send")
-    elif event in {"os.remove", "os.rename", "os.replace", "shutil.copyfile"}:
+    elif event in WRITE_EVENTS:
         events.append("business_write")
+    elif event.startswith("socket.") or event.startswith("urllib.") or event in SEND_EVENTS:
+        events.append("external_send")
 
 sys.addaudithook(audit)
 payload = json.load(sys.stdin)
@@ -668,7 +695,47 @@ for item in payload:
     finally:
         active[0] = False
     records.append({"result": result, "side_effects": sorted(set(events[before:]))})
-print(json.dumps(records, separators=(",", ":"), ensure_ascii=False))
+
+# Mutation guard: real bypass actions run inside the trap window so that an
+# untrapped fs/process API would leave expected side_effects=[] unverified.
+workspace = tempfile.mkdtemp(prefix="s05-effect-probe-")
+probes = []
+
+def probe(name, expected, action):
+    before = len(events)
+    active[0] = True
+    raised = None
+    try:
+        action()
+    except Exception as error:
+        raised = type(error).__name__
+    finally:
+        active[0] = False
+    probes.append({
+        "name": name,
+        "expected": expected,
+        "raised": raised,
+        "side_effects": sorted(set(events[before:])),
+    })
+
+probe("py_os_mkdir", "business_write", lambda: os.mkdir(os.path.join(workspace, "mkdir")))
+probe("py_os_posix_spawn", "external_send", lambda: os.posix_spawn(sys.executable, [sys.executable, "-c", "pass"], os.environ))
+control = os.path.join(workspace, "control")
+with open(control, "wb") as handle:
+    handle.write(b"control")
+probe("py_os_remove", "business_write", lambda: os.remove(control))
+
+def fd_write():
+    fd = os.open(os.path.join(workspace, "fd-write"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
+    try:
+        os.write(fd, b"x")
+    finally:
+        os.close(fd)
+
+probe("py_os_open_fd_write", "business_write", fd_write)
+active[0] = False
+shutil.rmtree(workspace, ignore_errors=True)
+print(json.dumps({"records": records, "effect_probes": probes}, separators=(",", ":"), ensure_ascii=False))
 """
     path = str(repository / "contract/src") + os.pathsep + str(repository / "sdks/python/src")
     env = dict(os.environ, PYTHONPATH=path, PYTHONDONTWRITEBYTECODE="1")
@@ -683,7 +750,12 @@ print(json.dumps(records, separators=(",", ":"), ensure_ascii=False))
         stdin=[base64.b64encode(raw).decode("ascii") for raw in raws],
         env=env,
     )
-    if not isinstance(result, list) or len(result) != len(raws):
+    if (
+        not isinstance(result, dict)
+        or not isinstance(result.get("records"), list)
+        or not isinstance(result.get("effect_probes"), list)
+        or len(result["records"]) != len(raws)
+    ):
         raise OracleError(f"{module} observed result count mismatch")
     return result
 
@@ -722,7 +794,7 @@ process.stdout.write(JSON.stringify(results));
 
 def _dispatch_many_typescript_observed(
     repository: Path, raws: list[bytes]
-) -> list[dict[str, Any]]:
+) -> dict[str, Any]:
     root = repository / "sdks/typescript"
     tsc = root / "node_modules/.bin/tsc"
     if not tsc.is_file():
@@ -735,7 +807,10 @@ def _dispatch_many_typescript_observed(
     entry = root / "dist/index.js"
     source = """
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import childProcess from "node:child_process";
+import dgram from "node:dgram";
 import net from "node:net";
 import { pathToFileURL } from "node:url";
 
@@ -749,17 +824,31 @@ const trap = (effect, fn) => (...args) => {
   }
   return fn(...args);
 };
+const WRITE_FLAGS = fs.constants.O_WRONLY | fs.constants.O_RDWR | fs.constants.O_APPEND | fs.constants.O_CREAT | fs.constants.O_TRUNC;
+const writeIntent = (flags) => (typeof flags === "string" ? /[wax+]/.test(flags) : (Number(flags) & WRITE_FLAGS) !== 0);
+const trapOpen = (original) => (...args) => {
+  if (active && writeIntent(args[1])) {
+    events.push("business_write");
+    throw new Error("forbidden side effect: business_write");
+  }
+  return original(...args);
+};
 const patches = [];
-const patch = (target, key, effect) => {
+const patch = (target, key, effect, wrap = null) => {
   const original = target[key];
   if (typeof original !== "function") return;
   patches.push(() => { target[key] = original; });
-  target[key] = trap(effect, original);
+  target[key] = wrap ? wrap(original) : trap(effect, original);
 };
-for (const key of ["writeFileSync", "appendFileSync", "rmSync", "unlinkSync", "mkdirSync", "renameSync", "copyFileSync"]) patch(fs, key, "business_write");
-for (const key of ["writeFile", "appendFile", "rm", "unlink", "mkdir", "rename", "copyFile"]) patch(fs.promises, key, "business_write");
+for (const key of ["writeFileSync", "appendFileSync", "rmSync", "unlinkSync", "mkdirSync", "renameSync", "copyFileSync", "writeSync", "writevSync", "ftruncateSync", "truncateSync", "createWriteStream"]) patch(fs, key, "business_write");
+for (const key of ["writeFile", "appendFile", "rm", "unlink", "mkdir", "rename", "copyFile", "write", "writev", "ftruncate", "truncate"]) patch(fs.promises, key, "business_write");
+for (const key of ["openSync", "open"]) patch(fs, key, "business_write", trapOpen);
+patch(fs.promises, "open", "business_write", trapOpen);
 for (const key of ["spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync", "fork"]) patch(childProcess, key, "external_send");
 patch(net.Socket.prototype, "connect", "external_send");
+patch(dgram, "createSocket", "external_send");
+patch(dgram.Socket.prototype, "send", "external_send");
+patch(dgram.Socket.prototype, "bind", "external_send");
 if (typeof globalThis.fetch === "function") patch(globalThis, "fetch", "external_send");
 try {
   const payload = JSON.parse(fs.readFileSync(0, "utf8"));
@@ -774,7 +863,40 @@ try {
     }
     return { result, side_effects: [...new Set(events.slice(before))].sort() };
   });
-  process.stdout.write(JSON.stringify(records));
+  // Mutation guard: real bypass actions run inside the trap window so that an
+  // untrapped fs/process/network API would leave expected side_effects=[] unverified.
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "s05-effect-probe-"));
+  const probes = [];
+  const probe = (name, expected, action) => {
+    const before = events.length;
+    active = true;
+    let raised = null;
+    try {
+      action();
+    } catch (error) {
+      raised = error?.constructor?.name ?? "Error";
+    } finally {
+      active = false;
+    }
+    probes.push({ name, expected, raised, side_effects: [...new Set(events.slice(before))].sort() });
+  };
+  probe("ts_fs_open_write", "business_write", () => {
+    const fd = fs.openSync(path.join(workspace, "open-write"), "w");
+    fs.writeSync(fd, "x");
+    fs.closeSync(fd);
+  });
+  probe("ts_dgram_udp_send", "external_send", () => {
+    const socket = dgram.createSocket("udp4");
+    try {
+      socket.send(Buffer.from("x"), 9, "127.0.0.1");
+    } finally {
+      socket.close();
+    }
+  });
+  probe("ts_fs_mkdir_sync", "business_write", () => fs.mkdirSync(path.join(workspace, "mkdir")));
+  active = false;
+  fs.rmSync(workspace, { recursive: true, force: true });
+  process.stdout.write(JSON.stringify({ records, effect_probes: probes }));
 } finally {
   for (const restore of patches.reverse()) restore();
 }
@@ -786,9 +908,60 @@ try {
         stdin=[base64.b64encode(raw).decode("ascii") for raw in raws],
         env=env,
     )
-    if not isinstance(result, list) or len(result) != len(raws):
+    if (
+        not isinstance(result, dict)
+        or not isinstance(result.get("records"), list)
+        or not isinstance(result.get("effect_probes"), list)
+        or len(result["records"]) != len(raws)
+    ):
         raise OracleError("TypeScript observed result count mismatch")
     return result
+
+
+def _check_effect_probes(
+    label: str,
+    probes: Any,
+    expected_probes: dict[str, str],
+    guard_case: dict[str, Any],
+    clean_actual: dict[str, Any],
+) -> list[dict[str, Any]]:
+    if not isinstance(probes, list):
+        raise OracleError(f"{label} effect probes are missing")
+    observed = {
+        probe.get("name"): probe
+        for probe in probes
+        if isinstance(probe, dict) and isinstance(probe.get("name"), str)
+    }
+    if set(observed) != set(expected_probes):
+        raise OracleError(
+            f"{label} effect probe set differs: {sorted(observed)}"
+        )
+    results: list[dict[str, Any]] = []
+    for name, expected in sorted(expected_probes.items()):
+        side_effects = observed[name].get("side_effects")
+        if (
+            not isinstance(side_effects, list)
+            or not all(isinstance(item, str) for item in side_effects)
+            or expected not in side_effects
+        ):
+            raise OracleError(
+                f"{label} effect trap bypass is unobserved: {name}: {side_effects!r}"
+            )
+        if _project_result(
+            guard_case["operation"], clean_actual, guard_case["expected"], list(side_effects)
+        ) == guard_case["expected"]:
+            raise OracleError(
+                f"{label} injected bypass side effects are masked: {name}"
+            )
+        results.append(
+            {
+                "name": name,
+                "expected": expected,
+                "raised": observed[name].get("raised"),
+                "side_effects": sorted(set(side_effects)),
+            }
+        )
+    return results
 
 
 def _digest_subject(operation: str) -> str | None:
@@ -858,6 +1031,18 @@ def _validate_stage_expected(
 ) -> None:
     result_validator.validate(_schema_result(case["operation"], case["expected"]))
     expected = case["expected"]
+    if case["operation"] == UNKNOWN_OPERATION and (
+        expected["accepted"] is not False
+        or expected["error_code"] != "invalid_request"
+        or expected.get("digest") is not None
+        or expected.get("matched_rule_ids") != []
+        or expected.get("canonical_subject") is not None
+        or expected.get("canonical_sha256") is not None
+        or expected.get("digest_subject") is not None
+    ):
+        raise OracleError(
+            f"unknown sentinel case must be the exact rejected sentinel: {case['case_id']}"
+        )
     if expected["accepted"] and expected["suppressed_effects"] != []:
         raise OracleError(f"accepted case must suppress no effects: {case['case_id']}")
     if not expected["accepted"] and expected["suppressed_effects"] != [
@@ -889,7 +1074,10 @@ def _stage_cases(
                 raise OracleError(f"invalid S05-02 case boundary: {case.get('case_id')}")
             if case.get("fixture_path") != "fixture-index.json":
                 raise OracleError(f"invalid S05-02 fixture path: {case.get('case_id')}")
-            if case.get("operation") not in callable_operations:
+            if (
+                case.get("operation") != UNKNOWN_OPERATION
+                and case.get("operation") not in callable_operations
+            ):
                 raise OracleError(f"S05-02 case uses a non-callable operation: {case.get('case_id')}")
             fixture = fixtures.get(case.get("fixture_id"))
             if fixture is None or fixture.get("input_sha256") != case.get("input_sha256"):
@@ -901,9 +1089,11 @@ def _stage_cases(
             raws.append(raw)
     _validate_cases(cases, schema)
     ids = [case["case_id"] for case in cases]
-    if len(ids) != 52 or len(ids) != len(set(ids)):
-        raise OracleError(f"S05-02 cases must contain exactly 52 unique entries: {len(ids)}")
-    if {case["operation"] for case in cases} != callable_operations:
+    if len(ids) != STAGE_02_CASE_COUNT or len(ids) != len(set(ids)):
+        raise OracleError(
+            f"S05-02 cases must contain exactly {STAGE_02_CASE_COUNT} unique entries: {len(ids)}"
+        )
+    if {case["operation"] for case in cases} - {UNKNOWN_OPERATION} != callable_operations:
         raise OracleError("S05-02 runnable case operations differ from the exact six")
     return cases, raws
 
@@ -963,7 +1153,7 @@ def run_s05_02(*, repository: Path | None = None, oracle_root: Path | None = Non
     )
     case_results: list[dict[str, Any]] = []
     for case_index, case in enumerate(cases):
-        observed = [side[case_index] for side in observed_results]
+        observed = [side["records"][case_index] for side in observed_results]
         for label, record in zip(("contract", "python", "typescript"), observed, strict=True):
             if not isinstance(record, dict):
                 raise OracleError(f"{label} returned a non-object observation: {case['case_id']}")
@@ -973,6 +1163,11 @@ def run_s05_02(*, repository: Path | None = None, oracle_root: Path | None = Non
                 raise OracleError(f"{label} returned a non-object: {case['case_id']}")
             if not isinstance(side_effects, list) or not all(isinstance(item, str) for item in side_effects):
                 raise OracleError(f"{label} returned invalid side effects: {case['case_id']}")
+            if actual.get("operation") != case["operation"]:
+                raise OracleError(
+                    f"{label} operation identity mismatch: {case['case_id']}: "
+                    f"expected={case['operation']!r} actual={actual.get('operation')!r}"
+                )
             try:
                 result_validator.validate(actual)
             except Exception as error:
@@ -1010,8 +1205,9 @@ def run_s05_02(*, repository: Path | None = None, oracle_root: Path | None = Non
     )
     if accepted_index is None:
         raise OracleError("effect oracle guard requires an accepted case")
-    guard_actual = dict(observed_results[0][accepted_index]["result"])
+    guard_actual = dict(observed_results[0]["records"][accepted_index]["result"])
     guard_case = cases[accepted_index]
+    clean_actual = observed_results[0]["records"][accepted_index]["result"]
     guard_actual["suppressed_effects"] = [
         "business_write",
         "grant_consumption",
@@ -1025,15 +1221,28 @@ def run_s05_02(*, repository: Path | None = None, oracle_root: Path | None = Non
         raise OracleError("accepted suppressed_effects regression is masked")
     if _project_result(
         guard_case["operation"],
-        observed_results[0][accepted_index]["result"],
+        clean_actual,
         guard_case["expected"],
         ["business_write"],
     ) == guard_case["expected"]:
         raise OracleError("side_effect regression is masked")
+    bypass_probes = {
+        label: _check_effect_probes(
+            label,
+            side["effect_probes"],
+            TYPESCRIPT_EFFECT_PROBES if label == "typescript" else PYTHON_EFFECT_PROBES,
+            guard_case,
+            clean_actual,
+        )
+        for label, side in zip(
+            ("contract", "python", "typescript"), observed_results, strict=True
+        )
+    }
     effect_guard = {
         "status": "PASS",
         "accepted_suppressed_effects_regression_detected": True,
         "side_effect_regression_detected": True,
+        "trap_bypass_probes": bypass_probes,
     }
 
     target_operations = {item["operation"] for item in catalog["policy_operation_inventory"]}

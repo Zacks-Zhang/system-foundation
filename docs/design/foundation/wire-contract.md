@@ -71,7 +71,7 @@ Foundation Core 与兼容的官方 Foundation SDK 是所有受纳管业务模块
 - 所有 `max_stale_ms`、`valid_until`、`not_before`、`expires_at`、重放 TTL 和 deadline 比较都使用同一份材料的 `effective_now`，不得使用裸 `now_wall`。当 `age >= max_stale_ms` 或 `effective_now >= valid_until` 时拒绝，等号即过期；不得用较长 `valid_until` 延长 `max_stale_ms`。
 - wall clock 回拨只可能改变 `now_wall`，`received_wall + monotonic_elapsed` 仍提供不可倒退的运行期下界；wall clock 前跳会增加 `effective_now`，同样只会使材料更早失效。检测到异常回拨、跳变或 monotonic 不可信时进入 not-ready 或拒绝受影响 action。
 - monotonic 锚点只在当前进程生命周期内有效。进程重启后不得把旧锚点或持久化 monotonic 值当作新鲜度证明；可以加载已签名材料用于在线重新 attestation，但在取得新的当前 attestation、验证当前 head/撤销并建立新锚点前，实例不得 ready，也不得执行受保护调用。离线重启不能凭剩余 wall-clock 窗口直接放行。
-- 数量、次数、epoch、revision 使用整数；JSON number 仅允许安全整数范围 `[-9007199254740991,9007199254740991]`，更大 revision 必须使用字符串类型。金额不属于 Foundation 通用字段。
+- 数量、次数、epoch、revision 使用整数；JSON number 按解析后的 IEEE-754 double 判定，只允许有限数值且 `|v| <= 9007199254740991`（例如 `9007199254740991.5` 解析为 `9007199254740992` 必须拒绝），不按 token 是否为整数谓词判断；更大 revision 必须使用字符串类型。金额不属于 Foundation 通用字段。
 
 ### 1.3 RFC 8785 JCS 与 domain-separated digest
 
@@ -2180,12 +2180,13 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
   "kind": "catalog",
   "payload": {
     "source_path": "docs/design/foundation/wire-contract.md",
-    "catalog_version": "0.5.0",
-    "schema_version": "0.5.0",
-    "vector_version": "0.5.0",
+    "catalog_version": "0.6.0",
+    "schema_version": "0.6.0",
+    "vector_version": "0.6.0",
     "reader_minor": 0,
     "features": [
       "approval-grant-v1",
+      "resource-attributes-v1",
       "resource-instance-digest-v1"
     ],
     "workload_digest_domain": "omni.foundation.workload-registration.v1",
@@ -32825,6 +32826,12 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
 
 本阶段只冻结 Policy 的 18-operation 唯一 registry、67 个闭合 schema、92 条仅供历史回归的 inventory-only Policy vectors 以及 test-only oracle skeleton。`public_router_allowlist` 为空；operation 未到 `implemented_in_stage` 时没有 SDK 公共入口、stub 路由或固定错误实现。`policy_bundle_validate` 仅作为 removed-without-alias 历史记录，不得恢复为 alias、wrapper 或 fallback。
 
+S05-02 在不改 `contract_version`、`reader_minor` 与 18-operation registry 的前提下落地两项契约决定。其一，`resource-attributes-v1` 正式进入 `catalog.s04.v1.payload.features`；generated `catalog.features` 是 feature 名称的唯一权威，SDK 对 `required_features`/`available_features` 的成员校验只能读取该列表，不得维护私有 allowlist，也不得与任何 source→feature 推导表取并集；未登记名称必须在任何 source/type-map/digest 关系工作之前以 `invalid_request` 拒绝，`data_scope_compile` 不得为未登记 feature 生成计划。其二，`PolicyOperationResult` 根 `oneOf` 增加独立的 `$defs/UnknownResult` 哨兵变体：当 raw 拒绝路径无法可靠确定 operation identity，或 identity 不在 `policy_operation_inventory` 时，结果固定为 `operation="unknown"`、`accepted=false`、`error_code="invalid_request"`、`canonical_hex`/`digest`/`value`/`proof_kind`/`provenance_proof`/`decision` 为 null、`matched_rule_ids=[]`、`suppressed_effects` 恰为五项 FORBIDDEN_SIDE_EFFECTS；该路径不 route、不执行任何语义、不产生副作用，禁止返回空 operation 或任何 schema 外结果。`unknown` 只是 result 侧哨兵：它不出现在 `PolicyOperationRequest`、operation inventory、registry、stage allowlist、`removed_operations` 或任何 route/branch 中；第 12.1 节"新增 enum 值必须由 reader feature 保护"约束的是输入 enum，result 哨兵不是输入 enum，因此不新增 feature、不升级 minor。
+
+operation identity 由三端相同的 raw-prefix 扫描确定，仅用作拒绝结果的错误 metadata：严格 UTF-8 解码后，从顶层对象开始单调单遍扫描成员，取首个 `"operation"` 成员的 string 值；leading UTF-8 BOM、非法 UTF-8、首个非空白字符不是对象、`operation` 值不是 string、或在到达 `operation` 之前遇到无法按 JSON 语法跳过的值（如 `NaN`、`Infinity`、裸 NUL、未闭合容器）均视为不可确定并返回哨兵；扫描不继续读取首个 `operation` 之后的重复键。identity 可确定且属于 inventory 时，拒绝结果沿用该 identity（含 duplicate member、malformed-after-known、known operation 之后的非法值），三端一致。
+
+S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE-754 double 判定，有限且 `|v| <= 9007199254740991` 即可接受；leading UTF-8 BOM 三端统一以 `invalid_request` 拒绝。catalog/schema 版本推进到 `0.6.0`，vector 与 generator 版本以下文生成片段为准。
+
 ```foundation-contract
 {
   "source_id": "schema.policy-expr.v1",
@@ -50574,7 +50581,7 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
 | `vectors/workload-registration-jws.json` | `vectors.workload-registration-jws.v1` / Contract `1.0` |
 | `vectors/workload-registration.json` | `vectors.workload-registration.v1` / Contract `1.0` |
 
-catalog/schema/vector/generator SemVer：`0.5.0` / `0.5.0` / `0.5.0` / `0.5.0`。OpenAPI 覆盖本片 Manifest 提交/读取、revision 与 Workload registration 路径及共享 components；S04 Context/Scope/RequestBinding 只生成语言中立对象，不声明生产 HTTP 服务。第 10 章其余路径仍为 UNCOVERED。
+catalog/schema/vector/generator SemVer：`0.6.0` / `0.6.0` / `0.6.0` / `0.6.0`。OpenAPI 覆盖本片 Manifest 提交/读取、revision 与 Workload registration 路径及共享 components；S04 Context/Scope/RequestBinding 只生成语言中立对象，不声明生产 HTTP 服务。第 10 章其余路径仍为 UNCOVERED。
 
 本纵切不覆盖：SERVER_SESSION 作为独立 principal 形态；S03 仅实现 CALLER_ONLY/END_USER；完整 PolicyExpr/DataScope 与 S05 后续字段投影；S03 仅接受 null 约束并使用受限字段缩窄；ContextEnvelope/AsyncRecord 已做真实 JWS 验签；生产 TrustBundle/bootstrap 与当前 workload key/registration 状态仍 UNCOVERED；TrustBundle/Fence/审批/完整第 10 章 OpenAPI 与真实 HTTP/MCP/WebSocket 服务；生产 ReplayStore/NonceStore 持久化、跨实例原子性与灾备恢复；S04 只有进程内 test adapter；真实 IdP 与生产身份材料管理；完整 L2/L3 与其余领域的真实副作用；真实 Foundation/Postgres/Collector 组件与部署安全。
 

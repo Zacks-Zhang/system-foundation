@@ -1459,6 +1459,984 @@
         "source_vector",
         "zero_side_effects"
       ]
+    },
+    {
+      "case_id": "case.identity.invalid-utf8",
+      "stage": "S05-02",
+      "operation": "unknown",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.identity.invalid-utf8",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:71527c91b34a10873f9af72810ce55e0e8ced3f0547be300101fa865ddec64fb",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "unknown_sentinel",
+        "operation_identity",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.identity.nan-before-operation",
+      "stage": "S05-02",
+      "operation": "unknown",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.identity.nan-before-operation",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:026d39a754608f340cab19ed30ceb81cca53716d40ef29ec55843183c65ea700",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "unknown_sentinel",
+        "operation_identity",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.identity.infinity-before-operation",
+      "stage": "S05-02",
+      "operation": "unknown",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.identity.infinity-before-operation",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:859e10d9774d86fa092a9b4c3e2dc0838b9086620530cfc9463970802c064070",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "unknown_sentinel",
+        "operation_identity",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.identity.raw-nul-in-key",
+      "stage": "S05-02",
+      "operation": "unknown",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.identity.raw-nul-in-key",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:8d4f4144dd44f8f4e3f33b9eb321898dc14d37b21b91f744fa8aa333acabc851",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "unknown_sentinel",
+        "operation_identity",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.identity.unknown-only-operation",
+      "stage": "S05-02",
+      "operation": "unknown",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.identity.unknown-only-operation",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:1b597229676d42fa135b47048d20ad9f50307521f5221da9fde459b372a4013b",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "unknown_sentinel",
+        "operation_identity",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.identity.malformed-after-unknown",
+      "stage": "S05-02",
+      "operation": "unknown",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.identity.malformed-after-unknown",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:d5a7f29631afed2fee417dc84f44f39fb46c6c6e7aef9cc456d7b5f3d7b3a19a",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "unknown_sentinel",
+        "operation_identity",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.identity.unknown-first-duplicate",
+      "stage": "S05-02",
+      "operation": "unknown",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.identity.unknown-first-duplicate",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:3568e6b259643c51e799c1ab2ede4624c005eb7ce446dff42f4e40acb4208ba0",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "unknown_sentinel",
+        "operation_identity",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.identity.operation-not-string",
+      "stage": "S05-02",
+      "operation": "unknown",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.identity.operation-not-string",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:e6274d73e64ea14adfeeaad1fa49badfac4bf6f193780fba4aad8d96c5fcc535",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "unknown_sentinel",
+        "operation_identity",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.identity.leading-utf8-bom",
+      "stage": "S05-02",
+      "operation": "unknown",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.identity.leading-utf8-bom",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:04b490ae69b6dd4c920f42e124528081e9b9ff2a965faf20cbd49836f118838f",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "unknown_sentinel",
+        "operation_identity",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.identity.malformed-after-known",
+      "stage": "S05-02",
+      "operation": "policy_scope_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.identity.malformed-after-known",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:3d2b9f43131b7053ddd09fdf72a8030bd14cbac2e35cf908d5d7c7702d9ebdc0",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "operation_identity",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.identity.nan-after-known",
+      "stage": "S05-02",
+      "operation": "policy_expr_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.identity.nan-after-known",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:1b68d253d797b53d307da556e56815aefeda568c37064a522fda6f84d0c6c1ff",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "operation_identity",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.identity.raw-nul-after-known",
+      "stage": "S05-02",
+      "operation": "policy_scope_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.identity.raw-nul-after-known",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:711bebf4afc35a21ac553a03bd22bc47a58fb836cccffb25ed26ddcc1a916baf",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "operation_identity",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.number.reject-above-range-fraction",
+      "stage": "S05-02",
+      "operation": "policy_expr_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.number.reject-above-range-fraction",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:ccb6b6b5b430d657378b37ba798981c94bfc7240c45e468eb494bb0701f49e90",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "safe_number_boundary",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.number.reject-below-range-fraction",
+      "stage": "S05-02",
+      "operation": "policy_expr_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.number.reject-below-range-fraction",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:881b892fc71c76903ec9014978cb53fcd3e103b59fce8d557000a48f9c75c264",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "safe_number_boundary",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.number.reject-above-range-exponent",
+      "stage": "S05-02",
+      "operation": "policy_expr_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.number.reject-above-range-exponent",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:b6849581d32b7f75ec1aba8743c33804941bf219affd447d8b8bcfb55cdfeb34",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "safe_number_boundary",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.number.reject-below-range-exponent",
+      "stage": "S05-02",
+      "operation": "policy_expr_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.number.reject-below-range-exponent",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:dadd50cd586812f112bce72d265289019c27bb7752c459b837cfaba1a7037a50",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "safe_number_boundary",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.number.accept-max-safe",
+      "stage": "S05-02",
+      "operation": "policy_expr_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.number.accept-max-safe",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:2084068b5c014312a815513b3fbbf2d3df4a3389b645afaf871278b110df7e26",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "canonical_subject": "PolicyExpr",
+        "canonical_sha256": "2aced459dd010e0909868e982c1cf587dbaef9eccfd778216381e3bcea67504b",
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [],
+        "side_effects": []
+      },
+      "properties": [
+        "safe_number_boundary",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.number.accept-rounds-to-max-safe",
+      "stage": "S05-02",
+      "operation": "policy_expr_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.number.accept-rounds-to-max-safe",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:7c4e8a4d71074d15cb8904b77f163b83353c80ae2559783f481899365019fb24",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "canonical_subject": "PolicyExpr",
+        "canonical_sha256": "2aced459dd010e0909868e982c1cf587dbaef9eccfd778216381e3bcea67504b",
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [],
+        "side_effects": []
+      },
+      "properties": [
+        "safe_number_boundary",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.number.accept-exponent-rounds-to-max-safe",
+      "stage": "S05-02",
+      "operation": "policy_expr_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.number.accept-exponent-rounds-to-max-safe",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:1f2d74a0daadd21228b73cfc37b4f00590268b3bea8e36c1fb86444e71da95bc",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "canonical_subject": "PolicyExpr",
+        "canonical_sha256": "2aced459dd010e0909868e982c1cf587dbaef9eccfd778216381e3bcea67504b",
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [],
+        "side_effects": []
+      },
+      "properties": [
+        "safe_number_boundary",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.unbound.accept-in-unbound-unbound",
+      "stage": "S05-02",
+      "operation": "policy_expr_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.unbound.accept-in-unbound-unbound",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:f573e3dfbd2525ec65516d7b9c7cd9284743efaf11791ef471761a0960a3109c",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "canonical_subject": "PolicyExpr",
+        "canonical_sha256": "5d3fbe113f1b122904af3bc42eeca73911f6603bd67268c31fb765577ba72bc2",
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [],
+        "side_effects": []
+      },
+      "properties": [
+        "unbound_signature",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.unbound.reject-contains-unbound-string",
+      "stage": "S05-02",
+      "operation": "policy_expr_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.unbound.reject-contains-unbound-string",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:20e46e9729da61bedbd8d309c9c4797ed3de494910a1da0b3c0775a283705b38",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "unbound_signature",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.unbound.accept-contains-string-unbound",
+      "stage": "S05-02",
+      "operation": "policy_expr_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.unbound.accept-contains-string-unbound",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:f4dbb88997116329dc66891e0b71c97c0c185efc14b6d3ba08900b09c44d9858",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "canonical_subject": "PolicyExpr",
+        "canonical_sha256": "a45b3225e9b7202470e44092d9d4637ab5742f52280fab4c2e754ae3e21752aa",
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [],
+        "side_effects": []
+      },
+      "properties": [
+        "unbound_signature",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.unbound.reject-contains-unbound-unbound",
+      "stage": "S05-02",
+      "operation": "policy_expr_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.unbound.reject-contains-unbound-unbound",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:8d54877a1ef31f318f9caddfc46a07c00247effb9b565b273500e7dc1e22b3de",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "unbound_signature",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.unbound.reject-eq-unbound-unbound",
+      "stage": "S05-02",
+      "operation": "policy_expr_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.unbound.reject-eq-unbound-unbound",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:7d6db29133032e85ff31c1dce59ceb9d97160886431b9dc0e83b04e9f0bcaba0",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "unbound_signature",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.unbound.accept-not-unbound",
+      "stage": "S05-02",
+      "operation": "policy_expr_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.unbound.accept-not-unbound",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:fbb0265610614cd73a27faae14f0fb403e84ffe69ba7ddbd3926bc9711f7bb56",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "canonical_subject": "PolicyExpr",
+        "canonical_sha256": "a7a57e6480c5606f421719b57c6527ae75b13baf90cd2a6b3bd8a7285233a4a6",
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [],
+        "side_effects": []
+      },
+      "properties": [
+        "unbound_signature",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.unbound.reject-lt-unbound-unbound",
+      "stage": "S05-02",
+      "operation": "policy_expr_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.unbound.reject-lt-unbound-unbound",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:ad96035f506684a8b234b67e67349ead5454dd6a8c4738b283d63a6c6f3d1bff",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "unbound_signature",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.unbound.accept-starts-with-unbound-unbound",
+      "stage": "S05-02",
+      "operation": "policy_expr_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.unbound.accept-starts-with-unbound-unbound",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:fb795569ca8f3f84642ba4cbdc3031ed5d7cb17b95bc6fb3f189ac76ec01bab8",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "canonical_subject": "PolicyExpr",
+        "canonical_sha256": "7e9d0febed724ac54955414977ab786041ed1daaa143e387efa2e203c6521ab5",
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [],
+        "side_effects": []
+      },
+      "properties": [
+        "unbound_signature",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.unbound.reject-contains-unbound-string.hook",
+      "stage": "S05-02",
+      "operation": "hook_expression_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.unbound.reject-contains-unbound-string.hook",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:f55a6eda96d2577754f1b4288b8be9ca8ab51bdbe979164d29eab616bbaf88de",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "unbound_signature",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.unbound.accept-in-unbound-unbound.hook",
+      "stage": "S05-02",
+      "operation": "hook_expression_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.unbound.accept-in-unbound-unbound.hook",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:c5236f7a14bbafd256c861ffcef3c28ac9241466d51ed7cc682d9dfddf7648d5",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "canonical_subject": "PolicyExpr",
+        "canonical_sha256": "5d3fbe113f1b122904af3bc42eeca73911f6603bd67268c31fb765577ba72bc2",
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [],
+        "side_effects": []
+      },
+      "properties": [
+        "unbound_signature",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.budget.accept-policy-expr-4096",
+      "stage": "S05-02",
+      "operation": "policy_expr_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.budget.accept-policy-expr-4096",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:3f7dbbc80b4fe3f274b7b4b0f3c551dc701f5a675b45b0983c4bdc575ef4aacf",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "canonical_subject": "PolicyExpr",
+        "canonical_sha256": "3d6fd29d3b2b2e9cecef1c853299b27111a6df868e02a5e8ae0c17c3de2f5f8b",
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [],
+        "side_effects": []
+      },
+      "properties": [
+        "instruction_budget",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.budget.reject-policy-expr-4097",
+      "stage": "S05-02",
+      "operation": "policy_expr_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.budget.reject-policy-expr-4097",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:ecaec20d09fad3bdbb74251df6977ef9d9e96e34608544ef7a1b40cb289a93e9",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "instruction_budget",
+        "zero_side_effects"
+      ]
     }
   ]
 }

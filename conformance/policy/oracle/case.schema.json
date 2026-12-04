@@ -113,6 +113,31 @@
     {
       "if": {"properties": {"case_kind": {"const": "raw_bytes"}, "expected": {"properties": {"accepted": {"const": true}}, "required": ["accepted"]}, "operation": {"enum": ["hook_expression_validate", "policy_expr_validate", "policy_scope_validate"]}}, "required": ["case_kind", "expected", "operation"]},
       "then": {"properties": {"expected": {"properties": {"digest_subject": {"type": "null"}, "digest": {"type": "null"}}}}}
+    },
+    {
+      "if": {"properties": {"operation": {"const": "unknown"}}, "required": ["operation"]},
+      "then": {
+        "properties": {
+          "case_kind": {"const": "raw_bytes"},
+          "expected": {
+            "properties": {
+              "accepted": {"const": false},
+              "error_code": {"const": "invalid_request"},
+              "canonical_subject": {"type": "null"},
+              "canonical_sha256": {"type": "null"},
+              "digest_subject": {"type": "null"},
+              "digest": {"type": "null"},
+              "proof_kind": {"type": "null"},
+              "provenance_proof": {"type": "null"},
+              "decision": {"type": "null"},
+              "matched_rule_ids": {"type": "array", "maxItems": 0},
+              "suppressed_effects": {"type": "array", "minItems": 5, "maxItems": 5},
+              "side_effects": {"type": "array", "maxItems": 0}
+            },
+            "required": ["accepted", "error_code", "canonical_subject", "canonical_sha256", "digest_subject", "digest", "proof_kind", "provenance_proof", "decision", "matched_rule_ids", "suppressed_effects", "side_effects"]
+          }
+        }
+      }
     }
   ]
 }

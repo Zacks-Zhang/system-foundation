@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import math
 import re
-from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import rfc8785
@@ -11,6 +10,7 @@ import rfc8785
 from .errors import ContractError
 
 MAX_SAFE_INTEGER = (1 << 53) - 1
+NUMBER_TOKEN = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
 
 
 def _invalid(message: str) -> ContractError:
@@ -54,16 +54,19 @@ def _string_end(text: str, start: int) -> int | None:
     return None
 
 
-def contains_unsafe_integral_number(raw: bytes) -> bool:
-    """Detect an integral JSON number outside the safe range without decoding it."""
+def contains_unsafe_number(raw: bytes) -> bool:
+    """Detect a JSON number whose parsed IEEE-754 value leaves the safe range.
+
+    The decision uses the parsed double, not an integer predicate: a token such
+    as 9007199254740991.5 rounds to 9007199254740992 and is rejected, while
+    9007199254740991.4 rounds back to the safe bound and is accepted. Non-finite
+    results such as 1e400 are rejected as well.
+    """
 
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         return False
-    pattern = re.compile(
-        r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?"
-    )
     index = 0
     while index < len(text):
         if text[index] == '"':
@@ -72,20 +75,16 @@ def contains_unsafe_integral_number(raw: bytes) -> bool:
                 return False
             index = end
             continue
-        match = pattern.match(text, index)
+        match = NUMBER_TOKEN.match(text, index)
         if match is None:
             index += 1
             continue
         try:
-            value = Decimal(match.group(0))
-        except InvalidOperation:
+            value = float(match.group(0))
+        except ValueError:
             index = match.end()
             continue
-        if (
-            value.is_finite()
-            and value == value.to_integral_value()
-            and abs(value) > MAX_SAFE_INTEGER
-        ):
+        if not math.isfinite(value) or abs(value) > MAX_SAFE_INTEGER:
             return True
         index = match.end()
     return False

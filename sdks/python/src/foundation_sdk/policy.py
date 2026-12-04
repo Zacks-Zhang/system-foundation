@@ -14,8 +14,9 @@ from .contract import (
     _catalog,
     _validate_schema as _validate_packaged_schema,
     _validator as _packaged_validator,
+    NUMBER_TOKEN,
     canonicalize,
-    contains_unsafe_integral_number,
+    contains_unsafe_number,
     parse_json,
 )
 
@@ -29,6 +30,8 @@ REJECTED_EFFECTS = [
 ]
 POLICY_VALUE_TYPES = {"STRING", "NUMBER", "BOOLEAN", "TIME", "STRING_SET"}
 RESOURCE_ATTRIBUTE_UNBOUND = "RESOURCE_ATTRIBUTE_UNBOUND"
+UNKNOWN_OPERATION = "unknown"
+JSON_WHITESPACE = " \t\n\r"
 LOCAL_BUDGETS = {
     "PolicyExpr": {"instructions": 4096, "deadline_ms": 10},
     "DataScope": {"instructions": 2048, "deadline_ms": 10},
@@ -97,7 +100,15 @@ def _invalid(message: str, code: str = "invalid_request") -> ContractError:
     return ContractError(code, message)
 
 
+def _skip_json_whitespace(text: str, index: int) -> int:
+    while index < len(text) and text[index] in JSON_WHITESPACE:
+        index += 1
+    return index
+
+
 def _string_token(text: str, start: int) -> tuple[str, int] | None:
+    """Decode one strict JSON string that starts at text[start] == '"'."""
+
     index = start + 1
     escaped = False
     while index < len(text):
@@ -119,14 +130,22 @@ def _string_token(text: str, start: int) -> tuple[str, int] | None:
 
 
 def _skip_json_value(text: str, start: int) -> int | None:
-    index = start
-    if index >= len(text):
+    """Return the index after one complete JSON value, or None when malformed.
+
+    Containers are skipped by bracket matching with strings honoured. Scalar
+    values must be a strict JSON string, number, true, false or null; anything
+    else (NaN, Infinity, a raw NUL, an unterminated value) is undeterminable.
+    """
+
+    if start >= len(text):
         return None
-    if text[index] == '"':
-        parsed = _string_token(text, index)
+    character = text[start]
+    if character == '"':
+        parsed = _string_token(text, start)
         return parsed[1] if parsed else None
-    if text[index] in "[{":
+    if character in "[{":
         stack: list[str] = []
+        index = start
         while index < len(text):
             character = text[index]
             if character == '"':
@@ -147,25 +166,39 @@ def _skip_json_value(text: str, start: int) -> int | None:
                     return index + 1
             index += 1
         return None
-    while index < len(text) and text[index] not in ",}":
-        index += 1
-    return index
+    for literal in ("true", "false", "null"):
+        if text.startswith(literal, start):
+            return start + len(literal)
+    match = NUMBER_TOKEN.match(text, start)
+    if match is None:
+        return None
+    return match.end()
 
 
-def _first_top_level_operation(raw: bytes) -> str | None:
+def _top_level_operation_identity(raw: bytes) -> str | None:
+    """Resolve the first top-level "operation" member from a bounded raw prefix.
+
+    The scan is one forward pass over the decoded text that stops at the first
+    "operation" member and never routes or interprets the request. Invalid
+    UTF-8, a leading BOM, a non-object root, a non-string operation value or a
+    value it cannot skip leave the identity undetermined, so the caller reports
+    the "unknown" sentinel instead of an operation outside the result schema.
+    """
+
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         return None
-    index = 0
-    while index < len(text) and text[index].isspace():
-        index += 1
+    if text.startswith("\ufeff"):
+        return None
+    index = _skip_json_whitespace(text, 0)
     if index >= len(text) or text[index] != "{":
         return None
     index += 1
-    while index < len(text):
-        while index < len(text) and (text[index].isspace() or text[index] == ","):
-            index += 1
+    while True:
+        index = _skip_json_whitespace(text, index)
+        while index < len(text) and text[index] == ",":
+            index = _skip_json_whitespace(text, index + 1)
         if index >= len(text) or text[index] == "}":
             return None
         if text[index] != '"':
@@ -174,21 +207,31 @@ def _first_top_level_operation(raw: bytes) -> str | None:
         if key_token is None:
             return None
         key, index = key_token
-        while index < len(text) and text[index].isspace():
-            index += 1
+        index = _skip_json_whitespace(text, index)
         if index >= len(text) or text[index] != ":":
             return None
-        index += 1
-        while index < len(text) and text[index].isspace():
-            index += 1
-        if key == "operation" and index < len(text) and text[index] == '"':
-            operation = _string_token(text, index)
-            return operation[0] if operation and isinstance(operation[0], str) else None
-        next_index = _skip_json_value(text, index)
-        if next_index is None:
+        index = _skip_json_whitespace(text, index + 1)
+        if key == "operation":
+            if index < len(text) and text[index] == '"':
+                operation = _string_token(text, index)
+                return operation[0] if operation else None
             return None
-        index = next_index
-    return None
+        index = _skip_json_value(text, index)
+        if index is None:
+            return None
+
+
+def _result_operation(identity: str | None) -> str:
+    """Map a raw identity to the operation reported in a rejected result.
+
+    Identities in the generated inventory keep their name; everything else is
+    reported through the "unknown" result sentinel so no result ever carries an
+    operation outside PolicyOperationResult.
+    """
+
+    if identity is not None and identity in _known_operations():
+        return identity
+    return UNKNOWN_OPERATION
 
 
 @lru_cache(maxsize=1)
@@ -521,9 +564,10 @@ def _source_features(expression: Any) -> set[str]:
 
 
 def _supported_features() -> set[str]:
-    # S05-02 source features are part of the frozen DataScope vocabulary. The
-    # generated catalog feature list is consumed for every other feature.
-    return set(_catalog().get("features", [])) | set(DATA_SCOPE_FEATURE_SOURCES.values())
+    # The generated catalog is the only feature authority. The source-to-feature
+    # table above derives required_features from expression sources; it is not an
+    # allowlist and never widens the catalog.
+    return set(_catalog().get("features", []))
 
 
 def _normalize_data_scope(
@@ -534,25 +578,22 @@ def _normalize_data_scope(
 ) -> dict[str, Any]:
     started = clock()
     scope = copy.deepcopy(value)
+    # Feature names are checked against the generated catalog before any type-map,
+    # source or digest relation work, so an unknown feature is always invalid_request.
+    required = _canonical_sorted(scope["required_features"])
+    if len(required) != len(set(required)):
+        raise _invalid("required_features must be unique")
+    if any(FEATURE.fullmatch(item) is None or item not in _supported_features() for item in required):
+        raise _invalid("required_features contains an unsupported feature")
     type_map = _normalize_type_map(resource_attribute_type_map)
     expression = _normalize_expr(scope["expression"], type_map, data_scope=True)
     _walk_expr(expression, type_map, data_scope=True)
-    _enforce_local_budget(
-        "DataScope",
-        _instruction_count(expression),
-        _elapsed_ms(started, clock),
-    )
     names = _resource_attribute_names(expression)
     if set(type_map) != names:
         raise _invalid(
             "resource_attribute_type_map keys must exactly equal RESOURCE_ATTRIBUTE names",
             "integrity_error",
         )
-    required = _canonical_sorted(scope["required_features"])
-    if len(required) != len(set(required)):
-        raise _invalid("required_features must be unique")
-    if any(FEATURE.fullmatch(item) is None or item not in _supported_features() for item in required):
-        raise _invalid("required_features contains an unsupported feature")
     derived = _source_features(expression)
     if set(required) != derived:
         raise _invalid(
@@ -565,6 +606,11 @@ def _normalize_data_scope(
     expected = _digest("omni.foundation.data-scope.v1", body)
     if scope["scope_digest"] != expected:
         raise _invalid("DataScope scope_digest does not match its body", "integrity_error")
+    _enforce_local_budget(
+        "DataScope",
+        _instruction_count(expression),
+        _elapsed_ms(started, clock),
+    )
     return scope
 
 
@@ -574,6 +620,11 @@ def _compile_data_scope(
     clock: Callable[[], float] = time.monotonic,
 ) -> tuple[dict[str, Any], bytes, str]:
     started = clock()
+    # available_features is validated against the catalog before any type-map,
+    # digest or field-mapping relation work; an unknown feature never yields a plan.
+    available = request["available_features"]
+    if any(item not in _supported_features() for item in available):
+        raise _invalid("available_features contains an unsupported feature")
     scope = _normalize_data_scope(
         request["value"],
         request["resource_attribute_types"],
@@ -585,9 +636,6 @@ def _compile_data_scope(
         raise _invalid("DataScope policy_revision differs from the expected target")
     if scope["attribute_schema_digest"] != request["field_mapping"]["digest"]:
         raise _invalid("DataScope attribute schema digest differs from field mapping", "integrity_error")
-    available = request["available_features"]
-    if any(item not in _supported_features() for item in available):
-        raise _invalid("available_features contains an unsupported feature")
     if not set(scope["required_features"]).issubset(available):
         raise _invalid("DataScope requires an unavailable feature")
     names = _resource_attribute_names(scope["expression"])
@@ -683,7 +731,7 @@ def _execute_policy_operation(
     clock: Callable[[], float] = time.monotonic,
 ) -> dict[str, Any]:
     started = clock()
-    operation = _first_top_level_operation(raw)
+    operation = _result_operation(_top_level_operation_identity(raw))
 
     def finish(result: dict[str, Any]) -> dict[str, Any]:
         limits = _catalog()["policy_budget_profiles"]["S05_OPERATION_BUDGET_V1"]["limits"]
@@ -692,17 +740,19 @@ def _execute_policy_operation(
         return result
 
     try:
-        if contains_unsafe_integral_number(raw):
-            raise _invalid("JSON integral number exceeds the RFC 8785 safe integer range")
+        if contains_unsafe_number(raw):
+            raise _invalid("JSON number exceeds the RFC 8785 safe range")
         request = parse_json(raw)
         if not isinstance(request, dict):
             raise _invalid("PolicyOperationRequest must be an object")
         candidate = request.get("operation")
         if not isinstance(candidate, str):
             raise _invalid("PolicyOperationRequest.operation must be a string")
-        operation = candidate
-        if operation not in _stage_operations():
+        # An unrouted candidate keeps the identity-derived operation (or the
+        # "unknown" sentinel); only a routed request adopts the parsed name.
+        if candidate not in _stage_operations():
             raise _invalid(f"Policy operation is not routed in {CURRENT_STAGE}")
+        operation = candidate
         _validate_schema(request, "PolicyOperationRequest")
         _enforce_budget(raw, request, _elapsed_ms(started, clock))
         value = request["value"]
@@ -750,13 +800,12 @@ def _execute_policy_operation(
             return finish(_success(operation, plan, digest=digest))
         raise _invalid("routed operation has no implementation")
     except ContractError as error:
-        result = _rejected(operation or "", error.error_code)
+        result = _rejected(operation, error.error_code)
     except (KeyError, TypeError, ValueError, AttributeError, IndexError):
-        result = _rejected(operation or "", "invalid_request")
+        result = _rejected(operation, "invalid_request")
     except Exception:
-        result = _rejected(operation or "", "internal")
-    if operation in _known_operations():
-        _validate_schema(result, "PolicyOperationResult")
+        result = _rejected(operation, "internal")
+    _validate_schema(result, "PolicyOperationResult")
     return result
 
 
@@ -770,6 +819,7 @@ def execute_policy_operation(raw_bytes: bytes) -> dict[str, Any]:
 
 _packaged_validator("PolicyOperationRequest")
 _packaged_validator("PolicyOperationResult")
+_known_operations()
 
 
 __all__ = ["execute_policy_operation"]

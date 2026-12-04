@@ -176,8 +176,12 @@ def test_semantic_oracle_runner_executes_every_case_without_side_effects() -> No
         "side_effect_count": 0,
         "feature_catalog": {
             "contract_version": "1.0",
-            "sha256": "sha256:507134b3b732a7be1bff80adf9ea9baa9d5019fe630ed2e218d9c448721f7d5a",
-            "supported_features": ["approval-grant-v1", "resource-instance-digest-v1"],
+            "sha256": "sha256:f9df37e6011fce08125f8e17a0aac0fb52144817fea9d45e974bfa86f60ee9c9",
+            "supported_features": [
+                "approval-grant-v1",
+                "resource-attributes-v1",
+                "resource-instance-digest-v1",
+            ],
         },
     }
 
@@ -607,7 +611,7 @@ def test_feature_catalog_is_dynamic_and_derivation_tracks_sources_and_operators(
     assert current.path == str(DEFAULT_CATALOG.resolve())
     assert current.sha256 == sha256_bytes(DEFAULT_CATALOG.read_bytes())
     assert current.supported_features == frozenset(
-        {"approval-grant-v1", "resource-instance-digest-v1"}
+        {"approval-grant-v1", "resource-attributes-v1", "resource-instance-digest-v1"}
     )
     assert set(DATA_SCOPE_OPERATOR_FEATURES) == DATA_SCOPE_OPERATORS
 
@@ -655,7 +659,8 @@ def test_all_data_scope_entrypoints_require_exact_referenced_attribute_mapping(
     tmp_path,
 ) -> None:
     catalog_document = load_json(DEFAULT_CATALOG)
-    catalog_document["features"].append("resource-attributes-v1")
+    if "resource-attributes-v1" not in catalog_document["features"]:
+        catalog_document["features"].append("resource-attributes-v1")
     catalog_path = tmp_path / "catalog.json"
     catalog_path.write_text(json.dumps(catalog_document), encoding="utf-8")
     catalog = load_feature_catalog(catalog_path)
@@ -1602,7 +1607,9 @@ def test_rbac_committed_fixture_poison_cases_fail_independent_recomputation(
         run_document(cases, matrix)
 
 
-def test_policy_expr_feature_trace_distinguishes_sources_and_catalog_features() -> None:
+def test_policy_expr_feature_trace_distinguishes_sources_and_catalog_features(
+    tmp_path,
+) -> None:
     catalog = load_feature_catalog()
     expression = {
         "op": "EQ",
@@ -1619,8 +1626,46 @@ def test_policy_expr_feature_trace_distinguishes_sources_and_catalog_features() 
         "source": "RESOURCE_ATTRIBUTE",
         "name": "owner_id",
     }
+    trace = derive_policy_expr_feature_trace(expression, catalog)
+    assert trace.required == frozenset({"resource-attributes-v1"})
+    assert trace.sources == frozenset({"RESOURCE_ATTRIBUTE"})
+
+    # A derived source feature that the authoritative catalog does not list is
+    # still rejected. The catalog now carries resource-attributes-v1, so the
+    # probe removes it from a copy instead of relying on a private allowlist.
+    changed = load_json(DEFAULT_CATALOG)
+    changed["features"].remove("resource-attributes-v1")
+    changed_path = tmp_path / "catalog-without-resource-attributes.json"
+    changed_path.write_text(json.dumps(changed), encoding="utf-8")
     with pytest.raises(OracleError, match="resource-attributes-v1"):
-        derive_policy_expr_feature_trace(expression, catalog)
+        derive_policy_expr_feature_trace(expression, load_feature_catalog(changed_path))
+
+    # A truly unknown feature name is rejected before any digest or mapping work.
+    unknown_body = {
+        "scope_id": "unknown-feature",
+        "resource_type": "urn:omni:resource:omni.foundation:order",
+        "expression": {
+            "op": "EQ",
+            "args": [
+                {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+                {"kind": "LITERAL", "type": "STRING", "value": "acme"},
+            ],
+        },
+        "required_features": ["not-a-catalog-feature-v1"],
+        "attribute_schema_digest": "sha256:" + "0" * 64,
+        "policy_revision": "1",
+    }
+    rejected = evaluate(
+        "data_scope_validate",
+        {
+            "value": {
+                **unknown_body,
+                "scope_digest": domain_digest(DATA_SCOPE_DOMAIN, unknown_body),
+            },
+            "resource_attribute_types": {},
+        },
+    )
+    assert rejected.error_code == "invalid_request"
 
 
 def test_rbac_raw_containers_recursively_normalize_closed_nested_members() -> None:

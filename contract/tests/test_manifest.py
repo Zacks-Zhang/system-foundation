@@ -867,4 +867,8 @@ def test_catalog_names_all_fixed_digest_domains() -> None:
     assert catalog["approval_request_operation_digest_domain"] == "omni.foundation.approval-request-operation.v1"
     assert catalog["approval_request_payload_digest_domain"] == "omni.foundation.approval-request-payload.v1"
     assert catalog["reader_minor"] == 0
-    assert catalog["features"] == ["approval-grant-v1", "resource-instance-digest-v1"]
+    assert catalog["features"] == [
+        "approval-grant-v1",
+        "resource-attributes-v1",
+        "resource-instance-digest-v1",
+    ]

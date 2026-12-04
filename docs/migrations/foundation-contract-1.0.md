@@ -66,6 +66,17 @@ Operation predicate IDs 必须遵循 global error precedence；Python raw parser
 
 当前 Wire source SHA-256 为 `sha256:7e46050973d4555585093a1ee05f871c6e7846a84f2236a4cb71f2e9d302cef9`，catalog identity 为 `sha256:7d11e8fdefab2da06cf0759372387a06754b4d525176285b914a4df80b4c4ee2`，catalog 文件 SHA-256 为 `sha256:507134b3b732a7be1bff80adf9ea9baa9d5019fe630ed2e218d9c448721f7d5a`，OpenAPI SHA-256 为 `sha256:414db7402cee2d8f371b1a110a7e59a3e7d1775a2f67bbc8b3a6569e7dbd07b2`，Policy inventory SHA-256 为 `sha256:cfd476ed049359037f902ee0d29107e233e47585630825164b6dbdcea748882c`。
 
+## S05-02 有界 AST/DataScope 契约：feature 入 catalog 与 result 哨兵
+
+S05-02 同样不迁移已发布数据：`contract_version` 保持 `1.0`，`reader_minor`/`min_reader_minor` 保持 `0`，18-operation registry、digest domain 与历史运行向量语义不变。用户于 2026-12-04 批准两项契约决定：
+
+- **A1（feature 权威）**：`resource-attributes-v1` 正式进入 `catalog.s04.v1.payload.features`。generated `catalog.features` 是 feature 名称的唯一权威；Contract、Python SDK 与 TypeScript SDK 的 `required_features`/`available_features` 校验只读取该列表，不再维护 SDK 私有 feature allowlist 或与 source→feature 推导表取并集。未登记名称在任何 source/type-map/digest 关系工作之前返回 `invalid_request`，`data_scope_compile` 不为未登记 feature 生成计划。
+- **A2（result 哨兵）**：`PolicyOperationResult` 根 `oneOf` 新增独立的 `$defs/UnknownResult`。raw 拒绝路径无法可靠确定 operation identity，或 identity 不在 operation inventory 时，结果固定为 `operation="unknown"`、`accepted=false`、`error_code="invalid_request"`、`canonical_hex`/`digest`/`value`/`proof_kind`/`provenance_proof`/`decision` 为 null、`matched_rule_ids=[]`、`suppressed_effects` 恰为五项；该路径不 route、不执行任何语义、零副作用。`unknown` 不出现在 `PolicyOperationRequest`、operation inventory、registry、stage allowlist 或 `removed_operations` 中。它是 result 侧哨兵，不是第 12.1 节"新增 enum 值必须由 reader feature 保护"所指的输入 enum，因此不新增 feature、不升级 minor。operation identity 由三端相同的 raw-prefix 单调单遍扫描确定：取首个顶层 `"operation"` 成员的 string 值；leading UTF-8 BOM、非法 UTF-8、非 string 值或无法按 JSON 语法跳过的前置值均视为不可确定。
+
+同时统一 raw 语法政策：JSON number 按解析后的 IEEE-754 double 判定，有限且 `|v| <= 9007199254740991` 即可接受（`9007199254740991.5` 解析为 `9007199254740992`，必须拒绝），不按 token 是否为整数判断；leading UTF-8 BOM 三端统一以 `invalid_request` 拒绝。
+
+版本：`catalog_version`、`schema_version`、`vector_version` 与 generator `GENERATOR_VERSION` 由 `0.5.0` 推进到 `0.6.0`。10 个 vector 文件嵌入 catalog digest，内容实际变化，因此 `vector_version` 同步递增；SDK 生成器源码不变，其 manifest `generator_version` 保持 `0.5.0`。当前 Wire source SHA-256 为 `3b660c7a151e4eb5452422e019c559499b62d4ecbe6a9213be192a852fee3892`，catalog identity 为 `sha256:607e780cfc9771128d49034d2e01a00d09c9d34d91ffa1b31157ad993d08d329`，catalog 文件 SHA-256 为 `f9df37e6011fce08125f8e17a0aac0fb52144817fea9d45e974bfa86f60ee9c9`，OpenAPI SHA-256 为 `4567380c41d72be61f63609523d8dc2283591743651a97ca5d507500afa00208`，Policy inventory SHA-256 为 `159a62630fe3dd183e44a2cba18b4386b7d9b4700ccb9beb41077e28e7d742db`。回退本阶段必须整体 revert S05-02 提交并重新生成全部产物；不得恢复 SDK 私有 feature allowlist、空 operation 结果或 schema 外的 raw 拒绝结果。
+
 ## 线与执行语义
 
 RegistrationFacts 是只含 `{manifest,workload}` 的闭合对象，不含 `microfrontends`，也不额外增加 `schema` 或 `contract_version` 字段。

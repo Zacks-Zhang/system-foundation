@@ -3181,6 +3181,79 @@
         }
       ]
     },
+    "UnknownResult": {
+      "additionalProperties": false,
+      "properties": {
+        "accepted": {
+          "const": false,
+          "type": "boolean"
+        },
+        "canonical_hex": {
+          "type": "null"
+        },
+        "decision": {
+          "type": "null"
+        },
+        "digest": {
+          "type": "null"
+        },
+        "error_code": {
+          "const": "invalid_request",
+          "type": "string"
+        },
+        "matched_rule_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 0,
+          "type": "array"
+        },
+        "operation": {
+          "const": "unknown",
+          "type": "string"
+        },
+        "proof_kind": {
+          "type": "null"
+        },
+        "provenance_proof": {
+          "type": "null"
+        },
+        "suppressed_effects": {
+          "items": {
+            "enum": [
+              "business_write",
+              "grant_consumption",
+              "permit_issuance",
+              "success_audit",
+              "external_send"
+            ],
+            "type": "string"
+          },
+          "maxItems": 5,
+          "minItems": 5,
+          "type": "array",
+          "uniqueItems": true,
+          "x-unordered": true
+        },
+        "value": {
+          "type": "null"
+        }
+      },
+      "required": [
+        "accepted",
+        "canonical_hex",
+        "decision",
+        "digest",
+        "error_code",
+        "matched_rule_ids",
+        "operation",
+        "proof_kind",
+        "provenance_proof",
+        "suppressed_effects",
+        "value"
+      ],
+      "type": "object"
+    },
     "action_urn": {
       "maxLength": 512,
       "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
@@ -3430,10 +3503,13 @@
     },
     {
       "$ref": "#/$defs/PolicySourceDigestResult"
+    },
+    {
+      "$ref": "#/$defs/UnknownResult"
     }
   ],
   "title": "PolicyOperationResult",
-  "x-catalog-digest": "sha256:7d11e8fdefab2da06cf0759372387a06754b4d525176285b914a4df80b4c4ee2",
+  "x-catalog-digest": "sha256:607e780cfc9771128d49034d2e01a00d09c9d34d91ffa1b31157ad993d08d329",
   "x-contract-version": "1.0",
   "x-source-id": "schema.policy-operation-result.v1"
 }

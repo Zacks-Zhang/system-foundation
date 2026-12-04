@@ -55,7 +55,11 @@ test("generated schemas cover the complete catalog and preserve RegistrationFact
   assert.equal(schemasByTitle.AsyncContextRecord.title, "AsyncContextRecord");
   assert.equal(generatedCatalog.contract_version, "1.0");
   assert.equal(generatedCatalog.reader_minor, 0);
-  assert.deepEqual(generatedCatalog.features, ["approval-grant-v1", "resource-instance-digest-v1"]);
+  assert.deepEqual(generatedCatalog.features, [
+    "approval-grant-v1",
+    "resource-attributes-v1",
+    "resource-instance-digest-v1",
+  ]);
   assert.equal(generatedCatalog.registration_facts_digest_domain, "omni.foundation.registration-facts.v1");
   assert.equal(generatedCatalog.principal_context_digest_domain, "omni.foundation.principal-context.v1");
   assert.equal(generatedCatalog.execution_context_digest_domain, "omni.foundation.execution-context.v1");

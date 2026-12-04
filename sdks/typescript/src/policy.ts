@@ -12,7 +12,7 @@ import {
 import type { PolicyOperationResult } from "./_generated/index.js";
 import { ContractError, invalidRequest } from "./errors.js";
 import { canonicalHex, canonicalize } from "./json.js";
-import { parseJson, topLevelOperationCandidates } from "./raw.js";
+import { parseJson, topLevelOperationIdentity } from "./raw.js";
 
 type RecordValue = Record<string, unknown>;
 type PolicyValueType = "STRING" | "NUMBER" | "BOOLEAN" | "TIME" | "STRING_SET";
@@ -88,15 +88,12 @@ const SUPPRESSED_EFFECTS = Object.freeze([
 ] as const);
 const DATA_SCOPE_DOMAIN = "omni.foundation.data-scope.v1";
 const DATA_SCOPE_PLAN_DOMAIN = "omni.foundation.data-scope-plan.v1";
+// Source-to-feature derivation for DataScope required_features. The derived names
+// are checked against the generated catalog; this table is not an allowlist.
 const RESOURCE_ATTRIBUTE_FEATURE = "resource-attributes-v1";
 const RESOURCE_INSTANCE_FEATURE = "resource-instance-digest-v1";
-const SUPPORTED_FEATURES = new Set<string>([
-  ...generatedCatalog.features,
-  ...Object.values({
-    RESOURCE_ATTRIBUTE: RESOURCE_ATTRIBUTE_FEATURE,
-    RESOURCE_INSTANCE: RESOURCE_INSTANCE_FEATURE,
-  }),
-]);
+// The generated catalog is the only feature authority.
+const SUPPORTED_FEATURES = new Set<string>(generatedCatalog.features);
 const REQUEST_BUDGET = generatedCatalog.policy_budget_profiles.S05_OPERATION_BUDGET_V1.limits;
 const EXPR_BUDGETS = Object.freeze({
   policy: {
@@ -151,19 +148,14 @@ function isRecord(value: unknown): value is RecordValue {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function canonicalCompare(left: unknown, right: unknown): number {
-  const leftBytes = canonicalize(left);
-  const rightBytes = canonicalize(right);
-  const common = Math.min(leftBytes.length, rightBytes.length);
-  for (let index = 0; index < common; index += 1) {
-    const difference = leftBytes[index]! - rightBytes[index]!;
-    if (difference !== 0) return difference < 0 ? -1 : 1;
-  }
-  return leftBytes.length - rightBytes.length;
-}
-
+// Canonical order with one canonicalization per element (the same decorate-sort
+// pattern as the Contract/Python key-based sort), so large STRING_SET literals stay
+// inside the local deadline instead of re-serializing both sides per comparison.
 function sortCanonical<T>(values: readonly T[]): T[] {
-  return [...values].sort(canonicalCompare);
+  return values
+    .map((item) => ({ item, key: canonicalHex(item) }))
+    .sort((left, right) => (left.key < right.key ? -1 : left.key > right.key ? 1 : 0))
+    .map((entry) => entry.item);
 }
 
 function canonicalEqual(left: unknown, right: unknown): boolean {
@@ -236,7 +228,9 @@ function reject(operation: string, errorCode: string): PolicyOperationResult {
     suppressed_effects: [...SUPPRESSED_EFFECTS],
     value: null,
   };
-  if (TARGET_OPERATIONS.has(operation as never) && !resultValidator(result)) {
+  // Every public result, including the "unknown" sentinel, must satisfy the
+  // generated result schema directly.
+  if (!resultValidator(result)) {
     throw invalidRequest("generated rejected PolicyOperationResult schema rejected the result");
   }
   return result as PolicyOperationResult;
@@ -382,19 +376,17 @@ function expressionType(
     if (operand.kind === "LITERAL") return literalType(operand);
     throw invalidRequest("expression operand is not one of the closed forms");
   });
+  // Slot-by-slot signature inference: a signature is compatible when every slot
+  // equals the expected type or is UNBOUND. Exactly one compatible signature is
+  // required; zero or several candidates are rejected no matter how many UNBOUND
+  // slots the expression has.
   const matches = (patterns: ReadonlySet<readonly PolicyValueType[]>): boolean => {
-    const candidates = [...patterns];
-    if (candidates.some((pattern) =>
+    if (!allowUnboundResourceAttribute && operandTypes.includes("UNBOUND")) return false;
+    const candidates = [...patterns].filter((pattern) =>
       operandTypes.length === pattern.length
-      && operandTypes.every((actual, index) => actual === pattern[index])
-    )) return true;
-    if (!allowUnboundResourceAttribute || operandTypes.filter((type) => type === "UNBOUND").length !== 1) {
-      return false;
-    }
-    return candidates.some((pattern) =>
-      operandTypes.length === pattern.length
-      && operandTypes.every((actual, index) => actual === "UNBOUND" || actual === pattern[index]),
+      && operandTypes.every((actual, index) => actual === "UNBOUND" || actual === pattern[index])
     );
+    return candidates.length === 1;
   };
   if (op === "AND" || op === "OR") {
     if (operandTypes.some((type) => type !== "BOOLEAN" && type !== "UNBOUND")) {
@@ -497,10 +489,13 @@ function walkExpression(
   const budget = scopeMode ? EXPR_BUDGETS.dataScope : EXPR_BUDGETS.policy;
   let nodes = 0;
   let attributes = 0;
+  let instructions = 0;
   let maximumDepth = 0;
 
   const visit = (value: RecordValue, depth: number): ExpressionValueType => {
     nodes += 1;
+    // An operator node costs 2 + its operand count; each operand adds its own cost.
+    instructions += 2 + (Array.isArray(value.args) ? value.args.length : 0);
     maximumDepth = Math.max(maximumDepth, depth);
     if (depth > budget.depth) throw invalidRequest("PolicyExpr exceeds the nesting-depth budget");
     const op = value.op;
@@ -522,6 +517,7 @@ function walkExpression(
       } else if (child.kind === "ATTR") {
         nodes += 1;
         attributes += 1;
+        instructions += 1;
         attributeType(
           child.source,
           child.name,
@@ -532,6 +528,10 @@ function walkExpression(
       } else if (child.kind === "LITERAL") {
         nodes += 1;
         literalType(child);
+        // A STRING_SET literal costs 1 + its element count; every other literal costs 1.
+        instructions += child.type === "STRING_SET"
+          ? 1 + (child.value as string[]).length
+          : 1;
       } else {
         throw invalidRequest("expression operand is not one of the closed forms");
       }
@@ -543,7 +543,7 @@ function walkExpression(
   if (nodes > budget.nodes || attributes > budget.attributes || canonicalize(expression).length > budget.serialized) {
     throw invalidRequest("PolicyExpr exceeds its local budget");
   }
-  return nodes;
+  return instructions;
 }
 
 function validateExpression(
@@ -619,7 +619,8 @@ function normalizeDataScope(
 ): RecordValue {
   if (!isRecord(value)) throw invalidRequest("DataScope must be an object");
   const scope = structuredClone(value);
-  scope.expression = validateExpression(scope.expression, resourceAttributes, true);
+  // Feature names are validated against the generated catalog before any
+  // type-map, source or digest relation work.
   if (!Array.isArray(scope.required_features) || scope.required_features.some((item) => typeof item !== "string")) {
     throw invalidRequest("DataScope required_features must be a string array");
   }
@@ -628,6 +629,7 @@ function normalizeDataScope(
     throw invalidRequest("DataScope required_features must be unique");
   }
   validateSupportedFeatures(requiredFeatures, "required_features");
+  scope.expression = validateExpression(scope.expression, resourceAttributes, true);
   scope.required_features = sortCanonical(requiredFeatures);
   const actual = featureSet(scope.expression as RecordValue);
   const declared = new Set(scope.required_features as string[]);
@@ -678,10 +680,26 @@ function compileDataScope(request: RecordValue): { canonical: Uint8Array; digest
   if (availableFeatures.some((feature) => typeof feature !== "string")) {
     throw invalidRequest("available_features must be a string array");
   }
+  // Catalog membership of available_features is checked before any type-map or
+  // digest relation work.
   validateSupportedFeatures(availableFeatures, "available_features");
   const resourceAttributes = validateTypeMap(request.resource_attribute_types);
+  const scope = normalizeDataScope(request.value, resourceAttributes);
+  if (scope.resource_type !== request.expected_resource_type) {
+    throw invalidRequest("DataScope resource_type differs from the expected action resource type");
+  }
+  if (scope.policy_revision !== request.expected_policy_revision) {
+    throw invalidRequest("DataScope policy_revision differs from the expected policy revision");
+  }
   const mapping = request.field_mapping;
   if (!isRecord(mapping) || !isRecord(mapping.fields)) throw invalidRequest("field_mapping must contain digest and fields");
+  if (scope.attribute_schema_digest !== mapping.digest) {
+    throw new ContractError("integrity_error", "DataScope attribute_schema_digest differs from field_mapping.digest");
+  }
+  const available = new Set(availableFeatures);
+  if ((scope.required_features as string[]).some((feature) => !available.has(feature))) {
+    throw invalidRequest("DataScope requires an unavailable feature");
+  }
   const fields = validateTypeMap(mapping.fields);
   if (!canonicalEqual(sortCanonical(Object.keys(fields)), sortCanonical(Object.keys(resourceAttributes)))) {
     throw new ContractError("integrity_error", "field_mapping.fields must exactly match resource_attribute_types");
@@ -690,20 +708,6 @@ function compileDataScope(request: RecordValue): { canonical: Uint8Array; digest
     if (fields[name] !== type) {
       throw new ContractError("integrity_error", `field_mapping type differs for ${name}`);
     }
-  }
-  const scope = normalizeDataScope(request.value, resourceAttributes);
-  if (scope.resource_type !== request.expected_resource_type) {
-    throw invalidRequest("DataScope resource_type differs from the expected action resource type");
-  }
-  if (scope.policy_revision !== request.expected_policy_revision) {
-    throw invalidRequest("DataScope policy_revision differs from the expected policy revision");
-  }
-  if (scope.attribute_schema_digest !== mapping.digest) {
-    throw new ContractError("integrity_error", "DataScope attribute_schema_digest differs from field_mapping.digest");
-  }
-  const available = new Set(availableFeatures);
-  if ((scope.required_features as string[]).some((feature) => !available.has(feature))) {
-    throw invalidRequest("DataScope requires an unavailable feature");
   }
   if (!Array.isArray(request.operations) || request.operations.some((item) => typeof item !== "string" || !DATA_SCOPE_OPERATIONS.has(item))) {
     throw invalidRequest("DataScope operations are empty or unsupported");
@@ -759,13 +763,15 @@ export function executePolicyOperation(rawBytes: Uint8Array): PolicyOperationRes
     throw new TypeError("executePolicyOperation accepts raw UTF-8 bytes only");
   }
   const startedAt = performance.now();
-  let operation = "";
   try {
-    const parsed = parseJson(rawBytes, { strictMathematicalIntegers: true });
+    // Policy requests enforce the RFC 8785 safe range on the parsed number value.
+    const parsed = parseJson(rawBytes, { safeNumberRange: true });
     if (!isRecord(parsed)) throw invalidRequest("PolicyOperationRequest must be an object");
-    if (typeof parsed.operation === "string") operation = parsed.operation;
-    if (!STAGE_OPERATIONS.has(operation)) {
-      throw invalidRequest(`operation is not callable in ${CURRENT_STAGE}: ${operation}`);
+    const operation = parsed.operation;
+    if (typeof operation !== "string" || !STAGE_OPERATIONS.has(operation)) {
+      throw invalidRequest(
+        `operation is not callable in ${CURRENT_STAGE}: ${typeof operation === "string" ? operation : "<non-string>"}`,
+      );
     }
     if (!requestValidator(parsed)) {
       const first = requestValidator.errors?.[0];
@@ -779,9 +785,11 @@ export function executePolicyOperation(rawBytes: Uint8Array): PolicyOperationRes
     enforceAggregateDeadline(startedAt);
     return result;
   } catch (error) {
-    if (!operation) {
-      operation = topLevelOperationCandidates(rawBytes).find((candidate) => TARGET_OPERATIONS.has(candidate)) ?? "";
-    }
+    // A rejected result carries the identity found by the bounded raw-prefix scan
+    // when it names a catalog operation; every other case is the schema-valid
+    // "unknown" sentinel. Nothing is routed or executed on this path.
+    const identity = topLevelOperationIdentity(rawBytes);
+    const operation = identity !== null && TARGET_OPERATIONS.has(identity) ? identity : "unknown";
     if (error instanceof ContractError) return reject(operation, error.error_code);
     return reject(operation, "internal");
   }

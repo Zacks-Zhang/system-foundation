@@ -160,6 +160,134 @@
         "type_map_exact",
         "no_side_effects"
       ]
+    },
+    {
+      "case_id": "case.budget.accept-datascope-2048",
+      "stage": "S05-02",
+      "operation": "data_scope_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.budget.accept-datascope-2048",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:34c42e0ae81140b51d9667532e4df1122ceed3079c744459d2c881b85958d0fb",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "canonical_subject": "DataScope",
+        "canonical_sha256": "b3a54e50b691fb35eb0c8867d27aaeb5fc74fd62a5274babde0fb55674d1f7f7",
+        "digest_subject": "DataScope.scope_digest",
+        "digest": "sha256:f8d09c2fb3a654db61c4a1f035daf2053afb9e4cc0daf379ba8ae5568c55e467",
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [],
+        "side_effects": []
+      },
+      "properties": [
+        "instruction_budget",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.budget.reject-datascope-2049",
+      "stage": "S05-02",
+      "operation": "data_scope_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.budget.reject-datascope-2049",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:b1e261de7f40f36f2e84d6f6b98ea6850a01706ff18933c3d2224586b3cb0d7b",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "instruction_budget",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.ds.validate.reject.unknown-required-feature-with-extra-map",
+      "stage": "S05-02",
+      "operation": "data_scope_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.ds.validate.reject.unknown-required-feature-with-extra-map",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:c465bbea82ab6d87bd541b525f44381400db44e9f5eef4c256b26dd526d10703",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "feature_catalog_authority",
+        "error_precedence",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.ds.compile.reject.unknown-available-feature-before-mapping",
+      "stage": "S05-02",
+      "operation": "data_scope_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.ds.compile.reject.unknown-available-feature-before-mapping",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:7fef5293c4aac842daee0c833ae94127621d4b2fb61c4fc8e1356328951d4d2b",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "feature_catalog_authority",
+        "error_precedence",
+        "zero_side_effects"
+      ]
     }
   ]
 }
