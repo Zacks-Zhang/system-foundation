@@ -1,4 +1,4 @@
-# Foundation Python SDK（Contract 1.0 S05-01 机器契约）
+# Foundation Python SDK（Contract 1.0 S05-02 Policy runtime slice）
 
 本包提供 Python 3.12 的生成类型、JCS/摘要、Manifest/Resource/Action/URN、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation，以及 ContextEnvelope、AuthorizationScope、ActionInvocation、RequestBinding、Replay/Nonce 与 AsyncContextRecord 语义。当前不是完整 SDK GA，不包含真实 IdP/Fence/Core、生产 TrustBundle、持久 replay 或本地 PEP。
 
@@ -21,9 +21,23 @@ uv run --project sdks/python --frozen foundation-sdk-generate \
   --catalog contract/generated/catalog.json --check
 ```
 
-线类型只能从上述 catalog 及其 digest 绑定的 67 份 JSON Schema 生成。S05-01 生成 `PolicyOperationRequest`、`PolicyOperationResult` 的 18 个闭合分支，以及 `POLICY_OPERATIONS`、阶段 allowlist 和 removed-without-alias inventory。当前没有 `execute_policy_operation` 或其他 Policy callable export；92 条 Policy vectors 只作 inventory，不进入 `run_vector`。生成器仍以未知结构直接失败的方式处理 schema，不用 `Any` 掩盖。
+线类型只能从上述 catalog 及其 digest 绑定的 67 份 JSON Schema 生成。S05-02 新增唯一公共入口 `foundation_sdk.execute_policy_operation(raw_bytes)`，从 catalog 的 `policy_operation_registry.stage_allowlists["S05-02"]` 精确派生六项：`data_scope_compile`、`data_scope_digest`、`data_scope_validate`、`hook_expression_validate`、`policy_expr_validate`、`policy_scope_validate`。operation 同名函数保持模块私有，不从 package root 导出；12 个未来 operation 与旧 alias 一律无 route、stub、wrapper 或 fallback。92 条 Policy vectors 仍只作 inventory，S05-02 的 52 条 runnable cases 由 conformance runner 单独执行。
 
 `foundation_sdk.contract.parse_json` 与 Contract owner 使用同一 raw JSON 前置边界：重复键、非法 UTF-8/Unicode、NaN/Infinity 和绝对值超过 RFC 8785 safe integer `9007199254740991` 的整数直接返回 `invalid_request`，不等待后续 schema 或 canonicalization。
+
+## Policy AST 与 DataScope
+
+`execute_policy_operation(raw_bytes)` 只接收原始 UTF-8 bytes，返回 generated `PolicyOperationResult` 闭结果。成功返回 schema 规定的 JCS `canonical_hex` 和 digest；`data_scope_validate` 必须携带始终存在的 `resource_attribute_type_map`，其 key 集精确等于表达式引用的 `RESOURCE_ATTRIBUTE.name`，无资源属性时为空对象。接受结果 `suppressed_effects=[]`；拒绝结果 canonical/digest/proof/decision 全空、`matched_rule_ids=[]`、固定五项 suppressed effects，实际 `side_effects=[]`。
+
+PolicyExpr 接受闭合算子/来源/类型组合，限制 256 nodes、depth 16、fanout 64、64 个属性引用和 65,536 canonical bytes；DataScope 限制 128 nodes、depth 8、fanout 32、32 个属性引用和 32,768 canonical bytes。`AND`/`OR` 必须由调用方按元素 JCS bytes 排序且唯一；`STRING_SET` 自动规范排序，重复或非字符串仍拒绝。全局 1,048,576 bytes、8,192 nodes、16,384 work units 和 50 ms deadline 在语义执行前 fail closed。
+
+`policy_expr_validate` 没有 type map；其中 `RESOURCE_ATTRIBUTE.name` 只作为受限未绑定操作数与一个明确受支持类型进行结构校验。普通类型 mismatch 仍拒绝。DataScope validate/digest/compile 必须使用精确 type map 解析资源属性，不使用该通配。
+
+可执行示例只通过 package root dispatcher 展示 accepted DataScope、精确 map 负例和 future-operation 拒绝：
+
+```bash
+uv run --project sdks/python --frozen python sdks/python/examples/policy.py
+```
 
 ## Manifest、Resource、Action 与 URN
 
@@ -228,4 +242,4 @@ uv run --project sdks/python --frozen python sdks/python/examples/context-envelo
 uv run --project sdks/python --frozen pytest sdks/python/tests
 ```
 
-真实 IdP/Keycloak、Manifest 接受/激活服务、RegistrationFacts 服务、Fence/Core、生产信任材料、注册 revision 分配、PEP、完整 Policy/DataScope、Trust、Fence、Approval/Permit、HTTP/MCP/WebSocket 生产服务与真实传输、持久 Replay/Nonce、Async worker 调度、真实 Event/Audit/Usage、L2/L3 互操作和生产准入仍为 UNCOVERED。S04 只证明当前 Context Envelope/Scope/RequestBinding/Replay/Async 契约、Python 行为、制品与 L0 向量。
+真实 IdP/Keycloak、Manifest 接受/激活服务、RegistrationFacts 服务、Fence/Core、生产信任材料、注册 revision 分配、PEP、其余 12 个 Policy operation、真实 Policy service/store、业务 SQL/query executor、Trust、Fence、Approval/Permit、HTTP/MCP/WebSocket 生产服务与真实传输、持久 Replay/Nonce、Async worker 调度、真实 Event/Audit/Usage、L2/L3 互操作和生产准入仍为 UNCOVERED。S05-02 只证明六项有界 AST/DataScope public operation 在三端契约与 runnable case 上一致。

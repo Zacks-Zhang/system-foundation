@@ -12,6 +12,7 @@ import type { RegistrationFacts } from "./_generated/index.js";
 import { ContractError, invalidRequest } from "./errors.js";
 import { canonicalize } from "./json.js";
 import { parseJson } from "./raw.js";
+export { executePolicyOperation } from "./policy.js";
 export {
   HttpBody,
   InMemoryNonceStore,

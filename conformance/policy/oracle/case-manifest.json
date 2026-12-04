@@ -1,7 +1,14 @@
 {
   "schema_version": "1.0.0",
-  "stage": "S05-01",
-  "callable_allowlist": [],
+  "stage": "S05-02",
+  "callable_allowlist": [
+    "data_scope_compile",
+    "data_scope_digest",
+    "data_scope_validate",
+    "hook_expression_validate",
+    "policy_expr_validate",
+    "policy_scope_validate"
+  ],
   "inventory_only": [
     {
       "path": "cases/current-policy-vectors.json",
@@ -11,11 +18,17 @@
     }
   ],
   "stage_owned_cases": [
+    "cases/ast-datascope.json",
+    "cases/datascope-validate.json",
     "cases/raw-json.json",
     "cases/error-priority.json",
     "cases/budgets.json"
   ],
+  "case_files": [
+    "cases/ast-datascope.json",
+    "cases/datascope-validate.json"
+  ],
   "fixture_index": "fixture-index.json",
   "fixture_schema": "fixture-index.schema.json",
-  "execution": "test-only; inventory and S05-01 foundations only; no production adapter is invoked"
+  "execution": "test-only; S05-01 foundations plus exactly six public S05-02 operations through Contract, Python and TypeScript package roots"
 }

@@ -1,0 +1,207 @@
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+
+import foundation_sdk
+import foundation_sdk.policy as policy_module
+from foundation_sdk.contract import _catalog, canonicalize
+
+
+def _raw(value: dict) -> bytes:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def _data_scope(*, expression: dict, features: list[str]) -> dict:
+    def normalize(value):
+        if isinstance(value, list):
+            return [normalize(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        normalized = {key: normalize(item) for key, item in value.items()}
+        if normalized.get("kind") == "LITERAL" and normalized.get("type") == "STRING_SET":
+            normalized["value"] = sorted(normalized["value"])
+        return normalized
+
+    body = {
+        "scope_id": "scope-test",
+        "resource_type": "urn:omni:resource:acme.report:report",
+        "expression": normalize(expression),
+        "required_features": features,
+        "attribute_schema_digest": "sha256:" + "1" * 64,
+        "policy_revision": "1",
+    }
+    digest = "sha256:" + hashlib.sha256(
+        b"omni.foundation.data-scope.v1\x00" + canonicalize(body)
+    ).hexdigest()
+    return {**body, "scope_digest": digest}
+
+
+def test_public_dispatcher_is_raw_byte_only_and_stage_bounded() -> None:
+    allowed = set(
+        _catalog()["policy_operation_registry"]["stage_allowlists"]["S05-02"]
+    )
+    target = {
+        item["operation"] for item in _catalog()["policy_operation_inventory"]
+    }
+    assert len(allowed) == 6
+    assert set(foundation_sdk.__all__).isdisjoint(allowed)
+    assert "execute_policy_operation" in foundation_sdk.__all__
+    for operation in target - allowed:
+        result = foundation_sdk.execute_policy_operation(
+            _raw({"operation": operation, "value": {}})
+        )
+        assert result["accepted"] is False
+        assert result["error_code"] == "invalid_request"
+        assert result["suppressed_effects"] == policy_module.REJECTED_EFFECTS
+
+
+def test_data_scope_validate_accepts_reordered_string_set_and_exact_map() -> None:
+    expression = {
+        "op": "IN",
+        "args": [
+            {"kind": "ATTR", "source": "RESOURCE_ATTRIBUTE", "name": "tags"},
+            {
+                "kind": "LITERAL",
+                "type": "STRING_SET",
+                "value": ["Z", "a", "a-z", "a_z"],
+            },
+        ],
+    }
+    scope = _data_scope(expression=expression, features=["resource-attributes-v1"])
+    request = {
+        "operation": "data_scope_validate",
+        "value": scope,
+        "resource_attribute_type_map": {"tags": "STRING_SET"},
+    }
+    result = foundation_sdk.execute_policy_operation(_raw(request))
+    assert result["accepted"] is True
+    assert result["digest"] == scope["scope_digest"]
+    assert result["suppressed_effects"] == []
+    for bad, error_code in (
+        ({**request, "unexpected": True}, "invalid_request"),
+        (
+            {
+                **request,
+                "resource_attribute_type_map": {
+                    "tags": "STRING_SET",
+                    "unused": "NUMBER",
+                },
+            },
+            "integrity_error",
+        ),
+    ):
+        rejected = foundation_sdk.execute_policy_operation(_raw(bad))
+        assert rejected["error_code"] == error_code
+        assert rejected["canonical_hex"] is None
+        assert rejected["matched_rule_ids"] == []
+        assert rejected["suppressed_effects"] == policy_module.REJECTED_EFFECTS
+
+
+def test_data_scope_compile_uses_flat_public_request() -> None:
+    expression = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "source": "RESOURCE_ATTRIBUTE", "name": "owner_id"},
+            {"kind": "LITERAL", "type": "STRING", "value": "u1"},
+        ],
+    }
+    scope = _data_scope(expression=expression, features=["resource-attributes-v1"])
+    request = {
+        "operation": "data_scope_compile",
+        "value": scope,
+        "resource_attribute_types": {"owner_id": "STRING"},
+        "field_mapping": {
+            "digest": scope["attribute_schema_digest"],
+            "fields": {"owner_id": "STRING"},
+        },
+        "available_features": ["resource-attributes-v1"],
+        "expected_resource_type": scope["resource_type"],
+        "expected_policy_revision": scope["policy_revision"],
+        "operations": ["get", "list"],
+    }
+    result = foundation_sdk.execute_policy_operation(_raw(request))
+    assert result["accepted"] is True
+    assert result["digest"].startswith("sha256:")
+    bad = copy.deepcopy(request)
+    bad["field_mapping"]["digest"] = "sha256:" + "4" * 64
+    assert foundation_sdk.execute_policy_operation(_raw(bad))["error_code"] == "integrity_error"
+
+
+def test_scope_expr_hook_budget_and_raw_duplicate() -> None:
+    scope = {
+        "scope_type": "GLOBAL",
+        "tenant_id": None,
+        "caller_id": None,
+        "scope_key": "global",
+    }
+    request = _raw({"operation": "policy_scope_validate", "value": scope})
+    assert foundation_sdk.execute_policy_operation(request)["accepted"] is True
+    assert foundation_sdk.execute_policy_operation(
+        b'{"operation":"policy_scope_validate","operation":"policy_expr_validate","value":{}}'
+    )["error_code"] == "invalid_request"
+    assert foundation_sdk.execute_policy_operation(
+        _raw({"operation": "hook_expression_validate", "value": True})
+    )["accepted"] is True
+    assert policy_module._execute_policy_operation(request, elapsed_ms=50)["accepted"] is True
+    assert policy_module._execute_policy_operation(request, elapsed_ms=51)["error_code"] == "invalid_request"
+
+
+def test_unbound_resource_attribute_is_limited_and_data_scope_remains_bound() -> None:
+    resource_attribute = {
+        "kind": "ATTR",
+        "source": "RESOURCE_ATTRIBUTE",
+        "name": "owner-id",
+    }
+    for expression in (
+        {
+            "op": "EQ",
+            "args": [
+                resource_attribute,
+                {"kind": "LITERAL", "type": "STRING", "value": "u1"},
+            ],
+        },
+        {"op": "EXISTS", "args": [resource_attribute]},
+    ):
+        result = foundation_sdk.execute_policy_operation(
+            _raw({"operation": "policy_expr_validate", "value": expression})
+        )
+        assert result["accepted"] is True
+
+    mismatch = foundation_sdk.execute_policy_operation(
+        _raw(
+            {
+                "operation": "policy_expr_validate",
+                "value": {
+                    "op": "EQ",
+                    "args": [
+                        {"kind": "LITERAL", "type": "NUMBER", "value": 1},
+                        {"kind": "LITERAL", "type": "STRING", "value": "1"},
+                    ],
+                },
+            }
+        )
+    )
+    assert mismatch["error_code"] == "invalid_request"
+
+    scope = _data_scope(
+        expression={
+            "op": "EQ",
+            "args": [
+                resource_attribute,
+                {"kind": "LITERAL", "type": "STRING", "value": "u1"},
+            ],
+        },
+        features=["resource-attributes-v1"],
+    )
+    unbound = foundation_sdk.execute_policy_operation(
+        _raw(
+            {
+                "operation": "data_scope_validate",
+                "value": scope,
+                "resource_attribute_type_map": {},
+            }
+        )
+    )
+    assert unbound["error_code"] == "invalid_request"

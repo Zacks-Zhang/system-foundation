@@ -30,6 +30,8 @@
     "dist/jws.d.ts",
     "dist/manifest.js",
     "dist/manifest.d.ts",
+    "dist/policy.js",
+    "dist/policy.d.ts",
     "dist/raw.js",
     "dist/raw.d.ts",
     "dist/semantics.js",

@@ -7,9 +7,9 @@
   "required": ["case_id", "stage", "operation", "case_kind", "expected", "properties"],
   "properties": {
     "case_id": {"type": "string", "pattern": "^(?!.*[\\r\\n])[a-z0-9][a-z0-9._-]{0,255}$"},
-    "stage": {"type": "string", "enum": ["S05-01"]},
+    "stage": {"type": "string", "enum": ["S05-01", "S05-02"]},
     "operation": {"type": "string", "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,127}$"},
-    "case_kind": {"type": "string", "enum": ["raw_json", "budget", "error_priority"]},
+    "case_kind": {"type": "string", "enum": ["raw_json", "budget", "error_priority", "raw_bytes"]},
     "raw_base64": {"type": "string", "contentEncoding": "base64"},
     "fixture_id": {
       "type": "string",
@@ -33,7 +33,17 @@
       "required": ["accepted", "error_code"],
       "properties": {
         "accepted": {"type": "boolean"},
-        "error_code": {"type": ["string", "null"]}
+        "error_code": {"type": ["string", "null"]},
+        "canonical_subject": {"type": ["string", "null"]},
+        "canonical_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+        "digest_subject": {"type": ["string", "null"]},
+        "digest": {"type": ["string", "null"], "pattern": "^sha256:[0-9a-f]{64}$"},
+        "proof_kind": {"type": "null"},
+        "provenance_proof": {"type": "null"},
+        "decision": {"type": "null"},
+        "matched_rule_ids": {"type": "array", "items": {"type": "string"}, "maxItems": 0},
+        "suppressed_effects": {"type": "array", "items": {"enum": ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]}, "uniqueItems": true},
+        "side_effects": {"type": "array", "items": {"type": "string"}, "maxItems": 0}
       }
     },
     "properties": {
@@ -54,17 +64,6 @@
             {"required": ["measurement"]}
           ]
         }
-      },
-      "else": {
-        "not": {
-          "anyOf": [
-            {"required": ["fixture_id"]},
-            {"required": ["fixture_path"]},
-            {"required": ["input_sha256"]},
-            {"required": ["oracle_control"]},
-            {"required": ["measurement"]}
-          ]
-        }
       }
     },
     {
@@ -80,6 +79,40 @@
         "required": ["predicate_ids"],
         "not": {"required": ["raw_base64"]}
       }
+    },
+    {
+      "if": {"properties": {"stage": {"const": "S05-02"}}, "required": ["stage"]},
+      "then": {
+        "properties": {"case_kind": {"const": "raw_bytes"}},
+        "required": ["fixture_id", "fixture_path", "input_sha256"],
+        "not": {"anyOf": [{"required": ["raw_base64"]}, {"required": ["oracle_control"]}, {"required": ["predicate_ids"]}]}
+      }
+    },
+    {
+      "if": {"properties": {"case_kind": {"const": "raw_bytes"}}, "required": ["case_kind"]},
+      "then": {
+        "required": ["fixture_id", "fixture_path", "input_sha256"],
+        "properties": {
+          "expected": {"required": ["canonical_subject", "canonical_sha256", "digest_subject", "digest", "proof_kind", "provenance_proof", "decision", "matched_rule_ids", "suppressed_effects", "side_effects"]}
+        },
+        "not": {"anyOf": [{"required": ["raw_base64"]}, {"required": ["oracle_control"]}, {"required": ["predicate_ids"]}]}
+      }
+    },
+    {
+      "if": {"properties": {"case_kind": {"const": "raw_bytes"}, "expected": {"properties": {"accepted": {"const": true}}, "required": ["accepted"]}}, "required": ["case_kind", "expected"]},
+      "then": {"properties": {"expected": {"properties": {"canonical_subject": {"type": "string", "minLength": 1}, "canonical_sha256": {"type": "string"}, "suppressed_effects": {"maxItems": 0}, "side_effects": {"maxItems": 0}, "matched_rule_ids": {"maxItems": 0}}}}}
+    },
+    {
+      "if": {"properties": {"case_kind": {"const": "raw_bytes"}, "expected": {"properties": {"accepted": {"const": false}}, "required": ["accepted"]}}, "required": ["case_kind", "expected"]},
+      "then": {"properties": {"expected": {"properties": {"canonical_subject": {"type": "null"}, "canonical_sha256": {"type": "null"}, "digest_subject": {"type": "null"}, "digest": {"type": "null"}, "suppressed_effects": {"minItems": 5, "maxItems": 5}, "side_effects": {"maxItems": 0}, "matched_rule_ids": {"maxItems": 0}}}}}
+    },
+    {
+      "if": {"properties": {"case_kind": {"const": "raw_bytes"}, "expected": {"properties": {"accepted": {"const": true}}, "required": ["accepted"]}, "operation": {"enum": ["data_scope_compile", "data_scope_digest", "data_scope_validate"]}}, "required": ["case_kind", "expected", "operation"]},
+      "then": {"properties": {"expected": {"properties": {"digest_subject": {"enum": ["DataScope.scope_digest", "DataScopePlan"]}, "digest": {"type": "string"}}, "required": ["digest_subject", "digest"]}}}
+    },
+    {
+      "if": {"properties": {"case_kind": {"const": "raw_bytes"}, "expected": {"properties": {"accepted": {"const": true}}, "required": ["accepted"]}, "operation": {"enum": ["hook_expression_validate", "policy_expr_validate", "policy_scope_validate"]}}, "required": ["case_kind", "expected", "operation"]},
+      "then": {"properties": {"expected": {"properties": {"digest_subject": {"type": "null"}, "digest": {"type": "null"}}}}}
     }
   ]
 }

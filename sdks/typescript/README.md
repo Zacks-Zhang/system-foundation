@@ -1,6 +1,6 @@
 # @foundation/sdk-core
 
-FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其全部 JSON Schema 动态生成；不维护第二套手写字段模型。当前 catalog identity 为 `sha256:7d11e8fdefab2da06cf0759372387a06754b4d525176285b914a4df80b4c4ee2`、catalog file SHA-256 为 `507134b3b732a7be1bff80adf9ea9baa9d5019fe630ed2e218d9c448721f7d5a`，生成 67 个 schema/78 个 artifacts。S05-01 只导出生成类型与 operation inventory，`policyOperationStageAllowlist` 为空，不提供 Policy dispatcher；S02–S04 公共语义保持。
+FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其全部 JSON Schema 动态生成；不维护第二套手写字段模型。当前 catalog identity 为 `sha256:7d11e8fdefab2da06cf0759372387a06754b4d525176285b914a4df80b4c4ee2`、catalog file SHA-256 为 `507134b3b732a7be1bff80adf9ea9baa9d5019fe630ed2e218d9c448721f7d5a`，生成 67 个 schema/78 个 artifacts。S05-02 在 package root 新增唯一 `executePolicyOperation(rawBytes)`，从 catalog 的 S05-02 stage allowlist 精确路由六项有界 AST/DataScope operation；S02–S04 公共语义保持。
 
 ## 安装与配置
 
@@ -47,7 +47,7 @@ npm run build
 node scripts/check-package.mjs
 ```
 
-测试执行 catalog 指定的九份运行向量，共 395 条（98 条接受、297 条拒绝），并将第十份 92 条 Policy 文件单独按 inventory-only 校验，禁止进入 `runVector`。S05-01 callable allowlist 为空，任何未来 operation 都没有占位 route。
+测试执行 catalog 指定的九份运行向量，共 395 条（98 条接受、297 条拒绝），并将第十份 92 条 Policy 文件单独按 inventory-only 校验。S05-02 另有 52 条 raw-byte cases，覆盖 `data_scope_compile`、`data_scope_digest`、`data_scope_validate`、`hook_expression_validate`、`policy_expr_validate` 与 `policy_scope_validate`。12 个未来 operation 只验证 `invalid_request`，没有 stub、alias 或占位 route。
 
 ```sh
 node dist/conformance.js \
@@ -55,7 +55,20 @@ node dist/conformance.js \
   --vector ../../contract/generated/vectors/registration-facts.json
 ```
 
-TypeScript 使用 NodeNext ESM 和 `tsc`，构建输出 `dist`，包含声明文件且不包含 source map。npm 生产 tarball 固定为 22 个文件，包含 `dist/manifest.js`、`dist/manifest.d.ts`、`dist/identity-context.js`、`dist/identity-context.d.ts`、`dist/context-envelope.js` 与 `dist/context-envelope.d.ts`，不包含 probe、test-only trust 适配器、生成器、测试、向量、fixture 或上游 contract 文件，也不暴露 conformance bin 或 export。`scripts/check-package.mjs` 使用真实 tarball 在空目录安装，保留 Descriptor/JWS 消费验证，并从安装包公共 API 实际执行全部 103 条 Manifest、64 条身份与 58 条 Context 向量。
+TypeScript 使用 NodeNext ESM 和 `tsc`，构建输出 `dist`，包含声明文件且不包含 source map。npm 生产 tarball 固定为 24 个文件，精确包含 `dist/policy.js`、`dist/policy.d.ts`，以及既有 Manifest、identity 与 Context 模块；不包含 probe、test-only trust 适配器、生成器、测试、向量、fixture 或上游 contract 文件，也不暴露 conformance bin 或 export。`scripts/check-package.mjs` 使用真实 tarball 在空目录安装，保留 Descriptor/JWS 消费验证，从 package root 执行六项 allowlist、accepted DataScope 与 future operation rejection，并继续实际执行全部 103 条 Manifest、64 条身份与 58 条 Context 向量。
+
+## Policy AST 与 DataScope
+
+`executePolicyOperation(rawBytes)` 只接受 `Uint8Array` 原始 UTF-8 bytes。请求必须是 generated `PolicyOperationRequest` 的顶层闭合分支；duplicate member、非法 UTF-8/Unicode、非有限值和越界整数在 schema 前拒绝。成功返回 JCS canonical bytes 与 schema 规定的 digest；`data_scope_validate` 的 `resource_attribute_type_map` 永远必填，key 集必须精确等于表达式引用的 `RESOURCE_ATTRIBUTE.name`，无资源属性时为空对象。接受结果 `suppressed_effects=[]`；拒绝结果 canonical/digest/proof/decision 全空、`matched_rule_ids=[]`、固定五项 suppressed effects，实际 `side_effects=[]`。
+
+PolicyExpr 限制 256 nodes / depth 16 / fanout 64 / 64 属性引用 / 65,536 canonical bytes；DataScope 限制 128 nodes / depth 8 / fanout 32 / 32 属性引用 / 32,768 canonical bytes。`AND`/`OR` 必须按元素 JCS bytes 排序且唯一；`STRING_SET` 自动 canonical sort。全局 1,048,576 bytes、8,192 nodes、16,384 work units 和 50 ms deadline 在语义执行前 fail closed。validator 初始化预热门槛只覆盖首次 Ajv 编译成本，不改变 50 ms 语义 deadline。
+
+`policy_expr_validate` 的 request 没有 type map；`RESOURCE_ATTRIBUTE.name` 只作受限未绑定操作数与一个明确类型进行结构校验，普通类型 mismatch 仍拒绝。DataScope validate/digest/compile 仍要求精确 type map，不使用该通配。
+
+```sh
+npm run build
+node examples/policy.mjs
+```
 
 ## Principal / Execution / ActorAssertion / Delegation API
 
@@ -177,7 +190,7 @@ node examples/context-envelope.mjs \
   --vector ../../contract/generated/vectors/context-envelope.json
 ```
 
-本片没有复制身份事实或以 `scope_digest` 代替 scope。credential/auth 字段按 kebab-case、snake_case 和 camelCase 归一后，按秘密与认证语义拒绝；`privateKey`、`token`、`raw_token`、`opaque_token`、`authorizationScope`、`x-auth-token`、`x-access-token`、`x-api-token`、`authorization-scope`、`token-id-digest` 等别名不能进入线对象、extension、semantic headers、JWS payload 或摘要输入。NumericDate 超出可解析的四位 UTC 年历时稳定抛 `ContractError("invalid_request")`。DataScope、Policy、TrustBundle/Fence、真实 HTTP 服务、共享 audience 的多 tenant 生产映射、真实 IdP、持久 ReplayStore/NonceStore、真实传输和生产准入仍为 UNCOVERED。原始 token、cookie、bearer/API key 和 JWT 不得进入 Context/Actor/Async 线对象。
+本片没有复制身份事实或以 `scope_digest` 代替 scope。credential/auth 字段按 kebab-case、snake_case 和 camelCase 归一后，按秘密与认证语义拒绝；`privateKey`、`token`、`raw_token`、`opaque_token`、`authorizationScope`、`x-auth-token`、`x-access-token`、`x-api-token`、`authorization-scope`、`token-id-digest` 等别名不能进入线对象、extension、semantic headers、JWS payload 或摘要输入。NumericDate 超出可解析的四位 UTC 年历时稳定抛 `ContractError("invalid_request")`。S05-02 只覆盖六项有界 AST/DataScope operation；其余 12 个 Policy operation、真实 Policy service/store、SQL/query executor、TrustBundle/Fence、真实 HTTP 服务、共享 audience 的多 tenant 生产映射、真实 IdP、持久 ReplayStore/NonceStore、真实传输和生产准入仍为 UNCOVERED。原始 token、cookie、bearer/API key 和 JWT 不得进入 Context/Actor/Async 线对象。
 
 ## Descriptor JWS 边界
 

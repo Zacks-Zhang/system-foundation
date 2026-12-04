@@ -5,15 +5,19 @@
 ```bash
 uv sync --project conformance --frozen
 uv run --project conformance --frozen pytest conformance/tests
-bash conformance/run-policy-oracle.sh --stage S05-01
+bash conformance/run-policy-oracle.sh --stage S05-02
 PYTHONPATH=conformance uv run --project conformance --frozen python -m policy.semantic_oracle.runner
 bash conformance/run-l0.sh
 bash conformance/check-isolation.sh
 ```
 
-## S05 executable semantic oracle
+## S05-02 executable semantic oracle
 
-S05-01 stage-owned cases cover six strict raw-JSON foundations, six ordered error-precedence cases and four budget plus-one requests. The checked-in `policy/oracle/fixture-index.json` is the CI source for budget bytes: each case binds a fixture ID, path and SHA-256, while the runner derives request bytes, JSON nodes and the registered work formula from those bytes. Its payload and schema digests are bound as both design and product values; the design normalizer `--check` mode verifies both checked-in sides byte-for-byte, while the product runner verifies its self-contained registry without reading `.local-run`. The generator and runner accept only the canonical formula `json_nodes + policy_expr_nodes + 2*rule_count + 2*effective_action_count + relation_edge_count`. The request, node, work and deadline fixtures independently exceed only their own 1,048,576-byte, 8,192-node, 16,384-unit or 50-ms limit. Missing fixtures, hand-written measurements, path escape, a one-sided or rehashed fixture drift, hash/length/control drift, formula drift and any extra exceeded dimension fail closed. The node plus-one request has work 8,201; the work plus-one request has 8,179 nodes and work 16,385. These are test-only boundary probes, not Policy operations or production budget enforcement.
+S05-02 keeps the six strict raw-JSON foundations, six ordered error-precedence cases and four budget plus-one requests, then executes 52 stage-owned cases for exactly six operations: `data_scope_compile`, `data_scope_digest`, `data_scope_validate`, `hook_expression_validate`, `policy_expr_validate` and `policy_scope_validate`. `datascope-validate.json` contains the five Q1 payloads; `ast-datascope.json` contains the remaining 47 cases. The checked-in `policy/oracle/fixture-index.json` binds the exact top-level public request bytes sent to Contract, Python and TypeScript package roots. Accepted requests pass the generated request schema; accepted and rejected expected projections pass the corresponding generated result schema. Rejected results contain the five exact `suppressed_effects`, empty matched rule IDs and empty actual side effects.
+
+The runner derives the callable set from catalog `policy_operation_registry.stage_allowlists["S05-02"]`, rejects any mismatch in the manifest or runnable cases, and sends every one of the 12 future operations through all three public dispatchers expecting `invalid_request` without counting them as implemented. Public requests use raw UTF-8 bytes only; duplicate members, invalid UTF-8/Unicode, non-finite values and unsafe integers fail before schema. PolicyExpr and DataScope enforce bounded nodes, depth, fanout, attribute references, serialized bytes and the shared 50-ms deadline. `AND`/`OR` require caller-sorted uniqueness while `STRING_SET` is canonicalized by complete-element JCS bytes.
+
+The fixture payload and schema digests remain bound to both design and product copies. `normalize_candidate.py --check` proves both sides byte-for-byte without runtime reads from `.local-run`. The request, node, work and deadline budget fixtures independently exceed only their own limit. Missing fixtures, hand-written measurements, path escape, rehashed drift, formula drift or an extra exceeded dimension fail closed.
 
 ### S05 RBAC array-order contract
 
@@ -111,7 +115,7 @@ Runner 会独立校验：
 | S04 ContextEnvelope/Scope/Invocation/RequestBinding/Replay-Nonce/Async | 58 | 16 | 42 |
 | S05-01 Policy inventory-only | 92 | 32 | 60 |
 
-S05-01 inventory 不计入上述 395 条运行向量。92 条 inventory 实际覆盖 16 个 unique operations；runner 从 vectors 推导并精确校验该计数，manifest 手改成任意其它值必须失败。`run-policy-oracle.sh --stage S05-01` 只执行 raw JSON、错误优先级和预算边界共 20 个基础 case；`implemented_operation_count` 与 callable allowlist 必须同时为空。
+S05-01 inventory 不计入上述 395 条运行向量。92 条 inventory 实际覆盖 16 个 unique historical operations；S05-02 另执行 52 条 runnable cases（18 accepted / 34 rejected），其中 5 条为 DataScope validate Q1 cases、47 条为其他 AST/DataScope cases。`run-policy-oracle.sh --stage S05-02` 的 implemented、cumulative、callable allowlist 与 runnable operation 集都必须精确等于六项；另外 12 项只作为 future-rejection 探针，不得计入实现数。
 
 历史回归继续覆盖 JCS、兼容性、Problem、RegistrationFacts 和 Descriptor JWS。S02 保留 Manifest、effective category、审批提升、URN/namespace 和 submission 行为；S03 保留 UTC 毫秒、registered crit/base64、四种 RegistrationFacts 状态、identity trust 三元事实、逐 proof workload 绑定、Principal/Execution/ActorContext、ActorAssertion、ExternalSubject、FieldProjection 与 Delegation 的既有验证。`registration_revision` 首值、并发和恢复分配规则仍未选择。
 
@@ -127,4 +131,4 @@ S04 的 58 条覆盖：规范化 method/path/query/header/body 字节与 content
 
 ## 覆盖边界
 
-通过只说明当前记录制品上的公共 SDK L0 行为和 `policy/semantic_oracle/` 中实际列出的 test-only 参考语义。Policy/Trust/Fence/Approval 全量生产语义、HTTP 生产服务、真实传输、真实 IdP/TrustBundle、持久 Replay/Nonce、Postgres、Collector、完整 L2/L3、部署、安全与性能验证、供应链准入、生产准入和 GA 均未完成。本结果不得外推为 FC-ALL、FS-00、FP-00、Core/SDK GA 或 OP261 完成。
+通过只说明当前记录制品上的公共 SDK L0 行为、`policy/semantic_oracle/` 中实际列出的 test-only 参考语义，以及 S05-02 六项有界 AST/DataScope public operation 的 52 条 stage-owned cases。其余 12 个 Policy operation、真实 Policy service/store、业务 SQL/query executor、Policy/Trust/Fence/Approval 全量生产语义、HTTP 生产服务、真实传输、真实 IdP/TrustBundle、持久 Replay/Nonce、Postgres、Collector、完整 L2/L3、部署、安全与性能验证、供应链准入、生产准入和 GA 均未完成。本结果不得外推为 FC-ALL、FS-00、FP-00、Core/SDK GA 或 OP261 完成。

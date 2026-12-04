@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import base64
+import copy
 import hashlib
 import json
 from pathlib import Path
 
 import foundation_contract
+import foundation_contract.policy as policy_module
 import pytest
 import rfc8785
 from conftest import SOURCE
@@ -197,17 +199,291 @@ def test_current_policy_vectors_are_inventory_only_and_byte_preserved() -> None:
     assert _json(GENERATED / "catalog.json")["policy_operation_stage_allowlist"] == []
 
 
-def test_s05_01_has_no_policy_callable_or_compatibility_entry() -> None:
-    assert not hasattr(foundation_contract, "execute_policy_operation")
-    exported = set(getattr(foundation_contract, "__all__", ()))
+def _raw_request(value: dict) -> bytes:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def _data_scope(*, expression: dict, features: list[str]) -> dict:
+    def normalized_expression(value):
+        if isinstance(value, list):
+            return [normalized_expression(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        normalized = {key: normalized_expression(item) for key, item in value.items()}
+        if normalized.get("kind") == "LITERAL" and normalized.get("type") == "STRING_SET":
+            normalized["value"] = sorted(normalized["value"])
+        return normalized
+
+    body = {
+        "scope_id": "scope-test",
+        "resource_type": "urn:omni:resource:acme.report:report",
+        "expression": normalized_expression(expression),
+        "required_features": features,
+        "attribute_schema_digest": "sha256:" + "1" * 64,
+        "policy_revision": "1",
+    }
+    canonical = foundation_contract.canonicalize(body)
+    digest = "sha256:" + hashlib.sha256(
+        b"omni.foundation.data-scope.v1\x00" + canonical
+    ).hexdigest()
+    return {**body, "scope_digest": digest}
+
+
+def test_s05_02_public_dispatcher_is_exactly_the_stage_allowlist() -> None:
+    catalog = _json(GENERATED / "catalog.json")
+    expected = catalog["policy_operation_registry"]["stage_allowlists"]["S05-02"]
+    assert set(expected) == {
+        "data_scope_compile",
+        "data_scope_digest",
+        "data_scope_validate",
+        "hook_expression_validate",
+        "policy_expr_validate",
+        "policy_scope_validate",
+    }
+    assert hasattr(foundation_contract, "execute_policy_operation")
+    exported = set(foundation_contract.__all__)
+    assert "execute_policy_operation" in exported
     assert not any(
-        name.startswith(("validate_policy_", "policy_", "data_scope_"))
-        for name in exported
-    )
-    with pytest.raises(ContractError):
-        parse_json(
-            b'{"operation":"policy_bundle_self_validate","operation":"policy_bundle_validate"}'
+        name in exported
+        for name in (
+            "data_scope_compile",
+            "data_scope_digest",
+            "data_scope_validate",
+            "hook_expression_validate",
+            "policy_expr_validate",
+            "policy_scope_validate",
         )
+    )
+    future = {
+        item["operation"]
+        for item in catalog["policy_operation_inventory"]
+        if item["operation"] not in expected
+    }
+    assert len(future) == 12
+    for operation in future:
+        result = foundation_contract.execute_policy_operation(
+            _raw_request({"operation": operation, "value": {}})
+        )
+        assert result["accepted"] is False
+        assert result["error_code"] == "invalid_request"
+
+
+def test_policy_scope_expr_and_hook_are_raw_byte_only() -> None:
+    scope = {
+        "scope_type": "CALLER",
+        "tenant_id": "acme",
+        "caller_id": "portal",
+        "scope_key": "caller:acme:portal",
+    }
+    expression = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+            {"kind": "LITERAL", "type": "STRING", "value": "acme"},
+        ],
+    }
+    for request in (
+        {"operation": "policy_scope_validate", "value": scope},
+        {"operation": "policy_expr_validate", "value": expression},
+        {"operation": "hook_expression_validate", "value": True},
+    ):
+        result = foundation_contract.execute_policy_operation(_raw_request(request))
+        assert result["accepted"] is True
+        assert result["suppressed_effects"] == []
+    with pytest.raises(TypeError):
+        foundation_contract.execute_policy_operation(scope)  # type: ignore[arg-type]
+
+
+def test_policy_expr_rejects_unsorted_duplicate_and_excessive_nesting() -> None:
+    predicates = [
+        {
+            "op": "EQ",
+            "args": [
+                {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+                {"kind": "LITERAL", "type": "STRING", "value": name},
+            ],
+        }
+        for name in ("a", "b")
+    ]
+    expression = {"op": "AND", "args": predicates}
+    for value in (
+        {**expression, "args": list(reversed(predicates))},
+        {**expression, "args": [predicates[0], predicates[0]]},
+    ):
+        request = {"operation": "policy_expr_validate", "value": value}
+        result = foundation_contract.execute_policy_operation(_raw_request(request))
+        assert result["accepted"] is False
+        assert result["error_code"] == "invalid_request"
+    nested: dict = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+            {"kind": "LITERAL", "type": "STRING", "value": "a"},
+        ],
+    }
+    for _ in range(16):
+        nested = {"op": "NOT", "args": [nested]}
+    result = foundation_contract.execute_policy_operation(
+        _raw_request({"operation": "policy_expr_validate", "value": nested})
+    )
+    assert result["accepted"] is False
+    assert result["error_code"] == "invalid_request"
+
+
+def test_unbound_resource_attribute_is_limited_to_compatible_operations() -> None:
+    resource_attribute = {
+        "kind": "ATTR",
+        "source": "RESOURCE_ATTRIBUTE",
+        "name": "owner-id",
+    }
+    accepted_expressions = (
+        {
+            "op": "EQ",
+            "args": [
+                resource_attribute,
+                {"kind": "LITERAL", "type": "STRING", "value": "u1"},
+            ],
+        },
+        {"op": "EXISTS", "args": [resource_attribute]},
+    )
+    for expression in accepted_expressions:
+        result = foundation_contract.execute_policy_operation(
+            _raw_request(
+                {"operation": "policy_expr_validate", "value": expression}
+            )
+        )
+        assert result["accepted"] is True
+
+    mismatch = {
+        "op": "EQ",
+        "args": [
+            {"kind": "LITERAL", "type": "NUMBER", "value": 1},
+            {"kind": "LITERAL", "type": "STRING", "value": "1"},
+        ],
+    }
+    rejected = foundation_contract.execute_policy_operation(
+        _raw_request(
+            {"operation": "policy_expr_validate", "value": mismatch}
+        )
+    )
+    assert rejected["accepted"] is False
+    assert rejected["error_code"] == "invalid_request"
+
+
+def test_data_scope_still_rejects_undeclared_resource_attribute() -> None:
+    expression = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "source": "RESOURCE_ATTRIBUTE", "name": "owner-id"},
+            {"kind": "LITERAL", "type": "STRING", "value": "u1"},
+        ],
+    }
+    scope = _data_scope(expression=expression, features=["resource-attributes-v1"])
+    result = foundation_contract.execute_policy_operation(
+        _raw_request(
+            {
+                "operation": "data_scope_validate",
+                "value": scope,
+                "resource_attribute_type_map": {},
+            }
+        )
+    )
+    assert result["accepted"] is False
+    assert result["error_code"] == "invalid_request"
+
+
+def test_data_scope_validate_exact_map_and_string_set_canonicalization() -> None:
+    expression = {
+        "op": "IN",
+        "args": [
+            {"kind": "ATTR", "source": "RESOURCE_ATTRIBUTE", "name": "tags"},
+            {
+                "kind": "LITERAL",
+                "type": "STRING_SET",
+                "value": ["Z", "a", "a-z", "a_z"],
+            },
+        ],
+    }
+    scope = _data_scope(expression=expression, features=["resource-attributes-v1"])
+    base = {
+        "operation": "data_scope_validate",
+        "value": scope,
+        "resource_attribute_type_map": {"tags": "STRING_SET"},
+    }
+    accepted = foundation_contract.execute_policy_operation(_raw_request(base))
+    assert accepted["accepted"] is True
+    assert accepted["digest"] == scope["scope_digest"]
+    cases = [
+        ({**base, "unexpected_field": {"value": "reject-me"}}, "invalid_request"),
+        ({k: v for k, v in base.items() if k != "resource_attribute_type_map"}, "invalid_request"),
+        ({**base, "resource_attribute_type_map": {"tags": "STRING_SET", "unused": "NUMBER"}}, "integrity_error"),
+    ]
+    for request, error_code in cases:
+        result = foundation_contract.execute_policy_operation(_raw_request(request))
+        assert result["accepted"] is False
+        assert result["error_code"] == error_code
+        assert result["suppressed_effects"] == policy_module.REJECTED_EFFECTS
+
+    digest_request = {
+        "operation": "data_scope_digest",
+        "value": scope,
+        "resource_attribute_type_map": {"tags": "STRING_SET"},
+    }
+    digest = foundation_contract.execute_policy_operation(_raw_request(digest_request))
+    assert digest["accepted"] is True
+    assert digest["digest"] == scope["scope_digest"]
+
+
+def test_data_scope_compile_derives_plan_and_checks_exact_mapping() -> None:
+    expression = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "source": "RESOURCE_ATTRIBUTE", "name": "owner_id"},
+            {"kind": "LITERAL", "type": "STRING", "value": "u1"},
+        ],
+    }
+    scope = _data_scope(expression=expression, features=["resource-attributes-v1"])
+    request = {
+        "operation": "data_scope_compile",
+        "value": scope,
+        "resource_attribute_types": {"owner_id": "STRING"},
+        "field_mapping": {
+            "digest": scope["attribute_schema_digest"],
+            "fields": {"owner_id": "STRING"},
+        },
+        "available_features": ["resource-attributes-v1"],
+        "expected_resource_type": scope["resource_type"],
+        "expected_policy_revision": scope["policy_revision"],
+        "operations": ["list", "count", "get"],
+    }
+    result = foundation_contract.execute_policy_operation(_raw_request(request))
+    assert result["accepted"] is True
+    assert result["digest"].startswith("sha256:")
+    bad = copy.deepcopy(request)
+    bad["field_mapping"]["digest"] = "sha256:" + "4" * 64
+    failed = foundation_contract.execute_policy_operation(_raw_request(bad))
+    assert failed["accepted"] is False
+    assert failed["error_code"] == "integrity_error"
+
+
+def test_raw_duplicates_precede_schema_and_deadline_is_injectable() -> None:
+    duplicate = b'{"operation":"policy_scope_validate","operation":"policy_expr_validate","value":{}}'
+    result = foundation_contract.execute_policy_operation(duplicate)
+    assert result["accepted"] is False
+    assert result["error_code"] == "invalid_request"
+    request = _raw_request(
+        {
+            "operation": "policy_scope_validate",
+            "value": {
+                "scope_type": "GLOBAL",
+                "tenant_id": None,
+                "caller_id": None,
+                "scope_key": "global",
+            },
+        }
+    )
+    assert policy_module._execute_policy_operation(request, elapsed_ms=50)["accepted"] is True
+    assert policy_module._execute_policy_operation(request, elapsed_ms=51)["error_code"] == "invalid_request"
 
 
 def test_raw_json_parser_rejects_python_integers_outside_the_safe_range() -> None:

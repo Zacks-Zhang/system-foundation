@@ -1,0 +1,165 @@
+{
+  "schema_version": "1.0.0",
+  "stage": "S05-02",
+  "source_id": "policy.datascope-validate.s05-02",
+  "cases": [
+    {
+      "case_id": "policy.ds.validate.accept.reordered-string-set-with-map",
+      "stage": "S05-02",
+      "operation": "data_scope_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.ds.validate.accept.reordered-string-set-with-map",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:0bae282de139293eef212d40095075fdd14ef35c4964ddd9f3b461ba358d3d03",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "canonical_subject": "DataScope",
+        "canonical_sha256": "8f60d6f0ed43815394b26d34771477983a8460f6879bf5e00859539e6eca482a",
+        "digest_subject": "DataScope.scope_digest",
+        "digest": "sha256:ce07164ecdd731a5635ee3cbe3534d3359e7996978f54884b73dfba8fb311547",
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [],
+        "side_effects": []
+      },
+      "properties": [
+        "closed_request",
+        "type_map_exact",
+        "no_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.ds.validate.accept.tenant-only-empty-map",
+      "stage": "S05-02",
+      "operation": "data_scope_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.ds.validate.accept.tenant-only-empty-map",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:154f118b277bbdeb52f7787d49aacb3c6dc7ca9f478264db84cd5621e73666b6",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "canonical_subject": "DataScope",
+        "canonical_sha256": "e6b5e8c2212cb49da85165f0febad50c66552622ad1486d6f2ffd33b5392a79a",
+        "digest_subject": "DataScope.scope_digest",
+        "digest": "sha256:a956960a98eb2d0b746b211621718ab07abe4a30e1ede5baae6dba3bae17f8cf",
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [],
+        "side_effects": []
+      },
+      "properties": [
+        "closed_request",
+        "type_map_exact",
+        "no_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.ds.validate.reject.extra-field",
+      "stage": "S05-02",
+      "operation": "data_scope_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.ds.validate.reject.extra-field",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:60546f9dffa6726e4333f79e4bef882a2be29947845810834118e9600101acc7",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "closed_request",
+        "type_map_exact",
+        "no_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.ds.validate.reject.missing-type-map",
+      "stage": "S05-02",
+      "operation": "data_scope_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.ds.validate.reject.missing-type-map",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:b2f213e199d923f66f09a09eaab655cbe29358f3168f95a6113a0ffa4783a5c8",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "closed_request",
+        "type_map_exact",
+        "no_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.ds.validate.reject.unused-type-map-entry",
+      "stage": "S05-02",
+      "operation": "data_scope_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.ds.validate.reject.unused-type-map-entry",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:f250ad1324340436073a9b4e1e8c3700fbeef7429b038b504b0de820e2f3693a",
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "closed_request",
+        "type_map_exact",
+        "no_side_effects"
+      ]
+    }
+  ]
+}
