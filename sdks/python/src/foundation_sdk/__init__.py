@@ -84,7 +84,7 @@ from .contract import (
     validate_descriptor,
 )
 # The only Policy public entry: raw UTF-8 bytes in; exactly the catalog
-# S05-03 stage allowlist (ten operations) is routed, and operation-named
+# S05-04 stage allowlist (fourteen operations) is routed, and operation-named
 # helpers stay module-private in .policy.
 from .policy import execute_policy_operation
 from .workload_jws import (

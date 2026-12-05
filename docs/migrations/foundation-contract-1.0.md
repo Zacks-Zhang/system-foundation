@@ -127,3 +127,12 @@ SDK 生成/测试和跨语言 L0 使用根 [README](../../README.md) 与 [CONTRI
 `registration_revision` 的首次分配值、并发和恢复分配规则仍为 **UNCOVERED**。显式 revision 的 schema/golden 只证明语法与摘要，不选择首值 0/1、默认值或生产分配算法，并继续阻断生产注册分配。
 
 ContextEnvelope/AsyncContextRecord 已完成本地真实 JWS 验签，但生产 TrustBundle/bootstrap、当前 workload key/registration 状态、持久 Replay/NonceStore、跨实例原子性、重启与灾备恢复、真实 HTTP/MCP/WebSocket 传输仍未覆盖。完整 Policy/RBAC/DataScope、Trust/Fence/Approval/Grant/Permit、真实 IdP/Foundation/Core/Postgres/Collector、Event/Audit/Usage 全量路径、完整 L2/L3、生产部署与准入、安全、性能、灾备、供应链发布和 GA 均为 **UNCOVERED**。S04 L0 结果不能替代这些证据，也不能外推为 FC-ALL、FS-00、FP-00、Core/SDK GA 或 OP261 完成。
+
+## S05-04：bundle self/provenance typed proof 的消费方式
+
+- 外部 bundle 校验固定拆为两个 operation，旧 `policy_bundle_validate` 已删除且不得以 alias、wrapper、deprecated shim 或 dynamic fallback 回归；其原始 bytes 在三端都返回 `operation="unknown"`、`accepted=false`、`error_code="invalid_request"` 的 result 侧哨兵。回滚 S05-04 也不得让旧名称重新成为 alias。
+- 只关心 bundle 内部自洽的读者调用 `policy_bundle_self_validate(raw_bundle)`：成功结果 `proof_kind="SELF_ONLY"`、`provenance_proof=null`、`digest` 等于重算的 `content_digest`、`canonical_hex` 覆盖规范化后的完整 bundle。该结果不证明来源、不声明 reader capability，也不能当作 ALLOW、Grant、Permit 或执行证明；closed request 携带任何 provenance context 字段为 `invalid_request`。
+- 需要来源证明的读者调用 `policy_bundle_provenance_validate(raw_context)`，context 必须包含 schema/version 的 bundle、1..3 fragments、1..3 RBAC inputs、精确 `manifest_actions`、`resource_attribute_types`/`resource_attribute_type_map`、`available_features`、`input_windows` 与显式 `effective_now`。成功结果 `proof_kind="PROVENANCE"` 并携带完整 `PolicyProvenanceProof`；`canonical_hex` 覆盖 proof 去 `proof_digest` 的 body，`digest` 等于以 `omni.foundation.policy-provenance-proof.v1` 域重算的 `proof_digest`。消费者必须重算该 digest 并逐字段比较 proof，不得只比较 accepted 或外层 digest。proof 不含 decision/effect/Grant/Permit/execution proof。
+- `effective_now` 只属于 `policy_bundle_compile` 与 `policy_bundle_provenance_validate`：缺失为 `invalid_request`；`effective_now &lt; not_before` 或 `effective_now &gt;= valid_until` 为 `snapshot_stale`。双缺陷按 raw duplicate → unknown operation → request schema → required time → aggregate budget → scope → digest → object relation → revision → time 的固定顺序取第一个失败谓词。
+- feature 名称以 generated catalog.features 为唯一权威。S05-03 编译器写入 ROLE_BINDING 规则的 `policy-rbac-v1`/`policy-ast-v1` 目前不在 catalog 中，因此携带它们的 fragment 在 S05-04 的 fragment/bundle operation 中被拒绝；在该缺口由 Wire catalog 变更关闭前，S05-04 的 accepted 样例只使用 catalog 内的 feature。
+

@@ -16,7 +16,7 @@ from .errors import ContractError
 from .jsonio import NUMBER_TOKEN, canonicalize, contains_unsafe_number, parse_json
 
 GENERATED = files("foundation_contract").joinpath("..", "..", "generated")
-CURRENT_STAGE = "S05-03"
+CURRENT_STAGE = "S05-04"
 REJECTED_EFFECTS = [
     "business_write",
     "grant_consumption",
@@ -33,6 +33,11 @@ JSON_WHITESPACE = " \t\n\r"
 # installed to make the local deadline deterministic. Module-private, never
 # exported, and the None path is byte-for-byte the production call.
 _TEST_CLOCK: Callable[[], float] | None = None
+# Fault injection hook for the oracle's non-decision runtime failure case. A
+# non-empty string raises after schema and budget checks and before any
+# semantic evaluation, so the dispatcher's fallback reports "internal".
+# Production keeps None and never writes this module variable.
+_TEST_RUNTIME_FAULT: str | None = None
 LOCAL_BUDGETS = {
     "PolicyExpr": {"instructions": 4096, "deadline_ms": 10},
     "DataScope": {"instructions": 2048, "deadline_ms": 10},
@@ -101,10 +106,31 @@ POLICY_SOURCE_DOMAIN = "omni.foundation.policy-source.v1"
 POLICY_COMPOSITION_DOMAIN = "omni.foundation.policy-composition.v1"
 POLICY_RBAC_INPUTS_DOMAIN = "omni.foundation.policy-rbac-inputs.v1"
 POLICY_FRAGMENT_DOMAIN = "omni.foundation.policy-fragment.v1"
+POLICY_BUNDLE_DOMAIN = "omni.foundation.policy-bundle.v1"
+POLICY_PROVENANCE_PROOF_DOMAIN = "omni.foundation.policy-provenance-proof.v1"
+RBAC_INPUT_DOMAIN = "omni.foundation.rbac-input.v1"
+MANIFEST_SET_DOMAIN = "omni.foundation.manifest-set.v1"
 RBAC_RULE_ID_DOMAIN = "omni.foundation.rbac-rule-id.v1"
 EFFECTIVE_ACTION_DESCRIPTOR_DOMAIN = "omni.foundation.effective-action-descriptor.v1"
 RBAC_RULE_FEATURE = "policy-rbac-v1"
 RBAC_AST_FEATURE = "policy-ast-v1"
+APPROVAL_GRANT_FEATURE = "approval-grant-v1"
+RESOURCE_ATTRIBUTE_FEATURE = "resource-attributes-v1"
+RESOURCE_INSTANCE_FEATURE = "resource-instance-digest-v1"
+CATEGORY_RANK = {
+    "PUBLIC_NONSECURITY": 0,
+    "LOCAL_READ": 1,
+    "LOCAL_WRITE": 2,
+    "FRESH_SENSITIVE": 3,
+    "CRITICAL_APPROVAL": 4,
+}
+CRITICAL_APPROVAL_FIELDS = (
+    "approval_template_id",
+    "approval_template_revision",
+    "oa_capability",
+    "approval_request_action",
+    "approval_request_field_projection",
+)
 DIRECT_RULE_SOURCE_FIELDS = (
     "source_role_binding_id",
     "source_role_binding_revision",
@@ -343,7 +369,7 @@ def _attribute_type(
     source = operand["source"]
     name = operand["name"]
     if source == "RESOURCE_ATTRIBUTE":
-        if not data_scope and resource_attribute_types is None:
+        if resource_attribute_types is None:
             return RESOURCE_ATTRIBUTE_UNBOUND
         if resource_attribute_types is None or name not in resource_attribute_types:
             raise _invalid(f"RESOURCE_ATTRIBUTE is not declared: {name}")
@@ -705,6 +731,8 @@ def _success(
     subject: dict[str, Any],
     *,
     digest: str | None = None,
+    proof_kind: str | None = None,
+    provenance_proof: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     return {
         "operation": operation,
@@ -713,8 +741,8 @@ def _success(
         "canonical_hex": canonicalize(subject).hex(),
         "digest": digest,
         "value": None,
-        "proof_kind": None,
-        "provenance_proof": None,
+        "proof_kind": proof_kind,
+        "provenance_proof": provenance_proof,
         "decision": None,
         "matched_rule_ids": [],
         "suppressed_effects": [],
@@ -1211,6 +1239,880 @@ def _policy_rbac_compile(
     )
 
 
+def _expr_attribute_sources(expression: Any) -> set[str]:
+    """Collect ATTR sources of one PolicyExpr, recursing only along args."""
+
+    if not isinstance(expression, dict):
+        return set()
+    if expression.get("kind") == "ATTR":
+        return {expression["source"]}
+    sources: set[str] = set()
+    for operand in expression.get("args", []):
+        sources.update(_expr_attribute_sources(operand))
+    return sources
+
+
+def _require_feature_names(names: Iterable[str]) -> None:
+    # The generated catalog is the only feature namespace. Unknown names are
+    # rejected before any scope, dependency or digest relation is examined.
+    supported = _supported_features()
+    for name in names:
+        if name not in supported:
+            raise _invalid(f"feature is not in the generated catalog: {name}")
+
+
+def _rule_identity(rule: Mapping[str, Any]) -> tuple[str, str]:
+    return rule["source_scope"]["scope_key"], rule["rule_id"]
+
+
+def _reject_identity_conflicts(
+    items: list[dict[str, Any]],
+    identity: Callable[[Mapping[str, Any]], Any],
+    label: str,
+    *,
+    integrity: bool,
+) -> None:
+    """Reject byte-identical elements and identity collisions in one array.
+
+    An identical duplicate is a structural invalid_request at every level; a
+    conflicting body for one identity is invalid_request for a fragment and
+    integrity_error once the array belongs to a bundle.
+    """
+
+    bodies: dict[Any, bytes] = {}
+    for item in items:
+        key = identity(item)
+        body = canonicalize(item)
+        if key in bodies:
+            if bodies[key] == body:
+                raise _invalid(f"{label} contains duplicate elements")
+            raise _invalid(
+                f"{label} contains conflicting elements for one identity",
+                "integrity_error" if integrity else "invalid_request",
+            )
+        bodies[key] = body
+
+
+def _rule_derived_features(rule: Mapping[str, Any]) -> set[str]:
+    features: set[str] = set()
+    expressions: list[Any] = []
+    if rule["data_scope"] is not None:
+        features.update(rule["data_scope"]["required_features"])
+        expressions.append(rule["data_scope"]["expression"])
+    if rule["conditions"] is not None:
+        expressions.append(rule["conditions"])
+    sources: set[str] = set()
+    for expression in expressions:
+        sources.update(_expr_attribute_sources(expression))
+    if "RESOURCE_ATTRIBUTE" in sources:
+        features.add(RESOURCE_ATTRIBUTE_FEATURE)
+    if "RESOURCE_INSTANCE" in sources:
+        features.add(RESOURCE_INSTANCE_FEATURE)
+    if rule["effect"] == "APPROVAL_REQUIRED":
+        features.add(APPROVAL_GRANT_FEATURE)
+    return features
+
+
+def _require_rule_feature_closure(rule: Mapping[str, Any]) -> None:
+    _require_feature_names(rule["required_features"])
+    if set(rule["required_features"]) != _rule_derived_features(rule):
+        raise _invalid(
+            "rule required_features do not match the rule semantics",
+            "integrity_error",
+        )
+
+
+def _normalize_untyped_data_scope(value: Any, *, clock: Callable[[], float]) -> dict[str, Any]:
+    """Normalize a rule DataScope when the request carries no attribute type map.
+
+    Fragment digest and self validation have no schema to verify scope_digest
+    against, so that digest is left unverified; the expression is still bounded,
+    its feature names stay catalog-checked and its required_features must still
+    equal the features derived from its expression sources.
+    """
+
+    started = clock()
+    scope = copy.deepcopy(value)
+    required = _canonical_sorted(scope["required_features"])
+    if len(required) != len(set(required)):
+        raise _invalid("required_features must be unique")
+    if any(FEATURE.fullmatch(item) is None or item not in _supported_features() for item in required):
+        raise _invalid("required_features contains an unsupported feature")
+    expression = _normalize_expr(scope["expression"], None, data_scope=True)
+    _walk_expr(expression, None, data_scope=True)
+    if set(required) != _source_features(expression):
+        raise _invalid(
+            "DataScope required_features do not match expression semantics",
+            "integrity_error",
+        )
+    scope["expression"] = expression
+    scope["required_features"] = required
+    _enforce_local_budget(
+        "DataScope",
+        _instruction_count(expression),
+        _elapsed_ms(started, clock),
+    )
+    return scope
+
+
+def _normalize_fragment_rule(
+    rule: Mapping[str, Any],
+    type_map: Mapping[str, str] | None,
+    *,
+    clock: Callable[[], float],
+) -> dict[str, Any]:
+    """Normalize one PolicyRule for a fragment or bundle preimage.
+
+    With a type map (compile/provenance) the S05-03 rule normalization applies
+    and every DataScope digest is verified. Without one (fragment digest/self)
+    RESOURCE_ATTRIBUTE operands stay unbound and scope_digest is not checked.
+    """
+
+    if type_map is not None:
+        return _normalize_direct_rule(rule, type_map, clock=clock)
+    normalized = copy.deepcopy(rule)
+    normalized["actions"] = _canonical_sorted(rule["actions"])
+    normalized["resource_types"] = _canonical_sorted(rule["resource_types"])
+    normalized["conditions"] = (
+        _normalize_policy_expr(rule["conditions"], None, clock=clock)
+        if rule["conditions"] is not None
+        else None
+    )
+    normalized["data_scope"] = (
+        _normalize_untyped_data_scope(rule["data_scope"], clock=clock)
+        if rule["data_scope"] is not None
+        else None
+    )
+    normalized["field_projection"] = _normalize_projection(rule["field_projection"])
+    normalized["module_ids"] = _canonical_sorted(rule.get("module_ids", []))
+    normalized["required_features"] = _canonical_sorted(rule["required_features"])
+    return normalized
+
+
+def _normalize_effective_actions(
+    actions: list[dict[str, Any]], *, integrity: bool
+) -> list[dict[str, Any]]:
+    # Identity is settled on projection-sorted bodies before any descriptor
+    # digest is recomputed, so a structural duplicate stays invalid_request.
+    ordered: list[dict[str, Any]] = []
+    for action in actions:
+        body = copy.deepcopy(action)
+        body["approval_request_field_projection"] = _normalize_projection(
+            action["approval_request_field_projection"]
+        )
+        ordered.append(body)
+    _reject_identity_conflicts(
+        ordered, lambda item: item["action"], "effective_actions", integrity=integrity
+    )
+    return _canonical_sorted(_normalize_effective_action(action) for action in ordered)
+
+
+def _merge_effective_actions(
+    fragment_actions: list[list[dict[str, Any]]],
+) -> list[dict[str, Any]]:
+    """Merge per-fragment descriptors by action in dependency order."""
+
+    merged: dict[str, dict[str, Any]] = {}
+    for actions in fragment_actions:
+        for action in actions:
+            current = merged.get(action["action"])
+            if current is None:
+                merged[action["action"]] = copy.deepcopy(action)
+                continue
+            for field in ("manifest_digest", "approval_template_id", "approval_template_revision"):
+                if current[field] != action[field]:
+                    raise _invalid(
+                        f"effective action has inconsistent {field} across fragments",
+                        "integrity_error",
+                    )
+            current["effective_category"] = max(
+                (current["effective_category"], action["effective_category"]),
+                key=CATEGORY_RANK.__getitem__,
+            )
+            current["effective_max_stale_ms"] = min(
+                current["effective_max_stale_ms"], action["effective_max_stale_ms"]
+            )
+    for action in merged.values():
+        if action["effective_category"] == "CRITICAL_APPROVAL" and any(
+            action[field] is None for field in CRITICAL_APPROVAL_FIELDS
+        ):
+            raise _invalid(
+                "CRITICAL_APPROVAL effective action lacks its approval material",
+                "integrity_error",
+            )
+        # The merged body may differ from every input, so its descriptor digest
+        # is recomputed from the merged body without the stale digest.
+        body = {key: item for key, item in action.items() if key != "action_descriptor_digest"}
+        action["action_descriptor_digest"] = _digest(EFFECTIVE_ACTION_DESCRIPTOR_DOMAIN, body)
+    return _canonical_sorted(merged.values())
+
+
+def _manifest_pairs(
+    rules: list[dict[str, Any]],
+    effective_actions: list[dict[str, Any]],
+) -> list[tuple[str, str]]:
+    descriptors = {action["action"]: action for action in effective_actions}
+    pairs = {(action["manifest_digest"], action["action"]) for action in effective_actions}
+    for rule in rules:
+        for action in rule["actions"]:
+            descriptor = descriptors.get(action)
+            if descriptor is None:
+                raise _invalid(
+                    f"rule references an action without an effective descriptor: {action}",
+                    "integrity_error",
+                )
+            pairs.add((descriptor["manifest_digest"], action))
+    return sorted(pairs)
+
+
+def _manifest_action_pairs(manifest_actions: Mapping[str, str]) -> set[tuple[str, str]]:
+    return {(manifest_digest, action) for action, manifest_digest in manifest_actions.items()}
+
+
+def _manifest_set_digest(pairs: Iterable[tuple[str, str]]) -> str:
+    elements = [
+        {"manifest_digest": manifest_digest, "action": action}
+        for manifest_digest, action in sorted(set(pairs))
+    ]
+    return _digest(MANIFEST_SET_DOMAIN, elements)
+
+
+def _bundle_required_features(
+    rules: list[dict[str, Any]],
+    effective_actions: list[dict[str, Any]],
+) -> list[str]:
+    features: set[str] = set()
+    for rule in rules:
+        features.update(rule["required_features"])
+    if any(action["effective_category"] == "CRITICAL_APPROVAL" for action in effective_actions):
+        features.add(APPROVAL_GRANT_FEATURE)
+    return _canonical_sorted(features)
+
+
+def _require_dependency_layers(
+    scope: Mapping[str, Any],
+    dependencies: list[dict[str, Any]],
+) -> None:
+    expected = {"GLOBAL": 1, "TENANT": 2, "CALLER": 3}[scope["scope_type"]]
+    if len(dependencies) != expected:
+        raise _invalid(
+            "policy_dependencies must list exactly the applicable scope layers",
+            "integrity_error",
+        )
+    keys = [_scope_sort_key(dependency["scope"]) for dependency in dependencies]
+    if any(left >= right for left, right in zip(keys, keys[1:])):
+        raise _invalid(
+            "policy_dependencies must be strictly ordered by scope rank and scope_key",
+            "integrity_error",
+        )
+    for dependency in dependencies:
+        _require_dependency_scope(dependency["scope"], scope)
+
+
+def _composition_preimage(value: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "policy_dependencies": value["policy_dependencies"],
+        "rbac_compiler_owner": value["rbac_compiler_owner"],
+        "rbac_compiler_revision": value["rbac_compiler_revision"],
+        "rbac_compiler_version": value["rbac_compiler_version"],
+        "scope": value["scope"],
+    }
+
+
+def _require_rule_windows(
+    rules: list[dict[str, Any]],
+    not_before: str,
+    valid_until: str,
+) -> None:
+    for rule in rules:
+        if rule["not_before"] is not None and rule["not_before"] < not_before:
+            raise _invalid("rule not_before precedes the bundle window", "integrity_error")
+        if rule["expires_at"] is not None and rule["expires_at"] > valid_until:
+            raise _invalid("rule expires_at exceeds the bundle window", "integrity_error")
+
+
+def _self_validate_bundle(
+    bundle: Mapping[str, Any],
+    type_map: Mapping[str, str] | None,
+    *,
+    clock: Callable[[], float],
+) -> dict[str, Any]:
+    """Run every structural, relation and digest check of one PolicyBundle.
+
+    Returns the normalized bundle: unordered arrays sorted, every digest
+    recomputed from its preimage and compared with the incoming value.
+    """
+
+    scope = bundle["scope"]
+    _require_scope_key(scope)
+    dependencies = bundle["policy_dependencies"]
+    for dependency in dependencies:
+        _require_scope_key(dependency["scope"])
+    _require_dependency_layers(scope, dependencies)
+    if bundle["composition_digest"] != _digest(
+        POLICY_COMPOSITION_DOMAIN, _composition_preimage(bundle)
+    ):
+        raise _invalid("composition_digest does not match its preimage", "integrity_error")
+    rules = [
+        _normalize_fragment_rule(rule, type_map, clock=clock) for rule in bundle["rules"]
+    ]
+    _reject_identity_conflicts(rules, _rule_identity, "rules", integrity=True)
+    dependency_scopes = [dependency["scope"] for dependency in dependencies]
+    for rule in rules:
+        if not any(_same_scope(rule["source_scope"], seen) for seen in dependency_scopes):
+            raise _invalid(
+                "rule source_scope is not a policy dependency of the bundle",
+                "integrity_error",
+            )
+    for rule in rules:
+        _require_rule_feature_closure(rule)
+    effective_actions = _normalize_effective_actions(bundle["effective_actions"], integrity=True)
+    if bundle["manifest_set_digest"] != _manifest_set_digest(
+        _manifest_pairs(rules, effective_actions)
+    ):
+        raise _invalid("manifest_set_digest does not match its preimage", "integrity_error")
+    required_features = _bundle_required_features(rules, effective_actions)
+    if _canonical_sorted(bundle["required_features"]) != required_features:
+        raise _invalid(
+            "bundle required_features do not match the rule semantics",
+            "integrity_error",
+        )
+    if not bundle["not_before"] < bundle["valid_until"]:
+        raise _invalid("bundle validity window is empty", "integrity_error")
+    _require_rule_windows(rules, bundle["not_before"], bundle["valid_until"])
+    normalized = copy.deepcopy(bundle)
+    normalized["rules"] = _canonical_sorted(rules)
+    normalized["effective_actions"] = effective_actions
+    normalized["required_features"] = required_features
+    preimage = {
+        key: item
+        for key, item in normalized.items()
+        if key not in ("content_digest", "content_signatures")
+    }
+    if bundle["content_digest"] != _digest(POLICY_BUNDLE_DOMAIN, preimage):
+        raise _invalid("content_digest does not match its preimage", "integrity_error")
+    return normalized
+
+
+def _normalize_rbac_input(
+    item: Mapping[str, Any],
+    type_map: Mapping[str, str],
+    *,
+    clock: Callable[[], float],
+) -> dict[str, Any]:
+    scope = item["scope"]
+    _require_scope_key(scope)
+    role_definitions = item["role_definitions"]
+    role_bindings = item["role_bindings"]
+    _reject_role_binding_conflicts(role_definitions, role_bindings)
+    _require_rbac_scopes(scope, role_definitions, role_bindings)
+    normalized_roles = [
+        _normalize_role(role, type_map, clock=clock) for role in role_definitions
+    ]
+    _active_role_bindings(normalized_roles, role_bindings, effective_now=None)
+    return {
+        "role_bindings": _canonical_sorted(role_bindings),
+        "role_definitions": _canonical_sorted(normalized_roles),
+        "scope": copy.deepcopy(scope),
+    }
+
+
+def _rbac_input_digest(normalized_input: Mapping[str, Any]) -> str:
+    return _digest(
+        RBAC_INPUT_DOMAIN,
+        {
+            "role_bindings": normalized_input["role_bindings"],
+            "role_definitions": normalized_input["role_definitions"],
+        },
+    )
+
+
+def _policy_rbac_inputs_digest_of(normalized_inputs: list[dict[str, Any]]) -> str:
+    ordered = sorted(normalized_inputs, key=lambda item: _scope_sort_key(item["scope"]))
+    return _digest(POLICY_RBAC_INPUTS_DOMAIN, ordered)
+
+
+def _normalize_compile_fragment(
+    fragment: Mapping[str, Any],
+    type_map: Mapping[str, str],
+    *,
+    clock: Callable[[], float],
+) -> dict[str, Any]:
+    normalized = {
+        "effective_actions": _normalize_effective_actions(
+            fragment["effective_actions"], integrity=True
+        ),
+        "policy_revision": fragment["policy_revision"],
+        "rules": _canonical_sorted(
+            _normalize_fragment_rule(rule, type_map, clock=clock)
+            for rule in fragment["rules"]
+        ),
+        "scope": copy.deepcopy(fragment["scope"]),
+    }
+    _require_scope_key(normalized["scope"])
+    _reject_identity_conflicts(normalized["rules"], _rule_identity, "rules", integrity=True)
+    return normalized
+
+
+def _compile_inputs(
+    fragments: list[dict[str, Any]],
+    dependencies: list[dict[str, Any]],
+    rbac_inputs: list[dict[str, Any]],
+    type_map: Mapping[str, str],
+    *,
+    clock: Callable[[], float],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Align fragments, dependencies and RBAC inputs one-to-one by position.
+
+    Every dependency digest is recomputed from the normalized fragment or
+    rbac_input and only compared with the incoming value.
+    """
+
+    if not len(fragments) == len(dependencies) == len(rbac_inputs):
+        raise _invalid(
+            "fragments, policy_dependencies and rbac_inputs must align one-to-one",
+            "integrity_error",
+        )
+    normalized_fragments: list[dict[str, Any]] = []
+    normalized_inputs: list[dict[str, Any]] = []
+    for fragment, dependency, rbac_input in zip(fragments, dependencies, rbac_inputs):
+        if not _same_scope(fragment["scope"], dependency["scope"]):
+            raise _invalid(
+                "fragment scope differs from its policy dependency", "integrity_error"
+            )
+        normalized_fragment = _normalize_compile_fragment(fragment, type_map, clock=clock)
+        if normalized_fragment["policy_revision"] != dependency["revision"]:
+            raise _invalid(
+                "fragment policy_revision differs from its policy dependency",
+                "integrity_error",
+            )
+        if _digest(POLICY_FRAGMENT_DOMAIN, normalized_fragment) != dependency["digest"]:
+            raise _invalid(
+                "policy dependency digest does not match its fragment", "integrity_error"
+            )
+        normalized_input = _normalize_rbac_input(rbac_input, type_map, clock=clock)
+        if not _same_scope(rbac_input["scope"], dependency["scope"]):
+            raise _invalid(
+                "rbac_input scope differs from its policy dependency", "integrity_error"
+            )
+        if _rbac_input_digest(normalized_input) != dependency["rbac_input_digest"]:
+            raise _invalid(
+                "policy dependency rbac_input_digest does not match its rbac_input",
+                "integrity_error",
+            )
+        normalized_fragments.append(normalized_fragment)
+        normalized_inputs.append(normalized_input)
+    return normalized_fragments, normalized_inputs
+
+
+def _require_type_maps(
+    resource_attribute_types: list[str],
+    type_map: Mapping[str, str],
+    rules: list[dict[str, Any]],
+    effective_actions: list[dict[str, Any]],
+    rbac_inputs: list[dict[str, Any]],
+) -> None:
+    used_types = {resource_type for rule in rules for resource_type in rule["resource_types"]}
+    used_types.update(action["resource_type"] for action in effective_actions)
+    if used_types - set(resource_attribute_types):
+        raise _invalid("resource_attribute_types does not declare a used resource type")
+    if set(resource_attribute_types) - used_types:
+        raise _invalid(
+            "resource_attribute_types declares an unused resource type",
+            "integrity_error",
+        )
+    expressions: list[Any] = []
+    for rule in rules:
+        if rule["conditions"] is not None:
+            expressions.append(rule["conditions"])
+        if rule["data_scope"] is not None:
+            expressions.append(rule["data_scope"]["expression"])
+    for item in rbac_inputs:
+        for role in item["role_definitions"]:
+            for permission in role["permissions"]:
+                if permission["conditions"] is not None:
+                    expressions.append(permission["conditions"])
+                if permission["data_scope"] is not None:
+                    expressions.append(permission["data_scope"]["expression"])
+    names: set[str] = set()
+    for expression in expressions:
+        names.update(_resource_attribute_names(expression))
+    if names - set(type_map):
+        raise _invalid("resource_attribute_type_map does not declare a used RESOURCE_ATTRIBUTE")
+    if set(type_map) - names:
+        raise _invalid(
+            "resource_attribute_type_map declares an unused RESOURCE_ATTRIBUTE",
+            "integrity_error",
+        )
+
+
+def _require_rule_source(
+    rule: Mapping[str, Any],
+    dependencies: list[dict[str, Any]],
+    rbac_inputs: list[dict[str, Any]],
+    type_map: Mapping[str, str],
+    *,
+    clock: Callable[[], float],
+) -> None:
+    """Recompute one rule's identity and source digest from its declared origin."""
+
+    if rule["rule_origin"] == "DIRECT":
+        if (
+            any(rule[field] is not None for field in DIRECT_RULE_SOURCE_FIELDS)
+            or rule["source_revision"] != rule["rule_revision"]
+        ):
+            raise _invalid("DIRECT rule source fields are not self-consistent")
+        direct_rule = copy.deepcopy(rule)
+        direct_rule["source_digest"] = None
+        if rule["source_digest"] != _digest(
+            POLICY_SOURCE_DOMAIN, {"direct_rule": direct_rule, "scope": rule["source_scope"]}
+        ):
+            raise _invalid(
+                "DIRECT rule source_digest does not match its preimage", "integrity_error"
+            )
+        return
+    index = next(
+        (
+            position
+            for position, dependency in enumerate(dependencies)
+            if _same_scope(rule["source_scope"], dependency["scope"])
+        ),
+        None,
+    )
+    if index is None:
+        raise _invalid(
+            "ROLE_BINDING rule has no rbac_input for its source_scope", "integrity_error"
+        )
+    item = rbac_inputs[index]
+    binding = next(
+        (
+            candidate
+            for candidate in item["role_bindings"]
+            if candidate["role_binding_id"] == rule["source_role_binding_id"]
+        ),
+        None,
+    )
+    if binding is None:
+        raise _invalid(
+            "ROLE_BINDING rule references an unknown RoleBinding", "integrity_error"
+        )
+    role = next(
+        (
+            candidate
+            for candidate in item["role_definitions"]
+            if candidate["role_id"] == binding["role_id"]
+            and candidate["role_revision"] == rule["source_role_definition_revision"]
+        ),
+        None,
+    )
+    if role is None or binding["role_definition_revision"] != rule["source_role_definition_revision"]:
+        raise _invalid(
+            "ROLE_BINDING rule does not reference the binding's exact RoleDefinition revision",
+            "integrity_error",
+        )
+    permission = next(
+        (
+            candidate
+            for candidate in role["permissions"]
+            if candidate["permission_id"] == rule["source_permission_id"]
+        ),
+        None,
+    )
+    if permission is None:
+        raise _invalid(
+            "ROLE_BINDING rule references a permission outside its RoleDefinition",
+            "integrity_error",
+        )
+    if not (
+        rule["rule_revision"]
+        == rule["source_revision"]
+        == rule["source_role_binding_revision"]
+        == binding["role_binding_revision"]
+    ):
+        raise _invalid(
+            "ROLE_BINDING rule revisions differ from the RoleBinding revision",
+            "integrity_error",
+        )
+    # The compiled rule is rebuilt with the frozen S05-03 formulas from the
+    # normalized permission, binding and role; only its identity and source
+    # digest are compared with the incoming rule.
+    compiled = _rbac_rule(
+        rule["source_scope"],
+        binding,
+        role,
+        _normalize_rule_body(permission, type_map, clock=clock),
+    )
+    if rule["rule_id"] != compiled["rule_id"]:
+        raise _invalid(
+            "ROLE_BINDING rule_id does not match its compiled identity", "integrity_error"
+        )
+    if rule["source_digest"] != compiled["source_digest"]:
+        raise _invalid(
+            "ROLE_BINDING rule source_digest does not match its compiled source",
+            "integrity_error",
+        )
+
+
+def _policy_fragment_digest(
+    request: dict[str, Any], *, clock: Callable[[], float]
+) -> dict[str, Any]:
+    value = request["value"]
+    _require_feature_names(
+        name for rule in value["rules"] for name in rule["required_features"]
+    )
+    scope = copy.deepcopy(value["scope"])
+    _require_scope_key(scope)
+    rules = [_normalize_fragment_rule(rule, None, clock=clock) for rule in value["rules"]]
+    _reject_identity_conflicts(rules, _rule_identity, "rules", integrity=False)
+    for rule in rules:
+        _require_rule_feature_closure(rule)
+    fragment = {
+        "effective_actions": _normalize_effective_actions(
+            value["effective_actions"], integrity=False
+        ),
+        "policy_revision": value["policy_revision"],
+        "rules": _canonical_sorted(rules),
+        "scope": scope,
+    }
+    return _success(
+        "policy_fragment_digest", fragment, digest=_digest(POLICY_FRAGMENT_DOMAIN, fragment)
+    )
+
+
+def _policy_bundle_self_validate(
+    request: dict[str, Any], *, clock: Callable[[], float]
+) -> dict[str, Any]:
+    bundle = request["value"]
+    _require_feature_names(bundle["required_features"])
+    _require_feature_names(
+        name for rule in bundle["rules"] for name in rule["required_features"]
+    )
+    normalized = _self_validate_bundle(bundle, None, clock=clock)
+    return _success(
+        "policy_bundle_self_validate",
+        normalized,
+        digest=normalized["content_digest"],
+        proof_kind="SELF_ONLY",
+    )
+
+
+def _policy_bundle_compile(
+    request: dict[str, Any], *, clock: Callable[[], float]
+) -> dict[str, Any]:
+    value = request["value"]
+    type_map = value["resource_attribute_type_map"]
+    _require_feature_names(
+        name
+        for fragment in value["fragments"]
+        for rule in fragment["rules"]
+        for name in rule["required_features"]
+    )
+    scope = value["scope"]
+    _require_scope_key(scope)
+    dependencies = value["policy_dependencies"]
+    for dependency in dependencies:
+        _require_scope_key(dependency["scope"])
+    _require_dependency_layers(scope, dependencies)
+    fragments, rbac_inputs = _compile_inputs(
+        value["fragments"],
+        dependencies,
+        value["rbac_inputs"],
+        type_map,
+        clock=clock,
+    )
+    effective_actions = _merge_effective_actions(
+        [fragment["effective_actions"] for fragment in fragments]
+    )
+    rules = _canonical_sorted(
+        rule for fragment in fragments for rule in fragment["rules"]
+    )
+    _require_type_maps(
+        value["resource_attribute_types"], type_map, rules, effective_actions, rbac_inputs
+    )
+    _reject_identity_conflicts(rules, _rule_identity, "rules", integrity=True)
+    for rule in rules:
+        if not any(
+            _same_scope(rule["source_scope"], dependency["scope"]) for dependency in dependencies
+        ):
+            raise _invalid(
+                "rule source_scope is not a policy dependency of the target scope",
+                "integrity_error",
+            )
+    for rule in rules:
+        _require_rule_feature_closure(rule)
+    pairs = _manifest_pairs(rules, effective_actions)
+    if _manifest_action_pairs(value["manifest_actions"]) != set(pairs):
+        raise _invalid(
+            "manifest_actions must equal the action to manifest mapping of the bundle",
+            "integrity_error",
+        )
+    manifest_set_digest = _manifest_set_digest(pairs)
+    required_features = _bundle_required_features(rules, effective_actions)
+    _require_feature_names(required_features)
+    windows = value["input_windows"]
+    if not windows or any(window["not_before"] >= window["valid_until"] for window in windows):
+        raise _invalid("input_windows must be non-empty with non-empty windows")
+    not_before = max(window["not_before"] for window in windows)
+    valid_until = min(window["valid_until"] for window in windows)
+    max_stale_ms = min(window["max_stale_ms"] for window in windows)
+    if (
+        value["not_before"] != not_before
+        or value["valid_until"] != valid_until
+        or value["max_stale_ms"] > max_stale_ms
+        or not not_before < valid_until
+    ):
+        raise _invalid("bundle window must equal the intersection of the input windows")
+    _require_rule_windows(rules, not_before, valid_until)
+    if not _time_valid(
+        {"not_before": not_before, "expires_at": valid_until}, value["effective_now"]
+    ):
+        raise _invalid("effective_now is outside the bundle validity window", "snapshot_stale")
+    bundle: dict[str, Any] = {
+        "schema": "omni.foundation.policy-bundle.v1",
+        "contract_version": "1.0",
+        "bundle_id": value["bundle_id"],
+        "scope": copy.deepcopy(scope),
+        "policy_revision": value["policy_revision"],
+        "created_at": value["created_at"],
+        "not_before": not_before,
+        "valid_until": valid_until,
+        "max_stale_ms": value["max_stale_ms"],
+        "default_effect": "DENY",
+        "rbac_compiler_owner": value["rbac_compiler_owner"],
+        "rbac_compiler_version": value["rbac_compiler_version"],
+        "rbac_compiler_revision": value["rbac_compiler_revision"],
+        "rbac_input_digest": _policy_rbac_inputs_digest_of(rbac_inputs),
+        "policy_dependencies": copy.deepcopy(dependencies),
+        "composition_digest": _digest(
+            POLICY_COMPOSITION_DOMAIN, _composition_preimage(value)
+        ),
+        "rules": rules,
+        "effective_actions": effective_actions,
+        "required_features": required_features,
+        "manifest_set_digest": manifest_set_digest,
+    }
+    content_digest = _digest(POLICY_BUNDLE_DOMAIN, bundle)
+    bundle["content_signatures"] = copy.deepcopy(value["content_signatures"])
+    bundle["content_digest"] = content_digest
+    return _success("policy_bundle_compile", bundle, digest=content_digest)
+
+
+def _policy_bundle_provenance_validate(
+    request: dict[str, Any],
+    *,
+    clock: Callable[[], float],
+) -> dict[str, Any]:
+    context = request["value"]
+    type_map = context["resource_attribute_type_map"]
+    available = context["available_features"]
+    bundle = context["bundle"]
+    _require_feature_names(available)
+    _require_feature_names(bundle["required_features"])
+    _require_feature_names(
+        name for rule in bundle["rules"] for name in rule["required_features"]
+    )
+    _require_feature_names(
+        name
+        for fragment in context["fragments"]
+        for rule in fragment["rules"]
+        for name in rule["required_features"]
+    )
+    normalized = _self_validate_bundle(bundle, type_map, clock=clock)
+    if not set(normalized["required_features"]).issubset(set(available)):
+        raise _invalid("available_features lacks a required feature of the bundle")
+    fragments, rbac_inputs = _compile_inputs(
+        context["fragments"],
+        normalized["policy_dependencies"],
+        context["rbac_inputs"],
+        type_map,
+        clock=clock,
+    )
+    if normalized["rbac_input_digest"] != _policy_rbac_inputs_digest_of(rbac_inputs):
+        raise _invalid(
+            "bundle rbac_input_digest does not match its policy dependencies",
+            "integrity_error",
+        )
+    fragment_rules = _canonical_sorted(
+        rule for fragment in fragments for rule in fragment["rules"]
+    )
+    if normalized["rules"] != fragment_rules:
+        raise _invalid(
+            "bundle rules differ from the union of the fragment rules",
+            "integrity_error",
+        )
+    merged_actions = _merge_effective_actions(
+        [fragment["effective_actions"] for fragment in fragments]
+    )
+    if normalized["effective_actions"] != merged_actions:
+        raise _invalid(
+            "bundle effective_actions differ from the merged fragment descriptors",
+            "integrity_error",
+        )
+    _require_type_maps(
+        context["resource_attribute_types"],
+        type_map,
+        normalized["rules"],
+        merged_actions,
+        rbac_inputs,
+    )
+    for rule in normalized["rules"]:
+        _require_rule_source(
+            rule, normalized["policy_dependencies"], rbac_inputs, type_map, clock=clock
+        )
+    if _manifest_action_pairs(context["manifest_actions"]) != set(
+        _manifest_pairs(normalized["rules"], merged_actions)
+    ):
+        raise _invalid(
+            "manifest_actions must equal the action to manifest mapping of the bundle",
+            "integrity_error",
+        )
+    windows = context["input_windows"]
+    if not windows or any(window["not_before"] >= window["valid_until"] for window in windows):
+        raise _invalid("input_windows must be non-empty with non-empty windows")
+    not_before = max(window["not_before"] for window in windows)
+    valid_until = min(window["valid_until"] for window in windows)
+    max_stale_ms = min(window["max_stale_ms"] for window in windows)
+    if (
+        normalized["not_before"] != not_before
+        or normalized["valid_until"] != valid_until
+        or normalized["max_stale_ms"] > max_stale_ms
+    ):
+        raise _invalid(
+            "bundle window differs from the intersection of the input windows",
+            "integrity_error",
+        )
+    effective_now = context["effective_now"]
+    if not _time_valid(
+        {"not_before": normalized["not_before"], "expires_at": normalized["valid_until"]},
+        effective_now,
+    ):
+        raise _invalid("effective_now is outside the bundle validity window", "snapshot_stale")
+    source_digests: list[str] = []
+    for dependency in normalized["policy_dependencies"]:
+        if dependency["digest"] not in source_digests:
+            source_digests.append(dependency["digest"])
+    proof: dict[str, Any] = {
+        "schema": "omni.foundation.policy-provenance-proof.v1",
+        "contract_version": "1.0",
+        "scope": copy.deepcopy(normalized["scope"]),
+        "policy_revision": normalized["policy_revision"],
+        "composition_digest": normalized["composition_digest"],
+        "rbac_inputs_digest": normalized["rbac_input_digest"],
+        "manifest_set_digest": normalized["manifest_set_digest"],
+        "source_digests": source_digests,
+        "available_features": _canonical_sorted(available),
+        "effective_now": effective_now,
+    }
+    proof_digest = _digest(POLICY_PROVENANCE_PROOF_DOMAIN, proof)
+    return _success(
+        "policy_bundle_provenance_validate",
+        proof,
+        digest=proof_digest,
+        proof_kind="PROVENANCE",
+        provenance_proof={**copy.deepcopy(proof), "proof_digest": proof_digest},
+    )
+
+
 def _node_count(value: Any) -> int:
     if isinstance(value, dict):
         return 1 + sum(_node_count(item) for item in value.values())
@@ -1229,6 +2131,45 @@ def _policy_expr_nodes(value: Any) -> int:
     return 0
 
 
+def _condition_expr_nodes(conditions: Any) -> int:
+    """Count "op" nodes of one rule condition, recursing only along args."""
+
+    if not isinstance(conditions, dict):
+        return 0
+    return (1 if "op" in conditions else 0) + sum(
+        _condition_expr_nodes(item) for item in conditions.get("args", [])
+    )
+
+
+def _rbac_input_totals(rbac_inputs: list[dict[str, Any]]) -> tuple[int, int]:
+    """Return flattened (permissions, bindings) totals over every rbac_input."""
+
+    permissions = sum(
+        len(role["permissions"]) for item in rbac_inputs for role in item["role_definitions"]
+    )
+    return permissions, sum(len(item["role_bindings"]) for item in rbac_inputs)
+
+
+def _bundle_work_inputs(
+    operation: str, request: dict[str, Any]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Return (rules, effective_actions) measured by the S05-04 work formula."""
+
+    if operation in {"policy_bundle_self_validate", "policy_fragment_digest"}:
+        subject = [request["value"]]
+    else:
+        # compile and provenance both measure the fragments of their input.
+        subject = request["value"]["fragments"]
+    rules = [rule for fragment in subject for rule in fragment["rules"]]
+    actions = [action for fragment in subject for action in fragment["effective_actions"]]
+    return rules, actions
+
+
+def _bundle_rule_actions(operation: str, request: dict[str, Any]) -> int:
+    rules, _ = _bundle_work_inputs(operation, request)
+    return sum(len(rule["actions"]) for rule in rules)
+
+
 def _relation_edges(operation: str, request: dict[str, Any]) -> int:
     if operation == "policy_source_digest":
         present = sum(
@@ -1245,12 +2186,39 @@ def _relation_edges(operation: str, request: dict[str, Any]) -> int:
         return len(request["role_definitions"]) + 2 * len(request["role_bindings"])
     if operation == "policy_composition_digest":
         return len(request["policy_dependencies"])
+    if operation == "policy_fragment_digest":
+        # The frozen three-end formula counts every rule action as a relation
+        # edge for all four S05-04 operations (dependencies, manifest actions
+        # and RBAC inputs simply do not exist in a bare fragment).
+        return _bundle_rule_actions(operation, request)
+    if operation == "policy_bundle_self_validate":
+        bundle = request["value"]
+        return len(bundle["policy_dependencies"]) + _bundle_rule_actions(operation, request)
+    if operation in {"policy_bundle_compile", "policy_bundle_provenance_validate"}:
+        if operation == "policy_bundle_compile":
+            dependencies = len(request["value"]["policy_dependencies"])
+            manifest_actions = len(request["value"]["manifest_actions"])
+            rbac_inputs = request["value"]["rbac_inputs"]
+        else:
+            context = request["value"]
+            dependencies = len(context["bundle"]["policy_dependencies"])
+            manifest_actions = len(context["manifest_actions"])
+            rbac_inputs = context["rbac_inputs"]
+        permissions, bindings = _rbac_input_totals(rbac_inputs)
+        return (
+            dependencies
+            + _bundle_rule_actions(operation, request)
+            + manifest_actions
+            + permissions
+            + bindings * permissions
+        )
     return 0
 
 
 def _work_units(operation: str, request: dict[str, Any]) -> int:
     rule_count = 0
     effective_action_count = 0
+    expr_nodes = _policy_expr_nodes(request)
     if operation == "policy_source_digest":
         rule_count = 1 if request["direct_rule"] is not None else 0
     elif operation == "policy_rbac_compile":
@@ -1263,9 +2231,23 @@ def _work_units(operation: str, request: dict[str, Any]) -> int:
             for binding in request["role_bindings"]
         )
         effective_action_count = len(request["effective_actions"])
+    elif operation in {
+        "policy_fragment_digest",
+        "policy_bundle_self_validate",
+        "policy_bundle_compile",
+        "policy_bundle_provenance_validate",
+    }:
+        rules, actions = _bundle_work_inputs(operation, request)
+        rule_count = len(rules)
+        effective_action_count = len(actions)
+        expr_nodes = sum(
+            _condition_expr_nodes(rule["conditions"])
+            for rule in rules
+            if rule["conditions"] is not None
+        )
     return (
         _node_count(request)
-        + _policy_expr_nodes(request)
+        + expr_nodes
         + 2 * rule_count
         + 2 * effective_action_count
         + _relation_edges(operation, request)
@@ -1315,6 +2297,10 @@ def _execute_policy_operation(
         operation = candidate
         _validate_schema(request, "PolicyOperationRequest")
         _enforce_budget(raw, operation, request, _elapsed_ms(started, clock))
+        if _TEST_RUNTIME_FAULT:
+            # Test-only fault: every predicate before RUNTIME_INTERNAL_FAILURE
+            # has passed, so the fallback below reports "internal".
+            raise RuntimeError(_TEST_RUNTIME_FAULT)
         if operation == "policy_scope_validate":
             scope = copy.deepcopy(request["value"])
             _require_scope_key(scope)
@@ -1355,6 +2341,14 @@ def _execute_policy_operation(
             return finish(_policy_rbac_inputs_digest(request, clock=clock))
         if operation == "policy_rbac_compile":
             return finish(_policy_rbac_compile(request, clock=clock))
+        if operation == "policy_fragment_digest":
+            return finish(_policy_fragment_digest(request, clock=clock))
+        if operation == "policy_bundle_self_validate":
+            return finish(_policy_bundle_self_validate(request, clock=clock))
+        if operation == "policy_bundle_compile":
+            return finish(_policy_bundle_compile(request, clock=clock))
+        if operation == "policy_bundle_provenance_validate":
+            return finish(_policy_bundle_provenance_validate(request, clock=clock))
         raise _invalid("routed operation has no implementation")
     except ContractError as error:
         result = _rejected(operation, error.error_code)

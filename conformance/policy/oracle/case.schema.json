@@ -7,7 +7,7 @@
   "required": ["case_id", "stage", "operation", "case_kind", "expected", "properties"],
   "properties": {
     "case_id": {"type": "string", "pattern": "^(?!.*[\\r\\n])[a-z0-9][a-z0-9._-]{0,255}$"},
-    "stage": {"type": "string", "enum": ["S05-01", "S05-02", "S05-03"]},
+    "stage": {"type": "string", "enum": ["S05-01", "S05-02", "S05-03", "S05-04"]},
     "operation": {"type": "string", "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,127}$"},
     "case_kind": {"type": "string", "enum": ["raw_json", "budget", "error_priority", "raw_bytes"]},
     "raw_base64": {"type": "string", "contentEncoding": "base64"},
@@ -38,8 +38,8 @@
         "canonical_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
         "digest_subject": {"type": ["string", "null"]},
         "digest": {"type": ["string", "null"], "pattern": "^sha256:[0-9a-f]{64}$"},
-        "proof_kind": {"type": "null"},
-        "provenance_proof": {"type": "null"},
+        "proof_kind": {"type": ["string", "null"]},
+        "provenance_proof": {"type": ["object", "null"]},
         "decision": {"type": "null"},
         "matched_rule_ids": {"type": "array", "items": {"type": "string"}, "maxItems": 0},
         "suppressed_effects": {"type": "array", "items": {"enum": ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]}, "uniqueItems": true},
@@ -162,6 +162,39 @@
           }
         }
       }
+    },
+    {
+      "if": {"properties": {"stage": {"enum": ["S05-01", "S05-02", "S05-03"]}}, "required": ["stage"]},
+      "then": {"properties": {"expected": {"properties": {"proof_kind": {"type": "null"}, "provenance_proof": {"type": "null"}}}}}
+    },
+    {
+      "if": {"properties": {"stage": {"const": "S05-04"}}, "required": ["stage"]},
+      "then": {
+        "properties": {"case_kind": {"const": "raw_bytes"}},
+        "required": ["fixture_id", "fixture_path", "input_sha256"],
+        "not": {"anyOf": [{"required": ["raw_base64"]}, {"required": ["oracle_control"]}, {"required": ["predicate_ids"]}]}
+      }
+    },
+    {
+      "if": {"properties": {"case_kind": {"const": "raw_bytes"}, "expected": {"properties": {"accepted": {"const": false}}, "required": ["accepted"]}}, "required": ["case_kind", "expected"]},
+      "then": {"properties": {"expected": {"properties": {"proof_kind": {"type": "null"}, "provenance_proof": {"type": "null"}}}}}
+    },
+    {
+      "if": {"properties": {"case_kind": {"const": "raw_bytes"}, "expected": {"properties": {"accepted": {"const": true}}, "required": ["accepted"]}, "operation": {"const": "policy_bundle_self_validate"}}, "required": ["case_kind", "expected", "operation"]},
+      "then": {"properties": {"expected": {"properties": {"proof_kind": {"const": "SELF_ONLY"}, "provenance_proof": {"type": "null"}, "canonical_subject": {"const": "PolicyBundle"}, "digest_subject": {"const": "PolicyBundle.content_digest"}, "digest": {"type": "string"}}, "required": ["proof_kind", "provenance_proof", "canonical_subject", "digest_subject", "digest"]}}}
+    },
+    {
+      "if": {"properties": {"case_kind": {"const": "raw_bytes"}, "expected": {"properties": {"accepted": {"const": true}}, "required": ["accepted"]}, "operation": {"const": "policy_bundle_compile"}}, "required": ["case_kind", "expected", "operation"]},
+      "then": {"properties": {"expected": {"properties": {"proof_kind": {"type": "null"}, "provenance_proof": {"type": "null"}, "canonical_subject": {"const": "PolicyBundle"}, "digest_subject": {"const": "PolicyBundle.content_digest"}, "digest": {"type": "string"}}, "required": ["proof_kind", "provenance_proof", "canonical_subject", "digest_subject", "digest"]}}}
+    },
+    {
+      "if": {"properties": {"case_kind": {"const": "raw_bytes"}, "expected": {"properties": {"accepted": {"const": true}}, "required": ["accepted"]}, "operation": {"const": "policy_fragment_digest"}}, "required": ["case_kind", "expected", "operation"]},
+      "then": {"properties": {"expected": {"properties": {"proof_kind": {"type": "null"}, "provenance_proof": {"type": "null"}, "canonical_subject": {"const": "PolicyFragment"}, "digest_subject": {"const": "PolicyFragment.fragment_digest"}, "digest": {"type": "string"}}, "required": ["proof_kind", "provenance_proof", "canonical_subject", "digest_subject", "digest"]}}}
+    },
+    {
+      "if": {"properties": {"case_kind": {"const": "raw_bytes"}, "expected": {"properties": {"accepted": {"const": true}}, "required": ["accepted"]}, "operation": {"const": "policy_bundle_provenance_validate"}}, "required": ["case_kind", "expected", "operation"]},
+      "then": {"properties": {"expected": {"properties": {"proof_kind": {"const": "PROVENANCE"}, "canonical_subject": {"const": "PolicyProvenanceProof minus proof_digest"}, "digest_subject": {"const": "PolicyProvenanceProof.proof_digest"}, "digest": {"type": "string"}, "provenance_proof": {"type": "object", "additionalProperties": false, "required": ["schema", "contract_version", "scope", "policy_revision", "composition_digest", "rbac_inputs_digest", "manifest_set_digest", "source_digests", "available_features", "effective_now", "proof_digest"], "properties": {"schema": {"const": "omni.foundation.policy-provenance-proof.v1"}, "contract_version": {"const": "1.0"}, "scope": {"type": "object"}, "policy_revision": {"type": "string"}, "composition_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}, "rbac_inputs_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}, "manifest_set_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}, "source_digests": {"type": "array", "minItems": 1, "maxItems": 3, "uniqueItems": true, "items": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}}, "available_features": {"type": "array", "uniqueItems": true, "items": {"type": "string"}}, "effective_now": {"type": "string"}, "proof_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}}}}, "required": ["proof_kind", "canonical_subject", "digest_subject", "digest", "provenance_proof"]}}}
     }
+
   ]
 }

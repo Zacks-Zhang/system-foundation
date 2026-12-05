@@ -22,6 +22,7 @@ from reference_evaluator import (
     evaluate_budget,
     evaluate_priority,
     evaluate_raw_json,
+    evaluate_s05_04_outcome,
     parse_raw_json,
 )
 
@@ -37,7 +38,21 @@ EXPECTED_CASE_FILES = {
 STAGE_CASE_FILES = {
     "S05-02": ("ast-datascope.json", "datascope-validate.json"),
     "S05-03": ("ast-datascope.json", "datascope-validate.json", "rbac-provenance.json"),
+    "S05-04": (
+        "ast-datascope.json",
+        "datascope-validate.json",
+        "rbac-provenance.json",
+        "fragment-bundle.json",
+        "bundle-self-provenance.json",
+    ),
 }
+S05_04_OPERATIONS = {
+    "policy_fragment_digest",
+    "policy_bundle_compile",
+    "policy_bundle_self_validate",
+    "policy_bundle_provenance_validate",
+}
+S05_04_PROOF_DOMAIN = "omni.foundation.policy-provenance-proof.v1"
 S05_03_OPERATIONS = {
     "policy_source_digest",
     "policy_composition_digest",
@@ -62,7 +77,8 @@ BUDGET_FIXTURE_CASE_IDS = {
 # and is read from that schema; stages append fixtures and move the pin together.
 STAGE_02 = "S05-02"
 STAGE_03 = "S05-03"
-STAGES = (STAGE_02, STAGE_03)
+STAGE_04 = "S05-04"
+STAGES = (STAGE_02, STAGE_03, STAGE_04)
 UNKNOWN_OPERATION = "unknown"
 # S05-02 stage-owned case total: 85 = 26 accepted / 59 rejected after the 33 rework2
 # unknown/number/UNBOUND/budget/feature cases were merged; it moves together with
@@ -73,6 +89,10 @@ STAGE_DIGEST_SUBJECTS = {
     "policy_composition_digest": "PolicyComposition.composition_digest",
     "policy_rbac_inputs_digest": "PolicyRBACInputs.rbac_input_digest",
     "policy_rbac_compile": "PolicyFragment.fragment_digest",
+    "policy_fragment_digest": "PolicyFragment.fragment_digest",
+    "policy_bundle_compile": "PolicyBundle.content_digest",
+    "policy_bundle_self_validate": "PolicyBundle.content_digest",
+    "policy_bundle_provenance_validate": "PolicyProvenanceProof.proof_digest",
 }
 PYTHON_EFFECT_PROBES = {
     "py_os_mkdir": "business_write",
@@ -721,6 +741,8 @@ records = []
 for item in payload:
     raw = base64.b64decode(item["raw"], validate=True)
     injected = item.get("injected_ms")
+    previous_fault = getattr(policy_module, "_TEST_RUNTIME_FAULT", None)
+    policy_module._TEST_RUNTIME_FAULT = item.get("fault")
     previous_clock = policy_module._TEST_CLOCK
     if injected is not None:
         # Advance the module-private monotonic clock by the injected elapsed
@@ -737,6 +759,7 @@ for item in payload:
     finally:
         active[0] = False
         policy_module._TEST_CLOCK = previous_clock
+        policy_module._TEST_RUNTIME_FAULT = previous_fault
     records.append({"result": result, "side_effects": sorted(set(events[before:]))})
 
 # Mutation guard: real bypass actions run inside the trap window so that an
@@ -794,6 +817,7 @@ print(json.dumps({"records": records, "effect_probes": probes}, separators=(",",
             {
                 "raw": base64.b64encode(item["raw"]).decode("ascii"),
                 "injected_ms": item.get("injected_ms"),
+                "fault": item.get("fault"),
             }
             for item in items
         ],
@@ -906,6 +930,9 @@ try {
     const before = events.length;
     active = true;
     let result;
+    if (item.fault !== null && item.fault !== undefined) {
+      globalThis.__FOUNDATION_POLICY_ORACLE_FAULT__ = item.fault;
+    }
     let clockCalls = 0;
     if (item.injected_ms !== null) {
       // Same injection contract as the Python runner: the first reading is the
@@ -917,6 +944,7 @@ try {
     } finally {
       performance.now = originalNow;
       active = false;
+      delete globalThis.__FOUNDATION_POLICY_ORACLE_FAULT__;
     }
     return { result, side_effects: [...new Set(events.slice(before))].sort() };
   });
@@ -966,6 +994,7 @@ try {
             {
                 "raw": base64.b64encode(item["raw"]).decode("ascii"),
                 "injected_ms": item.get("injected_ms"),
+                "fault": item.get("fault"),
             }
             for item in items
         ],
@@ -1080,8 +1109,8 @@ def _schema_result(operation: str, expected: dict[str, Any]) -> dict[str, Any]:
         "canonical_hex": "00" if accepted else None,
         "digest": expected["digest"],
         "value": None,
-        "proof_kind": None,
-        "provenance_proof": None,
+        "proof_kind": expected.get("proof_kind"),
+        "provenance_proof": expected.get("provenance_proof"),
         "decision": None,
         "matched_rule_ids": expected["matched_rule_ids"],
         "suppressed_effects": expected["suppressed_effects"],
@@ -1108,6 +1137,35 @@ def _validate_stage_expected(
         )
     if expected["accepted"] and expected["suppressed_effects"] != []:
         raise OracleError(f"accepted case must suppress no effects: {case['case_id']}")
+    if case["operation"] == "policy_bundle_self_validate":
+        if expected["accepted"] != (expected["proof_kind"] == "SELF_ONLY"):
+            raise OracleError(f"self proof kind must be SELF_ONLY exactly when accepted: {case['case_id']}")
+        if expected["provenance_proof"] is not None:
+            raise OracleError(f"self validation must never carry a provenance proof: {case['case_id']}")
+        if expected["accepted"] and expected["digest_subject"] != "PolicyBundle.content_digest":
+            raise OracleError(f"self validation digest subject mismatch: {case['case_id']}")
+    if case["operation"] == "policy_bundle_provenance_validate":
+        proof = expected["provenance_proof"]
+        if expected["accepted"]:
+            if expected["proof_kind"] != "PROVENANCE" or not isinstance(proof, dict):
+                raise OracleError(f"provenance validation must carry a typed proof: {case['case_id']}")
+            if (
+                proof.get("schema") != S05_04_PROOF_DOMAIN
+                or proof.get("proof_digest") != expected["digest"]
+                or expected["digest_subject"] != "PolicyProvenanceProof.proof_digest"
+                or expected["canonical_subject"] != "PolicyProvenanceProof minus proof_digest"
+                or not isinstance(proof.get("source_digests"), list)
+                or not 1 <= len(proof["source_digests"]) <= 3
+            ):
+                raise OracleError(f"provenance proof projection mismatch: {case['case_id']}")
+            body = {key: item for key, item in proof.items() if key != "proof_digest"}
+            recomputed = "sha256:" + hashlib.sha256(
+                S05_04_PROOF_DOMAIN.encode("ascii") + b"\x00" + json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+            ).hexdigest()
+            if recomputed != proof["proof_digest"]:
+                raise OracleError(f"provenance proof_digest does not cover its own body: {case['case_id']}")
+        elif expected["proof_kind"] is not None or proof is not None:
+            raise OracleError(f"rejected provenance validation must not carry a proof: {case['case_id']}")
     if not expected["accepted"] and expected["suppressed_effects"] != [
         "business_write",
         "grant_consumption",
@@ -1265,6 +1323,37 @@ def _stage_budget_metrics(
         )
     elif operation == "policy_composition_digest":
         relation_edges = len(request["policy_dependencies"])
+    elif operation in S05_04_OPERATIONS:
+        value = request["value"]
+        if operation == "policy_fragment_digest":
+            fragment_rules = value["rules"]
+            effective_actions = value["effective_actions"]
+            dependencies, manifest_actions, rbac_inputs = [], {}, []
+        elif operation == "policy_bundle_self_validate":
+            fragment_rules = value["rules"]
+            effective_actions = value["effective_actions"]
+            dependencies, manifest_actions, rbac_inputs = value["policy_dependencies"], {}, []
+        else:
+            fragment_rules = [rule for fragment in value["fragments"] for rule in fragment["rules"]]
+            effective_actions = [action for fragment in value["fragments"] for action in fragment["effective_actions"]]
+            if operation == "policy_bundle_provenance_validate":
+                dependencies, manifest_actions, rbac_inputs = value["bundle"]["policy_dependencies"], value["manifest_actions"], value["rbac_inputs"]
+            else:
+                dependencies, manifest_actions, rbac_inputs = value["policy_dependencies"], value["manifest_actions"], value["rbac_inputs"]
+        # The frozen budget fixtures count policy expression nodes in fragment
+        # rule conditions only; permission conditions are relation edges instead.
+        expr_nodes = sum(_expr_nodes(rule["conditions"]) for rule in fragment_rules)
+        rule_count = len(fragment_rules)
+        effective_action_count = len(effective_actions)
+        permissions = [permission for item in rbac_inputs for role in item["role_definitions"] for permission in role["permissions"]]
+        bindings = [binding for item in rbac_inputs for binding in item["role_bindings"]]
+        relation_edges = (
+            len(dependencies)
+            + sum(len(rule["actions"]) for rule in fragment_rules)
+            + len(manifest_actions)
+            + len(permissions)
+            + len(bindings) * len(permissions)
+        )
     injected_deadline = controls.get("injected_monotonic_elapsed_ms", 50)
     if not isinstance(injected_deadline, int) or isinstance(injected_deadline, bool):
         raise OracleError("deadline fixture injection must be an integer")
@@ -1299,6 +1388,10 @@ def _check_stage_budget_controls(
 ) -> dict[str, Any] | None:
     controls = fixture.get("oracle_controls")
     if controls == {}:
+        return None
+    if isinstance(controls, dict) and set(controls) == {"injected_runtime_fault"}:
+        # Runtime fault controls are dispatched through the module-private
+        # injection point; they are not budget measurements.
         return None
     if not isinstance(controls, dict) or set(controls) - STAGE_BUDGET_CONTROL_KEYS:
         raise OracleError(
@@ -1436,6 +1529,33 @@ def run_stage(stage: str, *, repository: Path | None = None, oracle_root: Path |
         )
         if budget is not None:
             budget_results.append(budget)
+    supported_features = set(catalog.get("features", []))
+    reference_results: list[dict[str, Any]] = []
+    for case, raw in zip(cases, raws, strict=True):
+        # Budget and runtime-fault controls are dispatcher-only injections; the
+        # reference model evaluates semantics of the plain raw request.
+        if case["operation"] not in S05_04_OPERATIONS or fixtures[case["fixture_id"]]["oracle_controls"]:
+            reference_results.append(None)
+            continue
+        reference = evaluate_s05_04_outcome(raw, supported_features, request_validator)
+        if reference["accepted"] != case["expected"]["accepted"] or (
+            reference["error_code"] or None
+        ) != case["expected"]["error_code"]:
+            raise OracleError(
+                f"reference evaluator outcome mismatch: {case['case_id']}: "
+                f"expected={case['expected']['accepted']}/{case['expected']['error_code']} "
+                f"reference={reference['accepted']}/{reference['error_code']}"
+            )
+        if reference["accepted"]:
+            reference_sha256 = hashlib.sha256(bytes.fromhex(reference["canonical_hex"])).hexdigest()
+            if (
+                reference_sha256 != case["expected"]["canonical_sha256"]
+                or reference["digest"] != case["expected"]["digest"]
+                or reference["proof_kind"] != case["expected"]["proof_kind"]
+                or reference["provenance_proof"] != case["expected"]["provenance_proof"]
+            ):
+                raise OracleError(f"reference evaluator projection mismatch: {case['case_id']}")
+        reference_results.append(reference)
     dispatch_items = [
         {
             "raw": raw,
@@ -1444,6 +1564,7 @@ def run_stage(stage: str, *, repository: Path | None = None, oracle_root: Path |
             )
             if fixtures[case["fixture_id"]]["oracle_controls"]
             else None,
+            "fault": fixtures[case["fixture_id"]]["oracle_controls"].get("injected_runtime_fault"),
         }
         for case, raw in zip(cases, raws, strict=True)
     ]
@@ -1603,6 +1724,7 @@ def run_stage(stage: str, *, repository: Path | None = None, oracle_root: Path |
             for operation in allowlist
         },
         "stage_owned_case_files": list(STAGE_CASE_FILES[stage]),
+        "reference_evaluated_case_count": sum(item is not None for item in reference_results),
         "budget_case_count": len(budget_results),
         "budget_results": sorted(budget_results, key=lambda item: item["case_id"]),
         "fixture_count": len(fixtures),

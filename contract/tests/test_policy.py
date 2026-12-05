@@ -283,22 +283,28 @@ def _data_scope(*, expression: dict, features: list[str]) -> dict:
     return {**body, "scope_digest": digest}
 
 
-def test_s05_03_public_dispatcher_is_exactly_the_stage_allowlist() -> None:
+@pytest.mark.usefixtures("frozen_policy_clock")
+def test_s05_04_public_dispatcher_is_exactly_the_stage_allowlist() -> None:
     catalog = _json(GENERATED / "catalog.json")
-    assert policy_module.CURRENT_STAGE == "S05-03"
-    expected = catalog["policy_operation_registry"]["stage_allowlists"]["S05-03"]
+    assert policy_module.CURRENT_STAGE == "S05-04"
+    expected = catalog["policy_operation_registry"]["stage_allowlists"]["S05-04"]
     assert set(expected) == {
         "data_scope_compile",
         "data_scope_digest",
         "data_scope_validate",
         "hook_expression_validate",
+        "policy_bundle_compile",
+        "policy_bundle_provenance_validate",
+        "policy_bundle_self_validate",
         "policy_composition_digest",
         "policy_expr_validate",
+        "policy_fragment_digest",
         "policy_rbac_compile",
         "policy_rbac_inputs_digest",
         "policy_scope_validate",
         "policy_source_digest",
     }
+    assert len(expected) == 14
     assert policy_module._stage_operations() == frozenset(expected)
     assert hasattr(foundation_contract, "execute_policy_operation")
     exported = set(foundation_contract.__all__)
@@ -310,12 +316,17 @@ def test_s05_03_public_dispatcher_is_exactly_the_stage_allowlist() -> None:
             "data_scope_digest",
             "data_scope_validate",
             "hook_expression_validate",
+            "policy_bundle_compile",
+            "policy_bundle_provenance_validate",
+            "policy_bundle_self_validate",
             "policy_composition_digest",
             "policy_expr_validate",
+            "policy_fragment_digest",
             "policy_rbac_compile",
             "policy_rbac_inputs_digest",
             "policy_scope_validate",
             "policy_source_digest",
+            "policy_bundle_validate",
         )
     )
     future = {
@@ -323,7 +334,7 @@ def test_s05_03_public_dispatcher_is_exactly_the_stage_allowlist() -> None:
         for item in catalog["policy_operation_inventory"]
         if item["operation"] not in expected
     }
-    assert len(future) == 8
+    assert len(future) == 4
     for operation in future:
         result = foundation_contract.execute_policy_operation(
             _raw_request({"operation": operation, "value": {}})
@@ -1929,3 +1940,906 @@ def test_s05_03_aggregate_deadline_exceeding_fifty_ms_is_rejected(
     monkeypatch.setattr(policy_module, "_TEST_CLOCK", lambda: next(ticks))
     result = foundation_contract.execute_policy_operation(_raw_request(body))
     assert result == _rejected_result("policy_composition_digest")
+
+
+# --- S05-04: fragment, bundle and typed validation proof ---------------------
+
+_S05_04_GLOBAL = {"caller_id": None, "scope_key": "global", "scope_type": "GLOBAL", "tenant_id": None}
+_S05_04_TENANT = {"caller_id": None, "scope_key": "tenant:acme", "scope_type": "TENANT", "tenant_id": "acme"}
+_S05_04_CALLER = {"caller_id": "portal", "scope_key": "caller:acme:portal", "scope_type": "CALLER", "tenant_id": "acme"}
+_S05_04_ACTION = "urn:omni:action:acme.report:read"
+_S05_04_RESOURCE = "urn:omni:resource:acme.report:report"
+_S05_04_ZERO = "sha256:" + "0" * 64
+_S05_04_NOW = "2026-11-25T00:00:00.000Z"
+
+
+def _domain_digest(domain: str, body) -> str:
+    return "sha256:" + hashlib.sha256(domain.encode("ascii") + b"\x00" + rfc8785.dumps(body)).hexdigest()
+
+
+def _s05_04_effective_action(**overrides) -> dict:
+    return {
+        **copy.deepcopy(_POLICY_VECTORS["values"]["fragment_base"]["effective_actions"][0]),
+        **overrides,
+    }
+
+
+def _s05_04_direct_rule(scope: dict, **overrides) -> dict:
+    rule = {
+        "actions": [_S05_04_ACTION],
+        "approval_template_id": None,
+        "approval_template_revision": None,
+        "conditions": {
+            "op": "EQ",
+            "args": [
+                {"kind": "ATTR", "name": "tenant_id", "source": "TENANT"},
+                {"kind": "LITERAL", "type": "STRING", "value": "acme"},
+            ],
+        },
+        "data_scope": None,
+        "effect": "ALLOW",
+        "expires_at": None,
+        "field_projection": None,
+        "module_ids": [],
+        "not_before": None,
+        "principal_selector": None,
+        "required_features": [],
+        "resource_types": [_S05_04_RESOURCE],
+        "rule_id": "direct-read",
+        "rule_origin": "DIRECT",
+        "rule_revision": "1",
+        "source_digest": None,
+        "source_permission_id": None,
+        "source_revision": "1",
+        "source_role_binding_id": None,
+        "source_role_binding_revision": None,
+        "source_role_definition_revision": None,
+        "source_scope": copy.deepcopy(scope),
+    }
+    rule.update(copy.deepcopy(overrides))
+    rule["source_digest"] = _domain_digest(
+        "omni.foundation.policy-source.v1", {"direct_rule": rule, "scope": scope}
+    )
+    return rule
+
+
+def _s05_04_fragment(scope: dict, rules: list[dict] | None = None, actions: list[dict] | None = None) -> dict:
+    return {
+        "effective_actions": [_s05_04_effective_action()] if actions is None else actions,
+        "policy_revision": "1",
+        "rules": [_s05_04_direct_rule(scope)] if rules is None else rules,
+        "scope": copy.deepcopy(scope),
+    }
+
+
+def _s05_04_fragment_digest(fragment: dict) -> str:
+    result = _run({"operation": "policy_fragment_digest", "value": fragment})
+    assert result["accepted"] is True, result
+    return result["digest"]
+
+
+def _s05_04_compile_input(mutate_fragments=None) -> dict:
+    """Frozen S05-01 compile inputs with catalog-closed rule features.
+
+    The frozen vector rules carry the S05-03 private feature markers, which are
+    not catalog features; S05-04 closes every rule feature against the catalog,
+    so the rules declare none and each dependency digest is re-derived through
+    the public fragment operation. RBAC inputs, compiler fields, windows, the
+    manifest map and the descriptors stay byte-identical to the vector.
+    """
+
+    body = copy.deepcopy(_POLICY_VECTORS["values"]["compile"])
+    body["effective_now"] = _S05_04_NOW
+    for fragment in body["fragments"]:
+        for rule in fragment["rules"]:
+            rule["required_features"] = []
+    if mutate_fragments is not None:
+        mutate_fragments(body["fragments"])
+    for dependency, fragment in zip(body["policy_dependencies"], body["fragments"]):
+        dependency["digest"] = _s05_04_fragment_digest(fragment)
+    return body
+
+
+def _s05_04_direct_compile_input(rules: list[dict], *, type_map: dict | None = None) -> tuple[dict, dict]:
+    """Build one GLOBAL-layer compile input around DIRECT rules."""
+
+    fragment = _s05_04_fragment(_S05_04_GLOBAL, rules)
+    body = {
+        "schema": "omni.foundation.policy-compile-input.v1",
+        "contract_version": "1.0",
+        "bundle_id": "bundle-direct",
+        "scope": copy.deepcopy(_S05_04_GLOBAL),
+        "policy_revision": "1",
+        "created_at": _S05_04_NOW,
+        "not_before": _S05_04_NOW,
+        "valid_until": "2026-11-26T00:00:00.000Z",
+        "max_stale_ms": 1000,
+        "rbac_compiler_owner": "foundation",
+        "rbac_compiler_version": "rbac-to-policy.v1",
+        "rbac_compiler_revision": "1",
+        "fragments": [fragment],
+        "policy_dependencies": [
+            {
+                "scope": copy.deepcopy(_S05_04_GLOBAL),
+                "revision": "1",
+                "digest": _s05_04_fragment_digest(fragment),
+                "rbac_input_digest": _domain_digest(
+                    "omni.foundation.rbac-input.v1", {"role_bindings": [], "role_definitions": []}
+                ),
+            }
+        ],
+        "rbac_inputs": [{"role_bindings": [], "role_definitions": [], "scope": copy.deepcopy(_S05_04_GLOBAL)}],
+        "input_windows": [{"max_stale_ms": 1000, "not_before": _S05_04_NOW, "valid_until": "2026-11-26T00:00:00.000Z"}],
+        "manifest_actions": {_S05_04_ACTION: _s05_04_effective_action()["manifest_digest"]},
+        "resource_attribute_types": [_S05_04_RESOURCE],
+        "resource_attribute_type_map": {} if type_map is None else type_map,
+        "content_signatures": ["A.B.C"],
+        "effective_now": _S05_04_NOW,
+    }
+    return body, fragment
+
+
+def _s05_04_context(bundle: dict, body: dict, fragments: list[dict] | None = None) -> dict:
+    return {
+        "schema": "omni.foundation.policy-bundle-validation-context.v1",
+        "contract_version": "1.0",
+        "bundle": bundle,
+        "fragments": copy.deepcopy(body["fragments"]) if fragments is None else fragments,
+        "rbac_inputs": copy.deepcopy(body["rbac_inputs"]),
+        "manifest_actions": copy.deepcopy(body["manifest_actions"]),
+        "resource_attribute_types": copy.deepcopy(body["resource_attribute_types"]),
+        "resource_attribute_type_map": copy.deepcopy(body["resource_attribute_type_map"]),
+        "available_features": [],
+        "input_windows": copy.deepcopy(body["input_windows"]),
+        "effective_now": _S05_04_NOW,
+    }
+
+
+def _s05_04_decoded(result: dict) -> dict:
+    assert result["accepted"] is True, result
+    return json.loads(bytes.fromhex(result["canonical_hex"]))
+
+
+@pytest.mark.usefixtures("frozen_policy_clock")
+def test_s05_04_fragment_digest_normalizes_and_digests_the_fragment() -> None:
+    rule = _s05_04_direct_rule(
+        _S05_04_TENANT,
+        actions=[_S05_04_ACTION, "urn:omni:action:acme.report:export"],
+        module_ids=["module-b", "module-a"],
+    )
+    result = _run({"operation": "policy_fragment_digest", "value": _s05_04_fragment(_S05_04_TENANT, [rule])})
+    assert result["accepted"] is True and result["error_code"] is None
+    assert result["proof_kind"] is None and result["provenance_proof"] is None
+    assert result["suppressed_effects"] == [] and result["decision"] is None
+    fragment = _s05_04_decoded(result)
+    assert sorted(fragment) == ["effective_actions", "policy_revision", "rules", "scope"]
+    assert fragment["rules"][0]["actions"] == sorted(rule["actions"])
+    assert fragment["rules"][0]["module_ids"] == ["module-a", "module-b"]
+    assert fragment["rules"][0]["source_digest"] == rule["source_digest"]
+    assert result["digest"] == _domain_digest("omni.foundation.policy-fragment.v1", fragment)
+    assert foundation_contract.canonicalize(fragment).hex() == result["canonical_hex"]
+
+    plain = _run({"operation": "policy_fragment_digest", "value": _s05_04_fragment(_S05_04_TENANT)})
+    assert plain["accepted"] is True
+    assert plain["digest"] == "sha256:f80991971b5e9491532ffd7ff012ed434645d80730a9c227c462e7b0e8929492"
+    assert _s05_04_decoded(plain)["rules"][0]["module_ids"] == []
+
+    mismatch = _s05_04_fragment(_S05_04_TENANT)
+    mismatch["scope"]["tenant_id"] = "other"
+    assert _run({"operation": "policy_fragment_digest", "value": mismatch}) == _rejected_result(
+        "policy_fragment_digest"
+    )
+
+
+@pytest.mark.usefixtures("frozen_policy_clock")
+def test_s05_04_fragment_digest_rejects_duplicate_and_conflicting_rule_identities() -> None:
+    rule = _s05_04_direct_rule(_S05_04_TENANT)
+    operation = "policy_fragment_digest"
+    duplicated = _s05_04_fragment(_S05_04_TENANT, [rule, copy.deepcopy(rule)])
+    assert _run({"operation": operation, "value": duplicated}) == _rejected_result(operation)
+    conflicting = _s05_04_fragment(_S05_04_TENANT, [rule, _s05_04_direct_rule(_S05_04_TENANT, effect="DENY")])
+    assert _run({"operation": operation, "value": conflicting}) == _rejected_result(operation)
+    # The same rule_id under another source scope is a different identity.
+    other_scope = _s05_04_fragment(_S05_04_TENANT, [rule, _s05_04_direct_rule(_S05_04_CALLER)])
+    assert _run({"operation": operation, "value": other_scope})["accepted"] is True
+
+
+@pytest.mark.usefixtures("frozen_policy_clock")
+def test_s05_04_fragment_digest_closes_rule_features_and_action_identities() -> None:
+    operation = "policy_fragment_digest"
+
+    def run_rule(rule: dict) -> dict:
+        return _run({"operation": operation, "value": _s05_04_fragment(_S05_04_TENANT, [rule])})
+
+    unknown = _s05_04_direct_rule(_S05_04_TENANT, required_features=["policy-rbac-v1"])
+    assert run_rule(unknown) == _rejected_result(operation)
+    overdeclared = _s05_04_direct_rule(_S05_04_TENANT, required_features=["approval-grant-v1"])
+    assert run_rule(overdeclared) == _rejected_result(operation, "integrity_error")
+    approval = _s05_04_direct_rule(
+        _S05_04_TENANT, effect="APPROVAL_REQUIRED", approval_template_id="tpl-approval", approval_template_revision="1"
+    )
+    assert run_rule(approval) == _rejected_result(operation, "integrity_error")
+    approval["required_features"] = ["approval-grant-v1"]
+    assert run_rule(approval)["accepted"] is True
+
+    tampered = _s05_04_effective_action(effective_max_stale_ms=999)
+    assert _run({"operation": operation, "value": _s05_04_fragment(_S05_04_TENANT, actions=[tampered])}) == _rejected_result(
+        operation, "integrity_error"
+    )
+    action = _s05_04_effective_action()
+    duplicated = _s05_04_fragment(_S05_04_TENANT, actions=[action, copy.deepcopy(action)])
+    assert _run({"operation": operation, "value": duplicated}) == _rejected_result(operation)
+    conflicting = _s05_04_fragment(
+        _S05_04_TENANT, actions=[action, _redigested(_s05_04_effective_action(effective_max_stale_ms=999))]
+    )
+    assert _run({"operation": operation, "value": conflicting}) == _rejected_result(operation)
+
+
+@pytest.mark.usefixtures("frozen_policy_clock")
+def test_s05_04_rule_data_scope_is_closed_without_a_type_map() -> None:
+    expression = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "name": "owner_id", "source": "RESOURCE_ATTRIBUTE"},
+            {"kind": "LITERAL", "type": "STRING", "value": "u1"},
+        ],
+    }
+    scope = _data_scope(expression=expression, features=["resource-attributes-v1"])
+    unverified = copy.deepcopy(scope)
+    unverified["scope_digest"] = _S05_04_ZERO
+    rule = _s05_04_direct_rule(
+        _S05_04_GLOBAL, data_scope=unverified, required_features=["resource-attributes-v1"]
+    )
+    fragment = _s05_04_fragment(_S05_04_GLOBAL, [rule])
+    accepted = _run({"operation": "policy_fragment_digest", "value": fragment})
+    assert accepted["accepted"] is True, accepted
+    assert _s05_04_decoded(accepted)["rules"][0]["data_scope"]["scope_digest"] == _S05_04_ZERO
+
+    unknown = _data_scope(expression=expression, features=["future-unsafe-v1"])
+    bad_name = _s05_04_direct_rule(_S05_04_GLOBAL, data_scope=unknown, required_features=["future-unsafe-v1"])
+    assert _run({"operation": "policy_fragment_digest", "value": _s05_04_fragment(_S05_04_GLOBAL, [bad_name])}) == _rejected_result(
+        "policy_fragment_digest"
+    )
+    mismatch = _data_scope(expression=expression, features=["resource-instance-digest-v1"])
+    closed = _s05_04_direct_rule(_S05_04_GLOBAL, data_scope=mismatch, required_features=["resource-instance-digest-v1"])
+    assert _run({"operation": "policy_fragment_digest", "value": _s05_04_fragment(_S05_04_GLOBAL, [closed])}) == _rejected_result(
+        "policy_fragment_digest", "integrity_error"
+    )
+
+    # With a request-level type map the DataScope digest is verified.
+    body, _ = _s05_04_direct_compile_input([rule], type_map={"owner_id": "STRING"})
+    assert _run({"operation": "policy_bundle_compile", "value": body}) == _rejected_result(
+        "policy_bundle_compile", "integrity_error"
+    )
+    verified = _s05_04_direct_rule(
+        _S05_04_GLOBAL, data_scope=scope, required_features=["resource-attributes-v1"]
+    )
+    body, _ = _s05_04_direct_compile_input([verified], type_map={"owner_id": "STRING"})
+    compiled = _run({"operation": "policy_bundle_compile", "value": body})
+    assert compiled["accepted"] is True, compiled
+    assert _s05_04_decoded(compiled)["required_features"] == ["resource-attributes-v1"]
+
+
+@pytest.mark.usefixtures("frozen_policy_clock")
+def test_s05_04_compile_emits_a_self_validating_bundle_with_frozen_sub_digests() -> None:
+    body = _s05_04_compile_input()
+    result = _run({"operation": "policy_bundle_compile", "value": body})
+    assert result["accepted"] is True and result["error_code"] is None
+    assert result["proof_kind"] is None and result["provenance_proof"] is None
+    assert result["digest"] == "sha256:20bff5c66b3da6c6ad1dde3927da30d2062346f6d981c2247bc93c4e755d5269"
+    bundle = _s05_04_decoded(result)
+    frozen = _POLICY_VECTORS["values"]["bundle"]
+    assert bundle["composition_digest"] == _domain_digest(
+        "omni.foundation.policy-composition.v1",
+        {
+            "policy_dependencies": body["policy_dependencies"],
+            "rbac_compiler_owner": body["rbac_compiler_owner"],
+            "rbac_compiler_revision": body["rbac_compiler_revision"],
+            "rbac_compiler_version": body["rbac_compiler_version"],
+            "scope": body["scope"],
+        },
+    )
+    # The RBAC inputs and the manifest/action set are byte-identical to the
+    # frozen vector, so both digests must equal the frozen golden values.
+    assert bundle["rbac_input_digest"] == frozen["rbac_input_digest"]
+    assert bundle["manifest_set_digest"] == frozen["manifest_set_digest"]
+    assert bundle["required_features"] == [] and bundle["default_effect"] == "DENY"
+    assert bundle["not_before"] == _S05_04_NOW and bundle["valid_until"] == "2026-11-26T00:00:00.000Z"
+    assert bundle["policy_dependencies"] == body["policy_dependencies"]
+    assert bundle["content_signatures"] == body["content_signatures"]
+    assert [rule["rule_id"] for rule in bundle["rules"]] == sorted(rule["rule_id"] for rule in bundle["rules"])
+    assert result["digest"] == bundle["content_digest"] == _domain_digest(
+        "omni.foundation.policy-bundle.v1",
+        {key: item for key, item in bundle.items() if key not in ("content_digest", "content_signatures")},
+    )
+    self_validated = _run({"operation": "policy_bundle_self_validate", "value": bundle})
+    assert self_validated["accepted"] is True and self_validated["proof_kind"] == "SELF_ONLY"
+    assert self_validated["digest"] == bundle["content_digest"]
+    assert self_validated["canonical_hex"] == result["canonical_hex"]
+
+
+# The frozen compile vectors carry S05-03 private rule features, so under the
+# S05-04 feature pre-check only the vectors whose golden outcome is already
+# invalid_request keep their outcome; the integrity_error vectors are covered
+# by the catalog-closed requests below.
+_S05_04_FROZEN_COMPILE_REJECTS = (
+    "policy.bundle.reject-window",
+    "policy.bundle.reject-resource-types-duplicate",
+)
+
+
+@pytest.mark.parametrize("vector_id", _S05_04_FROZEN_COMPILE_REJECTS)
+@pytest.mark.usefixtures("frozen_policy_clock")
+def test_s05_04_frozen_compile_reject_vectors_stay_golden(vector_id: str) -> None:
+    vector = _vector(vector_id)
+    value = _vector_request(vector_id)
+    value.pop("operation")
+    value.setdefault("effective_now", _S05_04_NOW)
+    result = _run({"operation": vector["operation"], "value": value})
+    assert result == _rejected_result(vector["operation"], vector["expected"]["error_code"])
+
+
+@pytest.mark.parametrize(
+    ("mutations", "error_code"),
+    [
+        ([{"op": "set", "path": ["valid_until"], "value": "2026-11-27T00:00:00.000Z"}], "invalid_request"),
+        ([{"op": "set", "path": ["max_stale_ms"], "value": 2000}], "invalid_request"),
+        ([{"op": "set", "path": ["effective_now"], "value": "2026-11-26T00:00:00.000Z"}], "snapshot_stale"),
+        ([{"op": "set", "path": ["policy_dependencies", 2, "digest"], "value": _S05_04_ZERO}], "integrity_error"),
+        ([{"op": "set", "path": ["policy_dependencies", 1, "rbac_input_digest"], "value": _S05_04_ZERO}], "integrity_error"),
+        (
+            [
+                {
+                    "op": "set",
+                    "path": ["rbac_inputs", 1, "role_definitions", 0, "scope"],
+                    "value": {"caller_id": "portal", "scope_key": "caller:other:portal", "scope_type": "CALLER", "tenant_id": "other"},
+                }
+            ],
+            "integrity_error",
+        ),
+        ([{"op": "set", "path": ["rbac_inputs", 2, "scope"], "value": _S05_04_TENANT}], "integrity_error"),
+        ([{"op": "set", "path": ["resource_attribute_types"], "value": []}], "invalid_request"),
+        ([{"op": "set", "path": ["resource_attribute_types"], "value": ["urn:omni:resource:acme.report:unknown"]}], "invalid_request"),
+        ([{"op": "set", "path": ["resource_attribute_types"], "value": [_S05_04_RESOURCE, "urn:omni:resource:acme.report:unknown"]}], "integrity_error"),
+        ([{"op": "set", "path": ["manifest_actions", "urn:omni:action:acme.report:extra"], "value": _s05_04_effective_action()["manifest_digest"]}], "integrity_error"),
+        ([{"op": "set", "path": ["manifest_actions", _S05_04_ACTION], "value": _S05_04_ZERO}], "integrity_error"),
+        ([{"op": "set", "path": ["input_windows", 0, "not_before"], "value": "2026-11-26T00:00:00.000Z"}], "invalid_request"),
+        ([{"op": "delete", "path": ["input_windows"]}], "invalid_request"),
+        ([{"op": "delete", "path": ["effective_now"]}], "invalid_request"),
+        ([{"op": "set", "path": ["policy_dependencies", 0, "revision"], "value": "2"}], "integrity_error"),
+    ],
+)
+@pytest.mark.usefixtures("frozen_policy_clock")
+def test_s05_04_compile_rejects_window_dependency_rbac_scope_and_type_map_defects(
+    mutations: list[dict], error_code: str
+) -> None:
+    body = _s05_04_compile_input()
+    body = _mutated(body, mutations)
+    assert _run({"operation": "policy_bundle_compile", "value": body}) == _rejected_result(
+        "policy_bundle_compile", error_code
+    )
+
+
+@pytest.mark.usefixtures("frozen_policy_clock")
+def test_s05_04_compile_closes_type_maps_manifests_and_rule_features() -> None:
+    owner_condition = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "name": "owner_id", "source": "RESOURCE_ATTRIBUTE"},
+            {"kind": "LITERAL", "type": "STRING", "value": "u1"},
+        ],
+    }
+
+    def use_owner(fragments: list[dict]) -> None:
+        fragments[0]["rules"][0]["conditions"] = copy.deepcopy(owner_condition)
+        fragments[0]["rules"][0]["required_features"] = ["resource-attributes-v1"]
+
+    missing = _s05_04_compile_input(use_owner)
+    assert _run({"operation": "policy_bundle_compile", "value": missing}) == _rejected_result("policy_bundle_compile")
+    extra = _s05_04_compile_input()
+    extra["resource_attribute_type_map"] = {"unused": "STRING"}
+    assert _run({"operation": "policy_bundle_compile", "value": extra}) == _rejected_result(
+        "policy_bundle_compile", "integrity_error"
+    )
+    # The unknown rule feature is checked before any scope or digest relation.
+    unknown = _s05_04_compile_input()
+    unknown["fragments"][0]["rules"][0]["required_features"] = ["policy-rbac-v1"]
+    unknown["rbac_inputs"][1]["role_definitions"][0]["scope"] = _S05_04_CALLER
+    unknown["policy_dependencies"][0]["digest"] = _S05_04_ZERO
+    assert _run({"operation": "policy_bundle_compile", "value": unknown}) == _rejected_result("policy_bundle_compile")
+
+    def undocumented_action(fragments: list[dict]) -> None:
+        fragments[0]["rules"][0]["actions"] = ["urn:omni:action:acme.report:write"]
+
+    assert _run({"operation": "policy_bundle_compile", "value": _s05_04_compile_input(undocumented_action)}) == _rejected_result(
+        "policy_bundle_compile", "integrity_error"
+    )
+
+    def foreign_source_scope(fragments: list[dict]) -> None:
+        fragments[0]["rules"][0]["source_scope"] = {
+            "caller_id": "other",
+            "scope_key": "caller:acme:other",
+            "scope_type": "CALLER",
+            "tenant_id": "acme",
+        }
+
+    assert _run({"operation": "policy_bundle_compile", "value": _s05_04_compile_input(foreign_source_scope)}) == _rejected_result(
+        "policy_bundle_compile", "integrity_error"
+    )
+
+    def inconsistent_manifest(fragments: list[dict]) -> None:
+        fragments[0]["effective_actions"][0] = _redigested(
+            _s05_04_effective_action(manifest_digest="sha256:" + "3" * 64)
+        )
+
+    assert _run({"operation": "policy_bundle_compile", "value": _s05_04_compile_input(inconsistent_manifest)}) == _rejected_result(
+        "policy_bundle_compile", "integrity_error"
+    )
+
+
+@pytest.mark.usefixtures("frozen_policy_clock")
+def test_s05_04_compile_merges_effective_actions_and_requires_critical_material() -> None:
+    def escalate(fragments: list[dict]) -> None:
+        fragments[1]["effective_actions"][0] = _redigested(
+            _s05_04_effective_action(effective_category="LOCAL_WRITE", effective_max_stale_ms=500)
+        )
+
+    result = _run({"operation": "policy_bundle_compile", "value": _s05_04_compile_input(escalate)})
+    assert result["accepted"] is True, result
+    (merged,) = _s05_04_decoded(result)["effective_actions"]
+    assert merged["effective_category"] == "LOCAL_WRITE" and merged["effective_max_stale_ms"] == 500
+    assert merged["effective_revision"] == "1" and merged["declared_category"] == "LOCAL_READ"
+    assert merged["action_descriptor_digest"] == _domain_digest(
+        "omni.foundation.effective-action-descriptor.v1",
+        {key: item for key, item in merged.items() if key != "action_descriptor_digest"},
+    )
+    assert _s05_04_decoded(result)["required_features"] == []
+
+    def critical_without_material(fragments: list[dict]) -> None:
+        fragments[0]["effective_actions"][0] = _redigested(
+            _s05_04_effective_action(effective_category="CRITICAL_APPROVAL", effective_max_stale_ms=0)
+        )
+
+    assert _run({"operation": "policy_bundle_compile", "value": _s05_04_compile_input(critical_without_material)}) == _rejected_result(
+        "policy_bundle_compile", "integrity_error"
+    )
+
+    def critical_with_material(fragments: list[dict]) -> None:
+        critical = _redigested(
+            _s05_04_effective_action(
+                effective_category="CRITICAL_APPROVAL",
+                effective_max_stale_ms=0,
+                approval_template_id="tpl-approval",
+                approval_template_revision="1",
+                oa_capability="urn:omni:capability:foundation:approval.grant",
+                approval_request_action="urn:omni:action:acme.report:request-approval",
+                approval_request_field_projection={"fields": ["reason"]},
+            )
+        )
+        for fragment in fragments:
+            fragment["effective_actions"] = [copy.deepcopy(critical)]
+
+    promoted = _run({"operation": "policy_bundle_compile", "value": _s05_04_compile_input(critical_with_material)})
+    assert promoted["accepted"] is True, promoted
+    assert _s05_04_decoded(promoted)["required_features"] == ["approval-grant-v1"]
+
+
+def _s05_04_direct_bundle(rules: list[dict], *, type_map: dict | None = None) -> tuple[dict, dict, dict]:
+    body, fragment = _s05_04_direct_compile_input(rules, type_map=type_map)
+    compiled = _run({"operation": "policy_bundle_compile", "value": body})
+    assert compiled["accepted"] is True, compiled
+    return _s05_04_decoded(compiled), body, fragment
+
+
+@pytest.mark.usefixtures("frozen_policy_clock")
+def test_s05_04_self_validate_accepts_with_a_self_only_proof_over_the_full_bundle() -> None:
+    bundle, _, _ = _s05_04_direct_bundle([_s05_04_direct_rule(_S05_04_GLOBAL)])
+    assert bundle["content_digest"] == "sha256:1d03edc08ba78e709394b66537fae322236d0364c7f31b6048a594faa1ca03b9"
+    result = _run({"operation": "policy_bundle_self_validate", "value": bundle})
+    assert result["accepted"] is True and result["error_code"] is None
+    assert result["proof_kind"] == "SELF_ONLY" and result["provenance_proof"] is None
+    assert result["decision"] is None and result["matched_rule_ids"] == [] and result["suppressed_effects"] == []
+    assert result["digest"] == bundle["content_digest"]
+    assert result["canonical_hex"] == foundation_contract.canonicalize(bundle).hex()
+    assert sorted(_s05_04_decoded(result)) == sorted(bundle)
+
+    # Unordered feature arrays are normalized into the content digest.
+    approval = _s05_04_direct_rule(
+        _S05_04_GLOBAL,
+        rule_id="direct-approval",
+        effect="APPROVAL_REQUIRED",
+        approval_template_id="tpl-approval",
+        approval_template_revision="1",
+        required_features=["approval-grant-v1"],
+    )
+    owner = _s05_04_direct_rule(
+        _S05_04_GLOBAL,
+        rule_id="direct-owner",
+        conditions={
+            "op": "EQ",
+            "args": [
+                {"kind": "ATTR", "name": "owner_id", "source": "RESOURCE_ATTRIBUTE"},
+                {"kind": "LITERAL", "type": "STRING", "value": "u1"},
+            ],
+        },
+        required_features=["resource-attributes-v1"],
+    )
+    two_features, _, _ = _s05_04_direct_bundle([approval, owner], type_map={"owner_id": "STRING"})
+    assert two_features["required_features"] == ["approval-grant-v1", "resource-attributes-v1"]
+    unordered = copy.deepcopy(two_features)
+    unordered["required_features"].reverse()
+    unordered["rules"].reverse()
+    normalized = _run({"operation": "policy_bundle_self_validate", "value": unordered})
+    assert normalized["accepted"] is True
+    assert normalized["digest"] == two_features["content_digest"]
+    assert _s05_04_decoded(normalized) == two_features
+
+
+@pytest.mark.usefixtures("frozen_policy_clock")
+def test_s05_04_self_validate_rejects_provenance_context_digests_and_unknown_features() -> None:
+    bundle, _, _ = _s05_04_direct_bundle([_s05_04_direct_rule(_S05_04_GLOBAL)])
+    operation = "policy_bundle_self_validate"
+    for extra in ({"effective_now": _S05_04_NOW}, {"available_features": []}, {"fragments": []}):
+        assert _run({"operation": operation, "value": bundle, **extra}) == _rejected_result(operation)
+    assert _run({"operation": operation, "value": {**bundle, "effective_now": _S05_04_NOW}}) == _rejected_result(operation)
+
+    for field in ("content_digest", "composition_digest", "manifest_set_digest"):
+        tampered = {**copy.deepcopy(bundle), field: _S05_04_ZERO}
+        assert _run({"operation": operation, "value": tampered}) == _rejected_result(operation, "integrity_error"), field
+
+    foreign = copy.deepcopy(bundle)
+    foreign["rules"][0]["source_scope"] = copy.deepcopy(_S05_04_TENANT)
+    foreign["content_digest"] = _domain_digest(
+        "omni.foundation.policy-bundle.v1",
+        {key: item for key, item in foreign.items() if key not in ("content_digest", "content_signatures")},
+    )
+    assert _run({"operation": operation, "value": foreign}) == _rejected_result(operation, "integrity_error")
+
+    unknown = copy.deepcopy(bundle)
+    unknown["required_features"] = ["future-unsafe-v1"]
+    assert _run({"operation": operation, "value": unknown}) == _rejected_result(operation)
+    unknown["composition_digest"] = _S05_04_ZERO
+    assert _run({"operation": operation, "value": unknown}) == _rejected_result(operation)
+    rule_unknown = copy.deepcopy(bundle)
+    rule_unknown["rules"][0]["required_features"] = ["future-unsafe-v1"]
+    assert _run({"operation": operation, "value": rule_unknown}) == _rejected_result(operation)
+
+    layered = _s05_04_decoded(_run({"operation": "policy_bundle_compile", "value": _s05_04_compile_input()}))
+    incomplete = copy.deepcopy(layered)
+    incomplete["policy_dependencies"] = incomplete["policy_dependencies"][:2]
+    assert _run({"operation": operation, "value": incomplete}) == _rejected_result(operation, "integrity_error")
+    reordered = copy.deepcopy(layered)
+    reordered["policy_dependencies"].reverse()
+    assert _run({"operation": operation, "value": reordered}) == _rejected_result(operation, "integrity_error")
+
+
+@pytest.mark.usefixtures("frozen_policy_clock")
+def test_s05_04_provenance_validate_accepts_with_the_complete_proof() -> None:
+    body = _s05_04_compile_input()
+    compiled = _run({"operation": "policy_bundle_compile", "value": body})
+    bundle = _s05_04_decoded(compiled)
+    result = _run({"operation": "policy_bundle_provenance_validate", "value": _s05_04_context(bundle, body)})
+    assert result["accepted"] is True and result["error_code"] is None
+    assert result["proof_kind"] == "PROVENANCE"
+    assert result["decision"] is None and result["matched_rule_ids"] == [] and result["suppressed_effects"] == []
+    proof = _s05_04_decoded(result)
+    assert sorted(proof) == [
+        "available_features",
+        "composition_digest",
+        "contract_version",
+        "effective_now",
+        "manifest_set_digest",
+        "policy_revision",
+        "rbac_inputs_digest",
+        "schema",
+        "scope",
+        "source_digests",
+    ]
+    assert proof["schema"] == "omni.foundation.policy-provenance-proof.v1" and proof["contract_version"] == "1.0"
+    assert proof["scope"] == bundle["scope"] and proof["policy_revision"] == "1"
+    assert proof["composition_digest"] == bundle["composition_digest"]
+    assert proof["rbac_inputs_digest"] == bundle["rbac_input_digest"]
+    assert proof["manifest_set_digest"] == bundle["manifest_set_digest"]
+    assert proof["source_digests"] == [dependency["digest"] for dependency in bundle["policy_dependencies"]]
+    assert proof["available_features"] == [] and proof["effective_now"] == _S05_04_NOW
+    assert result["digest"] == _domain_digest("omni.foundation.policy-provenance-proof.v1", proof)
+    assert result["provenance_proof"] == {**proof, "proof_digest": result["digest"]}
+    # The proof types are mutually exclusive: self carries no proof, provenance
+    # always carries the complete proof with its digest.
+    self_result = _run({"operation": "policy_bundle_self_validate", "value": bundle})
+    assert self_result["proof_kind"] == "SELF_ONLY" and self_result["provenance_proof"] is None
+    assert result["proof_kind"] == "PROVENANCE" and result["provenance_proof"]["proof_digest"] == result["digest"]
+
+
+@pytest.mark.usefixtures("frozen_policy_clock")
+def test_s05_04_provenance_validate_rejects_context_relation_and_priority_defects() -> None:
+    body = _s05_04_compile_input()
+    bundle = _s05_04_decoded(_run({"operation": "policy_bundle_compile", "value": body}))
+    operation = "policy_bundle_provenance_validate"
+    context = _s05_04_context(bundle, body)
+
+    def run(**overrides) -> dict:
+        return _run({"operation": operation, "value": {**copy.deepcopy(context), **overrides}})
+
+    assert run(effective_now="2026-11-26T00:00:00.000Z") == _rejected_result(operation, "snapshot_stale")
+    missing_time = copy.deepcopy(context)
+    del missing_time["effective_now"]
+    assert _run({"operation": operation, "value": missing_time}) == _rejected_result(operation)
+    assert run(available_features=["future-unsafe-v1"]) == _rejected_result(operation)
+
+    stale = {"effective_now": "2026-11-26T00:00:00.000Z"}
+    integrity_first = copy.deepcopy(context)
+    integrity_first["bundle"]["composition_digest"] = _S05_04_ZERO
+    integrity_first.update(stale)
+    assert _run({"operation": operation, "value": integrity_first}) == _rejected_result(operation, "integrity_error")
+    scope_first = copy.deepcopy(context)
+    scope_first["rbac_inputs"][2]["role_definitions"][0]["scope"] = {
+        "caller_id": "portal",
+        "scope_key": "caller:other:portal",
+        "scope_type": "CALLER",
+        "tenant_id": "other",
+    }
+    scope_first["rbac_inputs"][2]["role_bindings"][0]["scope"] = scope_first["rbac_inputs"][2]["role_definitions"][0]["scope"]
+    scope_first.update(stale)
+    assert _run({"operation": operation, "value": scope_first}) == _rejected_result(operation, "integrity_error")
+    invalid_first = copy.deepcopy(context)
+    invalid_first["bundle"]["composition_digest"] = _S05_04_ZERO
+    invalid_first["available_features"] = ["future-unsafe-v1"]
+    invalid_first.update(stale)
+    assert _run({"operation": operation, "value": invalid_first}) == _rejected_result(operation)
+
+    fragment_mismatch = copy.deepcopy(context)
+    fragment_mismatch["fragments"][0]["rules"][0]["effect"] = "DENY"
+    assert _run({"operation": operation, "value": fragment_mismatch}) == _rejected_result(operation, "integrity_error")
+    action_mismatch = copy.deepcopy(context)
+    action_mismatch["bundle"]["effective_actions"] = []
+    assert _run({"operation": operation, "value": action_mismatch}) == _rejected_result(operation, "integrity_error")
+    assert run(manifest_actions={**body["manifest_actions"], "urn:omni:action:acme.report:extra": _S05_04_ZERO}) == _rejected_result(
+        operation, "integrity_error"
+    )
+    assert run(manifest_actions={_S05_04_ACTION: _S05_04_ZERO}) == _rejected_result(operation, "integrity_error")
+    assert run(resource_attribute_type_map={"unused": "STRING"}) == _rejected_result(operation, "integrity_error")
+    assert run(resource_attribute_types=[]) == _rejected_result(operation)
+    assert run(input_windows=[{"max_stale_ms": 1000, "not_before": "2026-11-26T00:00:00.000Z", "valid_until": "2026-11-27T00:00:00.000Z"}]) == _rejected_result(
+        operation, "integrity_error"
+    )
+    assert run(input_windows=[]) == _rejected_result(operation)
+    swapped_dependency = copy.deepcopy(context)
+    swapped_dependency["rbac_inputs"][0], swapped_dependency["rbac_inputs"][1] = (
+        swapped_dependency["rbac_inputs"][1],
+        swapped_dependency["rbac_inputs"][0],
+    )
+    assert _run({"operation": operation, "value": swapped_dependency}) == _rejected_result(operation, "integrity_error")
+
+
+@pytest.mark.usefixtures("frozen_policy_clock")
+def test_s05_04_provenance_validate_recomputes_rule_sources() -> None:
+    operation = "policy_bundle_provenance_validate"
+
+    def provenance(rule: dict, **overrides) -> dict:
+        bundle, body, fragment = _s05_04_direct_bundle([rule])
+        context = _s05_04_context(bundle, body, [fragment])
+        return _run({"operation": operation, "value": {**context, **overrides}})
+
+    assert provenance(_s05_04_direct_rule(_S05_04_GLOBAL))["accepted"] is True
+    zeroed = _s05_04_direct_rule(_S05_04_GLOBAL)
+    zeroed["source_digest"] = _S05_04_ZERO
+    assert provenance(zeroed) == _rejected_result(operation, "integrity_error")
+    revised = _s05_04_direct_rule(_S05_04_GLOBAL)
+    revised["source_revision"] = "2"
+    assert provenance(revised) == _rejected_result(operation)
+    foreign_fields = _s05_04_direct_rule(_S05_04_GLOBAL, source_role_binding_id="bind-read")
+    assert provenance(foreign_fields) == _rejected_result(operation)
+
+    approval = _s05_04_direct_rule(
+        _S05_04_GLOBAL,
+        effect="APPROVAL_REQUIRED",
+        approval_template_id="tpl-approval",
+        approval_template_revision="1",
+        required_features=["approval-grant-v1"],
+    )
+    assert provenance(approval, available_features=[]) == _rejected_result(operation)
+    accepted = provenance(approval, available_features=["approval-grant-v1"])
+    assert accepted["accepted"] is True
+    assert accepted["provenance_proof"]["available_features"] == ["approval-grant-v1"]
+
+    # ROLE_BINDING rules produced by the S05-03 compiler are verified against
+    # the rbac inputs: the frozen compile vector carries three of them.
+    body = _s05_04_compile_input()
+    compiled = _run({"operation": "policy_bundle_compile", "value": body})
+    bundle = _s05_04_decoded(compiled)
+    context = _s05_04_context(bundle, body)
+    assert _run({"operation": operation, "value": context})["accepted"] is True
+
+    def tampered_rule_id(fragments: list[dict]) -> None:
+        fragments[2]["rules"][0]["rule_id"] = "rb-" + "0" * 64
+
+    tampered_body = _s05_04_compile_input(tampered_rule_id)
+    tampered_bundle = _s05_04_decoded(_run({"operation": "policy_bundle_compile", "value": tampered_body}))
+    assert _run({"operation": operation, "value": _s05_04_context(tampered_bundle, tampered_body)}) == _rejected_result(
+        operation, "integrity_error"
+    )
+
+    def zeroed_source(fragments: list[dict]) -> None:
+        fragments[1]["rules"][0]["source_digest"] = _S05_04_ZERO
+
+    zeroed_body = _s05_04_compile_input(zeroed_source)
+    zeroed_bundle = _s05_04_decoded(_run({"operation": "policy_bundle_compile", "value": zeroed_body}))
+    assert _run({"operation": operation, "value": _s05_04_context(zeroed_bundle, zeroed_body)}) == _rejected_result(
+        operation, "integrity_error"
+    )
+
+
+@pytest.mark.usefixtures("frozen_policy_clock")
+def test_s05_04_removed_alias_and_future_operations_are_not_routable() -> None:
+    bundle, _, _ = _s05_04_direct_bundle([_s05_04_direct_rule(_S05_04_GLOBAL)])
+    alias = {"operation": "policy_bundle_validate", "value": bundle}
+    assert foundation_contract.execute_policy_operation(_raw_request(alias)) == UNKNOWN_RESULT
+    assert foundation_contract.execute_policy_operation(b'{"operation":"policy_bundle_validate"}') == UNKNOWN_RESULT
+    for operation in ("policy_decision", "policy_head_validate", "authorization_data_scope_validate", "delegation_constraints_validate"):
+        result = foundation_contract.execute_policy_operation(_raw_request({"operation": operation, "value": {}}))
+        assert result == _rejected_result(operation)
+        assert result["proof_kind"] is None and result["digest"] is None
+    assert foundation_contract.execute_policy_operation(b'{"operation":"policy_bundle_self_validate"}') == _rejected_result(
+        "policy_bundle_self_validate"
+    )
+
+
+
+@pytest.fixture
+def frozen_policy_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep S05-04 semantic paths off the host clock (review F-02).
+
+    Accepted and rejected S05-04 cases assert semantics, not timing; the
+    aggregate deadline is exercised only by the controlled-clock tests that
+    install their own ticking clock on top of this fixture.
+    """
+
+    monkeypatch.setattr(policy_module, "_TEST_CLOCK", lambda: 0.0)
+
+def _s05_04_bodies() -> dict[str, dict]:
+    bundle, body, fragment = _s05_04_direct_bundle([_s05_04_direct_rule(_S05_04_GLOBAL)])
+    provenance_body = _s05_04_compile_input()
+    provenance_bundle = _s05_04_decoded(_run({"operation": "policy_bundle_compile", "value": provenance_body}))
+    return {
+        "policy_fragment_digest": {"operation": "policy_fragment_digest", "value": fragment},
+        "policy_bundle_self_validate": {"operation": "policy_bundle_self_validate", "value": bundle},
+        "policy_bundle_compile": {"operation": "policy_bundle_compile", "value": body},
+        "policy_bundle_provenance_validate": {
+            "operation": "policy_bundle_provenance_validate",
+            "value": _s05_04_context(provenance_bundle, provenance_body),
+        },
+    }
+
+
+@pytest.mark.usefixtures("frozen_policy_clock")
+def test_s05_04_runtime_fault_is_internal_only_after_schema_and_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    bodies = _s05_04_bodies()
+    for operation, body in bodies.items():
+        assert _run(body)["accepted"] is True, operation
+    monkeypatch.setattr(policy_module, "_TEST_RUNTIME_FAULT", "s05-04 oracle fault")
+    for operation, body in bodies.items():
+        assert _run(body) == _rejected_result(operation, "internal"), operation
+    # Schema and aggregate budget failures keep their own outcome.
+    assert _run({"operation": "policy_bundle_compile", "value": {}}) == _rejected_result("policy_bundle_compile")
+    limit = _json(GENERATED / "catalog.json")["policy_budget_profiles"]["S05_OPERATION_BUDGET_V1"]["limits"]["request_bytes"]
+    oversized = _raw_request(bodies["policy_bundle_compile"]) + b" " * (limit + 1)
+    assert foundation_contract.execute_policy_operation(oversized) == _rejected_result("policy_bundle_compile")
+
+
+@pytest.mark.parametrize(
+    ("ticks", "later", "accepted"),
+    [
+        ((0.0, 0.050), 0.050, True),
+        ((0.0, 0.051), 0.051, False),
+        ((0.0, 0.0), 0.050, True),
+        ((0.0, 0.0), 0.051, False),
+    ],
+)
+def test_s05_04_aggregate_deadline_accepts_fifty_ms_and_rejects_fifty_one(
+    monkeypatch: pytest.MonkeyPatch, ticks: tuple[float, float], later: float, accepted: bool
+) -> None:
+    # The first tick starts the request, the second is the aggregate budget
+    # gate, and every later tick is constant so local deadlines measure 0 ms
+    # and only the budget gate or the final finish() check can exceed 50 ms.
+    bodies = _s05_04_bodies()
+    for operation, body in bodies.items():
+        values = iter(ticks)
+        monkeypatch.setattr(policy_module, "_TEST_CLOCK", lambda values=values: next(values, later))
+        result = foundation_contract.execute_policy_operation(_raw_request(body))
+        if accepted:
+            assert result["accepted"] is True, operation
+        else:
+            assert result == _rejected_result(operation), operation
+
+
+def test_s05_04_work_units_follow_the_frozen_formula() -> None:
+    def nodes(value) -> int:
+        if isinstance(value, dict):
+            return 1 + sum(nodes(item) for item in value.values())
+        if isinstance(value, list):
+            return 1 + sum(nodes(item) for item in value)
+        return 1
+
+    def condition_nodes(conditions) -> int:
+        if not isinstance(conditions, dict):
+            return 0
+        return (1 if "op" in conditions else 0) + sum(
+            condition_nodes(item) for item in conditions.get("args", [])
+        )
+
+    def measured(request: dict, fragments: list[dict], *, dependencies: int, manifest_actions: int, rbac_inputs: list[dict]) -> int:
+        rules = [rule for fragment in fragments for rule in fragment["rules"]]
+        actions = [action for fragment in fragments for action in fragment["effective_actions"]]
+        permissions = sum(len(role["permissions"]) for item in rbac_inputs for role in item["role_definitions"])
+        bindings = sum(len(item["role_bindings"]) for item in rbac_inputs)
+        return (
+            nodes(request)
+            + sum(condition_nodes(rule["conditions"]) for rule in rules if rule["conditions"] is not None)
+            + 2 * len(rules)
+            + 2 * len(actions)
+            + dependencies
+            + sum(len(rule["actions"]) for rule in rules)
+            + manifest_actions
+            + permissions
+            + bindings * permissions
+        )
+
+    bodies = _s05_04_bodies()
+    compile_body = bodies["policy_bundle_compile"]
+    compile_input = compile_body["value"]
+    assert policy_module._work_units("policy_bundle_compile", compile_body) == measured(
+        compile_body,
+        compile_input["fragments"],
+        dependencies=len(compile_input["policy_dependencies"]),
+        manifest_actions=len(compile_input["manifest_actions"]),
+        rbac_inputs=compile_input["rbac_inputs"],
+    )
+    self_body = bodies["policy_bundle_self_validate"]
+    bundle = self_body["value"]
+    assert policy_module._work_units("policy_bundle_self_validate", self_body) == measured(
+        self_body, [bundle], dependencies=len(bundle["policy_dependencies"]), manifest_actions=0, rbac_inputs=[]
+    )
+    provenance_body = bodies["policy_bundle_provenance_validate"]
+    context = provenance_body["value"]
+    assert policy_module._work_units("policy_bundle_provenance_validate", provenance_body) == measured(
+        provenance_body,
+        context["fragments"],
+        dependencies=len(context["bundle"]["policy_dependencies"]),
+        manifest_actions=len(context["manifest_actions"]),
+        rbac_inputs=context["rbac_inputs"],
+    )
+    fragment_body = bodies["policy_fragment_digest"]
+    fragment = fragment_body["value"]
+    # Every rule action is one relation edge for the bare fragment operation,
+    # exactly as it is for compile, self and provenance validation.
+    assert policy_module._relation_edges("policy_fragment_digest", fragment_body) == sum(
+        len(rule["actions"]) for rule in fragment["rules"]
+    )
+    assert policy_module._work_units("policy_fragment_digest", fragment_body) == measured(
+        fragment_body, [fragment], dependencies=0, manifest_actions=0, rbac_inputs=[]
+    )
+
+
+def test_s05_04_fragment_work_units_count_every_rule_action() -> None:
+    """Regression for review F-01: the Contract fragment branch drifted to zero edges."""
+
+    fragment_body = copy.deepcopy(_s05_04_bodies()["policy_fragment_digest"])
+    fragment = fragment_body["value"]
+    extra_actions = [
+        "urn:omni:action:acme.report:export",
+        "urn:omni:action:acme.report:archive",
+    ]
+    widened = copy.deepcopy(fragment_body)
+    widened["value"]["rules"][0]["actions"].extend(extra_actions)
+    # Each action is one JSON node plus one relation edge; counting only the
+    # JSON nodes (the drifted behaviour) would yield len(extra_actions).
+    assert (
+        policy_module._work_units("policy_fragment_digest", widened)
+        - policy_module._work_units("policy_fragment_digest", fragment_body)
+        == 2 * len(extra_actions)
+    )
+    assert policy_module._relation_edges("policy_fragment_digest", widened) == len(
+        fragment["rules"][0]["actions"]
+    ) + len(extra_actions)
+

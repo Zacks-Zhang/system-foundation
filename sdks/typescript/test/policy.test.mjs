@@ -26,7 +26,7 @@ const effects = [
   "success_audit",
   "external_send",
 ];
-const STAGE = "S05-03";
+const STAGE = "S05-04";
 const stageOperations = generatedCatalog.policy_operation_registry.stage_allowlists[STAGE];
 const policyVectors = JSON.parse(readFileSync(new URL("../../../contract/generated/vectors/policy.json", import.meta.url), "utf8"));
 
@@ -137,12 +137,12 @@ function assertRejected(result, operation, errorCode) {
   assert.equal(validateResult(result), true, JSON.stringify(validateResult.errors));
 }
 
-test("public request and result schemas cover an exact ten-operation stage allowlist", () => {
+test("public request and result schemas cover an exact fourteen-operation stage allowlist", () => {
   const fromInventory = generatedCatalog.policy_operation_inventory
-    .filter((entry) => ["S05-02", STAGE].includes(entry.implemented_in_stage))
+    .filter((entry) => ["S05-02", "S05-03", STAGE].includes(entry.implemented_in_stage))
     .map((entry) => entry.operation)
     .sort();
-  assert.equal(stageOperations.length, 10);
+  assert.equal(stageOperations.length, 14);
   assert.deepEqual(stageOperations, fromInventory);
   assert.deepEqual(
     generatedCatalog.policy_operation_registry.stage_allowlists["S05-02"].every((operation) => stageOperations.includes(operation)),
@@ -191,6 +191,10 @@ test("package root exposes the raw-byte dispatcher but no operation helpers", ()
     "policyCompositionDigest",
     "policyRbacInputsDigest",
     "policyRbacCompile",
+    "policyFragmentDigest",
+    "policyBundleCompile",
+    "policyBundleSelfValidate",
+    "policyBundleProvenanceValidate",
   ]) assert.equal(Object.hasOwn(packageRoot, forbidden), false, forbidden);
   assert.throws(() => executePolicyOperation({"not": "bytes"}), TypeError);
 });
@@ -339,7 +343,10 @@ test("hook_expression_validate accepts the closed boolean true form", (context) 
   );
 });
 
-test("data_scope_validate covers exact type maps and canonical STRING_SET ordering", () => {
+test("data_scope_validate covers exact type maps and canonical STRING_SET ordering", (context) => {
+  // Hold the monotonic clock still: this test asserts semantics only, and the
+  // 10 ms local DataScope deadline has its own controlled-clock tests.
+  context.mock.method(performance, "now", () => 0);
   const tenant = dataScopeValidate();
   assert.equal(validateRequest(tenant), true);
   const accepted = execute(tenant);
@@ -1523,4 +1530,887 @@ test("S05-03 aggregate budget rejects request_bytes above the limit and a 51 ms 
   clock = 0;
   context.mock.method(performance, "now", () => (clock++ < 2 ? 0 : 50));
   assert.equal(execute(compositionRequest()).accepted, true);
+});
+
+// ---- S05-04: fragment, bundle and typed validation proof ----
+
+const ACTION_READ = "urn:omni:action:acme.report:read";
+const RESOURCE_REPORT = "urn:omni:resource:acme.report:report";
+const MANIFEST_DIGEST = `sha256:${"2".repeat(64)}`;
+const FRAGMENT_DOMAIN = "omni.foundation.policy-fragment.v1";
+const BUNDLE_DOMAIN = "omni.foundation.policy-bundle.v1";
+const COMPOSITION_DOMAIN = "omni.foundation.policy-composition.v1";
+const MANIFEST_SET_DOMAIN = "omni.foundation.manifest-set.v1";
+const RBAC_INPUT_DOMAIN = "omni.foundation.rbac-input.v1";
+const RBAC_INPUTS_DOMAIN = "omni.foundation.policy-rbac-inputs.v1";
+const SOURCE_DOMAIN = "omni.foundation.policy-source.v1";
+const RULE_ID_DOMAIN = "omni.foundation.rbac-rule-id.v1";
+const PROOF_DOMAIN = "omni.foundation.policy-provenance-proof.v1";
+const DESCRIPTOR_DOMAIN = "omni.foundation.effective-action-descriptor.v1";
+const INPUT_WINDOWS = [
+  { not_before: "2026-11-25T00:00:00.000Z", valid_until: "2026-11-26T00:00:00.000Z", max_stale_ms: 1000 },
+  { not_before: "2026-11-24T00:00:00.000Z", valid_until: "2026-11-27T00:00:00.000Z", max_stale_ms: 3000 },
+];
+const EFFECTIVE_NOW = "2026-11-25T12:00:00.000Z";
+
+function hex(value) {
+  return Buffer.from(canonicalize(value)).toString("hex");
+}
+
+function canonicalSort(items) {
+  return [...items].sort((left, right) => Buffer.compare(Buffer.from(canonicalize(left)), Buffer.from(canonicalize(right))));
+}
+
+function sealDescriptor(descriptor) {
+  const body = Object.fromEntries(Object.entries(descriptor).filter(([key]) => key !== "action_descriptor_digest"));
+  return { ...structuredClone(descriptor), action_descriptor_digest: domainDigest(DESCRIPTOR_DOMAIN, body) };
+}
+
+// S05-03 policy_source_digest digests the normalized DIRECT rule, so an omitted
+// module_ids is sealed as the explicit empty list.
+function sealDirectRule(rule) {
+  return {
+    ...structuredClone(rule),
+    source_digest: domainDigest(SOURCE_DOMAIN, {
+      direct_rule: { ...rule, module_ids: rule.module_ids ?? [], source_digest: null },
+      scope: rule.source_scope,
+    }),
+  };
+}
+
+// An S05-04 DIRECT rule without conditions, DataScope or approval derives an
+// empty required_features set; module_ids is deliberately omitted so every
+// accepted canonical form proves the explicit [] normalization.
+function fragmentRule(overrides = {}) {
+  return sealDirectRule(directRule({
+    rule_id: "direct-global",
+    actions: [ACTION_READ],
+    resource_types: [RESOURCE_REPORT],
+    conditions: null,
+    data_scope: null,
+    field_projection: null,
+    required_features: [],
+    ...overrides,
+  }));
+}
+
+const descriptor = (overrides = {}) => sealDescriptor({ ...structuredClone(policyVectors.values.ea), ...overrides });
+const criticalDescriptor = (overrides = {}) => sealDescriptor({ ...structuredClone(policyVectors.values.ea_crit), ...overrides });
+const fragment = (scope, rules, effectiveActions = []) => ({ scope, policy_revision: "1", rules, effective_actions: effectiveActions });
+const rbacInput = (scope) => ({ scope, role_definitions: [roleDefinition({ scope })], role_bindings: [roleBinding({ scope })] });
+const fragmentRequest = (value) => ({ operation: "policy_fragment_digest", value });
+
+function fragmentDigestOf(value) {
+  const result = execute(fragmentRequest(value));
+  assert.equal(result.accepted, true, JSON.stringify(result));
+  return result.digest;
+}
+
+function dependency(scope, fragmentValue, input) {
+  return {
+    scope,
+    revision: "1",
+    digest: fragmentDigestOf(fragmentValue),
+    rbac_input_digest: domainDigest(RBAC_INPUT_DOMAIN, { role_bindings: input.role_bindings, role_definitions: input.role_definitions }),
+  };
+}
+
+// The CALLER rule follows the S05-03 ROLE_BINDING formulas with catalog-closed
+// features, so the same fixture serves compile and provenance validation.
+function rbacRule(binding, role, permissionValue) {
+  const scope = binding.scope;
+  const identity = {
+    scope_key: scope.scope_key,
+    role_binding_id: binding.role_binding_id,
+    role_binding_revision: binding.role_binding_revision,
+    role_id: binding.role_id,
+    role_definition_revision: binding.role_definition_revision,
+    permission_id: permissionValue.permission_id,
+  };
+  return {
+    actions: permissionValue.actions,
+    approval_template_id: null,
+    approval_template_revision: null,
+    conditions: permissionValue.conditions,
+    data_scope: permissionValue.data_scope,
+    effect: "ALLOW",
+    expires_at: null,
+    field_projection: permissionValue.field_projection,
+    module_ids: [],
+    not_before: null,
+    principal_selector: structuredClone(binding.principal_selector),
+    required_features: [],
+    resource_types: permissionValue.resource_types,
+    rule_id: `rb-${domainDigest(RULE_ID_DOMAIN, identity).slice("sha256:".length)}`,
+    rule_origin: "ROLE_BINDING",
+    rule_revision: binding.role_binding_revision,
+    source_digest: domainDigest(SOURCE_DOMAIN, { permission: permissionValue, role_binding: binding, role_definition: role, scope }),
+    source_permission_id: permissionValue.permission_id,
+    source_revision: binding.role_binding_revision,
+    source_role_binding_id: binding.role_binding_id,
+    source_role_binding_revision: binding.role_binding_revision,
+    source_role_definition_revision: role.role_revision,
+    source_scope: scope,
+  };
+}
+
+function compileFixture() {
+  const scopes = [globalScope(), tenantScopeValue(), callerScope()];
+  const inputs = scopes.map((scope) => rbacInput(scope));
+  const rules = scopes.map((scope, index) => fragmentRule({ rule_id: `direct-${index}`, source_scope: scope }));
+  rules[2] = rbacRule(inputs[2].role_bindings[0], inputs[2].role_definitions[0], permission());
+  // GLOBAL and CALLER describe the same action with the same approval binding;
+  // the merge promotes the CALLER category and keeps the GLOBAL staleness.
+  const descriptors = [[criticalDescriptor({ declared_category: "LOCAL_WRITE", effective_category: "LOCAL_WRITE", effective_max_stale_ms: 1000 })], [], [criticalDescriptor({ effective_max_stale_ms: 5000 })]];
+  const fragments = scopes.map((scope, index) => fragment(scope, [rules[index]], descriptors[index]));
+  const dependencies = scopes.map((scope, index) => dependency(scope, fragments[index], inputs[index]));
+  return {
+    operation: "policy_bundle_compile",
+    value: {
+      schema: "omni.foundation.policy-compile-input.v1",
+      contract_version: "1.0",
+      bundle_id: "bundle-s05",
+      scope: callerScope(),
+      policy_revision: "1",
+      created_at: "2026-11-25T00:00:00.000Z",
+      not_before: "2026-11-25T00:00:00.000Z",
+      valid_until: "2026-11-26T00:00:00.000Z",
+      max_stale_ms: 1000,
+      rbac_compiler_owner: "foundation",
+      rbac_compiler_version: "rbac-to-policy.v1",
+      rbac_compiler_revision: "1",
+      fragments,
+      policy_dependencies: dependencies,
+      rbac_inputs: inputs,
+      input_windows: structuredClone(INPUT_WINDOWS),
+      manifest_actions: { [ACTION_READ]: MANIFEST_DIGEST },
+      resource_attribute_types: [RESOURCE_REPORT],
+      resource_attribute_type_map: {},
+      content_signatures: ["A.B.C"],
+      effective_now: EFFECTIVE_NOW,
+    },
+  };
+}
+
+// Independent expected bundle: the merge promotes the CALLER critical descriptor
+// (highest category) with the GLOBAL staleness (minimum), and every rule gains
+// module_ids: [] before any digest.
+function expectedBundle(fixture) {
+  const { value } = fixture;
+  const scope = value.scope;
+  const merged = sealDescriptor({ ...criticalDescriptor(), effective_max_stale_ms: 1000 });
+  const rules = canonicalSort(value.fragments.flatMap((item) => item.rules.map((rule) => ({ ...rule, module_ids: [] }))));
+  const bundle = {
+    schema: "omni.foundation.policy-bundle.v1",
+    contract_version: "1.0",
+    bundle_id: value.bundle_id,
+    scope,
+    policy_revision: value.policy_revision,
+    created_at: value.created_at,
+    not_before: value.not_before,
+    valid_until: value.valid_until,
+    max_stale_ms: value.max_stale_ms,
+    default_effect: "DENY",
+    rbac_compiler_owner: value.rbac_compiler_owner,
+    rbac_compiler_version: value.rbac_compiler_version,
+    rbac_compiler_revision: value.rbac_compiler_revision,
+    rbac_input_digest: domainDigest(RBAC_INPUTS_DOMAIN, value.rbac_inputs.map((input) => ({
+      role_bindings: canonicalSort(input.role_bindings),
+      role_definitions: canonicalSort(input.role_definitions),
+      scope: input.scope,
+    }))),
+    policy_dependencies: value.policy_dependencies,
+    composition_digest: domainDigest(COMPOSITION_DOMAIN, {
+      policy_dependencies: value.policy_dependencies,
+      rbac_compiler_owner: value.rbac_compiler_owner,
+      rbac_compiler_revision: value.rbac_compiler_revision,
+      rbac_compiler_version: value.rbac_compiler_version,
+      scope,
+    }),
+    rules,
+    effective_actions: [merged],
+    required_features: ["approval-grant-v1"],
+    manifest_set_digest: domainDigest(MANIFEST_SET_DOMAIN, [{ manifest_digest: MANIFEST_DIGEST, action: ACTION_READ }]),
+    content_signatures: value.content_signatures,
+  };
+  // The content digest preimage excludes content_signatures.
+  const { content_signatures, ...contentBody } = bundle;
+  return { ...bundle, content_digest: domainDigest(BUNDLE_DOMAIN, contentBody) };
+}
+
+function provenanceFixture(fixture, bundle, overrides = {}) {
+  const { value } = fixture;
+  return {
+    operation: "policy_bundle_provenance_validate",
+    value: {
+      schema: "omni.foundation.policy-bundle-validation-context.v1",
+      contract_version: "1.0",
+      available_features: ["approval-grant-v1"],
+      bundle: structuredClone(bundle),
+      fragments: structuredClone(value.fragments),
+      rbac_inputs: structuredClone(value.rbac_inputs),
+      input_windows: structuredClone(INPUT_WINDOWS),
+      manifest_actions: { [ACTION_READ]: MANIFEST_DIGEST },
+      resource_attribute_types: [RESOURCE_REPORT],
+      resource_attribute_type_map: {},
+      effective_now: EFFECTIVE_NOW,
+      ...overrides,
+    },
+  };
+}
+
+test("S05-04 policy_fragment_digest accepts catalog-closed fragments with an exact independent digest", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const rule = fragmentRule();
+  const withScope = fragmentRule({
+    rule_id: "direct-owner",
+    data_scope: ownerScope(),
+    required_features: ["resource-attributes-v1"],
+  });
+  const value = fragment(callerScope(), [withScope, rule], [descriptor()]);
+  assert.equal(validateRequest(fragmentRequest(value)), true);
+  const expected = {
+    scope: callerScope(),
+    policy_revision: "1",
+    rules: canonicalSort([{ ...rule, module_ids: [] }, { ...withScope, module_ids: [] }]),
+    effective_actions: [descriptor()],
+  };
+  const result = execute(fragmentRequest(value));
+  assert.equal(result.accepted, true, JSON.stringify(result));
+  assert.equal(result.operation, "policy_fragment_digest");
+  assert.equal(result.error_code, null);
+  assert.equal(result.proof_kind, null);
+  assert.equal(result.provenance_proof, null);
+  assert.equal(result.canonical_hex, hex(expected));
+  assert.equal(result.digest, domainDigest(FRAGMENT_DOMAIN, expected));
+  assert.equal(result.digest, `sha256:${sha256Hex(Buffer.concat([Buffer.from(`${FRAGMENT_DOMAIN}\u0000`), Buffer.from(canonicalize(expected))]))}`);
+  assert.equal(validateResult(result), true);
+  // Without a request type map the DataScope scope_digest is not verified; the
+  // attribute stays UNBOUND and only catalog membership and closure apply.
+  const unverifiedScope = fragment(callerScope(), [{ ...withScope, data_scope: { ...ownerScope(), scope_digest: `sha256:${"0".repeat(64)}` } }]);
+  assert.equal(execute(fragmentRequest(unverifiedScope)).accepted, true);
+  const unsortedOwner = fragment(callerScope(), [{ ...withScope, data_scope: { ...ownerScope(), required_features: [] } }]);
+  assertRejected(execute(fragmentRequest(unsortedOwner)), "policy_fragment_digest", "integrity_error");
+});
+
+test("S05-04 policy_fragment_digest rejects duplicate and conflicting identities before rule closure", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const rule = fragmentRule();
+  const duplicate = fragment(callerScope(), [rule, structuredClone(rule)]);
+  assert.equal(validateRequest(fragmentRequest(duplicate)), true);
+  assertRejected(execute(fragmentRequest(duplicate)), "policy_fragment_digest", "invalid_request");
+  const conflicting = fragment(callerScope(), [rule, fragmentRule({ effect: "DENY" })]);
+  assertRejected(execute(fragmentRequest(conflicting)), "policy_fragment_digest", "invalid_request");
+  // A duplicate identity stays invalid_request even when a body also fails closure.
+  const unsoundDuplicate = fragment(callerScope(), [rule, { ...structuredClone(rule), required_features: ["approval-grant-v1"] }]);
+  assertRejected(execute(fragmentRequest(unsoundDuplicate)), "policy_fragment_digest", "invalid_request");
+  // An unknown rule feature is invalid_request; a catalog feature that the rule
+  // semantics do not derive is integrity_error.
+  assertRejected(
+    execute(fragmentRequest(fragment(callerScope(), [fragmentRule({ required_features: ["policy-rbac-v1"] })]))),
+    "policy_fragment_digest",
+    "invalid_request",
+  );
+  assertRejected(
+    execute(fragmentRequest(fragment(callerScope(), [fragmentRule({ required_features: ["approval-grant-v1"] })]))),
+    "policy_fragment_digest",
+    "integrity_error",
+  );
+  const duplicateDescriptor = fragment(callerScope(), [rule], [descriptor(), descriptor()]);
+  assertRejected(execute(fragmentRequest(duplicateDescriptor)), "policy_fragment_digest", "invalid_request");
+  // Duplicate action identities outrank descriptor digest drift (S05-03 precedent).
+  const unsoundActionDuplicate = descriptor();
+  unsoundActionDuplicate.action_descriptor_digest = `sha256:${"f".repeat(64)}`;
+  assertRejected(execute(fragmentRequest(fragment(callerScope(), [rule], [unsoundActionDuplicate, structuredClone(unsoundActionDuplicate)]))), "policy_fragment_digest", "invalid_request");
+  const tampered = descriptor();
+  tampered.action_descriptor_digest = `sha256:${"f".repeat(64)}`;
+  assertRejected(execute(fragmentRequest(fragment(callerScope(), [rule], [tampered]))), "policy_fragment_digest", "integrity_error");
+  const sourceKeyDrift = fragment(callerScope(), [fragmentRule({ source_scope: { ...callerScope(), scope_key: "caller:acme:other" } })]);
+  assertRejected(execute(fragmentRequest(sourceKeyDrift)), "policy_fragment_digest", "invalid_request");
+  assertRejected(
+    execute(fragmentRequest(fragment({ ...callerScope(), scope_key: "caller:acme:other" }, [rule]))),
+    "policy_fragment_digest",
+    "invalid_request",
+  );
+});
+
+test("S05-04 policy_bundle_compile returns the exact merged bundle digest and validates the input window", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const fixture = compileFixture();
+  assert.equal(validateRequest(fixture), true, JSON.stringify(validateRequest.errors));
+  const expected = expectedBundle(fixture);
+  const result = execute(fixture);
+  assert.equal(result.accepted, true, JSON.stringify(result));
+  assert.equal(result.operation, "policy_bundle_compile");
+  assert.equal(result.proof_kind, null);
+  assert.equal(result.provenance_proof, null);
+  assert.equal(result.canonical_hex, hex(expected));
+  assert.equal(result.digest, expected.content_digest);
+  assert.equal(JSON.parse(Buffer.from(result.canonical_hex, "hex")).content_digest, expected.content_digest);
+  assert.equal(JSON.parse(Buffer.from(result.canonical_hex, "hex")).rules[2].module_ids.length, 0);
+  assert.equal(validateResult(result), true);
+  // The compiled bundle is self-contained: its own bytes pass self validation.
+  const self = execute({ operation: "policy_bundle_self_validate", value: JSON.parse(Buffer.from(result.canonical_hex, "hex")) });
+  assert.equal(self.accepted, true, JSON.stringify(self));
+  assert.equal(self.proof_kind, "SELF_ONLY");
+  assert.equal(self.canonical_hex, result.canonical_hex);
+  assert.equal(self.digest, result.digest);
+
+  const windowDrift = compileFixture();
+  windowDrift.value.valid_until = "2026-11-27T00:00:00.000Z";
+  assertRejected(execute(windowDrift), "policy_bundle_compile", "invalid_request");
+  const staleWindow = compileFixture();
+  staleWindow.value.input_windows = [{ not_before: "2026-11-25T00:00:00.000Z", valid_until: "2026-11-25T00:00:00.000Z", max_stale_ms: 1000 }];
+  assertRejected(execute(staleWindow), "policy_bundle_compile", "invalid_request");
+  const staleMax = compileFixture();
+  staleMax.value.max_stale_ms = 1001;
+  assertRejected(execute(staleMax), "policy_bundle_compile", "invalid_request");
+});
+
+test("S05-04 policy_bundle_compile rejects dependency, RBAC and cross-scope integrity drift", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const at = (path, mutate) => {
+    const fixture = compileFixture();
+    let target = fixture.value;
+    for (const key of path.slice(0, -1)) target = target[key];
+    mutate(target, path.at(-1));
+    return fixture;
+  };
+  assertRejected(execute(at(["policy_dependencies", 2, "digest"], (target, key) => { target[key] = `sha256:${"0".repeat(64)}`; })), "policy_bundle_compile", "integrity_error");
+  assertRejected(execute(at(["policy_dependencies", 1, "rbac_input_digest"], (target, key) => { target[key] = `sha256:${"0".repeat(64)}`; })), "policy_bundle_compile", "integrity_error");
+  assertRejected(execute(at(["policy_dependencies", 0, "revision"], (target, key) => { target[key] = "2"; })), "policy_bundle_compile", "integrity_error");
+  // A cross-scope RoleDefinition is an integrity error that outranks a stale effective_now.
+  const crossScope = at(["rbac_inputs", 1, "role_definitions", 0, "scope"], (target, key) => { target[key] = { ...callerScope(), scope_key: "caller:other:portal", caller_id: "other" }; });
+  crossScope.value.effective_now = "2026-12-01T00:00:00.000Z";
+  assertRejected(execute(crossScope), "policy_bundle_compile", "integrity_error");
+  assertRejected(execute(at(["rbac_inputs", 1, "role_definitions", 0, "scope"], (target, key) => { target[key] = globalScope(); })), "policy_bundle_compile", "integrity_error");
+  assertRejected(execute(at(["rbac_inputs", 2, "role_bindings", 0, "role_definition_revision"], (target, key) => { target[key] = "2"; })), "policy_bundle_compile", "invalid_request");
+  // The target scope must carry every dependency layer below it, strictly ordered.
+  const missingLayer = compileFixture();
+  missingLayer.value.policy_dependencies = missingLayer.value.policy_dependencies.slice(1);
+  missingLayer.value.fragments = missingLayer.value.fragments.slice(1);
+  missingLayer.value.rbac_inputs = missingLayer.value.rbac_inputs.slice(1);
+  assertRejected(execute(missingLayer), "policy_bundle_compile", "integrity_error");
+  const swappedLayers = compileFixture();
+  [swappedLayers.value.policy_dependencies[1], swappedLayers.value.policy_dependencies[2]] = [swappedLayers.value.policy_dependencies[2], swappedLayers.value.policy_dependencies[1]];
+  [swappedLayers.value.fragments[1], swappedLayers.value.fragments[2]] = [swappedLayers.value.fragments[2], swappedLayers.value.fragments[1]];
+  [swappedLayers.value.rbac_inputs[1], swappedLayers.value.rbac_inputs[2]] = [swappedLayers.value.rbac_inputs[2], swappedLayers.value.rbac_inputs[1]];
+  assertRejected(execute(swappedLayers), "policy_bundle_compile", "integrity_error");
+  const scopeKeyDrift = compileFixture();
+  scopeKeyDrift.value.scope = { ...callerScope(), scope_key: "caller:acme:other" };
+  assertRejected(execute(scopeKeyDrift), "policy_bundle_compile", "invalid_request");
+});
+
+test("S05-04 policy_bundle_compile enforces rule identity, source scopes, type maps and manifest mappings", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  // A byte-identical rule in two fragments is a structural duplicate; one
+  // identity with two bodies is an integrity error.
+  const identityClash = compileFixture();
+  identityClash.value.fragments[1].rules = [fragmentRule({ rule_id: "direct-0", source_scope: globalScope() })];
+  identityClash.value.policy_dependencies[1].digest = fragmentDigestOf(identityClash.value.fragments[1]);
+  assertRejected(execute(identityClash), "policy_bundle_compile", "invalid_request");
+  const identityConflict = compileFixture();
+  identityConflict.value.fragments[1].rules = [fragmentRule({ rule_id: "direct-0", source_scope: globalScope(), effect: "DENY" })];
+  identityConflict.value.policy_dependencies[1].digest = fragmentDigestOf(identityConflict.value.fragments[1]);
+  assertRejected(execute(identityConflict), "policy_bundle_compile", "integrity_error");
+  const foreignScope = compileFixture();
+  foreignScope.value.fragments[0].rules = [fragmentRule({ rule_id: "direct-foreign", source_scope: { ...callerScope(), tenant_id: "other", scope_key: "caller:other:portal" } })];
+  foreignScope.value.policy_dependencies[0].digest = fragmentDigestOf(foreignScope.value.fragments[0]);
+  assertRejected(execute(foreignScope), "policy_bundle_compile", "integrity_error");
+  // S05-03 private markers are not catalog features: invalid_request before any digest work.
+  const privateMarker = compileFixture();
+  privateMarker.value.fragments[0].rules = [fragmentRule({ rule_id: "direct-0", source_scope: globalScope(), required_features: ["policy-rbac-v1"] })];
+  privateMarker.value.policy_dependencies[0].digest = `sha256:${"0".repeat(64)}`;
+  privateMarker.value.effective_now = "2026-12-01T00:00:00.000Z";
+  assertRejected(execute(privateMarker), "policy_bundle_compile", "invalid_request");
+  // Missing resource types and attribute names are invalid_request; unused
+  // declarations are integrity_error, and both outrank a stale effective_now.
+  const missingType = compileFixture();
+  missingType.value.resource_attribute_types = ["urn:omni:resource:acme.report:other"];
+  missingType.value.effective_now = "2026-12-01T00:00:00.000Z";
+  assertRejected(execute(missingType), "policy_bundle_compile", "invalid_request");
+  const unknownType = compileFixture();
+  unknownType.value.resource_attribute_types = [RESOURCE_REPORT, "urn:omni:resource:acme.report:other"];
+  unknownType.value.effective_now = "2026-12-01T00:00:00.000Z";
+  assertRejected(execute(unknownType), "policy_bundle_compile", "integrity_error");
+  const unknownName = compileFixture();
+  unknownName.value.resource_attribute_type_map = { owner_id: "STRING" };
+  assertRejected(execute(unknownName), "policy_bundle_compile", "integrity_error");
+  const ownerFragment = compileFixture();
+  ownerFragment.value.fragments[0].rules = [fragmentRule({ rule_id: "direct-0", source_scope: globalScope(), data_scope: ownerScope(), required_features: ["resource-attributes-v1"] })];
+  ownerFragment.value.policy_dependencies[0].digest = fragmentDigestOf(ownerFragment.value.fragments[0]);
+  ownerFragment.value.resource_attribute_type_map = { owner_id: "STRING" };
+  assert.equal(execute(ownerFragment).accepted, true);
+  const missingName = structuredClone(ownerFragment);
+  missingName.value.resource_attribute_type_map = {};
+  assertRejected(execute(missingName), "policy_bundle_compile", "invalid_request");
+  const unverifiedScope = structuredClone(ownerFragment);
+  unverifiedScope.value.fragments[0].rules[0].data_scope = { ...ownerScope(), scope_digest: `sha256:${"0".repeat(64)}` };
+  unverifiedScope.value.policy_dependencies[0].digest = fragmentDigestOf(unverifiedScope.value.fragments[0]);
+  assertRejected(execute(unverifiedScope), "policy_bundle_compile", "integrity_error");
+  // External manifest_actions must equal the merged action mapping exactly.
+  const extraManifest = compileFixture();
+  extraManifest.value.manifest_actions = { ...extraManifest.value.manifest_actions, "urn:omni:action:acme.report:export": MANIFEST_DIGEST };
+  assertRejected(execute(extraManifest), "policy_bundle_compile", "integrity_error");
+  const manifestDrift = compileFixture();
+  manifestDrift.value.manifest_actions = { [ACTION_READ]: `sha256:${"3".repeat(64)}` };
+  assertRejected(execute(manifestDrift), "policy_bundle_compile", "integrity_error");
+  // Conflicting Manifest or approval bindings for one action cannot merge.
+  const conflictingMerge = compileFixture();
+  conflictingMerge.value.fragments[2].effective_actions = [criticalDescriptor({ effective_max_stale_ms: 5000, manifest_digest: `sha256:${"3".repeat(64)}` })];
+  assertRejected(execute(conflictingMerge), "policy_bundle_compile", "integrity_error");
+  // A rule action without a descriptor is an integrity error.
+  const orphanAction = compileFixture();
+  orphanAction.value.fragments[1].rules = [fragmentRule({ rule_id: "direct-1", source_scope: tenantScopeValue(), actions: ["urn:omni:action:acme.report:export"] })];
+  orphanAction.value.policy_dependencies[1].digest = fragmentDigestOf(orphanAction.value.fragments[1]);
+  orphanAction.value.manifest_actions = { ...orphanAction.value.manifest_actions, "urn:omni:action:acme.report:export": MANIFEST_DIGEST };
+  assertRejected(execute(orphanAction), "policy_bundle_compile", "integrity_error");
+});
+
+test("S05-04 policy_bundle_compile time window: stale at the boundary and invalid over stale", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const stale = compileFixture();
+  stale.value.effective_now = "2026-11-26T00:00:00.000Z";
+  assertRejected(execute(stale), "policy_bundle_compile", "snapshot_stale");
+  const notYet = compileFixture();
+  notYet.value.effective_now = "2026-11-24T23:59:59.999Z";
+  assertRejected(execute(notYet), "policy_bundle_compile", "snapshot_stale");
+  const atStart = compileFixture();
+  atStart.value.effective_now = "2026-11-25T00:00:00.000Z";
+  assert.equal(execute(atStart).accepted, true);
+  const missingNow = compileFixture();
+  delete missingNow.value.effective_now;
+  assertRejected(execute(missingNow), "policy_bundle_compile", "invalid_request");
+  const windowOverStale = compileFixture();
+  windowOverStale.value.valid_until = "2026-11-27T00:00:00.000Z";
+  windowOverStale.value.effective_now = "2026-12-01T00:00:00.000Z";
+  assertRejected(execute(windowOverStale), "policy_bundle_compile", "invalid_request");
+  // A rule window outside the bundle is integrity_error and outranks staleness.
+  const ruleWindow = compileFixture();
+  ruleWindow.value.fragments[1].rules = [fragmentRule({ rule_id: "direct-1", source_scope: tenantScopeValue(), expires_at: "2026-11-27T00:00:00.000Z" })];
+  ruleWindow.value.policy_dependencies[1].digest = fragmentDigestOf(ruleWindow.value.fragments[1]);
+  ruleWindow.value.effective_now = "2026-12-01T00:00:00.000Z";
+  assertRejected(execute(ruleWindow), "policy_bundle_compile", "integrity_error");
+});
+
+test("S05-04 policy_bundle_self_validate accepts SELF_ONLY and rejects provenance-only context", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const expected = expectedBundle(compileFixture());
+  // The input omits module_ids; the canonical form and content digest normalize it.
+  const input = structuredClone(expected);
+  for (const rule of input.rules) delete rule.module_ids;
+  const request = { operation: "policy_bundle_self_validate", value: input };
+  assert.equal(validateRequest(request), true, JSON.stringify(validateRequest.errors));
+  const result = execute(request);
+  assert.equal(result.accepted, true, JSON.stringify(result));
+  assert.equal(result.operation, "policy_bundle_self_validate");
+  assert.equal(result.proof_kind, "SELF_ONLY");
+  assert.equal(result.provenance_proof, null);
+  assert.equal(result.digest, expected.content_digest);
+  assert.equal(result.canonical_hex, hex(expected));
+  const canonical = JSON.parse(Buffer.from(result.canonical_hex, "hex"));
+  assert.deepEqual(Object.keys(canonical).sort(), Object.keys(expected).sort());
+  assert.equal(canonical.content_digest, expected.content_digest);
+  assert.deepEqual(canonical.content_signatures, ["A.B.C"]);
+  assert.equal(canonical.rules.every((rule) => Array.isArray(rule.module_ids)), true);
+  assert.equal(validateResult(result), true);
+  const extraContext = { operation: "policy_bundle_self_validate", value: { ...structuredClone(expected), available_features: ["approval-grant-v1"] } };
+  assert.equal(validateRequest(extraContext), false);
+  assertRejected(execute(extraContext), "policy_bundle_self_validate", "invalid_request");
+  const extraEffectiveNow = { operation: "policy_bundle_self_validate", value: { ...structuredClone(expected), effective_now: EFFECTIVE_NOW } };
+  assertRejected(execute(extraEffectiveNow), "policy_bundle_self_validate", "invalid_request");
+});
+
+test("S05-04 policy_bundle_self_validate rejects content, composition, manifest-set and closure drift", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const self = (mutate) => {
+    const value = expectedBundle(compileFixture());
+    mutate(value);
+    return execute({ operation: "policy_bundle_self_validate", value });
+  };
+  const rejectsSelf = (mutate, errorCode) => assertRejected(self(mutate), "policy_bundle_self_validate", errorCode);
+  rejectsSelf((value) => { value.content_digest = `sha256:${"0".repeat(64)}`; }, "integrity_error");
+  rejectsSelf((value) => { value.composition_digest = `sha256:${"0".repeat(64)}`; }, "integrity_error");
+  rejectsSelf((value) => { value.manifest_set_digest = `sha256:${"0".repeat(64)}`; }, "integrity_error");
+  rejectsSelf((value) => { value.rbac_input_digest = `sha256:${"0".repeat(64)}`; }, "integrity_error");
+  rejectsSelf((value) => { value.required_features = []; }, "integrity_error");
+  rejectsSelf((value) => { value.effective_actions[0].effective_category = "LOCAL_READ"; }, "integrity_error");
+  // Bundle-level duplicate actions are integrity_error and outrank digest drift.
+  rejectsSelf((value) => { value.effective_actions.push(structuredClone(value.effective_actions[0])); }, "integrity_error");
+  rejectsSelf((value) => {
+    const unsound = structuredClone(value.effective_actions[0]);
+    unsound.action_descriptor_digest = `sha256:${"f".repeat(64)}`;
+    value.effective_actions.push(unsound);
+  }, "integrity_error");
+  rejectsSelf((value) => { value.effective_actions = []; }, "integrity_error");
+  rejectsSelf((value) => { value.not_before = "2026-11-27T00:00:00.000Z"; }, "integrity_error");
+  rejectsSelf((value) => { value.rules[0].expires_at = "2026-11-27T00:00:00.000Z"; }, "integrity_error");
+  rejectsSelf((value) => { value.rules.push(structuredClone(value.rules[0])); }, "invalid_request");
+  rejectsSelf((value) => { value.rules.push({ ...structuredClone(value.rules[0]), effect: "DENY" }); }, "integrity_error");
+  rejectsSelf((value) => { value.rules[0].source_scope = { ...callerScope(), tenant_id: "other", scope_key: "caller:other:portal" }; }, "integrity_error");
+  rejectsSelf((value) => { value.policy_dependencies.reverse(); }, "integrity_error");
+  rejectsSelf((value) => { value.policy_dependencies.pop(); }, "integrity_error");
+  rejectsSelf((value) => { value.scope = { ...callerScope(), scope_key: "caller:acme:other" }; }, "invalid_request");
+  rejectsSelf((value) => { value.rules[0].source_scope = { ...value.rules[0].source_scope, scope_key: "tenant:acme" }; }, "invalid_request");
+  // Unknown feature names are invalid_request before any digest relation work.
+  rejectsSelf((value) => { value.required_features = ["not-a-catalog-feature-v1"]; value.composition_digest = `sha256:${"0".repeat(64)}`; }, "invalid_request");
+  rejectsSelf((value) => { value.rules[0].required_features = ["not-a-catalog-feature-v1"]; value.composition_digest = `sha256:${"0".repeat(64)}`; }, "invalid_request");
+});
+
+test("S05-04 policy_bundle_provenance_validate returns the full PROVENANCE proof with an independent proof digest", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const fixture = compileFixture();
+  const bundle = expectedBundle(fixture);
+  const request = provenanceFixture(fixture, bundle);
+  assert.equal(validateRequest(request), true, JSON.stringify(validateRequest.errors));
+  const result = execute(request);
+  assert.equal(result.accepted, true, JSON.stringify(result));
+  assert.equal(result.operation, "policy_bundle_provenance_validate");
+  assert.equal(result.proof_kind, "PROVENANCE");
+  const proof = {
+    schema: PROOF_DOMAIN,
+    contract_version: "1.0",
+    scope: bundle.scope,
+    policy_revision: bundle.policy_revision,
+    composition_digest: bundle.composition_digest,
+    rbac_inputs_digest: bundle.rbac_input_digest,
+    manifest_set_digest: bundle.manifest_set_digest,
+    source_digests: fixture.value.policy_dependencies.map((item) => item.digest),
+    available_features: ["approval-grant-v1"],
+    effective_now: EFFECTIVE_NOW,
+  };
+  const proofDigest = domainDigest(PROOF_DOMAIN, proof);
+  assert.equal(result.digest, proofDigest);
+  assert.equal(result.canonical_hex, hex(proof));
+  assert.deepEqual(result.provenance_proof, { ...proof, proof_digest: proofDigest });
+  assert.deepEqual(Object.keys(result.provenance_proof).sort(), [
+    "available_features", "composition_digest", "contract_version", "effective_now", "manifest_set_digest",
+    "policy_revision", "proof_digest", "rbac_inputs_digest", "schema", "scope", "source_digests",
+  ]);
+  assert.equal(result.provenance_proof.proof_digest, domainDigest(PROOF_DOMAIN, Object.fromEntries(Object.entries(result.provenance_proof).filter(([key]) => key !== "proof_digest"))));
+  assert.equal(result.decision, null);
+  assert.deepEqual(result.suppressed_effects, []);
+  assert.equal(validateResult(result), true);
+  // source_digests keep dependency order, deduplicated.
+  assert.deepEqual(result.provenance_proof.source_digests, [bundle.policy_dependencies[0].digest, bundle.policy_dependencies[1].digest, bundle.policy_dependencies[2].digest]);
+  const reversedAvailable = provenanceFixture(fixture, bundle, { available_features: ["approval-grant-v1", "resource-attributes-v1"] });
+  const reversed = execute(reversedAvailable);
+  assert.equal(reversed.accepted, true);
+  assert.deepEqual(reversed.provenance_proof.available_features, ["approval-grant-v1", "resource-attributes-v1"]);
+});
+
+test("S05-04 policy_bundle_provenance_validate rejects unavailable features, stale time and integrity drift in priority order", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const fixture = compileFixture();
+  const bundle = expectedBundle(fixture);
+  const run = (overrides) => execute(provenanceFixture(fixture, bundle, overrides));
+  assertRejected(execute(provenanceFixture(fixture, bundle, { available_features: [] })), "policy_bundle_provenance_validate", "invalid_request");
+  assertRejected(execute(provenanceFixture(fixture, bundle, { available_features: ["not-a-catalog-feature-v1"] })), "policy_bundle_provenance_validate", "invalid_request");
+  assertRejected(run({ effective_now: "2026-11-26T00:00:00.000Z" }), "policy_bundle_provenance_validate", "snapshot_stale");
+  assertRejected(run({ effective_now: "2026-11-24T00:00:00.000Z" }), "policy_bundle_provenance_validate", "snapshot_stale");
+  const missingNow = provenanceFixture(fixture, bundle);
+  delete missingNow.value.effective_now;
+  assertRejected(execute(missingNow), "policy_bundle_provenance_validate", "invalid_request");
+  // integrity over stale: a tampered dependency digest wins against a stale effective_now.
+  const staleDependency = provenanceFixture(fixture, bundle, { effective_now: "2026-12-01T00:00:00.000Z" });
+  staleDependency.value.bundle = structuredClone(bundle);
+  staleDependency.value.bundle.composition_digest = `sha256:${"0".repeat(64)}`;
+  assertRejected(execute(staleDependency), "policy_bundle_provenance_validate", "integrity_error");
+  // scope over stale: a cross-scope RBAC input is an integrity error.
+  const crossScope = provenanceFixture(fixture, bundle, { effective_now: "2026-12-01T00:00:00.000Z" });
+  crossScope.value.rbac_inputs[1].role_definitions[0].scope = globalScope();
+  crossScope.value.bundle.policy_dependencies[1].rbac_input_digest = domainDigest(RBAC_INPUT_DOMAIN, { role_bindings: crossScope.value.rbac_inputs[1].role_bindings, role_definitions: crossScope.value.rbac_inputs[1].role_definitions });
+  assertRejected(execute(crossScope), "policy_bundle_provenance_validate", "integrity_error");
+  // invalid over all: an unavailable feature outranks content drift and staleness.
+  const invalidOverAll = provenanceFixture(fixture, structuredClone(bundle), { available_features: [], effective_now: "2026-12-01T00:00:00.000Z" });
+  assertRejected(execute(invalidOverAll), "policy_bundle_provenance_validate", "invalid_request");
+  const unknownFeatureOverAll = provenanceFixture(fixture, bundle, { available_features: ["not-a-catalog-feature-v1"], effective_now: "2026-12-01T00:00:00.000Z" });
+  unknownFeatureOverAll.value.bundle = structuredClone(bundle);
+  unknownFeatureOverAll.value.bundle.content_digest = `sha256:${"0".repeat(64)}`;
+  assertRejected(execute(unknownFeatureOverAll), "policy_bundle_provenance_validate", "invalid_request");
+  const tamperedContent = provenanceFixture(fixture, structuredClone(bundle));
+  tamperedContent.value.bundle.content_digest = `sha256:${"0".repeat(64)}`;
+  assertRejected(execute(tamperedContent), "policy_bundle_provenance_validate", "integrity_error");
+  const emptyWindows = provenanceFixture(fixture, bundle, { input_windows: [] });
+  assertRejected(execute(emptyWindows), "policy_bundle_provenance_validate", "invalid_request");
+  const windowDrift = provenanceFixture(fixture, bundle, { input_windows: [{ not_before: "2026-11-25T00:00:00.000Z", valid_until: "2026-11-27T00:00:00.000Z", max_stale_ms: 1000 }] });
+  assertRejected(execute(windowDrift), "policy_bundle_provenance_validate", "integrity_error");
+});
+
+test("S05-04 policy_bundle_provenance_validate re-derives DIRECT and ROLE_BINDING rule sources", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const fixture = compileFixture();
+  const bundle = expectedBundle(fixture);
+  // A rule mutation is applied to the fragment and propagated (dependency and
+  // composition digests, rule union, content digest) so the source relation is
+  // the only remaining defect.
+  const reseal = (value) => {
+    const body = structuredClone(value);
+    delete body.content_digest;
+    delete body.content_signatures;
+    value.content_digest = domainDigest(BUNDLE_DOMAIN, body);
+  };
+  const withRule = (origin, mutate) => {
+    const request = provenanceFixture(fixture, structuredClone(bundle));
+    const fragmentIndex = request.value.fragments.findIndex((item) => item.rules.some((rule) => rule.rule_origin === origin));
+    const rule = request.value.fragments[fragmentIndex].rules.find((item) => item.rule_origin === origin);
+    mutate(rule);
+    request.value.bundle.policy_dependencies[fragmentIndex].digest = fragmentDigestOf(request.value.fragments[fragmentIndex]);
+    request.value.bundle.composition_digest = domainDigest(COMPOSITION_DOMAIN, {
+      policy_dependencies: request.value.bundle.policy_dependencies,
+      rbac_compiler_owner: request.value.bundle.rbac_compiler_owner,
+      rbac_compiler_revision: request.value.bundle.rbac_compiler_revision,
+      rbac_compiler_version: request.value.bundle.rbac_compiler_version,
+      scope: request.value.bundle.scope,
+    });
+    request.value.bundle.rules = canonicalSort(request.value.fragments.flatMap((item) => item.rules.map((rule) => ({ ...rule, module_ids: canonicalSort(rule.module_ids ?? []) }))));
+    reseal(request.value.bundle);
+    return execute(request);
+  };
+  assertRejected(withRule("DIRECT", (rule) => { rule.source_digest = `sha256:${"0".repeat(64)}`; }), "policy_bundle_provenance_validate", "integrity_error");
+  assertRejected(withRule("DIRECT", (rule) => { rule.source_revision = "2"; }), "policy_bundle_provenance_validate", "invalid_request");
+  assertRejected(withRule("DIRECT", (rule) => { rule.source_permission_id = "read"; }), "policy_bundle_provenance_validate", "invalid_request");
+  assertRejected(withRule("ROLE_BINDING", (rule) => { rule.rule_id = `rb-${"0".repeat(64)}`; }), "policy_bundle_provenance_validate", "integrity_error");
+  assertRejected(withRule("ROLE_BINDING", (rule) => { rule.source_digest = `sha256:${"0".repeat(64)}`; }), "policy_bundle_provenance_validate", "integrity_error");
+  assertRejected(withRule("ROLE_BINDING", (rule) => { rule.source_role_binding_id = "missing-binding"; }), "policy_bundle_provenance_validate", "integrity_error");
+  assertRejected(withRule("ROLE_BINDING", (rule) => { rule.source_permission_id = "missing-permission"; }), "policy_bundle_provenance_validate", "integrity_error");
+  assertRejected(withRule("ROLE_BINDING", (rule) => { rule.source_role_definition_revision = "2"; }), "policy_bundle_provenance_validate", "integrity_error");
+  // The bundle rules and descriptors must equal the fragment union exactly.
+  const ruleDrift = provenanceFixture(fixture, structuredClone(bundle));
+  ruleDrift.value.bundle.rules = ruleDrift.value.bundle.rules.filter((rule) => rule.rule_origin === "DIRECT");
+  assertRejected(execute(ruleDrift), "policy_bundle_provenance_validate", "integrity_error");
+  const descriptorDrift = provenanceFixture(fixture, structuredClone(bundle));
+  descriptorDrift.value.fragments[2].effective_actions = [];
+  assertRejected(execute(descriptorDrift), "policy_bundle_provenance_validate", "integrity_error");
+  const manifestDrift = provenanceFixture(fixture, bundle, { manifest_actions: { [ACTION_READ]: `sha256:${"3".repeat(64)}` } });
+  assertRejected(execute(manifestDrift), "policy_bundle_provenance_validate", "integrity_error");
+  const missingName = provenanceFixture(fixture, bundle, { resource_attribute_type_map: { owner_id: "STRING" } });
+  assertRejected(execute(missingName), "policy_bundle_provenance_validate", "integrity_error");
+});
+
+test("S05-04 removed alias and future operations stay unrouted with the unknown sentinel", () => {
+  const fixture = compileFixture();
+  const alias = bytes({ ...fixture, operation: "policy_bundle_validate" });
+  const aliasResult = executePolicyOperation(alias);
+  assertRejected(aliasResult, "unknown", "invalid_request");
+  // Future inventory operations keep their identity; names outside the
+  // inventory fall back to the unknown sentinel.
+  for (const operation of ["policy_decision", "policy_head_validate"]) {
+    assertRejected(executePolicyOperation(bytes({ ...fixture, operation })), operation, "invalid_request");
+  }
+  assertRejected(executePolicyOperation(bytes({ ...fixture, operation: "not_an_operation" })), "unknown", "invalid_request");
+  assert.equal(stageOperations.includes("policy_bundle_validate"), false);
+  assert.equal(generatedCatalog.policy_operation_registry.removed_operations.some((item) => item.operation === "policy_bundle_validate" && item.disposition === "removed-without-alias"), true);
+  assert.equal(Object.hasOwn(packageRoot, "policyBundleValidate"), false);
+});
+
+function jsonNodeCount(value) {
+  if (Array.isArray(value)) return 1 + value.reduce((total, item) => total + jsonNodeCount(item), 0);
+  if (value !== null && typeof value === "object") return 1 + Object.values(value).reduce((total, item) => total + jsonNodeCount(item), 0);
+  return 1;
+}
+
+function conditionNodeCount(expression) {
+  if (expression === null || typeof expression !== "object") return 0;
+  return (Object.hasOwn(expression, "op") ? 1 : 0) + (expression.args ?? []).reduce((total, item) => total + conditionNodeCount(item), 0);
+}
+
+// S05_OPERATION_BUDGET_V1 as measured for the bundle operations: json nodes,
+// rule-condition op nodes, rules, effective actions and relation edges. RBAC
+// permissions and bindings are flattened over every input (P + B*P); compile
+// reads policy_dependencies from the request, provenance from its bundle.
+function bundleWorkUnits(request, dependencies) {
+  const { value } = request;
+  const rules = value.fragments.flatMap((item) => item.rules);
+  const permissions = value.rbac_inputs.reduce(
+    (total, input) => input.role_definitions.reduce((count, role) => count + role.permissions.length, total),
+    0,
+  );
+  const bindings = value.rbac_inputs.reduce((total, input) => total + input.role_bindings.length, 0);
+  const edges = dependencies.length
+    + rules.reduce((total, rule) => total + rule.actions.length, 0)
+    + Object.keys(value.manifest_actions).length
+    + permissions
+    + bindings * permissions;
+  return jsonNodeCount(request)
+    + rules.reduce((total, rule) => total + conditionNodeCount(rule.conditions), 0)
+    + 2 * rules.length
+    + 2 * value.fragments.reduce((total, item) => total + item.effective_actions.length, 0)
+    + edges;
+}
+
+const compileWorkUnits = (request) => bundleWorkUnits(request, request.value.policy_dependencies);
+
+test("S05-04 aggregate budget accepts the exact work_units limit and rejects one unit above", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const limit = generatedCatalog.policy_budget_profiles.S05_OPERATION_BUDGET_V1.limits.work_units;
+  // Extra ACTIVE bindings and permissions in the CALLER input only add relation
+  // edges (bindings × permissions); the dependency digest is recomputed.
+  const candidate = (bindingCount, permissionCount) => {
+    const fixture = compileFixture();
+    const input = fixture.value.rbac_inputs[2];
+    const basePermission = permission();
+    input.role_definitions[0].permissions = Array.from({ length: permissionCount - 1 }, (_, index) => permission({ permission_id: `read-${index}` }));
+    input.role_definitions[0].permissions.push(basePermission);
+    input.role_bindings = Array.from({ length: bindingCount - 1 }, (_, index) => roleBinding({ role_binding_id: `bind-read-${index}` }));
+    input.role_bindings.push(roleBinding());
+    fixture.value.policy_dependencies[2].rbac_input_digest = domainDigest(RBAC_INPUT_DOMAIN, { role_bindings: canonicalSort(input.role_bindings), role_definitions: canonicalSort(input.role_definitions) });
+    return fixture;
+  };
+  // work_units is linear in the permission count for a fixed binding count, so
+  // each binding count yields one candidate; keep the one whose remainder fits
+  // into module_ids (at most 64 per rule).
+  let fixture = candidate(1, 1);
+  let remainder = limit - compileWorkUnits(fixture);
+  for (let bindingCount = 1; bindingCount <= 200; bindingCount += 1) {
+    const nodesPerPermission = jsonNodeCount(permission()) + 1 + bindingCount + 2;
+    const base = compileWorkUnits(candidate(bindingCount, 1));
+    const permissionCount = Math.min(1024, Math.max(1, Math.floor((limit - base) / nodesPerPermission)));
+    const next = candidate(bindingCount, permissionCount);
+    const nextRemainder = limit - compileWorkUnits(next);
+    // The exact-limit request must stay inside every other budget dimension.
+    const jsonNodes = generatedCatalog.policy_budget_profiles.S05_OPERATION_BUDGET_V1.limits.json_nodes;
+    // Two direct rules still omit module_ids; sealing them as [] costs two nodes.
+    if (nextRemainder >= 2 && nextRemainder <= 3 * 64 && nextRemainder < remainder && jsonNodeCount(next) + nextRemainder <= jsonNodes) {
+      fixture = next;
+      remainder = nextRemainder;
+    }
+    if (base > limit) break;
+  }
+  for (const rule of fixture.value.fragments.flatMap((item) => item.rules)) rule.module_ids ??= [];
+  remainder = limit - compileWorkUnits(fixture);
+  assert.ok(remainder >= 0, String(remainder));
+  let remaining = remainder;
+  for (const rule of fixture.value.fragments.flatMap((item) => item.rules)) {
+    const count = Math.min(64, remaining);
+    rule.module_ids = Array.from({ length: count }, (_, index) => `module-${index}`);
+    remaining -= count;
+  }
+  assert.equal(remaining, 0);
+  // module_ids are part of each fragment, so the dependency digests follow.
+  fixture.value.fragments.forEach((item, index) => {
+    fixture.value.policy_dependencies[index].digest = fragmentDigestOf(item);
+  });
+  assert.equal(compileWorkUnits(fixture), limit);
+  assert.equal(validateRequest(fixture), true, JSON.stringify(validateRequest.errors));
+  const accepted = execute(fixture);
+  assert.equal(accepted.accepted, true, JSON.stringify(accepted));
+  assert.equal(validateResult(accepted), true);
+  const over = structuredClone(fixture);
+  over.value.fragments[0].rules[0].module_ids.push("module-overflow");
+  assert.equal(compileWorkUnits(over), limit + 1);
+  assertRejected(execute(over), "policy_bundle_compile", "invalid_request");
+});
+
+test("S05-04 runtime fault injection maps to internal after schema and budget", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const request = fragmentRequest(fragment(callerScope(), [fragmentRule()]));
+  globalThis.__FOUNDATION_POLICY_ORACLE_FAULT__ = "injected";
+  try {
+    assertRejected(execute(request), "policy_fragment_digest", "internal");
+    // Schema failures keep invalid_request: the fault is read after schema and budget.
+    assertRejected(execute(fragmentRequest({})), "policy_fragment_digest", "invalid_request");
+    assertRejected(execute(fragmentRequest({ scope: callerScope(), policy_revision: "1", rules: [], effective_actions: "not-an-array" })), "policy_fragment_digest", "invalid_request");
+  } finally {
+    delete globalThis.__FOUNDATION_POLICY_ORACLE_FAULT__;
+  }
+  assert.equal(execute(request).accepted, true);
+});
+
+const provenanceWorkUnits = (request) => bundleWorkUnits(request, request.value.bundle.policy_dependencies);
+
+// Propagate fragment changes (dependency digests), composition and content
+// digests into a provenance bundle so only the intended defect remains.
+function syncProvenanceBundle(request) {
+  request.value.fragments.forEach((item, index) => {
+    request.value.bundle.policy_dependencies[index].digest = fragmentDigestOf(item);
+  });
+  // Rules are copied in their normalized form (module_ids sorted) because the
+  // content digest is taken over the normalized bundle.
+  request.value.bundle.rules = canonicalSort(request.value.fragments.flatMap((item) => item.rules.map((rule) => ({ ...rule, module_ids: canonicalSort(rule.module_ids ?? []) }))));
+  request.value.bundle.composition_digest = domainDigest(COMPOSITION_DOMAIN, {
+    policy_dependencies: request.value.bundle.policy_dependencies,
+    rbac_compiler_owner: request.value.bundle.rbac_compiler_owner,
+    rbac_compiler_revision: request.value.bundle.rbac_compiler_revision,
+    rbac_compiler_version: request.value.bundle.rbac_compiler_version,
+    scope: request.value.bundle.scope,
+  });
+  const body = structuredClone(request.value.bundle);
+  delete body.content_digest;
+  delete body.content_signatures;
+  request.value.bundle.content_digest = domainDigest(BUNDLE_DOMAIN, body);
+}
+
+test("S05-04 provenance budget counts bundle.policy_dependencies and flattened RBAC relations", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const limits = generatedCatalog.policy_budget_profiles.S05_OPERATION_BUDGET_V1.limits;
+  // Extra bindings and permissions live in the CALLER input; permissions and
+  // bindings are flattened over all three inputs before P + B*P is counted.
+  // The extra permissions sit in a separate role so the compiled ROLE_BINDING
+  // rule keeps its source preimage.
+  const candidate = (bindingCount, permissionCount) => {
+    const fixture = compileFixture();
+    const input = fixture.value.rbac_inputs[2];
+    input.role_definitions.push(roleDefinition({
+      role_id: "bulk",
+      permissions: Array.from({ length: permissionCount }, (_, index) => permission({ permission_id: `bulk-${index}` })),
+    }));
+    input.role_bindings = Array.from({ length: bindingCount - 1 }, (_, index) => roleBinding({ role_binding_id: `bind-read-${index}` }));
+    input.role_bindings.push(roleBinding());
+    fixture.value.policy_dependencies[2].rbac_input_digest = domainDigest(RBAC_INPUT_DOMAIN, { role_bindings: canonicalSort(input.role_bindings), role_definitions: canonicalSort(input.role_definitions) });
+    const request = provenanceFixture(fixture, expectedBundle(fixture));
+    for (const rule of request.value.fragments.flatMap((item) => item.rules)) rule.module_ids ??= [];
+    syncProvenanceBundle(request);
+    return request;
+  };
+  let tuned = candidate(1, 1);
+  let remainder = limits.work_units - provenanceWorkUnits(tuned);
+  for (let bindingCount = 1; bindingCount <= 200; bindingCount += 1) {
+    const base = provenanceWorkUnits(candidate(bindingCount, 1));
+    if (base > limits.work_units) break;
+    const nodesPerPermission = jsonNodeCount(permission()) + 1 + bindingCount + 2;
+    const permissionCount = Math.min(1024, Math.max(1, Math.floor((limits.work_units - base) / nodesPerPermission)));
+    const next = candidate(bindingCount, permissionCount);
+    const nextRemainder = limits.work_units - provenanceWorkUnits(next);
+    // Every padding module_id is two more json nodes (the fragment rule and
+    // its copy in bundle.rules), so the exact-limit request must stay inside
+    // the json_nodes dimension as well and the remainder must be even.
+    if (nextRemainder >= 0 && nextRemainder <= 6 * 64 && nextRemainder % 2 === 0 && nextRemainder < remainder && jsonNodeCount(next) + nextRemainder <= limits.json_nodes) {
+      tuned = next;
+      remainder = nextRemainder;
+    }
+  }
+  assert.ok(remainder >= 0 && remainder <= 6 * 64, String(remainder));
+  // module_ids are sorted canonically by the SDK, so padding uses fixed-width
+  // ids whose insertion order is already canonical; a DIRECT source digest
+  // covers module_ids, so padded DIRECT rules are resealed.
+  const pad = (rule, ids) => {
+    rule.module_ids = ids;
+    if (rule.rule_origin === "DIRECT") Object.assign(rule, sealDirectRule(rule));
+  };
+  let remaining = remainder / 2;
+  for (const rule of tuned.value.fragments.flatMap((item) => item.rules)) {
+    const count = Math.min(64, remaining);
+    pad(rule, Array.from({ length: count }, (_, index) => `module-${String(index).padStart(3, "0")}`));
+    remaining -= count;
+  }
+  assert.equal(remaining, 0);
+  syncProvenanceBundle(tuned);
+  assert.equal(provenanceWorkUnits(tuned), limits.work_units);
+  // The three bundle dependencies are part of the provenance relation edges.
+  assert.equal(bundleWorkUnits(tuned, []), limits.work_units - 3);
+  assert.equal(validateRequest(tuned), true, JSON.stringify(validateRequest.errors));
+  const accepted = execute(tuned);
+  assert.equal(accepted.accepted, true, JSON.stringify(accepted));
+  assert.equal(validateResult(accepted), true);
+  // Two units above the limit (one module_id in both rule copies) is rejected;
+  // without the three dependencies it would still be below the limit, which
+  // pins the dependency count.
+  const over = structuredClone(tuned);
+  const padded = over.value.fragments[0].rules[0];
+  pad(padded, [...padded.module_ids, "module-overflow"]);
+  syncProvenanceBundle(over);
+  assert.equal(provenanceWorkUnits(over), limits.work_units + 2);
+  assert.equal(bundleWorkUnits(over, []), limits.work_units - 1);
+  assertRejected(execute(over), "policy_bundle_provenance_validate", "invalid_request");
 });

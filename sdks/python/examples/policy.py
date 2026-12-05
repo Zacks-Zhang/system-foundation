@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the ten routed Policy operations (S05-02 and S05-03) through the public dispatcher."""
+"""Exercise the fourteen routed Policy operations (S05-02 to S05-04) through the public dispatcher."""
 
 from __future__ import annotations
 
@@ -96,6 +96,146 @@ def _direct_source_request(scope: dict[str, Any]) -> dict[str, Any]:
             "not_before": None,
             "expires_at": None,
             "required_features": [],
+        },
+    }
+
+
+def _domain_digest(domain: str, value: Any) -> str:
+    return "sha256:" + hashlib.sha256(
+        domain.encode("ascii") + b"\x00" + canonicalize(value)
+    ).hexdigest()
+
+
+def _sorted(values: list[Any]) -> list[Any]:
+    return sorted(values, key=canonicalize)
+
+
+def _s05_04_requests() -> dict[str, dict[str, Any]]:
+    """Build the S05-04 fragment/bundle/self/provenance requests from S05-03 outputs."""
+
+    descriptor = json.loads(
+        (REPOSITORY_ROOT / "contract/generated/vectors/policy.json").read_bytes()
+    )["values"]["rbac_compile"]["effective_actions"][0]
+    scopes = [
+        {"scope_type": "GLOBAL", "tenant_id": None, "caller_id": None, "scope_key": "global"},
+        {"scope_type": "TENANT", "tenant_id": "acme", "caller_id": None, "scope_key": "tenant:acme"},
+        {"scope_type": "CALLER", "tenant_id": "acme", "caller_id": "portal", "scope_key": "caller:acme:portal"},
+    ]
+    role_definition = {
+        "role_id": "reader",
+        "role_revision": "1",
+        "scope": None,
+        "state": "ACTIVE",
+        "permissions": [
+            {
+                "permission_id": "read",
+                "actions": ["urn:omni:action:acme.report:read"],
+                "resource_types": ["urn:omni:resource:acme.report:report"],
+                "conditions": None,
+                "data_scope": None,
+                "field_projection": None,
+            }
+        ],
+        "not_before": None,
+        "expires_at": None,
+    }
+    role_binding = {
+        "role_binding_id": "bind-read",
+        "role_binding_revision": "1",
+        "role_id": "reader",
+        "role_definition_revision": "1",
+        "scope": None,
+        "state": "ACTIVE",
+        "principal_selector": {"kind": "USER_ID", "value": "u1"},
+        "not_before": None,
+        "expires_at": None,
+    }
+    fragments = []
+    rbac_inputs = []
+    dependencies = []
+    for scope in scopes:
+        direct = _direct_source_request(scope)
+        direct["direct_rule"]["rule_id"] = "direct-" + scope["scope_type"].lower()
+        # A DIRECT rule cannot carry its own digest: the supplied placeholder is
+        # excluded from the preimage and the result digest is the authority.
+        direct["direct_rule"]["source_digest"] = "sha256:" + "0" * 64
+        source = _invoke(direct)
+        assert source["accepted"], source
+        rule = direct["direct_rule"]
+        rule["source_digest"] = source["digest"]
+        rule["module_ids"] = []
+        fragment = {
+            "scope": scope,
+            "policy_revision": "1",
+            "rules": [rule],
+            "effective_actions": [descriptor],
+        }
+        fragment_result = _invoke({"operation": "policy_fragment_digest", "value": fragment})
+        assert fragment_result["accepted"], fragment_result
+        role = {**copy.deepcopy(role_definition), "scope": scope}
+        binding = {**copy.deepcopy(role_binding), "scope": scope}
+        rbac_input = {"scope": scope, "role_definitions": [role], "role_bindings": [binding]}
+        fragments.append(fragment)
+        rbac_inputs.append(rbac_input)
+        dependencies.append(
+            {
+                "scope": scope,
+                "revision": "1",
+                "digest": fragment_result["digest"],
+                "rbac_input_digest": _domain_digest(
+                    "omni.foundation.rbac-input.v1",
+                    {
+                        "role_bindings": _sorted([binding]),
+                        "role_definitions": _sorted([role]),
+                    },
+                ),
+            }
+        )
+    window = {
+        "not_before": "2026-11-25T00:00:00.000Z",
+        "valid_until": "2026-11-26T00:00:00.000Z",
+        "max_stale_ms": 1000,
+    }
+    compile_request = {
+        "operation": "policy_bundle_compile",
+        "value": {
+            "schema": "omni.foundation.policy-compile-input.v1",
+            "contract_version": "1.0",
+            "bundle_id": "bundle-example",
+            "scope": scopes[2],
+            "policy_revision": "1",
+            "created_at": "2026-11-25T00:00:00.000Z",
+            "not_before": window["not_before"],
+            "valid_until": window["valid_until"],
+            "max_stale_ms": window["max_stale_ms"],
+            "rbac_compiler_owner": "foundation",
+            "rbac_compiler_version": "rbac-to-policy.v1",
+            "rbac_compiler_revision": "1",
+            "fragments": fragments,
+            "policy_dependencies": dependencies,
+            "rbac_inputs": rbac_inputs,
+            "input_windows": [window],
+            "manifest_actions": {descriptor["action"]: descriptor["manifest_digest"]},
+            "resource_attribute_types": ["urn:omni:resource:acme.report:report"],
+            "resource_attribute_type_map": {},
+            "content_signatures": ["A.B.C"],
+            "effective_now": "2026-11-25T12:00:00.000Z",
+        },
+    }
+    return {
+        "policy_bundle_compile": compile_request,
+        "_context": {
+            "schema": "omni.foundation.policy-bundle-validation-context.v1",
+            "contract_version": "1.0",
+            "bundle": None,
+            "fragments": fragments,
+            "rbac_inputs": rbac_inputs,
+            "manifest_actions": {descriptor["action"]: descriptor["manifest_digest"]},
+            "resource_attribute_types": ["urn:omni:resource:acme.report:report"],
+            "resource_attribute_type_map": {},
+            "available_features": [],
+            "input_windows": [window],
+            "effective_now": "2026-11-25T12:00:00.000Z",
         },
     }
 
@@ -249,9 +389,74 @@ def main() -> int:
     direct_refilled["direct_rule"]["source_digest"] = direct_result["digest"]
     assert _invoke(direct_refilled)["digest"] == direct_result["digest"]
     compile_fragment = json.loads(bytes.fromhex(provenance["policy_rbac_compile"]["canonical_hex"]))
+    s05_04_requests = _s05_04_requests()
+    compiled = _invoke(s05_04_requests["policy_bundle_compile"])
+    assert compiled["accepted"], compiled
+    bundle = json.loads(bytes.fromhex(compiled["canonical_hex"]))
+    self_validated = _invoke(
+        {"operation": "policy_bundle_self_validate", "value": bundle}
+    )
+    context = {**s05_04_requests["_context"], "bundle": bundle}
+    provenance_validated = _invoke(
+        {"operation": "policy_bundle_provenance_validate", "value": context}
+    )
+    assert self_validated["proof_kind"] == "SELF_ONLY"
+    assert self_validated["provenance_proof"] is None
+    assert provenance_validated["proof_kind"] == "PROVENANCE"
+    assert (
+        provenance_validated["digest"]
+        == provenance_validated["provenance_proof"]["proof_digest"]
+    )
+    stale = _invoke(
+        {
+            "operation": "policy_bundle_provenance_validate",
+            "value": {**context, "effective_now": "2026-11-26T00:00:00.000Z"},
+        }
+    )
+    unknown_feature = _invoke(
+        {
+            "operation": "policy_bundle_self_validate",
+            "value": {**bundle, "required_features": ["future-unsafe-v1"]},
+        }
+    )
+    removed_alias = _invoke(
+        {"operation": "policy_bundle_validate", "value": bundle}
+    )
+    s05_04 = {
+        "policy_bundle_compile": {
+            "accepted": compiled["accepted"],
+            "digest": compiled["digest"],
+            "suppressed_effects": compiled["suppressed_effects"],
+        },
+        "policy_bundle_self_validate": {
+            "accepted": self_validated["accepted"],
+            "proof_kind": self_validated["proof_kind"],
+            "digest": self_validated["digest"],
+        },
+        "policy_bundle_provenance_validate": {
+            "accepted": provenance_validated["accepted"],
+            "proof_kind": provenance_validated["proof_kind"],
+            "proof_digest": provenance_validated["provenance_proof"]["proof_digest"],
+            "source_digests": provenance_validated["provenance_proof"]["source_digests"],
+        },
+        "stale_effective_now": {
+            "accepted": stale["accepted"],
+            "error_code": stale["error_code"],
+        },
+        "unknown_feature": {
+            "accepted": unknown_feature["accepted"],
+            "error_code": unknown_feature["error_code"],
+        },
+        "removed_policy_bundle_validate": {
+            "operation": removed_alias["operation"],
+            "accepted": removed_alias["accepted"],
+            "error_code": removed_alias["error_code"],
+        },
+    }
     print(
         json.dumps(
             {
+                "s05_04": s05_04,
                 "accepted": {
                     name: {
                         "accepted": result["accepted"],

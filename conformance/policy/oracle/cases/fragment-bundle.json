@@ -1,0 +1,1505 @@
+{
+  "schema_version": "1.0.0",
+  "stage": "S05-04",
+  "source_id": "policy.fragment-bundle.s05-04",
+  "cases": [
+    {
+      "case_id": "policy.fragment.accept.digest",
+      "stage": "S05-04",
+      "operation": "policy_fragment_digest",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.fragment.accept.digest.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:d062b55613ffbdb71920ef559470ae82bff27e1c9fd2f0c290935e566313c86f",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "canonical_subject": "PolicyFragment",
+        "canonical_sha256": "ed7844d5a6da0e47f87ed30fcdbdeeff5227c0cb679c2da93f08cc3af0e4ebad",
+        "digest_subject": "PolicyFragment.fragment_digest",
+        "digest": "sha256:c4e93aa9c005f1521f52667773f5750b8f55866ba4d689541cc4fbf430e364cf",
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [],
+        "side_effects": []
+      },
+      "properties": [
+        "fragment_digest_preimage",
+        "normalized_rule_and_action_sets",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.fragment.accept.permutation-invariant",
+      "stage": "S05-04",
+      "operation": "policy_fragment_digest",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.fragment.accept.permutation-invariant.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:d062b55613ffbdb71920ef559470ae82bff27e1c9fd2f0c290935e566313c86f",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "canonical_subject": "PolicyFragment",
+        "canonical_sha256": "ed7844d5a6da0e47f87ed30fcdbdeeff5227c0cb679c2da93f08cc3af0e4ebad",
+        "digest_subject": "PolicyFragment.fragment_digest",
+        "digest": "sha256:c4e93aa9c005f1521f52667773f5750b8f55866ba4d689541cc4fbf430e364cf",
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [],
+        "side_effects": []
+      },
+      "properties": [
+        "permutation_invariance",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.fragment.reject-duplicate-identical",
+      "stage": "S05-04",
+      "operation": "policy_fragment_digest",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.fragment.reject-duplicate-identical.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:02730a7fd0e6f64870b855d06ab9800954009fbf924260ae37c2c622f7982e54",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "duplicate_element_reject",
+        "invalid_request",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.rel-fragment-identity",
+      "stage": "S05-04",
+      "operation": "policy_fragment_digest",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.fragment.reject-duplicate-identical.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:02730a7fd0e6f64870b855d06ab9800954009fbf924260ae37c2c622f7982e54",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "rule_action_identity_unique",
+        "invalid_request",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.fragment.reject-duplicate-conflict",
+      "stage": "S05-04",
+      "operation": "policy_fragment_digest",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.fragment.reject-duplicate-conflict.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:5dda1776517a48606b99741e3418434fe640f7b65d6c001c810bed6da6c36e45",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "conflict_identity_reject",
+        "invalid_request",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.fnd-r2-n3",
+      "stage": "S05-04",
+      "operation": "policy_fragment_digest",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.fragment.reject-duplicate-conflict.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:5dda1776517a48606b99741e3418434fe640f7b65d6c001c810bed6da6c36e45",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "conflict_identity_reject",
+        "invalid_request",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.fnd-r3-6",
+      "stage": "S05-04",
+      "operation": "policy_fragment_digest",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.fnd-r3-6.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:6d5376b6b81c8764566363df46b160281a6de13e44c67bd5222dec8a3ae7ce8b",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "effective_action_uniqueness",
+        "invalid_request",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.fragment.reject.descriptor-digest",
+      "stage": "S05-04",
+      "operation": "policy_fragment_digest",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.fragment.reject.descriptor-digest.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:32d165fa7a9163614c62b0271707340dc2212a9c9c80b36ffef9c1a1679656f1",
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "digest_preimage",
+        "integrity_error",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.bundle.accept.compile",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.bundle.accept.compile.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:6590adb6286e6ad0723d32c98c6e58aa23369c420166fc834ed9c156b6ef5004",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "canonical_subject": "PolicyBundle",
+        "canonical_sha256": "5425d994b1aaac93c56c84c0228f09a42c5640b9de8f5b7eb15570889eeb69f4",
+        "digest_subject": "PolicyBundle.content_digest",
+        "digest": "sha256:c6d3d0ce324dae1c2eea7f54fda8493a06bae193f14b5f61c45a36ddfa10ceec",
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [],
+        "side_effects": []
+      },
+      "properties": [
+        "compile_output_bundle",
+        "content_digest",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.rel-compile-handoff",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.bundle.accept.compile.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:6590adb6286e6ad0723d32c98c6e58aa23369c420166fc834ed9c156b6ef5004",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "canonical_subject": "PolicyBundle",
+        "canonical_sha256": "5425d994b1aaac93c56c84c0228f09a42c5640b9de8f5b7eb15570889eeb69f4",
+        "digest_subject": "PolicyBundle.content_digest",
+        "digest": "sha256:c6d3d0ce324dae1c2eea7f54fda8493a06bae193f14b5f61c45a36ddfa10ceec",
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [],
+        "side_effects": []
+      },
+      "properties": [
+        "compile_input_to_bundle_fields",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.target.policy.bundle.accept.compile",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.bundle.accept.compile.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:6590adb6286e6ad0723d32c98c6e58aa23369c420166fc834ed9c156b6ef5004",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "canonical_subject": "PolicyBundle",
+        "canonical_sha256": "5425d994b1aaac93c56c84c0228f09a42c5640b9de8f5b7eb15570889eeb69f4",
+        "digest_subject": "PolicyBundle.content_digest",
+        "digest": "sha256:c6d3d0ce324dae1c2eea7f54fda8493a06bae193f14b5f61c45a36ddfa10ceec",
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [],
+        "side_effects": []
+      },
+      "properties": [
+        "target_mirror",
+        "compile_output_bundle"
+      ]
+    },
+    {
+      "case_id": "case.fnd-r3-1",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.bundle.accept.compile.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:6590adb6286e6ad0723d32c98c6e58aa23369c420166fc834ed9c156b6ef5004",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "canonical_subject": "PolicyBundle",
+        "canonical_sha256": "5425d994b1aaac93c56c84c0228f09a42c5640b9de8f5b7eb15570889eeb69f4",
+        "digest_subject": "PolicyBundle.content_digest",
+        "digest": "sha256:c6d3d0ce324dae1c2eea7f54fda8493a06bae193f14b5f61c45a36ddfa10ceec",
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [],
+        "side_effects": []
+      },
+      "properties": [
+        "compile_accepts_with_exact_active_revisions",
+        "compile_output_bundle"
+      ]
+    },
+    {
+      "case_id": "policy.bundle.reject-window",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.bundle.reject-window.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:e6f23d997aab5cba254b7fc95eb34ccc0a2484e4e4d63c3f97dcc47afd179af1",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "window_intersection",
+        "invalid_request",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.bundle.reject-dependency-digest",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.bundle.reject-dependency-digest.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:52d1c068313ecb29f2027c0f9392047a706f8efe9866a968f6cec828a7a2063f",
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "dependency_digest_preimage",
+        "integrity_error",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.bundle.reject-rbac-digest",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.bundle.reject-rbac-digest.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:9aaaba2088795f2c531a58b2462580ea7ea54f735633014f45b5fa9e6a0258df",
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "rbac_input_digest_preimage",
+        "integrity_error",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.bundle.reject-cross-scope",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.bundle.reject-cross-scope.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:545500212c07112e1195c1e1c72585be623cf62194ed8f3f71faddb70ca2f65b",
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "cross_scope_source",
+        "integrity_error",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.bundle.reject-missing-resource-types",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.bundle.reject-missing-resource-types.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:99f907bf7dd2582df828de2bd98437dbf2c5d12152b2b9ccf7a5a22f4c25fe9a",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "request_schema",
+        "invalid_request",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.bundle.reject-resource-types-null",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.bundle.reject-resource-types-null.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:cb4d2909c02bad3f849982cb8a50b5cb81d78d41c425643a07f5a91c9a504361",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "request_schema",
+        "invalid_request",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.bundle.reject-resource-types-object",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.bundle.reject-resource-types-object.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:d1d6ad2f5fa79806b30b09ec2cff25ecb597452a7aef11d2e94a7518589f8fb2",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "request_schema",
+        "invalid_request",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.bundle.reject-resource-types-string",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.bundle.reject-resource-types-string.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:9e6657620e80c1ff11afce35489c2f1ba95078591e54538ed6111c20fc39bf41",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "request_schema",
+        "invalid_request",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.bundle.reject-resource-types-unknown",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.bundle.reject-resource-types-unknown.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:671cedef5b3eecc55fd822b8f27dfc74938557a2241118d39a4c0341cda24bf9",
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "resource_type_closure",
+        "integrity_error",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.bundle.reject-resource-types-duplicate",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.bundle.reject-resource-types-duplicate.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:9cf281e498075ff7cc4db740b4accaaf57f7d32090bfb5ab5c41625eb7e35844",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "request_schema",
+        "invalid_request",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.rel-compile-triple",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.rel-compile-triple.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:602c1cfb3dd8deeeeaf72e59d8a66a373a36acb4da9a58429e68d22aeacac8bb",
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "fragment_dependency_rbac_input_triple",
+        "integrity_error",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.rel-scope-layer",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.rel-scope-layer.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:4d78104b3bf3149d0529c83b78b58ff4542ea4f2e98601a9584640aa858cef02",
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "scope_layer_dependency_count",
+        "integrity_error",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.bundle.compile.reject-type-map-extra",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.bundle.compile.reject-type-map-extra.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:39c069dc9c8b01d861be902f6ad57f307a1b79784e226910592cedf4962a18dd",
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "compile_input_type_map_closure",
+        "integrity_error",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.rel-compile-typemaps",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.rel-compile-typemaps.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:b21ecb51c4b6e7775f5b013905968620191b74520f43eb7b76bc7bcdab802f10",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "compile_input_type_map_exact",
+        "invalid_request",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.fnd-r1-p2-3",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.rel-compile-typemaps.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:b21ecb51c4b6e7775f5b013905968620191b74520f43eb7b76bc7bcdab802f10",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "compile_input_type_map_exact",
+        "invalid_request",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.fnd-r2-n5",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.fnd-r2-n5.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:ad8899cf772a0dbc7010f399d68c29fa1755a6d2974cc27eb745e6324a4d2879",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "resource_attribute_type_map_exact",
+        "invalid_request",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.rel-action-descriptor",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.rel-action-descriptor.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:9ba507f6081ccc50879458e5517aac96b729fdd994f36b79c571332e3531a7a9",
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "descriptor_digest_before_merge",
+        "integrity_error",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.fnd-r3-7",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.fnd-r3-7.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:9ba507f6081ccc50879458e5517aac96b729fdd994f36b79c571332e3531a7a9",
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "descriptor_digest_before_merge",
+        "integrity_error",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.time.bundle-compile.expired",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.time.bundle-compile.expired.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:3ea0e0ec6766a16ae996790b0e81f0a9c5e673b40b7761b97d17b0e30fcb929e",
+      "expected": {
+        "accepted": false,
+        "error_code": "snapshot_stale",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "material_time_window",
+        "equal_boundary_expired",
+        "snapshot_stale",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.time.bundle-compile.missing-effective-now",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.time.bundle-compile.missing-effective-now.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:70cc9dbc17533fed1a6c635fa31d04360ba0e13f0053cd96f9d568d89c603486",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "required_time",
+        "invalid_request",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.priority.scope-over-stale",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.priority.scope-over-stale.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:3ddabe174da6c939df43937bfb4763f4ec9d09df51a2bdce3000868b43a36791",
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "error_priority",
+        "scope_before_stale",
+        "integrity_error",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.priority.digest-over-stale",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.priority.digest-over-stale.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:60e903c695a19abc30706475373e4dbe80d811d02ac57447345a3bc0b8726535",
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "error_priority",
+        "digest_before_stale",
+        "integrity_error",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.priority.schema-over-stale",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.priority.schema-over-stale.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:81722b3293c712266ff7695c1d709ac3dd3ca03e5b0268b26bbdd0acbb4f00d5",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "error_priority",
+        "schema_before_time",
+        "invalid_request",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "policy.bundle.reject-unknown-feature",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "policy.bundle.reject-unknown-feature.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:980b94b1f298ca937861ba2284bae18c443b691259dfd698a73927993c8e1224",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "unknown_feature_before_semantics",
+        "invalid_request",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.runtime.nondecision-internal",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.runtime.nondecision-internal.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:6590adb6286e6ad0723d32c98c6e58aa23369c420166fc834ed9c156b6ef5004",
+      "expected": {
+        "accepted": false,
+        "error_code": "internal",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "runtime_internal_failure",
+        "internal",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.budget.s05-04.request-bytes-plus-one.policy_fragment_digest",
+      "stage": "S05-04",
+      "operation": "policy_fragment_digest",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.budget.s05-04.request-bytes-plus-one.policy_fragment_digest.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:e464f8644cc92cb963967724bbac409b62f47676b4e1f5c1d6a92df52cce1893",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "aggregate_budget",
+        "request_bytes_plus_one",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.budget.s05-04.deadline-plus-one.policy_fragment_digest",
+      "stage": "S05-04",
+      "operation": "policy_fragment_digest",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.budget.s05-04.deadline-plus-one.policy_fragment_digest.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:d062b55613ffbdb71920ef559470ae82bff27e1c9fd2f0c290935e566313c86f",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "aggregate_budget",
+        "deadline_plus_one",
+        "injected_clock",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.budget.s05-04.request-bytes-plus-one.policy_bundle_compile",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.budget.s05-04.request-bytes-plus-one.policy_bundle_compile.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:498c778db09d0d94561771d7586b6239c154335d64f4d86afd6ed62a86c57cad",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "aggregate_budget",
+        "request_bytes_plus_one",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.budget.s05-04.deadline-plus-one.policy_bundle_compile",
+      "stage": "S05-04",
+      "operation": "policy_bundle_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.budget.s05-04.deadline-plus-one.policy_bundle_compile.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:6590adb6286e6ad0723d32c98c6e58aa23369c420166fc834ed9c156b6ef5004",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "aggregate_budget",
+        "deadline_plus_one",
+        "injected_clock",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.budget.s05-04.request-bytes-plus-one.policy_bundle_self_validate",
+      "stage": "S05-04",
+      "operation": "policy_bundle_self_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.budget.s05-04.request-bytes-plus-one.policy_bundle_self_validate.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:37bcf88ac68b883d07eb9a95be13fd18be3868c98da80e51da292bd967481136",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "aggregate_budget",
+        "request_bytes_plus_one",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.budget.s05-04.deadline-plus-one.policy_bundle_self_validate",
+      "stage": "S05-04",
+      "operation": "policy_bundle_self_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.budget.s05-04.deadline-plus-one.policy_bundle_self_validate.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:7b02518ffdd9c2874304614bbee60adf1f556f5c1f6a42c755d43f07ce0a0ab7",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "aggregate_budget",
+        "deadline_plus_one",
+        "injected_clock",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.budget.s05-04.request-bytes-plus-one.policy_bundle_provenance_validate",
+      "stage": "S05-04",
+      "operation": "policy_bundle_provenance_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.budget.s05-04.request-bytes-plus-one.policy_bundle_provenance_validate.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:15d07967e242726b43722f16cf73135a3cd42acaf8a26b3c50fc8eac642f7d8a",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "aggregate_budget",
+        "request_bytes_plus_one",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.budget.s05-04.deadline-plus-one.policy_bundle_provenance_validate",
+      "stage": "S05-04",
+      "operation": "policy_bundle_provenance_validate",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.budget.s05-04.deadline-plus-one.policy_bundle_provenance_validate.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:804f2664206d075e50e0ea1af8288eb6672712b0caae221b100b4b0de3dd02d8",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "aggregate_budget",
+        "deadline_plus_one",
+        "injected_clock",
+        "zero_side_effects"
+      ]
+    }
+  ]
+}

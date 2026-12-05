@@ -18,7 +18,7 @@ type RecordValue = Record<string, unknown>;
 type PolicyValueType = "STRING" | "NUMBER" | "BOOLEAN" | "TIME" | "STRING_SET";
 type ExpressionValueType = PolicyValueType | "UNBOUND";
 
-const CURRENT_STAGE = "S05-03";
+const CURRENT_STAGE = "S05-04";
 const STAGE_OPERATIONS = new Set<string>(
   generatedCatalog.policy_operation_registry.stage_allowlists[CURRENT_STAGE],
 );
@@ -92,6 +92,20 @@ const POLICY_SOURCE_DOMAIN = "omni.foundation.policy-source.v1";
 const POLICY_COMPOSITION_DOMAIN = "omni.foundation.policy-composition.v1";
 const POLICY_RBAC_INPUTS_DOMAIN = "omni.foundation.policy-rbac-inputs.v1";
 const POLICY_FRAGMENT_DOMAIN = "omni.foundation.policy-fragment.v1";
+const POLICY_BUNDLE_DOMAIN = "omni.foundation.policy-bundle.v1";
+const POLICY_PROVENANCE_PROOF_DOMAIN = "omni.foundation.policy-provenance-proof.v1";
+const RBAC_INPUT_DOMAIN = "omni.foundation.rbac-input.v1";
+const POLICY_BUNDLE_SCHEMA = "omni.foundation.policy-bundle.v1";
+const POLICY_PROVENANCE_PROOF_SCHEMA = "omni.foundation.policy-provenance-proof.v1";
+const APPROVAL_FEATURE = "approval-grant-v1";
+const DEPENDENCY_ORDER = ["GLOBAL", "TENANT", "CALLER"] as const;
+const CATEGORY_RANK: Readonly<Record<string, number>> = {
+  PUBLIC_NONSECURITY: 0,
+  LOCAL_READ: 1,
+  LOCAL_WRITE: 2,
+  FRESH_SENSITIVE: 3,
+  CRITICAL_APPROVAL: 4,
+};
 const RBAC_RULE_ID_DOMAIN = "omni.foundation.rbac-rule-id.v1";
 const SCOPE_RANK: Readonly<Record<string, number>> = { GLOBAL: 0, TENANT: 1, CALLER: 2 };
 // Source-to-feature derivation for DataScope required_features. The derived names
@@ -204,6 +218,40 @@ function arrayLength(value: unknown): number {
   return Array.isArray(value) ? value.length : 0;
 }
 
+// S05-04 charges one policy expression node for every "op" object inside a
+// rule condition, following only the args chain; DataScope and RBAC permission
+// expressions are not part of that count.
+function conditionExpressionNodes(expression: unknown): number {
+  if (!isRecord(expression)) return 0;
+  const own = Object.hasOwn(expression, "op") ? 1 : 0;
+  return Array.isArray(expression.args)
+    ? own + expression.args.reduce<number>((total, item) => total + conditionExpressionNodes(item), 0)
+    : own;
+}
+
+function ruleConditionNodes(rules: readonly RecordValue[]): number {
+  return rules.reduce(
+    (total, rule) => total + (rule.conditions === null ? 0 : conditionExpressionNodes(rule.conditions)),
+    0,
+  );
+}
+
+function ruleActionEdges(rules: readonly RecordValue[]): number {
+  return rules.reduce((total, rule) => total + arrayLength(rule.actions), 0);
+}
+
+// Permissions and bindings are flattened over every RBAC input before the
+// global P + B*P relation-edge count is taken.
+function rbacInputEdges(inputs: readonly RecordValue[]): number {
+  const permissions = inputs.reduce(
+    (total, input) => (input.role_definitions as RecordValue[])
+      .reduce((count, role) => count + arrayLength(role.permissions), total),
+    0,
+  );
+  const bindings = inputs.reduce((total, input) => total + arrayLength(input.role_bindings), 0);
+  return permissions + bindings * permissions;
+}
+
 function measureWorkUnits(request: RecordValue, jsonNodes: number, policyExprNodes: number): number {
   const operation = request.operation;
   let ruleCount = 0;
@@ -229,13 +277,53 @@ function measureWorkUnits(request: RecordValue, jsonNodes: number, policyExprNod
     );
     effectiveActionCount = arrayLength(request.effective_actions);
     relationEdges = arrayLength(request.role_definitions) + 2 * arrayLength(request.role_bindings);
+  } else if (operation === "policy_fragment_digest") {
+    const value = request.value as RecordValue;
+    ruleCount = arrayLength(value.rules);
+    effectiveActionCount = arrayLength(value.effective_actions);
+    relationEdges = ruleActionEdges(value.rules as RecordValue[]);
+  } else if (operation === "policy_bundle_self_validate") {
+    const bundle = request.value as RecordValue;
+    ruleCount = arrayLength(bundle.rules);
+    effectiveActionCount = arrayLength(bundle.effective_actions);
+    relationEdges = arrayLength(bundle.policy_dependencies) + ruleActionEdges(bundle.rules as RecordValue[]);
+  } else if (operation === "policy_bundle_compile" || operation === "policy_bundle_provenance_validate") {
+    const value = request.value as RecordValue;
+    const fragments = value.fragments as RecordValue[];
+    const rules = fragments.flatMap((fragment) => fragment.rules as RecordValue[]);
+    ruleCount = rules.length;
+    effectiveActionCount = fragments.reduce(
+      (total, fragment) => total + arrayLength(fragment.effective_actions),
+      0,
+    );
+    // compile carries policy_dependencies at the request level; the
+    // provenance context carries them inside its bundle.
+    const dependencies = operation === "policy_bundle_provenance_validate"
+      ? (value.bundle as RecordValue).policy_dependencies
+      : value.policy_dependencies;
+    relationEdges = arrayLength(dependencies)
+      + ruleActionEdges(rules)
+      + arrayLength(Object.keys(value.manifest_actions as RecordValue))
+      + rbacInputEdges(value.rbac_inputs as RecordValue[]);
   }
   return jsonNodes + policyExprNodes + 2 * ruleCount + 2 * effectiveActionCount + relationEdges;
 }
 
+function policyExpressionNodesFor(request: RecordValue): number {
+  const value = request.value as RecordValue;
+  if (request.operation === "policy_fragment_digest" || request.operation === "policy_bundle_self_validate") {
+    return ruleConditionNodes(value.rules as RecordValue[]);
+  }
+  if (request.operation === "policy_bundle_compile" || request.operation === "policy_bundle_provenance_validate") {
+    const fragments = value.fragments as RecordValue[];
+    return ruleConditionNodes(fragments.flatMap((fragment) => fragment.rules as RecordValue[]));
+  }
+  return policyExpressionNodes(request);
+}
+
 function enforceAggregateStructure(raw: Uint8Array, request: RecordValue): void {
   const jsonNodes = nodeCount(request);
-  const workUnits = measureWorkUnits(request, jsonNodes, policyExpressionNodes(request));
+  const workUnits = measureWorkUnits(request, jsonNodes, policyExpressionNodesFor(request));
   if (
     raw.byteLength > REQUEST_BUDGET.request_bytes
     || jsonNodes > REQUEST_BUDGET.json_nodes
@@ -277,6 +365,8 @@ function accept(
   operation: string,
   canonical: Uint8Array,
   digest: string | null = null,
+  proofKind: "SELF_ONLY" | "PROVENANCE" | null = null,
+  provenanceProof: RecordValue | null = null,
 ): PolicyOperationResult {
   const result: RecordValue = {
     accepted: true,
@@ -286,8 +376,8 @@ function accept(
     error_code: null,
     matched_rule_ids: [],
     operation,
-    proof_kind: null,
-    provenance_proof: null,
+    proof_kind: proofKind,
+    provenance_proof: provenanceProof,
     suppressed_effects: [],
     value: null,
   };
@@ -339,6 +429,8 @@ function attributeType(
   }
   if (source === "RESOURCE_ATTRIBUTE") {
     const declared = resourceAttributes[name];
+    // "map is None" (allowUnboundResourceAttribute) yields the UNBOUND sentinel
+    // for conditions and DataScope expressions alike (S05-04 fragment/self paths).
     if (declared === undefined && allowUnboundResourceAttribute) return "UNBOUND";
     if (declared === undefined || !POLICY_VALUE_TYPES.has(declared)) {
       throw invalidRequest(`RESOURCE_ATTRIBUTE is not declared: ${name}`);
@@ -653,6 +745,8 @@ function resourceAttributeNames(expression: unknown, names = new Set<string>()):
 function normalizeDataScope(
   value: unknown,
   resourceAttributes: Readonly<Record<string, PolicyValueType>>,
+  allowUnboundResourceAttribute = false,
+  verifyDigest = true,
 ): RecordValue {
   if (!isRecord(value)) throw invalidRequest("DataScope must be an object");
   const scope = structuredClone(value);
@@ -666,7 +760,7 @@ function normalizeDataScope(
     throw invalidRequest("DataScope required_features must be unique");
   }
   validateSupportedFeatures(requiredFeatures, "required_features");
-  scope.expression = validateExpression(scope.expression, resourceAttributes, true);
+  scope.expression = validateExpression(scope.expression, resourceAttributes, true, allowUnboundResourceAttribute);
   scope.required_features = sortCanonical(requiredFeatures);
   const actual = featureSet(scope.expression as RecordValue);
   const declared = new Set(scope.required_features as string[]);
@@ -676,6 +770,9 @@ function normalizeDataScope(
       "DataScope required_features do not match the actual expression semantics",
     );
   }
+  // The S05-04 fragment/self paths carry no request type map: feature closure
+  // still applies, but the scope_digest is only verified with a type map.
+  if (!verifyDigest) return scope;
   const body = structuredClone(scope);
   delete body.scope_digest;
   const expected = domainDigest(DATA_SCOPE_DOMAIN, body);
@@ -1034,22 +1131,29 @@ function executePolicyRbacInputsDigest(request: RecordValue): PolicyOperationRes
       throw invalidRequest("policy_rbac_inputs_digest inputs must carry distinct scopes");
     }
     seenScopes.push(scope);
-    rejectRbacIdentityConflicts(input.role_definitions as RecordValue[], input.role_bindings as RecordValue[]);
-    enforceRbacScopes(input.role_definitions as RecordValue[], input.role_bindings as RecordValue[], scope);
-    const { definitions, bindings } = normalizeRbacObjects(
-      input.role_definitions as RecordValue[],
-      input.role_bindings as RecordValue[],
-      types,
-    );
-    enforceBindingRelations(bindings, definitions, (binding) => binding.state === "ACTIVE");
-    return {
-      role_bindings: sortCanonical(bindings),
-      role_definitions: sortCanonical(definitions),
-      scope,
-    };
+    return normalizeRbacInput(input, types);
   });
-  inputs.sort((left, right) => compareScopePrecedence(left.scope, right.scope));
+  inputs.sort((left, right) => compareScopePrecedence(left.scope as RecordValue, right.scope as RecordValue));
   return accept(operation, canonicalize(inputs), domainDigest(POLICY_RBAC_INPUTS_DOMAIN, inputs));
+}
+
+// One PolicyRBACInput normalized for the S05-03 inputs digest and the S05-04
+// per-dependency rbac_input_digest: identity conflicts (invalid_request) and
+// scope relations (integrity_error) are settled before ACTIVE binding
+// relations, so the outcome never depends on array order.
+function normalizeRbacInput(input: RecordValue, types: Readonly<Record<string, PolicyValueType>>): RecordValue {
+  const scope = validatePolicyScope(input.scope);
+  const roleDefinitions = input.role_definitions as RecordValue[];
+  const roleBindings = input.role_bindings as RecordValue[];
+  rejectRbacIdentityConflicts(roleDefinitions, roleBindings);
+  enforceRbacScopes(roleDefinitions, roleBindings, scope);
+  const { definitions, bindings } = normalizeRbacObjects(roleDefinitions, roleBindings, types);
+  enforceBindingRelations(bindings, definitions, (binding) => binding.state === "ACTIVE");
+  return {
+    role_bindings: sortCanonical(bindings),
+    role_definitions: sortCanonical(definitions),
+    scope,
+  };
 }
 
 function normalizeEffectiveAction(action: RecordValue): RecordValue {
@@ -1154,6 +1258,646 @@ function executePolicyRbacCompile(request: RecordValue): PolicyOperationResult {
   return accept(operation, canonicalize(fragment), domainDigest(POLICY_FRAGMENT_DOMAIN, fragment));
 }
 
+// ---- S05-04: fragment, bundle and typed validation proof ----
+
+type TypeMap = Readonly<Record<string, PolicyValueType>>;
+
+function ruleIdentity(rule: RecordValue): unknown {
+  return [(rule.source_scope as RecordValue).scope_key, rule.rule_id];
+}
+
+// Without a request type map (fragment digest / self validation) a
+// RESOURCE_ATTRIBUTE reference stays UNBOUND and the DataScope scope_digest is
+// not verified; catalog membership and feature closure still apply.
+function normalizeRuleDataScope(value: unknown, types: TypeMap | null): RecordValue {
+  return types === null ? normalizeDataScope(value, {}, true, false) : normalizeDataScope(value, types);
+}
+
+function normalizePolicyRule(rule: RecordValue, types: TypeMap | null): RecordValue {
+  const { actions, resource_types, conditions, data_scope, field_projection, module_ids, required_features, ...rest } = rule;
+  return {
+    ...structuredClone(rest),
+    actions: sortCanonical(actions as string[]),
+    resource_types: sortCanonical(resource_types as string[]),
+    conditions: conditions === null ? null : validateExpression(conditions, types ?? {}, false, types === null),
+    data_scope: data_scope === null ? null : normalizeRuleDataScope(data_scope, types),
+    field_projection: normalizeFieldProjection(field_projection),
+    module_ids: module_ids === undefined ? [] : sortCanonical(module_ids as string[]),
+    required_features: sortCanonical(required_features as string[]),
+  };
+}
+
+// derived(rule) = data_scope features ∪ attribute/instance source features ∪
+// approval-grant-v1 for APPROVAL_REQUIRED; the S05-03 private markers are not
+// catalog features and therefore never appear in a derived set.
+function ruleDerivedFeatures(rule: RecordValue): Set<string> {
+  const derived = new Set<string>();
+  const dataScope = rule.data_scope as RecordValue | null;
+  if (dataScope !== null) {
+    for (const feature of dataScope.required_features as string[]) derived.add(feature);
+    for (const feature of featureSet(dataScope.expression as RecordValue)) derived.add(feature);
+  }
+  if (rule.conditions !== null) {
+    for (const feature of featureSet(rule.conditions as RecordValue)) derived.add(feature);
+  }
+  if (rule.effect === "APPROVAL_REQUIRED") derived.add(APPROVAL_FEATURE);
+  return derived;
+}
+
+function enforceRuleFeatures(rule: RecordValue): void {
+  const declared = rule.required_features as string[];
+  validateSupportedFeatures(declared, "rule required_features");
+  const derived = ruleDerivedFeatures(rule);
+  if (derived.size !== declared.length || declared.some((feature) => !derived.has(feature))) {
+    throw integrity("rule required_features do not match rule semantics");
+  }
+}
+
+function normalizeDescriptorVerified(descriptor: RecordValue): RecordValue {
+  const normalized = normalizeEffectiveAction(descriptor);
+  if (effectiveActionDigest(normalized) !== descriptor.action_descriptor_digest) {
+    throw integrity("EffectiveActionDescriptor action_descriptor_digest does not match its body");
+  }
+  return normalized;
+}
+
+// Fragment-level identity collisions are invalid_request for byte-identical and
+// conflicting bodies alike, and are settled before rule feature closure.
+function normalizePolicyFragment(value: RecordValue, types: TypeMap | null): RecordValue {
+  const scope = validatePolicyScope(value.scope);
+  const rules = (value.rules as RecordValue[]).map((rule) => {
+    const normalized = normalizePolicyRule(rule, types);
+    validatePolicyScope(normalized.source_scope);
+    return normalized;
+  });
+  rejectIdentityConflicts(rules, ruleIdentity, "fragment rules");
+  for (const rule of rules) enforceRuleFeatures(rule);
+  // Duplicate or conflicting action identities are rejected before any
+  // descriptor digest is recomputed (S05-03 duplicate-action-before-digest).
+  rejectIdentityConflicts(value.effective_actions as RecordValue[], (descriptor) => descriptor.action, "effective actions");
+  const descriptors = (value.effective_actions as RecordValue[]).map(normalizeDescriptorVerified);
+  return {
+    scope,
+    policy_revision: value.policy_revision,
+    rules: sortCanonical(rules),
+    effective_actions: sortCanonical(descriptors),
+  };
+}
+
+// A bundle must carry exactly one dependency per scope layer up to its own
+// (GLOBAL 1, TENANT 2, CALLER 3), strictly ordered and all applicable.
+function dependencyLayer(dependencies: readonly RecordValue[], target: RecordValue): RecordValue[] {
+  if (dependencies.length !== scopeRank(target) + 1) {
+    throw integrity("policy_dependencies do not match the complete target scope layer");
+  }
+  const normalized = dependencies.map((dependency) => ({
+    ...structuredClone(dependency),
+    scope: validatePolicyScope(dependency.scope),
+  }));
+  for (const dependency of normalized) {
+    if (!dependencyApplies(target, dependency.scope as RecordValue)) {
+      throw integrity("policy dependency scope is not applicable to the target scope");
+    }
+  }
+  if (normalized.some((dependency, index) => (dependency.scope as RecordValue).scope_type !== DEPENDENCY_ORDER[index])) {
+    throw integrity("policy_dependencies are not in GLOBAL/TENANT/CALLER order");
+  }
+  if (new Set(normalized.map((dependency) => (dependency.scope as RecordValue).scope_key)).size !== normalized.length) {
+    throw integrity("policy_dependencies contain duplicate scopes");
+  }
+  return normalized;
+}
+
+function compositionDigestOf(
+  dependencies: readonly RecordValue[],
+  owner: unknown,
+  revision: unknown,
+  version: unknown,
+  scope: RecordValue,
+): string {
+  return domainDigest(POLICY_COMPOSITION_DOMAIN, {
+    policy_dependencies: structuredClone(dependencies) as unknown,
+    rbac_compiler_owner: owner,
+    rbac_compiler_revision: revision,
+    rbac_compiler_version: version,
+    scope,
+  });
+}
+
+// Bundle-level rule identities: a byte-identical duplicate is a structural
+// invalid_request, while one identity carrying two bodies is integrity_error
+// (fragment-level duplicates were already rejected inside each fragment).
+function rejectBundleRuleIdentities(rules: readonly RecordValue[]): void {
+  const bodies = new Map<string, string>();
+  for (const rule of rules) {
+    const identity = canonicalHex(ruleIdentity(rule));
+    const body = canonicalHex(rule);
+    const previous = bodies.get(identity);
+    if (previous !== undefined) {
+      if (previous === body) throw invalidRequest("PolicyBundle rules contain duplicate source-scope identities");
+      throw integrity("PolicyBundle rules contain conflicting source-scope identities");
+    }
+    bodies.set(identity, body);
+  }
+}
+
+function enforceDependencyScopes(rules: readonly RecordValue[], dependencies: readonly RecordValue[]): void {
+  const keys = new Set(dependencies.map((dependency) => (dependency.scope as RecordValue).scope_key));
+  if (rules.some((rule) => !keys.has((rule.source_scope as RecordValue).scope_key as string))) {
+    throw integrity("rule source scope is not a bundle dependency");
+  }
+}
+
+function normalizeTriples(
+  dependencies: readonly RecordValue[],
+  fragments: readonly RecordValue[],
+  inputs: readonly RecordValue[],
+  types: TypeMap,
+): { fragments: RecordValue[]; inputs: RecordValue[]; inputsDigest: string } {
+  if (fragments.length !== dependencies.length || dependencies.length !== inputs.length) {
+    throw integrity("fragments, policy_dependencies and rbac_inputs must correspond one-to-one");
+  }
+  const normalizedFragments: RecordValue[] = [];
+  const normalizedInputs: RecordValue[] = [];
+  for (let index = 0; index < dependencies.length; index += 1) {
+    const dependency = dependencies[index] as RecordValue;
+    const fragment = normalizePolicyFragment(fragments[index] as RecordValue, types);
+    if (!sameScope(fragment.scope as RecordValue, dependency.scope as RecordValue) || fragment.policy_revision !== dependency.revision) {
+      throw integrity("fragment scope or revision differs from its dependency");
+    }
+    if (domainDigest(POLICY_FRAGMENT_DOMAIN, fragment) !== dependency.digest) {
+      throw integrity("fragment digest differs from its dependency");
+    }
+    const rbac = normalizeRbacInput(inputs[index] as RecordValue, types);
+    if (!sameScope(rbac.scope as RecordValue, dependency.scope as RecordValue)) {
+      throw integrity("rbac_input scope differs from its dependency");
+    }
+    const body = { role_bindings: rbac.role_bindings, role_definitions: rbac.role_definitions };
+    if (domainDigest(RBAC_INPUT_DOMAIN, body) !== dependency.rbac_input_digest) {
+      throw integrity("dependency rbac_input_digest does not match its source inputs");
+    }
+    normalizedFragments.push(fragment);
+    normalizedInputs.push(rbac);
+  }
+  const orderedInputs = [...normalizedInputs]
+    .sort((left, right) => compareScopePrecedence(left.scope as RecordValue, right.scope as RecordValue));
+  return {
+    fragments: normalizedFragments,
+    inputs: normalizedInputs,
+    inputsDigest: domainDigest(POLICY_RBAC_INPUTS_DOMAIN, orderedInputs),
+  };
+}
+
+// Same-action descriptors merge: binding fields must agree, the highest risk
+// category and the smallest staleness win, and the body digest is recomputed.
+// On equal categories the first descriptor in dependency order stays the base.
+function mergeDescriptors(descriptors: readonly RecordValue[]): RecordValue[] {
+  const merged = new Map<string, RecordValue>();
+  for (const descriptor of descriptors) {
+    const action = descriptor.action as string;
+    const existing = merged.get(action);
+    if (existing === undefined) {
+      merged.set(action, structuredClone(descriptor));
+      continue;
+    }
+    if (
+      descriptor.manifest_digest !== existing.manifest_digest
+      || descriptor.approval_template_id !== existing.approval_template_id
+      || descriptor.approval_template_revision !== existing.approval_template_revision
+    ) {
+      throw integrity("one action maps to conflicting Manifest or approval bindings");
+    }
+    const descriptorRank = CATEGORY_RANK[descriptor.effective_category as string] as number;
+    const existingRank = CATEGORY_RANK[existing.effective_category as string] as number;
+    const selected = structuredClone(descriptorRank > existingRank ? descriptor : existing);
+    selected.effective_category = descriptorRank > existingRank ? descriptor.effective_category : existing.effective_category;
+    selected.effective_max_stale_ms = Math.min(existing.effective_max_stale_ms as number, descriptor.effective_max_stale_ms as number);
+    selected.action_descriptor_digest = effectiveActionDigest(selected);
+    merged.set(action, selected);
+  }
+  const result = sortCanonical([...merged.values()]);
+  for (const descriptor of result) {
+    if (descriptor.effective_category === "CRITICAL_APPROVAL") {
+      const required = [
+        "approval_template_id",
+        "approval_template_revision",
+        "oa_capability",
+        "approval_request_action",
+        "approval_request_field_projection",
+      ];
+      if (required.some((field) => descriptor[field] === null)) {
+        throw integrity("CRITICAL_APPROVAL promotion lacks an approval binding");
+      }
+    }
+  }
+  return result;
+}
+
+// Wire order: members are deduplicated and sorted by the (manifest_digest,
+// action) tuple before the manifest-set domain digest.
+function manifestSetDigest(
+  rules: readonly RecordValue[],
+  descriptors: readonly RecordValue[],
+  external?: RecordValue,
+): string {
+  const mapped = new Map<string, unknown>();
+  for (const descriptor of descriptors) mapped.set(descriptor.action as string, descriptor.manifest_digest);
+  for (const rule of rules) {
+    for (const action of rule.actions as string[]) {
+      if (!mapped.has(action)) throw integrity("rule action has no EffectiveActionDescriptor");
+    }
+  }
+  if (external !== undefined) {
+    const externalKeys = Object.keys(external);
+    if (externalKeys.length !== mapped.size || externalKeys.some((action) => mapped.get(action) !== external[action])) {
+      throw integrity("external manifest_actions must exactly equal the bundle action mapping");
+    }
+  }
+  const entries = [...mapped].map(([action, manifest_digest]) => ({ manifest_digest, action }));
+  entries.sort((left, right) => {
+    if (left.manifest_digest !== right.manifest_digest) {
+      return (left.manifest_digest as string) < (right.manifest_digest as string) ? -1 : 1;
+    }
+    return left.action < right.action ? -1 : left.action > right.action ? 1 : 0;
+  });
+  return domainDigest(generatedCatalog.manifest_set_digest_domain, entries);
+}
+
+function bundleRequiredFeatures(rules: readonly RecordValue[], descriptors: readonly RecordValue[]): string[] {
+  const features = new Set<string>();
+  for (const rule of rules) {
+    for (const feature of rule.required_features as string[]) features.add(feature);
+  }
+  if (descriptors.some((descriptor) => descriptor.effective_category === "CRITICAL_APPROVAL")) {
+    features.add(APPROVAL_FEATURE);
+  }
+  return sortCanonical([...features]);
+}
+
+// Shared self validation: catalog closure, dependency layer, composition,
+// rules, descriptors, manifest set, feature closure, windows and content digest.
+function normalizePolicyBundle(bundle: RecordValue): RecordValue {
+  const inputRules = bundle.rules as RecordValue[];
+  validateSupportedFeatures(bundle.required_features as string[], "required_features");
+  for (const rule of inputRules) validateSupportedFeatures(rule.required_features as string[], "rule required_features");
+  const scope = validatePolicyScope(bundle.scope);
+  const dependencies = dependencyLayer(bundle.policy_dependencies as RecordValue[], scope);
+  if (
+    bundle.composition_digest !== compositionDigestOf(
+      dependencies,
+      bundle.rbac_compiler_owner,
+      bundle.rbac_compiler_revision,
+      bundle.rbac_compiler_version,
+      scope,
+    )
+  ) {
+    throw integrity("composition_digest does not match its preimage");
+  }
+  const rules = inputRules.map((rule) => {
+    const normalized = normalizePolicyRule(rule, null);
+    validatePolicyScope(normalized.source_scope);
+    return normalized;
+  });
+  rejectBundleRuleIdentities(rules);
+  enforceDependencyScopes(rules, dependencies);
+  for (const rule of rules) enforceRuleFeatures(rule);
+  if (!((bundle.not_before as string) < (bundle.valid_until as string))) {
+    throw integrity("PolicyBundle time window is empty");
+  }
+  for (const rule of rules) {
+    if (rule.not_before !== null && (rule.not_before as string) < (bundle.not_before as string)) {
+      throw integrity("rule not_before is earlier than the bundle window");
+    }
+    if (rule.expires_at !== null && (rule.expires_at as string) > (bundle.valid_until as string)) {
+      throw integrity("rule expires_at is later than the bundle window");
+    }
+  }
+  const orderedRules = sortCanonical(rules);
+  // Bundle-level action identity is settled (integrity_error) before any
+  // descriptor digest is recomputed.
+  const inputDescriptors = bundle.effective_actions as RecordValue[];
+  if (new Set(inputDescriptors.map((descriptor) => descriptor.action)).size !== inputDescriptors.length) {
+    throw integrity("PolicyBundle effective_actions contain duplicate actions");
+  }
+  const descriptors = inputDescriptors.map(normalizeDescriptorVerified);
+  const orderedDescriptors = sortCanonical(descriptors);
+  if (bundle.manifest_set_digest !== manifestSetDigest(orderedRules, orderedDescriptors)) {
+    throw integrity("manifest_set_digest does not match the referenced action set");
+  }
+  const requiredFeatures = bundleRequiredFeatures(orderedRules, orderedDescriptors);
+  if (!canonicalEqual(sortCanonical(bundle.required_features as string[]), requiredFeatures)) {
+    throw integrity("bundle required_features do not match rule and action semantics");
+  }
+  const normalized: RecordValue = {
+    ...structuredClone(bundle),
+    scope,
+    policy_dependencies: dependencies,
+    rules: orderedRules,
+    effective_actions: orderedDescriptors,
+    required_features: requiredFeatures,
+  };
+  const body = structuredClone(normalized);
+  delete body.content_digest;
+  delete body.content_signatures;
+  if (bundle.content_digest !== domainDigest(POLICY_BUNDLE_DOMAIN, body)) {
+    throw integrity("content_digest does not match the bundle body");
+  }
+  return normalized;
+}
+
+// resource_attribute_types must equal the resource types used by rules and
+// descriptors, and the type map keys must equal the RESOURCE_ATTRIBUTE names
+// used by fragment rules and RBAC permissions: missing → invalid_request,
+// unused → integrity_error.
+function enforceTypeMaps(
+  fragments: readonly RecordValue[],
+  inputs: readonly RecordValue[],
+  resourceTypes: readonly string[],
+  typeMap: RecordValue,
+): void {
+  const actualTypes = new Set<string>();
+  const actualNames = new Set<string>();
+  const collect = (rule: RecordValue): void => {
+    for (const type of rule.resource_types as string[]) actualTypes.add(type);
+    if (rule.conditions !== null) {
+      for (const name of resourceAttributeNames(rule.conditions)) actualNames.add(name);
+    }
+    if (rule.data_scope !== null) {
+      for (const name of resourceAttributeNames((rule.data_scope as RecordValue).expression)) actualNames.add(name);
+    }
+  };
+  for (const fragment of fragments) {
+    for (const rule of fragment.rules as RecordValue[]) collect(rule);
+    for (const descriptor of fragment.effective_actions as RecordValue[]) {
+      actualTypes.add(descriptor.resource_type as string);
+    }
+  }
+  for (const input of inputs) {
+    for (const role of input.role_definitions as RecordValue[]) {
+      for (const permission of role.permissions as RecordValue[]) collect(permission);
+    }
+  }
+  const declaredTypes = new Set(resourceTypes);
+  const declaredNames = new Set(Object.keys(typeMap));
+  if (
+    [...actualTypes].some((type) => !declaredTypes.has(type))
+    || [...actualNames].some((name) => !declaredNames.has(name))
+  ) {
+    throw invalidRequest("resource types or attribute type map do not declare everything the fragments use");
+  }
+  if (declaredTypes.size !== actualTypes.size || declaredNames.size !== actualNames.size) {
+    throw integrity("resource types or attribute type map declare entries that are not used");
+  }
+}
+
+// Provenance of each bundle rule: DIRECT rules carry no RoleBinding references
+// and must re-derive their source digest; ROLE_BINDING rules must resolve to the
+// binding, role revision and permission of their dependency's RBAC input.
+function enforceRuleSources(rules: readonly RecordValue[], inputs: readonly RecordValue[]): void {
+  const inputsByScope = new Map<unknown, RecordValue>(
+    inputs.map((input) => [(input.scope as RecordValue).scope_key, input]),
+  );
+  for (const rule of rules) {
+    const scope = rule.source_scope as RecordValue;
+    if (rule.rule_origin === "DIRECT") {
+      if (
+        rule.source_role_binding_id !== null
+        || rule.source_role_binding_revision !== null
+        || rule.source_role_definition_revision !== null
+        || rule.source_permission_id !== null
+        || rule.source_revision !== rule.rule_revision
+      ) {
+        throw invalidRequest("DIRECT rule source fields are not self-consistent");
+      }
+      const preimage = { direct_rule: { ...rule, source_digest: null }, scope };
+      if (rule.source_digest !== domainDigest(POLICY_SOURCE_DOMAIN, preimage)) {
+        throw integrity("DIRECT rule source_digest does not match its preimage");
+      }
+      continue;
+    }
+    const input = inputsByScope.get(scope.scope_key);
+    const binding = (input?.role_bindings as RecordValue[] | undefined)
+      ?.find((item) => item.role_binding_id === rule.source_role_binding_id);
+    const role = (input?.role_definitions as RecordValue[] | undefined)
+      ?.find((item) => item.role_id === binding?.role_id && item.role_revision === rule.source_role_definition_revision);
+    const permission = (role?.permissions as RecordValue[] | undefined)
+      ?.find((item) => item.permission_id === rule.source_permission_id);
+    if (binding === undefined || role === undefined || permission === undefined) {
+      throw integrity("ROLE_BINDING rule does not resolve to its source binding, role and permission");
+    }
+    if (
+      binding.role_binding_revision !== rule.rule_revision
+      || rule.source_revision !== rule.rule_revision
+      || rule.source_role_binding_revision !== rule.rule_revision
+    ) {
+      throw integrity("ROLE_BINDING rule revision differs from its binding revision");
+    }
+    const identity = {
+      scope_key: scope.scope_key,
+      role_binding_id: binding.role_binding_id,
+      role_binding_revision: binding.role_binding_revision,
+      role_id: binding.role_id,
+      role_definition_revision: rule.source_role_definition_revision,
+      permission_id: permission.permission_id,
+    };
+    if (rule.rule_id !== `rb-${bytesToHex(domainDigestBytes(RBAC_RULE_ID_DOMAIN, identity))}`) {
+      throw integrity("ROLE_BINDING rule_id does not match its identity preimage");
+    }
+    if (
+      rule.source_digest !== domainDigest(
+        POLICY_SOURCE_DOMAIN,
+        roleBindingSourcePreimage(permission, binding, role, scope),
+      )
+    ) {
+      throw integrity("ROLE_BINDING rule source_digest does not match its source preimage");
+    }
+  }
+}
+
+function inputWindow(windows: readonly RecordValue[], label: string): [string, string, number] {
+  if (windows.length === 0 || windows.some((window) => !((window.not_before as string) < (window.valid_until as string)))) {
+    throw invalidRequest(`${label} input_windows must be non-empty with non-empty windows`);
+  }
+  const first = windows[0] as RecordValue;
+  return [
+    windows.reduce((latest, window) => ((window.not_before as string) > latest ? (window.not_before as string) : latest), first.not_before as string),
+    windows.reduce((earliest, window) => ((window.valid_until as string) < earliest ? (window.valid_until as string) : earliest), first.valid_until as string),
+    windows.reduce((minimum, window) => Math.min(minimum, window.max_stale_ms as number), first.max_stale_ms as number),
+  ];
+}
+
+function executePolicyFragmentDigest(request: RecordValue): PolicyOperationResult {
+  const fragment = normalizePolicyFragment(request.value as RecordValue, null);
+  return accept(
+    "policy_fragment_digest",
+    canonicalize(fragment),
+    domainDigest(POLICY_FRAGMENT_DOMAIN, fragment),
+  );
+}
+
+function executePolicyBundleSelfValidate(request: RecordValue): PolicyOperationResult {
+  const bundle = normalizePolicyBundle(request.value as RecordValue);
+  return accept(
+    "policy_bundle_self_validate",
+    canonicalize(bundle),
+    bundle.content_digest as string,
+    "SELF_ONLY",
+  );
+}
+
+function executePolicyBundleCompile(request: RecordValue): PolicyOperationResult {
+  const value = request.value as RecordValue;
+  const inputFragments = value.fragments as RecordValue[];
+  // Feature names are catalog-checked before any scope, dependency or digest work.
+  for (const fragment of inputFragments) {
+    for (const rule of fragment.rules as RecordValue[]) {
+      validateSupportedFeatures(rule.required_features as string[], "rule required_features");
+    }
+  }
+  const scope = validatePolicyScope(value.scope);
+  const dependencies = dependencyLayer(value.policy_dependencies as RecordValue[], scope);
+  const types = validateTypeMap(value.resource_attribute_type_map);
+  const { fragments, inputs, inputsDigest } = normalizeTriples(
+    dependencies,
+    inputFragments,
+    value.rbac_inputs as RecordValue[],
+    types,
+  );
+  const descriptors = mergeDescriptors(
+    fragments.flatMap((fragment) => fragment.effective_actions as RecordValue[]),
+  );
+  const rules = sortCanonical(fragments.flatMap((fragment) => fragment.rules as RecordValue[]));
+  rejectBundleRuleIdentities(rules);
+  enforceDependencyScopes(rules, dependencies);
+  enforceTypeMaps(fragments, inputs, value.resource_attribute_types as string[], value.resource_attribute_type_map as RecordValue);
+  const [notBefore, validUntil, maxStaleMs] = inputWindow(value.input_windows as RecordValue[], "compile");
+  if (
+    value.not_before !== notBefore
+    || value.valid_until !== validUntil
+    || (value.max_stale_ms as number) > maxStaleMs
+    || !(notBefore < validUntil)
+  ) {
+    throw invalidRequest("PolicyBundle time/staleness window is not the input intersection");
+  }
+  const requiredFeatures = bundleRequiredFeatures(rules, descriptors);
+  validateSupportedFeatures(requiredFeatures, "required_features");
+  const bundle: RecordValue = {
+    schema: POLICY_BUNDLE_SCHEMA,
+    contract_version: "1.0",
+    bundle_id: value.bundle_id,
+    scope,
+    policy_revision: value.policy_revision,
+    created_at: value.created_at,
+    not_before: value.not_before,
+    valid_until: value.valid_until,
+    max_stale_ms: value.max_stale_ms,
+    default_effect: "DENY",
+    rbac_compiler_owner: value.rbac_compiler_owner,
+    rbac_compiler_version: value.rbac_compiler_version,
+    rbac_compiler_revision: value.rbac_compiler_revision,
+    rbac_input_digest: inputsDigest,
+    policy_dependencies: dependencies,
+    composition_digest: compositionDigestOf(
+      dependencies,
+      value.rbac_compiler_owner,
+      value.rbac_compiler_revision,
+      value.rbac_compiler_version,
+      scope,
+    ),
+    rules,
+    effective_actions: descriptors,
+    required_features: requiredFeatures,
+    manifest_set_digest: manifestSetDigest(rules, descriptors, value.manifest_actions as RecordValue),
+    content_signatures: structuredClone(value.content_signatures),
+  };
+  // The content digest preimage excludes both content_digest and content_signatures.
+  const contentBody = structuredClone(bundle);
+  delete contentBody.content_signatures;
+  bundle.content_digest = domainDigest(POLICY_BUNDLE_DOMAIN, contentBody);
+  // The compiled bundle must pass the complete self validation; its integrity
+  // checks outrank the material time window checked afterwards.
+  const normalized = normalizePolicyBundle(bundle);
+  const effectiveNow = value.effective_now as string;
+  if (!((normalized.not_before as string) <= effectiveNow && effectiveNow < (normalized.valid_until as string))) {
+    throw new ContractError("snapshot_stale", "effective_now is outside the bundle material window");
+  }
+  return accept("policy_bundle_compile", canonicalize(normalized), normalized.content_digest as string);
+}
+
+function executePolicyBundleProvenanceValidate(request: RecordValue): PolicyOperationResult {
+  const value = request.value as RecordValue;
+  const available = value.available_features as string[];
+  validateSupportedFeatures(available, "available_features");
+  const inputBundle = value.bundle as RecordValue;
+  const inputFragments = value.fragments as RecordValue[];
+  for (const rule of [
+    ...(inputBundle.rules as RecordValue[]),
+    ...inputFragments.flatMap((fragment) => fragment.rules as RecordValue[]),
+  ]) {
+    validateSupportedFeatures(rule.required_features as string[], "rule required_features");
+  }
+  const bundle = normalizePolicyBundle(inputBundle);
+  const availableSet = new Set(available);
+  if ((bundle.required_features as string[]).some((feature) => !availableSet.has(feature))) {
+    throw invalidRequest("available_features do not cover the bundle required features");
+  }
+  const types = validateTypeMap(value.resource_attribute_type_map);
+  const dependencies = bundle.policy_dependencies as RecordValue[];
+  const { fragments, inputs } = normalizeTriples(
+    dependencies,
+    inputFragments,
+    value.rbac_inputs as RecordValue[],
+    types,
+  );
+  const fragmentRules = sortCanonical(fragments.flatMap((fragment) => fragment.rules as RecordValue[]));
+  if (!canonicalEqual(fragmentRules, bundle.rules)) {
+    throw integrity("bundle rules differ from the fragment rule union");
+  }
+  const merged = mergeDescriptors(
+    fragments.flatMap((fragment) => fragment.effective_actions as RecordValue[]),
+  );
+  if (!canonicalEqual(merged, bundle.effective_actions)) {
+    throw integrity("bundle effective_actions differ from the merged fragment descriptors");
+  }
+  enforceTypeMaps(fragments, inputs, value.resource_attribute_types as string[], value.resource_attribute_type_map as RecordValue);
+  enforceRuleSources(bundle.rules as RecordValue[], inputs);
+  manifestSetDigest(bundle.rules as RecordValue[], bundle.effective_actions as RecordValue[], value.manifest_actions as RecordValue);
+  const [notBefore, validUntil, maxStaleMs] = inputWindow(value.input_windows as RecordValue[], "provenance");
+  if (
+    bundle.not_before !== notBefore
+    || bundle.valid_until !== validUntil
+    || (bundle.max_stale_ms as number) > maxStaleMs
+  ) {
+    throw integrity("bundle window is not the input window intersection");
+  }
+  const effectiveNow = value.effective_now as string;
+  if (!((bundle.not_before as string) <= effectiveNow && effectiveNow < (bundle.valid_until as string))) {
+    throw new ContractError("snapshot_stale", "effective_now is outside the bundle material window");
+  }
+  const proof: RecordValue = {
+    schema: POLICY_PROVENANCE_PROOF_SCHEMA,
+    contract_version: "1.0",
+    scope: bundle.scope,
+    policy_revision: bundle.policy_revision,
+    composition_digest: bundle.composition_digest,
+    rbac_inputs_digest: bundle.rbac_input_digest,
+    manifest_set_digest: bundle.manifest_set_digest,
+    source_digests: [...new Set(dependencies.map((dependency) => dependency.digest))],
+    available_features: sortCanonical(available),
+    effective_now: effectiveNow,
+  };
+  const canonical = canonicalize(proof);
+  const proofDigest = domainDigest(POLICY_PROVENANCE_PROOF_DOMAIN, proof);
+  proof.proof_digest = proofDigest;
+  return accept(
+    "policy_bundle_provenance_validate",
+    canonical,
+    proofDigest,
+    "PROVENANCE",
+    proof,
+  );
+}
+
 function executeValidated(request: RecordValue): PolicyOperationResult {
   const operation = request.operation as string;
   const attributes: Readonly<Record<string, PolicyValueType>> = {};
@@ -1187,7 +1931,20 @@ function executeValidated(request: RecordValue): PolicyOperationResult {
   if (operation === "policy_composition_digest") return executePolicyCompositionDigest(request);
   if (operation === "policy_rbac_inputs_digest") return executePolicyRbacInputsDigest(request);
   if (operation === "policy_rbac_compile") return executePolicyRbacCompile(request);
+  if (operation === "policy_fragment_digest") return executePolicyFragmentDigest(request);
+  if (operation === "policy_bundle_self_validate") return executePolicyBundleSelfValidate(request);
+  if (operation === "policy_bundle_compile") return executePolicyBundleCompile(request);
+  if (operation === "policy_bundle_provenance_validate") return executePolicyBundleProvenanceValidate(request);
   throw invalidRequest(`operation is not callable in ${CURRENT_STAGE}: ${operation}`);
+}
+
+// Oracle-only fault injection: the production path never defines this global,
+// so its bytes and behaviour stay unchanged.
+function enforceInjectedRuntimeFault(): void {
+  const fault = (globalThis as { __FOUNDATION_POLICY_ORACLE_FAULT__?: unknown }).__FOUNDATION_POLICY_ORACLE_FAULT__;
+  if (typeof fault === "string" && fault.length > 0) {
+    throw new Error(`injected policy runtime fault: ${fault}`);
+  }
 }
 
 export function executePolicyOperation(rawBytes: Uint8Array): PolicyOperationResult {
@@ -1213,6 +1970,7 @@ export function executePolicyOperation(rawBytes: Uint8Array): PolicyOperationRes
     }
     enforceAggregateStructure(rawBytes, parsed);
     enforceAggregateDeadline(startedAt);
+    enforceInjectedRuntimeFault();
     const result = executeValidated(parsed);
     enforceAggregateDeadline(startedAt);
     return result;

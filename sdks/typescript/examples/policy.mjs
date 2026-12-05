@@ -1,4 +1,5 @@
-import { executePolicyOperation } from "../dist/index.js";
+import { canonicalize, executePolicyOperation } from "../dist/index.js";
+import { createHash } from "node:crypto";
 
 const invoke = (request) =>
   executePolicyOperation(new TextEncoder().encode(JSON.stringify(request)));
@@ -170,7 +171,141 @@ const accepted = Object.fromEntries(
   }),
 );
 const future = invoke({ operation: "policy_decision", value: {} });
+
+// S05-04: DIRECT rule source digest -> fragment digest -> bundle compile ->
+// self validation (SELF_ONLY) -> provenance validation (PROVENANCE).
+const domainDigest = (domain, value) =>
+  `sha256:${createHash("sha256").update(domain, "ascii").update("\u0000").update(canonicalize(value)).digest("hex")}`;
+const sorted = (values) => [...values].sort((left, right) => Buffer.compare(canonicalize(left), canonicalize(right)));
+const descriptor = requests.policy_rbac_compile.effective_actions[0];
+const directRule = (scope) => ({
+  rule_id: `direct-${scope.scope_type.toLowerCase()}`,
+  rule_revision: "1",
+  rule_origin: "DIRECT",
+  effect: "ALLOW",
+  principal_selector: null,
+  actions: ["urn:omni:action:acme.report:read"],
+  resource_types: ["urn:omni:resource:acme.report:report"],
+  conditions: null,
+  data_scope: null,
+  field_projection: null,
+  approval_template_id: null,
+  approval_template_revision: null,
+  source_role_binding_id: null,
+  source_role_binding_revision: null,
+  source_role_definition_revision: null,
+  source_permission_id: null,
+  source_scope: scope,
+  source_revision: "1",
+  source_digest: null,
+  not_before: null,
+  expires_at: null,
+  required_features: [],
+  module_ids: [],
+});
+const s05_04Scopes = [globalPolicyScope, tenantPolicyScope, policyScope];
+const fragments = [];
+const rbacInputs = [];
+const dependencies = [];
+for (const scope of s05_04Scopes) {
+  const rule = directRule(scope);
+  // A DIRECT rule cannot carry its own digest: the supplied placeholder is
+  // excluded from the preimage and the result digest is the authority.
+  rule.source_digest = `sha256:${"0".repeat(64)}`;
+  const source = invoke({
+    operation: "policy_source_digest",
+    source_kind: "DIRECT",
+    scope,
+    role_definition: null,
+    role_binding: null,
+    permission: null,
+    direct_rule: { ...rule, module_ids: undefined },
+    resource_attribute_type_map: {},
+  });
+  if (!source.accepted) throw new Error(JSON.stringify(source));
+  rule.source_digest = source.digest;
+  const fragment = { scope, policy_revision: "1", rules: [rule], effective_actions: [descriptor] };
+  const fragmentResult = invoke({ operation: "policy_fragment_digest", value: fragment });
+  if (!fragmentResult.accepted) throw new Error(JSON.stringify(fragmentResult));
+  const role = roleDefinition(scope);
+  const binding = roleBinding(scope);
+  fragments.push(fragment);
+  rbacInputs.push({ scope, role_definitions: [role], role_bindings: [binding] });
+  dependencies.push({
+    scope,
+    revision: "1",
+    digest: fragmentResult.digest,
+    rbac_input_digest: domainDigest("omni.foundation.rbac-input.v1", {
+      role_bindings: sorted([binding]),
+      role_definitions: sorted([role]),
+    }),
+  });
+}
+const window = { not_before: "2026-11-25T00:00:00.000Z", valid_until: "2026-11-26T00:00:00.000Z", max_stale_ms: 1000 };
+const compiled = invoke({
+  operation: "policy_bundle_compile",
+  value: {
+    schema: "omni.foundation.policy-compile-input.v1",
+    contract_version: "1.0",
+    bundle_id: "bundle-example",
+    scope: policyScope,
+    policy_revision: "1",
+    created_at: "2026-11-25T00:00:00.000Z",
+    ...window,
+    rbac_compiler_owner: "foundation",
+    rbac_compiler_version: "rbac-to-policy.v1",
+    rbac_compiler_revision: "1",
+    fragments,
+    policy_dependencies: dependencies,
+    rbac_inputs: rbacInputs,
+    input_windows: [window],
+    manifest_actions: { [descriptor.action]: descriptor.manifest_digest },
+    resource_attribute_types: ["urn:omni:resource:acme.report:report"],
+    resource_attribute_type_map: {},
+    content_signatures: ["A.B.C"],
+    effective_now: "2026-11-25T12:00:00.000Z",
+  },
+});
+if (!compiled.accepted) throw new Error(JSON.stringify(compiled));
+const bundle = JSON.parse(Buffer.from(compiled.canonical_hex, "hex").toString("utf8"));
+const selfValidated = invoke({ operation: "policy_bundle_self_validate", value: bundle });
+const context = {
+  schema: "omni.foundation.policy-bundle-validation-context.v1",
+  contract_version: "1.0",
+  bundle,
+  fragments,
+  rbac_inputs: rbacInputs,
+  manifest_actions: { [descriptor.action]: descriptor.manifest_digest },
+  resource_attribute_types: ["urn:omni:resource:acme.report:report"],
+  resource_attribute_type_map: {},
+  available_features: [],
+  input_windows: [window],
+  effective_now: "2026-11-25T12:00:00.000Z",
+};
+const provenanceValidated = invoke({ operation: "policy_bundle_provenance_validate", value: context });
+const stale = invoke({
+  operation: "policy_bundle_provenance_validate",
+  value: { ...context, effective_now: "2026-11-26T00:00:00.000Z" },
+});
+const unknownFeature = invoke({
+  operation: "policy_bundle_self_validate",
+  value: { ...bundle, required_features: ["future-unsafe-v1"] },
+});
+const removedAlias = invoke({ operation: "policy_bundle_validate", value: bundle });
 console.log(JSON.stringify({
+  s05_04: {
+    policy_bundle_compile: { accepted: compiled.accepted, digest: compiled.digest, suppressed_effects: compiled.suppressed_effects },
+    policy_bundle_self_validate: { accepted: selfValidated.accepted, proof_kind: selfValidated.proof_kind, digest: selfValidated.digest },
+    policy_bundle_provenance_validate: {
+      accepted: provenanceValidated.accepted,
+      proof_kind: provenanceValidated.proof_kind,
+      proof_digest: provenanceValidated.provenance_proof?.proof_digest,
+      source_digests: provenanceValidated.provenance_proof?.source_digests,
+    },
+    stale_effective_now: { accepted: stale.accepted, error_code: stale.error_code },
+    unknown_feature: { accepted: unknownFeature.accepted, error_code: unknownFeature.error_code },
+    removed_policy_bundle_validate: { operation: removedAlias.operation, accepted: removedAlias.accepted, error_code: removedAlias.error_code },
+  },
   accepted,
   future_policy_decision: {
     accepted: future.accepted,

@@ -12,8 +12,8 @@ import type { RegistrationFacts } from "./_generated/index.js";
 import { ContractError, invalidRequest } from "./errors.js";
 import { canonicalize } from "./json.js";
 import { parseJson } from "./raw.js";
-// The only Policy public entry: raw bytes in; exactly the catalog S05-03 stage
-// allowlist (ten operations) is routed, and operation-named helpers stay
+// The only Policy public entry: raw bytes in; exactly the catalog S05-04 stage
+// allowlist (fourteen operations) is routed, and operation-named helpers stay
 // module-private in policy.ts.
 export { executePolicyOperation } from "./policy.js";
 export {
