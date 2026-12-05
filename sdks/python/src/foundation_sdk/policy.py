@@ -9,6 +9,7 @@ import time
 from functools import lru_cache
 from typing import Any, Callable, Iterable, Mapping
 
+from ._generated._constants import EFFECTIVE_ACTION_DIGEST_DOMAIN
 from .contract import (
     ContractError,
     _catalog,
@@ -20,7 +21,7 @@ from .contract import (
     parse_json,
 )
 
-CURRENT_STAGE = "S05-02"
+CURRENT_STAGE = "S05-03"
 REJECTED_EFFECTS = [
     "business_write",
     "grant_consumption",
@@ -98,6 +99,19 @@ FEATURE = re.compile(r"[a-z][a-z0-9._-]{0,127}", re.ASCII)
 TIME_VALUE = re.compile(
     r"(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z",
     re.ASCII,
+)
+SCOPE_RANK = {"GLOBAL": 0, "TENANT": 1, "CALLER": 2}
+POLICY_SOURCE_DIGEST_DOMAIN = "omni.foundation.policy-source.v1"
+POLICY_COMPOSITION_DIGEST_DOMAIN = "omni.foundation.policy-composition.v1"
+POLICY_RBAC_INPUTS_DIGEST_DOMAIN = "omni.foundation.policy-rbac-inputs.v1"
+POLICY_FRAGMENT_DIGEST_DOMAIN = "omni.foundation.policy-fragment.v1"
+RBAC_RULE_ID_DIGEST_DOMAIN = "omni.foundation.rbac-rule-id.v1"
+SOURCE_MEMBERS = ("role_definition", "role_binding", "permission", "direct_rule")
+DIRECT_SOURCE_FIELDS = (
+    "source_role_binding_id",
+    "source_role_binding_revision",
+    "source_role_definition_revision",
+    "source_permission_id",
 )
 
 
@@ -258,13 +272,88 @@ def _validate_schema(value: Any, title: str) -> None:
     _validate_packaged_schema(value, title)
 
 
-def _digest(domain: str, value: Any) -> str:
+def _domain_hex(domain: str, value: Any) -> str:
     canonical = canonicalize(value)
-    return "sha256:" + hashlib.sha256(domain.encode("ascii") + b"\x00" + canonical).hexdigest()
+    return hashlib.sha256(domain.encode("ascii") + b"\x00" + canonical).hexdigest()
+
+
+def _digest(domain: str, value: Any) -> str:
+    return "sha256:" + _domain_hex(domain, value)
 
 
 def _canonical_sorted(values: Iterable[Any]) -> list[Any]:
     return sorted(values, key=canonicalize)
+
+
+def _scope_key(scope: dict[str, Any]) -> str:
+    return {
+        "GLOBAL": "global",
+        "TENANT": f"tenant:{scope['tenant_id']}",
+        "CALLER": f"caller:{scope['tenant_id']}:{scope['caller_id']}",
+    }[scope["scope_type"]]
+
+
+def _check_scope(scope: dict[str, Any]) -> dict[str, Any]:
+    """Reject a PolicyScope whose fields and scope_key disagree."""
+
+    expected_fields = {
+        "GLOBAL": (None, None),
+        "TENANT": (scope["tenant_id"], None),
+        "CALLER": (scope["tenant_id"], scope["caller_id"]),
+    }[scope["scope_type"]]
+    if (
+        (scope["tenant_id"], scope["caller_id"]) != expected_fields
+        or scope["scope_key"] != _scope_key(scope)
+    ):
+        raise _invalid("PolicyScope fields and scope_key disagree")
+    return scope
+
+
+def _scope_equal(left: Mapping[str, Any], right: Mapping[str, Any]) -> bool:
+    return all(
+        left[key] == right[key]
+        for key in ("scope_type", "tenant_id", "caller_id", "scope_key")
+    )
+
+
+def _scope_applies(source: Mapping[str, Any], target: Mapping[str, Any]) -> bool:
+    """Whether a dependency scope may contribute to the target scope."""
+
+    if source["scope_type"] == "GLOBAL":
+        return True
+    if source["scope_type"] == "TENANT":
+        return target["scope_type"] != "GLOBAL" and source["tenant_id"] == target["tenant_id"]
+    return (
+        target["scope_type"] == "CALLER"
+        and source["tenant_id"] == target["tenant_id"]
+        and source["caller_id"] == target["caller_id"]
+    )
+
+
+def _time_valid(item: Mapping[str, Any], effective_now: str) -> bool:
+    not_before = item["not_before"]
+    expires_at = item["expires_at"]
+    return (not_before is None or not_before <= effective_now) and (
+        expires_at is None or effective_now < expires_at
+    )
+
+
+def _reject_duplicates(items: list[dict[str, Any]], identity: str, label: str) -> None:
+    """Reject exact duplicates and same-identity conflicts inside one set."""
+
+    bodies: dict[str, bytes] = {}
+    for item in items:
+        key = item[identity]
+        body = canonicalize(item)
+        if key in bodies:
+            if bodies[key] == body:
+                raise _invalid(f"duplicate {label} element: {key}")
+            raise _invalid(f"conflicting {label} identity: {key}")
+        bodies[key] = body
+
+
+def _role_index(role_definitions: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    return {role["role_id"]: role for role in role_definitions}
 
 
 def _finite_number(value: Any) -> bool:
@@ -665,6 +754,138 @@ def _compile_data_scope(
     return plan, canonicalize(plan), _digest("omni.foundation.data-scope-plan.v1", plan)
 
 
+def _normalize_data_scope_for_request(
+    value: Any,
+    type_map: Mapping[str, str],
+    *,
+    clock: Callable[[], float],
+) -> dict[str, Any]:
+    # S05-03 shares one resource_attribute_type_map across the whole request, so
+    # unused keys are legal here; every referenced name must still be declared
+    # or _normalize_data_scope rejects it as invalid_request.
+    names = _resource_attribute_names(value["expression"])
+    return _normalize_data_scope(
+        value,
+        {name: type_map[name] for name in names if name in type_map},
+        clock=clock,
+    )
+
+
+def _normalize_permission(
+    permission: dict[str, Any],
+    type_map: Mapping[str, str],
+    *,
+    clock: Callable[[], float],
+) -> dict[str, Any]:
+    """Normalize the permission members shared by permissions and rules."""
+
+    normalized = copy.deepcopy(permission)
+    normalized["actions"] = _canonical_sorted(permission["actions"])
+    normalized["resource_types"] = _canonical_sorted(permission["resource_types"])
+    normalized["conditions"] = (
+        None
+        if permission["conditions"] is None
+        else _normalize_policy_expr(permission["conditions"], type_map, clock=clock)
+    )
+    normalized["data_scope"] = (
+        None
+        if permission["data_scope"] is None
+        else _normalize_data_scope_for_request(permission["data_scope"], type_map, clock=clock)
+    )
+    normalized["field_projection"] = (
+        None
+        if permission["field_projection"] is None
+        else {"fields": _canonical_sorted(permission["field_projection"]["fields"])}
+    )
+    return normalized
+
+
+def _normalize_role_definition(
+    role_definition: dict[str, Any],
+    type_map: Mapping[str, str],
+    *,
+    clock: Callable[[], float],
+) -> dict[str, Any]:
+    normalized = copy.deepcopy(role_definition)
+    normalized["permissions"] = _canonical_sorted(
+        _normalize_permission(permission, type_map, clock=clock)
+        for permission in role_definition["permissions"]
+    )
+    return normalized
+
+
+def _normalize_direct_rule(
+    rule: dict[str, Any],
+    type_map: Mapping[str, str],
+    *,
+    clock: Callable[[], float],
+) -> dict[str, Any]:
+    # A rule carries the permission members plus its own unordered sets. An
+    # omitted optional module_ids is normalized to the explicit empty set, the
+    # same shape compiled rules carry.
+    normalized = _normalize_permission(rule, type_map, clock=clock)
+    normalized["module_ids"] = _canonical_sorted(rule.get("module_ids", []))
+    normalized["required_features"] = _canonical_sorted(rule["required_features"])
+    return normalized
+
+
+def _normalize_effective_action(descriptor: dict[str, Any]) -> dict[str, Any]:
+    """Normalize the unordered projection, then verify the descriptor digest."""
+
+    normalized = copy.deepcopy(descriptor)
+    projection = descriptor["approval_request_field_projection"]
+    if projection is not None:
+        normalized["approval_request_field_projection"] = {
+            "fields": _canonical_sorted(projection["fields"])
+        }
+    body = {key: value for key, value in normalized.items() if key != "action_descriptor_digest"}
+    if descriptor["action_descriptor_digest"] != _digest(EFFECTIVE_ACTION_DIGEST_DOMAIN, body):
+        raise _invalid("action_descriptor_digest does not match its body", "integrity_error")
+    return normalized
+
+
+def _check_binding_relations(
+    role_definitions: list[dict[str, Any]],
+    bindings: list[dict[str, Any]],
+) -> None:
+    """OBJECT_RELATION precedes the revision check for the given bindings."""
+
+    index = _role_index(role_definitions)
+    for binding in bindings:
+        if binding["role_id"] not in index:
+            raise _invalid(
+                f"role binding references an unknown role: {binding['role_id']}",
+                "integrity_error",
+            )
+    for binding in bindings:
+        if binding["role_definition_revision"] != index[binding["role_id"]]["role_revision"]:
+            raise _invalid(
+                f"role binding revision differs from its role definition: {binding['role_binding_id']}"
+            )
+
+
+def _check_cross_scope(scopes: list[dict[str, Any]], scope: Mapping[str, Any], label: str) -> None:
+    """CROSS_SCOPE_SOURCE: every referenced scope must equal the request scope."""
+
+    for item in scopes:
+        if not _scope_equal(item, scope):
+            raise _invalid(f"{label} differs from the request scope", "integrity_error")
+
+
+def _policy_source_preimage(
+    permission: dict[str, Any],
+    role_binding: dict[str, Any],
+    role_definition: dict[str, Any],
+    scope: Mapping[str, Any],
+) -> dict[str, Any]:
+    return {
+        "permission": permission,
+        "role_binding": role_binding,
+        "role_definition": role_definition,
+        "scope": scope,
+    }
+
+
 def _success(
     operation: str,
     subject: dict[str, Any],
@@ -702,6 +923,260 @@ def _rejected(operation: str, error_code: str) -> dict[str, Any]:
     }
 
 
+def _policy_source_digest(
+    request: dict[str, Any],
+    *,
+    clock: Callable[[], float],
+) -> dict[str, Any]:
+    operation = "policy_source_digest"
+    scope = _check_scope(request["scope"])
+    role_definition = request["role_definition"]
+    role_binding = request["role_binding"]
+    permission = request["permission"]
+    direct_rule = request["direct_rule"]
+    if request["source_kind"] == "ROLE_BINDING":
+        if direct_rule is not None or any(
+            item is None for item in (role_definition, role_binding, permission)
+        ):
+            raise _invalid("ROLE_BINDING source requires exactly role_definition, role_binding and permission")
+    elif any(item is not None for item in (role_definition, role_binding, permission)) or direct_rule is None:
+        raise _invalid("DIRECT source requires exactly direct_rule")
+    type_map = _normalize_type_map(request["resource_attribute_type_map"])
+    if direct_rule is not None:
+        _check_cross_scope([direct_rule["source_scope"]], scope, "direct_rule.source_scope")
+        normalized_rule = _normalize_direct_rule(direct_rule, type_map, clock=clock)
+        if direct_rule["rule_origin"] != "DIRECT":
+            raise _invalid("direct_rule.rule_origin must be DIRECT", "integrity_error")
+        if any(direct_rule[key] is not None for key in DIRECT_SOURCE_FIELDS):
+            raise _invalid("direct_rule must not carry ROLE_BINDING provenance", "integrity_error")
+        if direct_rule["source_revision"] != direct_rule["rule_revision"]:
+            raise _invalid("direct_rule.source_revision differs from rule_revision")
+        preimage = {"direct_rule": normalized_rule, "scope": scope}
+        return _success(operation, preimage, digest=_digest(POLICY_SOURCE_DIGEST_DOMAIN, preimage))
+    _check_cross_scope(
+        [role_definition["scope"], role_binding["scope"]],
+        scope,
+        "role_definition/role_binding scope",
+    )
+    normalized_permission = _normalize_permission(permission, type_map, clock=clock)
+    if role_binding["role_id"] != role_definition["role_id"]:
+        raise _invalid("role_binding.role_id differs from role_definition.role_id", "integrity_error")
+    member = next(
+        (
+            item
+            for item in role_definition["permissions"]
+            if item["permission_id"] == permission["permission_id"]
+        ),
+        None,
+    )
+    if member is None:
+        raise _invalid("permission is not a member of role_definition.permissions", "integrity_error")
+    if canonicalize(_normalize_permission(member, type_map, clock=clock)) != canonicalize(
+        normalized_permission
+    ):
+        raise _invalid(
+            "permission differs from the role_definition member with the same permission_id",
+            "integrity_error",
+        )
+    if role_binding["role_definition_revision"] != role_definition["role_revision"]:
+        raise _invalid("role_binding.role_definition_revision differs from role_definition.role_revision")
+    preimage = _policy_source_preimage(
+        normalized_permission,
+        copy.deepcopy(role_binding),
+        _normalize_role_definition(role_definition, type_map, clock=clock),
+        scope,
+    )
+    return _success(operation, preimage, digest=_digest(POLICY_SOURCE_DIGEST_DOMAIN, preimage))
+
+
+def _policy_composition_digest(request: dict[str, Any]) -> dict[str, Any]:
+    operation = "policy_composition_digest"
+    scope = _check_scope(request["scope"])
+    dependencies = request["policy_dependencies"]
+    for dependency in dependencies:
+        _check_scope(dependency["scope"])
+    ranks = [
+        (SCOPE_RANK[item["scope"]["scope_type"]], item["scope"]["scope_key"])
+        for item in dependencies
+    ]
+    if any(left >= right for left, right in zip(ranks, ranks[1:])):
+        raise _invalid("policy_dependencies must be strictly ordered by scope rank then scope_key")
+    for dependency in dependencies:
+        if not _scope_applies(dependency["scope"], scope):
+            raise _invalid(
+                "policy dependency scope does not apply to the request scope",
+                "integrity_error",
+            )
+    preimage = {
+        "policy_dependencies": dependencies,
+        "rbac_compiler_owner": request["rbac_compiler_owner"],
+        "rbac_compiler_revision": request["rbac_compiler_revision"],
+        "rbac_compiler_version": request["rbac_compiler_version"],
+        "scope": scope,
+    }
+    return _success(operation, preimage, digest=_digest(POLICY_COMPOSITION_DIGEST_DOMAIN, preimage))
+
+
+def _policy_rbac_inputs_digest(
+    request: dict[str, Any],
+    *,
+    clock: Callable[[], float],
+) -> dict[str, Any]:
+    operation = "policy_rbac_inputs_digest"
+    type_map = _normalize_type_map(request["resource_attribute_type_map"])
+    normalized_inputs: list[dict[str, Any]] = []
+    seen_scopes: list[dict[str, Any]] = []
+    for source in request["inputs"]:
+        scope = _check_scope(source["scope"])
+        if any(_scope_equal(scope, seen) for seen in seen_scopes):
+            raise _invalid("rbac inputs must have distinct scopes")
+        seen_scopes.append(scope)
+        role_definitions = source["role_definitions"]
+        role_bindings = source["role_bindings"]
+        _reject_duplicates(role_definitions, "role_id", "role definition")
+        _reject_duplicates(role_bindings, "role_binding_id", "role binding")
+        for role_definition in role_definitions:
+            _reject_duplicates(role_definition["permissions"], "permission_id", "permission")
+        _check_cross_scope(
+            [item["scope"] for item in role_definitions], scope, "role_definition.scope"
+        )
+        _check_cross_scope(
+            [item["scope"] for item in role_bindings], scope, "role_binding.scope"
+        )
+        normalized_definitions = [
+            _normalize_role_definition(role_definition, type_map, clock=clock)
+            for role_definition in role_definitions
+        ]
+        _check_binding_relations(
+            role_definitions,
+            [binding for binding in role_bindings if binding["state"] == "ACTIVE"],
+        )
+        normalized_inputs.append(
+            {
+                "role_bindings": _canonical_sorted(copy.deepcopy(role_bindings)),
+                "role_definitions": _canonical_sorted(normalized_definitions),
+                "scope": scope,
+            }
+        )
+    normalized_inputs.sort(
+        key=lambda item: (SCOPE_RANK[item["scope"]["scope_type"]], item["scope"]["scope_key"])
+    )
+    return _success(
+        operation,
+        normalized_inputs,
+        digest=_digest(POLICY_RBAC_INPUTS_DIGEST_DOMAIN, normalized_inputs),
+    )
+
+
+def _compile_rule(
+    permission: dict[str, Any],
+    role_binding: dict[str, Any],
+    role_definition: dict[str, Any],
+    scope: Mapping[str, Any],
+) -> dict[str, Any]:
+    rule_id_body = {
+        "scope_key": scope["scope_key"],
+        "role_binding_id": role_binding["role_binding_id"],
+        "role_binding_revision": role_binding["role_binding_revision"],
+        "role_id": role_binding["role_id"],
+        "role_definition_revision": role_binding["role_definition_revision"],
+        "permission_id": permission["permission_id"],
+    }
+    required_features = {"policy-rbac-v1"}
+    if permission["conditions"] is not None or permission["data_scope"] is not None:
+        required_features.add("policy-ast-v1")
+    if permission["data_scope"] is not None:
+        required_features.update(permission["data_scope"]["required_features"])
+    return {
+        "actions": permission["actions"],
+        "approval_template_id": None,
+        "approval_template_revision": None,
+        "conditions": permission["conditions"],
+        "data_scope": permission["data_scope"],
+        "effect": "ALLOW",
+        "expires_at": None,
+        "field_projection": permission["field_projection"],
+        "module_ids": [],
+        "not_before": None,
+        "principal_selector": copy.deepcopy(role_binding["principal_selector"]),
+        "required_features": _canonical_sorted(required_features),
+        "resource_types": permission["resource_types"],
+        "rule_id": "rb-" + _domain_hex(RBAC_RULE_ID_DIGEST_DOMAIN, rule_id_body),
+        "rule_origin": "ROLE_BINDING",
+        "rule_revision": role_binding["role_binding_revision"],
+        "source_digest": _digest(
+            POLICY_SOURCE_DIGEST_DOMAIN,
+            _policy_source_preimage(permission, role_binding, role_definition, scope),
+        ),
+        "source_permission_id": permission["permission_id"],
+        "source_revision": role_binding["role_binding_revision"],
+        "source_role_binding_id": role_binding["role_binding_id"],
+        "source_role_binding_revision": role_binding["role_binding_revision"],
+        "source_role_definition_revision": role_binding["role_definition_revision"],
+        "source_scope": copy.deepcopy(role_binding["scope"]),
+    }
+
+
+def _policy_rbac_compile(
+    request: dict[str, Any],
+    *,
+    clock: Callable[[], float],
+) -> dict[str, Any]:
+    operation = "policy_rbac_compile"
+    scope = _check_scope(request["scope"])
+    role_definitions = request["role_definitions"]
+    role_bindings = request["role_bindings"]
+    _reject_duplicates(role_definitions, "role_id", "role definition")
+    _reject_duplicates(role_bindings, "role_binding_id", "role binding")
+    for role_definition in role_definitions:
+        _reject_duplicates(role_definition["permissions"], "permission_id", "permission")
+    _check_cross_scope(
+        [item["scope"] for item in role_definitions], scope, "role_definition.scope"
+    )
+    _check_cross_scope(
+        [item["scope"] for item in role_bindings], scope, "role_binding.scope"
+    )
+    type_map = _normalize_type_map(request["resource_attribute_type_map"])
+    normalized_actions: list[dict[str, Any]] = []
+    seen_actions: set[str] = set()
+    for descriptor in request["effective_actions"]:
+        normalized = _normalize_effective_action(descriptor)
+        if normalized["action"] in seen_actions:
+            raise _invalid("effective_actions contains a duplicate action")
+        seen_actions.add(normalized["action"])
+        normalized_actions.append(normalized)
+    normalized_definitions = [
+        _normalize_role_definition(role_definition, type_map, clock=clock)
+        for role_definition in role_definitions
+    ]
+    effective_now = request["effective_now"]
+    active_bindings = [
+        binding
+        for binding in role_bindings
+        if binding["state"] == "ACTIVE" and _time_valid(binding, effective_now)
+    ]
+    _check_binding_relations(role_definitions, active_bindings)
+    roles = _role_index(role_definitions)
+    normalized_roles = {role["role_id"]: role for role in normalized_definitions}
+    rules = []
+    for binding in active_bindings:
+        role = roles[binding["role_id"]]
+        if role["state"] != "ACTIVE" or not _time_valid(role, effective_now):
+            continue
+        normalized_role = normalized_roles[binding["role_id"]]
+        rules.extend(
+            _compile_rule(permission, binding, normalized_role, scope)
+            for permission in normalized_role["permissions"]
+        )
+    fragment = {
+        "effective_actions": _canonical_sorted(normalized_actions),
+        "policy_revision": request["policy_revision"],
+        "rules": _canonical_sorted(rules),
+        "scope": scope,
+    }
+    return _success(operation, fragment, digest=_digest(POLICY_FRAGMENT_DIGEST_DOMAIN, fragment))
+
+
 def _node_count(value: Any) -> int:
     if isinstance(value, dict):
         return 1 + sum(_node_count(item) for item in value.values())
@@ -710,21 +1185,55 @@ def _node_count(value: Any) -> int:
     return 1
 
 
-def _expr_nodes(value: Any) -> int:
-    if not isinstance(value, dict):
-        return 0
-    return (1 if "op" in value else 0) + sum(_expr_nodes(item) for item in value.get("args", []))
+def _op_nodes(value: Any) -> int:
+    """Count every object node carrying an "op" member anywhere in the request."""
+
+    if isinstance(value, dict):
+        return (1 if "op" in value else 0) + sum(_op_nodes(item) for item in value.values())
+    if isinstance(value, list):
+        return sum(_op_nodes(item) for item in value)
+    return 0
 
 
-def _enforce_budget(raw: bytes, request: dict[str, Any], elapsed_ms: int) -> None:
+def _work_units(request: dict[str, Any], json_nodes: int, op_nodes: int) -> int:
+    """S05_OPERATION_BUDGET_V1 work units (catalog work_units_formula)."""
+
+    operation = request["operation"]
+    rule_count = 0
+    effective_action_count = 0
+    relation_edges = 0
+    if operation == "policy_source_digest":
+        rule_count = 1 if request["direct_rule"] is not None else 0
+        relation_edges = sum(request[key] is not None for key in SOURCE_MEMBERS) + (
+            1 if request["role_binding"] is not None else 0
+        )
+    elif operation == "policy_rbac_compile":
+        roles = _role_index(request["role_definitions"])
+        rule_count = sum(
+            len(roles[binding["role_id"]]["permissions"])
+            for binding in request["role_bindings"]
+            if binding["role_id"] in roles
+        )
+        effective_action_count = len(request["effective_actions"])
+        relation_edges = len(request["role_definitions"]) + 2 * len(request["role_bindings"])
+    elif operation == "policy_rbac_inputs_digest":
+        relation_edges = sum(
+            len(item["role_definitions"]) + 2 * len(item["role_bindings"])
+            for item in request["inputs"]
+        )
+    elif operation == "policy_composition_digest":
+        relation_edges = len(request["policy_dependencies"])
+    return json_nodes + op_nodes + 2 * rule_count + 2 * effective_action_count + relation_edges
+
+
+def _enforce_budget(raw: bytes, request: dict[str, Any], elapsed_ms: float) -> None:
     limits = _catalog()["policy_budget_profiles"]["S05_OPERATION_BUDGET_V1"]["limits"]
     json_nodes = _node_count(request)
-    expr_nodes = _expr_nodes(request.get("value"))
     if len(raw) > limits["request_bytes"]:
         raise _invalid("request exceeds request_bytes budget")
     if json_nodes > limits["json_nodes"]:
         raise _invalid("request exceeds json_nodes budget")
-    if json_nodes + expr_nodes > limits["work_units"]:
+    if _work_units(request, json_nodes, _op_nodes(request)) > limits["work_units"]:
         raise _invalid("request exceeds work_units budget")
     if elapsed_ms > limits["deadline_ms"]:
         raise _invalid("request exceeds deadline budget")
@@ -760,22 +1269,17 @@ def _execute_policy_operation(
         operation = candidate
         _validate_schema(request, "PolicyOperationRequest")
         _enforce_budget(raw, request, _elapsed_ms(started, clock))
+        if operation == "policy_source_digest":
+            return finish(_policy_source_digest(request, clock=clock))
+        if operation == "policy_composition_digest":
+            return finish(_policy_composition_digest(request))
+        if operation == "policy_rbac_inputs_digest":
+            return finish(_policy_rbac_inputs_digest(request, clock=clock))
+        if operation == "policy_rbac_compile":
+            return finish(_policy_rbac_compile(request, clock=clock))
         value = request["value"]
         if operation == "policy_scope_validate":
-            scope = copy.deepcopy(value)
-            expected_key = {
-                "GLOBAL": lambda: "global",
-                "TENANT": lambda: f"tenant:{scope['tenant_id']}",
-                "CALLER": lambda: f"caller:{scope['tenant_id']}:{scope['caller_id']}",
-            }[scope["scope_type"]]()
-            expected_fields = {
-                "GLOBAL": (None, None),
-                "TENANT": (scope["tenant_id"], None),
-                "CALLER": (scope["tenant_id"], scope["caller_id"]),
-            }[scope["scope_type"]]
-            if (scope["tenant_id"], scope["caller_id"]) != expected_fields or scope["scope_key"] != expected_key:
-                raise _invalid("PolicyScope fields and scope_key disagree")
-            return finish(_success(operation, scope))
+            return finish(_success(operation, _check_scope(copy.deepcopy(value))))
         if operation == "policy_expr_validate":
             return finish(
                 _success(operation, _normalize_policy_expr(value, clock=clock))

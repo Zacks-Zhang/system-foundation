@@ -4,6 +4,7 @@ import copy
 import hashlib
 import itertools
 import json
+from pathlib import Path
 
 import foundation_sdk
 import foundation_sdk.policy as policy_module
@@ -51,12 +52,15 @@ def _data_scope(*, expression: dict, features: list[str]) -> dict:
 
 def test_public_dispatcher_is_raw_byte_only_and_stage_bounded() -> None:
     allowed = set(
-        _catalog()["policy_operation_registry"]["stage_allowlists"]["S05-02"]
+        _catalog()["policy_operation_registry"]["stage_allowlists"]["S05-03"]
     )
     target = {
         item["operation"] for item in _catalog()["policy_operation_inventory"]
     }
-    assert len(allowed) == 6
+    assert policy_module.CURRENT_STAGE == "S05-03"
+    assert len(allowed) == 10
+    assert set(policy_module._stage_operations()) == allowed
+    assert len(target - allowed) == 8
     assert set(foundation_sdk.__all__).isdisjoint(allowed)
     assert "execute_policy_operation" in foundation_sdk.__all__
     for operation in target - allowed:
@@ -65,6 +69,7 @@ def test_public_dispatcher_is_raw_byte_only_and_stage_bounded() -> None:
         )
         assert result["accepted"] is False
         assert result["error_code"] == "invalid_request"
+        assert result["operation"] == operation
         assert result["suppressed_effects"] == policy_module.REJECTED_EFFECTS
 
 
@@ -801,3 +806,525 @@ def test_generic_json_parser_keeps_the_frozen_jcs_number_behavior() -> None:
     assert canonicalize_json(b'{"n":1e30}') == b'{"n":1e+30}'
     with pytest.raises(ContractError, match="safe integer range"):
         parse_json(b'{"n":9007199254740992}')
+
+
+# --- S05-03: RBAC source and provenance digest operations -----------------------
+
+S05_03_OPERATIONS = {
+    "policy_source_digest",
+    "policy_composition_digest",
+    "policy_rbac_inputs_digest",
+    "policy_rbac_compile",
+}
+S05_03_VECTOR_VALUES = {
+    "policy_source_digest": "source_input",
+    "policy_composition_digest": "composition_input",
+    "policy_rbac_inputs_digest": "rbac_inputs",
+    "policy_rbac_compile": "rbac_compile",
+}
+S05_03_ACCEPTED_VECTORS = (
+    "policy.source.accept.role-binding",
+    "policy.composition.accept",
+    "policy.rbac-inputs.accept",
+    "policy.rbac-inputs.accept.inactive-history",
+    "policy.rbac.compile.accept",
+    "policy.rbac.accept.canonical-permission-order",
+    "policy.rbac.compile.accept.disabled-stale-revision",
+    "policy.rbac.compile.accept.revoked-missing-revision",
+)
+S05_03_REJECTED_VECTORS = {
+    "policy.rbac-inputs.reject-cross-scope": "integrity_error",
+    "policy.rbac.compile.reject-missing-revision": "invalid_request",
+    "policy.rbac.compile.reject-noncanonical-condition": "invalid_request",
+    "policy.rbac.reject-missing-effective-now": "invalid_request",
+    "policy.rbac.reject-missing-input": "invalid_request",
+    "policy.rbac.reject-duplicate-role-element": "invalid_request",
+    "policy.rbac.reject-conflict-role-identity": "invalid_request",
+    "policy.rbac.reject-duplicate-binding-element": "invalid_request",
+    "policy.rbac.reject-conflict-binding-identity": "invalid_request",
+    "policy.rbac.compile.reject.active-stale-revision": "invalid_request",
+}
+# Golden digest of the fragment whose binding is filtered out (no rules).
+EMPTY_RULES_FRAGMENT_DIGEST = "sha256:309a1e720131d01b9303a319fc5a41c964d7dec524b8ab72ab10d8d4146638b1"
+# DIRECT source shape built by _direct_source_request once the optional
+# module_ids set is normalized to the explicit empty array.
+DIRECT_SOURCE_DIGEST = "sha256:2c8906983d52df950e4c48809fae0f00a94eca0f2704bc1403769db3556da816"
+
+
+def _policy_vectors() -> dict:
+    path = Path(__file__).resolve().parents[3] / "contract/generated/vectors/policy.json"
+    return json.loads(path.read_bytes())
+
+
+def _apply_mutation(value: dict, mutation: dict) -> None:
+    target = value
+    for key in mutation["path"][:-1]:
+        target = target[key]
+    if mutation["op"] == "set":
+        target[mutation["path"][-1]] = copy.deepcopy(mutation["value"])
+    else:
+        del target[mutation["path"][-1]]
+
+
+def _s05_vector_request(document: dict, vector_id: str) -> tuple[dict, dict]:
+    vector = next(item for item in document["vectors"] if item["vector_id"] == vector_id)
+    source = vector["input"]
+    if "value_ref" in source:
+        value = copy.deepcopy(document["values"][source["value_ref"]])
+        for mutation in source.get("mutations", []):
+            _apply_mutation(value, mutation)
+    else:
+        value = copy.deepcopy(source["value"])
+    request = {**value, "operation": vector["operation"]}
+    if vector["operation"] != "policy_composition_digest":
+        request.setdefault("resource_attribute_type_map", {})
+    if vector["operation"] == "policy_source_digest":
+        # The vector value carries the union members it exercises; the closed
+        # request schema still requires the nullable direct_rule member.
+        request.setdefault("direct_rule", None)
+    return request, vector["expected"]
+
+
+def _s05_request(operation: str) -> dict:
+    document = _policy_vectors()
+    request = copy.deepcopy(document["values"][S05_03_VECTOR_VALUES[operation]])
+    request["operation"] = operation
+    if operation != "policy_composition_digest":
+        request["resource_attribute_type_map"] = {}
+    if operation == "policy_source_digest":
+        request["direct_rule"] = None
+    return request
+
+
+def _canonical_json(result: dict) -> dict:
+    return json.loads(bytes.fromhex(result["canonical_hex"]))
+
+
+@pytest.mark.parametrize("vector_id", S05_03_ACCEPTED_VECTORS)
+def test_s05_03_accepted_vectors_match_generated_golden(vector_id: str) -> None:
+    request, expected = _s05_vector_request(_policy_vectors(), vector_id)
+    result = foundation_sdk.execute_policy_operation(_raw(request))
+    assert result["accepted"] is True, (vector_id, result)
+    assert result["operation"] == request["operation"]
+    assert result["canonical_hex"] == expected["canonical_hex"]
+    assert result["digest"] == expected["digest"]
+    assert result["value"] is None
+    assert result["matched_rule_ids"] == []
+    assert result["suppressed_effects"] == []
+    policy_module._validate_schema(result, "PolicyOperationResult")
+
+
+@pytest.mark.parametrize(("vector_id", "error_code"), sorted(S05_03_REJECTED_VECTORS.items()))
+def test_s05_03_rejected_vectors_keep_the_operation_identity(vector_id: str, error_code: str) -> None:
+    request, expected = _s05_vector_request(_policy_vectors(), vector_id)
+    result = foundation_sdk.execute_policy_operation(_raw(request))
+    assert result == _rejected_result(request["operation"], error_code)
+    assert expected["error_code"] == error_code
+    policy_module._validate_schema(result, "PolicyOperationResult")
+
+
+def test_s05_03_compile_rule_generation_matches_the_golden_fragment() -> None:
+    result = foundation_sdk.execute_policy_operation(_raw(_s05_request("policy_rbac_compile")))
+    fragment = _canonical_json(result)
+    assert set(fragment) == {"effective_actions", "policy_revision", "rules", "scope"}
+    assert fragment["policy_revision"] == "1"
+    assert len(fragment["rules"]) == 1
+    rule = fragment["rules"][0]
+    assert rule["rule_id"] == "rb-eee1adfc380158d9b8fefd190ef6798f857d14943359ccf8e2fbee7b930a47d3"
+    assert rule["source_digest"] == "sha256:b7100de4a4a41810380534ed4e6d88af7ac5045356f4dfe7a1f1def6cbf5e74d"
+    assert rule["required_features"] == ["policy-ast-v1", "policy-rbac-v1"]
+    assert rule["effect"] == "ALLOW"
+    assert rule["rule_origin"] == "ROLE_BINDING"
+    assert (rule["source_role_binding_id"], rule["source_permission_id"]) == ("bind-read", "read")
+    assert (rule["rule_revision"], rule["source_revision"]) == ("1", "1")
+
+
+@pytest.mark.parametrize("operation", sorted(S05_03_OPERATIONS))
+def test_s05_03_request_scope_key_mismatch_is_invalid_request(operation: str) -> None:
+    request = _s05_request(operation)
+    scope = request["inputs"][0]["scope"] if operation == "policy_rbac_inputs_digest" else request["scope"]
+    scope["scope_key"] = "tenant:acme"
+    assert foundation_sdk.execute_policy_operation(_raw(request)) == _rejected_result(operation)
+
+
+def test_s05_03_dependency_scope_key_mismatch_is_invalid_request() -> None:
+    request = _s05_request("policy_composition_digest")
+    request["policy_dependencies"][1]["scope"]["tenant_id"] = "other"
+    assert foundation_sdk.execute_policy_operation(_raw(request)) == _rejected_result(
+        "policy_composition_digest"
+    )
+
+
+def _direct_source_request(role_binding_request: dict) -> dict:
+    scope = copy.deepcopy(role_binding_request["scope"])
+    return {
+        "operation": "policy_source_digest",
+        "source_kind": "DIRECT",
+        "scope": copy.deepcopy(scope),
+        "role_definition": None,
+        "role_binding": None,
+        "permission": None,
+        "resource_attribute_type_map": {},
+        "direct_rule": {
+            "rule_id": "direct-read",
+            "rule_revision": "1",
+            "rule_origin": "DIRECT",
+            "effect": "ALLOW",
+            "principal_selector": None,
+            "actions": ["urn:omni:action:acme.report:read"],
+            "resource_types": ["urn:omni:resource:acme.report:report"],
+            "conditions": None,
+            "data_scope": None,
+            "field_projection": None,
+            "approval_template_id": None,
+            "approval_template_revision": None,
+            "source_role_binding_id": None,
+            "source_role_binding_revision": None,
+            "source_role_definition_revision": None,
+            "source_permission_id": None,
+            "source_scope": copy.deepcopy(scope),
+            "source_revision": "1",
+            "source_digest": "sha256:" + "0" * 64,
+            "not_before": None,
+            "expires_at": None,
+            "required_features": [],
+        },
+    }
+
+
+def test_s05_03_source_union_shape_and_direct_relation() -> None:
+    role_binding = _s05_request("policy_source_digest")
+    direct = _direct_source_request(role_binding)
+    accepted = foundation_sdk.execute_policy_operation(_raw(direct))
+    assert accepted["accepted"] is True
+    assert accepted["digest"] == DIRECT_SOURCE_DIGEST
+    assert _canonical_json(accepted)["direct_rule"]["required_features"] == []
+    unordered = copy.deepcopy(direct)
+    unordered["direct_rule"]["required_features"] = ["policy-rbac-v1", "policy-ast-v1"]
+    unordered_result = foundation_sdk.execute_policy_operation(_raw(unordered))
+    assert unordered_result["accepted"] is True
+    assert _canonical_json(unordered_result)["direct_rule"]["required_features"] == [
+        "policy-ast-v1",
+        "policy-rbac-v1",
+    ]
+
+    shape_errors = []
+    both = copy.deepcopy(role_binding)
+    both["direct_rule"] = direct["direct_rule"]
+    shape_errors.append(both)
+    missing_permission = copy.deepcopy(role_binding)
+    missing_permission["permission"] = None
+    shape_errors.append(missing_permission)
+    both_kinds = copy.deepcopy(direct)
+    both_kinds["role_definition"] = role_binding["role_definition"]
+    shape_errors.append(both_kinds)
+    missing_rule = copy.deepcopy(direct)
+    missing_rule["direct_rule"] = None
+    shape_errors.append(missing_rule)
+    for request in shape_errors:
+        policy_module._validate_schema(parse_json(_raw(request)), "PolicyOperationRequest")
+        assert foundation_sdk.execute_policy_operation(_raw(request)) == _rejected_result(
+            "policy_source_digest"
+        )
+
+    for mutate, error_code in (
+        (lambda rule: rule.__setitem__("rule_origin", "ROLE_BINDING"), "integrity_error"),
+        (lambda rule: rule.__setitem__("source_role_binding_id", "bind-read"), "integrity_error"),
+        (lambda rule: rule.__setitem__("source_revision", "2"), "invalid_request"),
+        (lambda rule: rule["source_scope"].__setitem__("tenant_id", "other"), "integrity_error"),
+    ):
+        rejected = copy.deepcopy(direct)
+        mutate(rejected["direct_rule"])
+        result = foundation_sdk.execute_policy_operation(_raw(rejected))
+        assert result == _rejected_result("policy_source_digest", error_code)
+
+
+def test_s05_03_direct_rule_may_omit_optional_module_ids() -> None:
+    direct = _direct_source_request(_s05_request("policy_source_digest"))
+    assert "module_ids" not in direct["direct_rule"]
+    policy_module._validate_schema(parse_json(_raw(direct)), "PolicyOperationRequest")
+    result = foundation_sdk.execute_policy_operation(_raw(direct))
+    assert result["accepted"] is True, result
+    explicit = copy.deepcopy(direct)
+    explicit["direct_rule"]["module_ids"] = []
+    explicit_result = foundation_sdk.execute_policy_operation(_raw(explicit))
+    assert explicit_result["accepted"] is True
+    # An omitted optional set normalizes to the explicit empty module set, so
+    # both spellings digest to the same bytes.
+    assert result["digest"] == DIRECT_SOURCE_DIGEST
+    assert result["canonical_hex"] == explicit_result["canonical_hex"]
+    assert result["digest"] == explicit_result["digest"]
+    assert _canonical_json(result)["direct_rule"]["module_ids"] == []
+
+    present = copy.deepcopy(direct)
+    present["direct_rule"]["module_ids"] = ["zeta", "alpha"]
+    sorted_result = foundation_sdk.execute_policy_operation(_raw(present))
+    assert sorted_result["accepted"] is True, sorted_result
+    assert _canonical_json(sorted_result)["direct_rule"]["module_ids"] == ["alpha", "zeta"]
+
+
+@pytest.mark.parametrize("operation", ["policy_rbac_compile", "policy_rbac_inputs_digest"])
+def test_s05_03_binding_relation_precedence_is_order_independent(operation: str) -> None:
+    # A stale-revision binding listed before an unknown-role binding must not
+    # let the revision check (invalid_request) win over OBJECT_RELATION.
+    for reverse in (False, True):
+        request = _s05_request(operation)
+        container = request["inputs"][0] if operation == "policy_rbac_inputs_digest" else request
+        bindings = container["role_bindings"]
+        stale = copy.deepcopy(bindings[0])
+        stale["role_binding_id"] = "bind-stale"
+        stale["role_definition_revision"] = "999"
+        unknown = copy.deepcopy(bindings[0])
+        unknown["role_binding_id"] = "bind-unknown"
+        unknown["role_id"] = "ghost"
+        container["role_bindings"] = [stale, unknown] if not reverse else [unknown, stale]
+        policy_module._validate_schema(parse_json(_raw(request)), "PolicyOperationRequest")
+        assert foundation_sdk.execute_policy_operation(_raw(request)) == _rejected_result(
+            operation, "integrity_error"
+        )
+
+
+def test_s05_03_role_binding_source_relations_and_revision() -> None:
+    base = _s05_request("policy_source_digest")
+    for mutate, error_code in (
+        (lambda r: r["role_binding"]["scope"].__setitem__("caller_id", "other"), "integrity_error"),
+        (lambda r: r["role_definition"]["scope"].__setitem__("caller_id", "other"), "integrity_error"),
+        (lambda r: r["role_binding"].__setitem__("role_id", "writer"), "integrity_error"),
+        (lambda r: r["permission"].__setitem__("permission_id", "nope"), "integrity_error"),
+        (
+            lambda r: r["permission"].__setitem__("actions", ["urn:omni:action:acme.report:export"]),
+            "integrity_error",
+        ),
+        (lambda r: r["role_binding"].__setitem__("role_definition_revision", "2"), "invalid_request"),
+    ):
+        request = copy.deepcopy(base)
+        mutate(request)
+        policy_module._validate_schema(parse_json(_raw(request)), "PolicyOperationRequest")
+        assert foundation_sdk.execute_policy_operation(_raw(request)) == _rejected_result(
+            "policy_source_digest", error_code
+        )
+
+
+def test_s05_03_resource_attribute_type_map_is_shared_and_must_bind_references() -> None:
+    owner = {"kind": "ATTR", "source": "RESOURCE_ATTRIBUTE", "name": "owner_id"}
+    unsorted_and = {
+        "op": "AND",
+        "args": [
+            {
+                "op": "EQ",
+                "args": [
+                    {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+                    {"kind": "LITERAL", "type": "STRING", "value": "acme"},
+                ],
+            },
+            {
+                "op": "EQ",
+                "args": [
+                    {"kind": "ATTR", "source": "CALLER", "name": "caller_id"},
+                    {"kind": "LITERAL", "type": "STRING", "value": "portal"},
+                ],
+            },
+        ],
+    }
+    for operation in ("policy_source_digest", "policy_rbac_inputs_digest", "policy_rbac_compile"):
+        request = _s05_request(operation)
+        if operation == "policy_source_digest":
+            request["permission"]["conditions"] = copy.deepcopy(unsorted_and)
+            request["role_definition"]["permissions"][0]["conditions"] = copy.deepcopy(unsorted_and)
+        else:
+            container = request["inputs"][0] if operation == "policy_rbac_inputs_digest" else request
+            container["role_definitions"][0]["permissions"][0]["conditions"] = copy.deepcopy(unsorted_and)
+        assert foundation_sdk.execute_policy_operation(_raw(request)) == _rejected_result(operation)
+
+    request = _s05_request("policy_rbac_compile")
+    permission = request["role_definitions"][0]["permissions"][0]
+    permission["conditions"] = {"op": "EQ", "args": [owner, _literal("STRING", "u1")]}
+    scope = _data_scope(
+        expression={"op": "EQ", "args": [owner, _literal("STRING", "u1")]},
+        features=["resource-attributes-v1"],
+    )
+    permission["data_scope"] = copy.deepcopy(scope)
+    request["resource_attribute_type_map"] = {"owner_id": "STRING", "unused": "NUMBER"}
+    accepted = foundation_sdk.execute_policy_operation(_raw(request))
+    assert accepted["accepted"] is True, accepted
+    rule = _canonical_json(accepted)["rules"][0]
+    assert rule["required_features"] == ["policy-ast-v1", "policy-rbac-v1", "resource-attributes-v1"]
+    assert rule["data_scope"] == scope
+
+    tampered = copy.deepcopy(request)
+    tampered["role_definitions"][0]["permissions"][0]["data_scope"]["scope_digest"] = "sha256:" + "0" * 64
+    assert foundation_sdk.execute_policy_operation(_raw(tampered)) == _rejected_result(
+        "policy_rbac_compile", "integrity_error"
+    )
+    for type_map, error_code in (
+        ({}, "invalid_request"),
+        ({"owner_id": "NUMBER"}, "invalid_request"),
+    ):
+        unbound = copy.deepcopy(request)
+        unbound["resource_attribute_type_map"] = type_map
+        assert foundation_sdk.execute_policy_operation(_raw(unbound)) == _rejected_result(
+            "policy_rbac_compile", error_code
+        )
+
+
+def test_s05_03_inputs_binding_relations_and_duplicate_identities() -> None:
+    base = _s05_request("policy_rbac_inputs_digest")
+    for mutate, error_code in (
+        (lambda r: r["inputs"][2]["role_bindings"][0].__setitem__("role_definition_revision", "999"), "invalid_request"),
+        (lambda r: r["inputs"][0]["role_bindings"][0].__setitem__("role_id", "ghost"), "integrity_error"),
+        (lambda r: r["inputs"][0]["role_definitions"][0].__setitem__("scope", copy.deepcopy(r["inputs"][1]["scope"])), "integrity_error"),
+        (lambda r: r["inputs"].__setitem__(1, copy.deepcopy(r["inputs"][0])), "invalid_request"),
+        (
+            lambda r: r["inputs"][0]["role_definitions"].append(copy.deepcopy(r["inputs"][0]["role_definitions"][0])),
+            "invalid_request",
+        ),
+        (
+            lambda r: r["inputs"][0]["role_bindings"].append(copy.deepcopy(r["inputs"][0]["role_bindings"][0])),
+            "invalid_request",
+        ),
+        (
+            lambda r: r["inputs"][0]["role_definitions"][0]["permissions"].append(
+                copy.deepcopy(r["inputs"][0]["role_definitions"][0]["permissions"][0])
+            ),
+            "invalid_request",
+        ),
+    ):
+        request = copy.deepcopy(base)
+        mutate(request)
+        policy_module._validate_schema(parse_json(_raw(request)), "PolicyOperationRequest")
+        assert foundation_sdk.execute_policy_operation(_raw(request)) == _rejected_result(
+            "policy_rbac_inputs_digest", error_code
+        )
+
+
+def test_s05_03_reordered_inputs_are_canonicalized_before_digesting() -> None:
+    request = _s05_request("policy_rbac_inputs_digest")
+    request["inputs"].reverse()
+    result = foundation_sdk.execute_policy_operation(_raw(request))
+    _, expected = _s05_vector_request(_policy_vectors(), "policy.rbac-inputs.accept")
+    assert result["accepted"] is True
+    assert result["digest"] == expected["digest"]
+    assert result["canonical_hex"] == expected["canonical_hex"]
+
+
+def test_s05_03_composition_dependency_order_and_applicability() -> None:
+    base = _s05_request("policy_composition_digest")
+    reordered = copy.deepcopy(base)
+    reordered["policy_dependencies"].reverse()
+    assert foundation_sdk.execute_policy_operation(_raw(reordered)) == _rejected_result(
+        "policy_composition_digest"
+    )
+    duplicated = copy.deepcopy(base)
+    duplicated["policy_dependencies"].insert(1, copy.deepcopy(duplicated["policy_dependencies"][1]))
+    assert foundation_sdk.execute_policy_operation(_raw(duplicated)) == _rejected_result(
+        "policy_composition_digest"
+    )
+    for owner in ("BAD OWNER", "Foundation", ""):
+        request = copy.deepcopy(base)
+        request["rbac_compiler_owner"] = owner
+        assert foundation_sdk.execute_policy_operation(_raw(request)) == _rejected_result(
+            "policy_composition_digest"
+        )
+
+    cross_tenant = copy.deepcopy(base)
+    cross_tenant["policy_dependencies"][1]["scope"] = {
+        "scope_type": "TENANT",
+        "tenant_id": "other",
+        "caller_id": None,
+        "scope_key": "tenant:other",
+    }
+    assert foundation_sdk.execute_policy_operation(_raw(cross_tenant)) == _rejected_result(
+        "policy_composition_digest", "integrity_error"
+    )
+    tenant_target = copy.deepcopy(base)
+    tenant_target["scope"] = copy.deepcopy(base["policy_dependencies"][1]["scope"])
+    tenant_target["policy_dependencies"] = base["policy_dependencies"][:2]
+    assert foundation_sdk.execute_policy_operation(_raw(tenant_target))["accepted"] is True
+    tenant_target["policy_dependencies"].append(copy.deepcopy(base["policy_dependencies"][2]))
+    assert foundation_sdk.execute_policy_operation(_raw(tenant_target)) == _rejected_result(
+        "policy_composition_digest", "integrity_error"
+    )
+    global_target = copy.deepcopy(tenant_target)
+    global_target["scope"] = copy.deepcopy(base["policy_dependencies"][0]["scope"])
+    assert foundation_sdk.execute_policy_operation(_raw(global_target)) == _rejected_result(
+        "policy_composition_digest", "integrity_error"
+    )
+
+
+def test_s05_03_compile_relations_digests_and_time_filtering() -> None:
+    base = _s05_request("policy_rbac_compile")
+    for mutate, error_code in (
+        (lambda r: r["role_bindings"][0].__setitem__("role_id", "ghost"), "integrity_error"),
+        (lambda r: r["role_definitions"][0]["scope"].__setitem__("caller_id", "other"), "integrity_error"),
+        (
+            lambda r: r["effective_actions"][0].__setitem__("action_descriptor_digest", "sha256:" + "1" * 64),
+            "integrity_error",
+        ),
+        (
+            lambda r: r["effective_actions"].append(copy.deepcopy(r["effective_actions"][0])),
+            "invalid_request",
+        ),
+        (lambda r: r["role_bindings"][0].__setitem__("role_definition_revision", "999"), "invalid_request"),
+    ):
+        request = copy.deepcopy(base)
+        mutate(request)
+        policy_module._validate_schema(parse_json(_raw(request)), "PolicyOperationRequest")
+        assert foundation_sdk.execute_policy_operation(_raw(request)) == _rejected_result(
+            "policy_rbac_compile", error_code
+        )
+
+    for mutate in (
+        lambda r: r["role_bindings"][0].__setitem__("not_before", "2026-11-26T00:00:00.000Z"),
+        lambda r: r["role_bindings"][0].__setitem__("expires_at", "2026-11-25T00:00:00.000Z"),
+        lambda r: r["role_definitions"][0].__setitem__("not_before", "2026-11-26T00:00:00.000Z"),
+        lambda r: r["role_definitions"][0].__setitem__("expires_at", "2026-11-25T00:00:00.000Z"),
+        lambda r: r["role_definitions"][0].__setitem__("state", "DISABLED"),
+    ):
+        request = copy.deepcopy(base)
+        mutate(request)
+        result = foundation_sdk.execute_policy_operation(_raw(request))
+        assert result["accepted"] is True, result
+        assert result["digest"] == EMPTY_RULES_FRAGMENT_DIGEST
+        assert _canonical_json(result)["rules"] == []
+
+    # Equality boundary: not_before == effective_now is already valid.
+    boundary = copy.deepcopy(base)
+    boundary["role_bindings"][0]["not_before"] = boundary["effective_now"]
+    boundary_result = foundation_sdk.execute_policy_operation(_raw(boundary))
+    assert boundary_result["accepted"] is True
+    assert len(_canonical_json(boundary_result)["rules"]) == 1
+
+
+def test_s05_03_aggregate_request_bytes_boundary_and_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    request, expected = _s05_vector_request(_policy_vectors(), "policy.source.accept.role-binding")
+    limits = _catalog()["policy_budget_profiles"]["S05_OPERATION_BUDGET_V1"]["limits"]
+    body = _raw(request)
+    assert len(body) < limits["request_bytes"]
+    exact = body + b" " * (limits["request_bytes"] - len(body))
+    assert len(exact) == limits["request_bytes"]
+    # The raw unsafe-number scan of a 1 MiB body takes longer than the 50 ms
+    # aggregate deadline on a real clock; the injected clock isolates the byte
+    # boundary so the request_bytes limit itself is what accepts the request.
+    monkeypatch.setattr(policy_module, "_TEST_CLOCK", lambda: 0.0)
+    accepted = foundation_sdk.execute_policy_operation(exact)
+    assert accepted["accepted"] is True, accepted
+    assert accepted["digest"] == expected["digest"]
+    assert foundation_sdk.execute_policy_operation(exact + b" ") == _rejected_result(
+        "policy_source_digest"
+    )
+
+    ticks = iter([0.0] + [0.050] * 20)
+    monkeypatch.setattr(policy_module, "_TEST_CLOCK", lambda: next(ticks))
+    at_limit = foundation_sdk.execute_policy_operation(body)
+    assert at_limit["accepted"] is True, at_limit
+    assert at_limit["digest"] == expected["digest"]
+    ticks = iter([0.0] + [0.051] * 20)
+    over_limit = foundation_sdk.execute_policy_operation(body)
+    assert over_limit == _rejected_result("policy_source_digest")
+    for operation in ("policy_composition_digest", "policy_rbac_inputs_digest", "policy_rbac_compile"):
+        ticks = iter([0.0] + [0.051] * 20)
+        assert foundation_sdk.execute_policy_operation(_raw(_s05_request(operation))) == _rejected_result(
+            operation
+        )

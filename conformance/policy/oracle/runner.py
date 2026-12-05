@@ -31,24 +31,50 @@ EXPECTED_CASE_FILES = {
     "error-priority.json",
     "raw-json.json",
 }
-STAGE_02_CASE_FILES = {"ast-datascope.json", "datascope-validate.json"}
+# Stage-owned case files are cumulative: a later stage keeps running every
+# earlier stage-owned file and adds its own. Counts are never hardcoded for
+# S05-03; they are derived from the manifest, the case files and the catalog.
+STAGE_CASE_FILES = {
+    "S05-02": ("ast-datascope.json", "datascope-validate.json"),
+    "S05-03": ("ast-datascope.json", "datascope-validate.json", "rbac-provenance.json"),
+}
+S05_03_OPERATIONS = {
+    "policy_source_digest",
+    "policy_composition_digest",
+    "policy_rbac_inputs_digest",
+    "policy_rbac_compile",
+}
 BUDGET_KEYS = ("deadline_ms", "json_nodes", "request_bytes", "work_units")
+REJECTED_EFFECTS = [
+    "business_write",
+    "grant_consumption",
+    "permit_issuance",
+    "success_audit",
+    "external_send",
+]
 BUDGET_FIXTURE_CASE_IDS = {
     "case.budget.deadline-plus-one",
     "case.budget.json-nodes-plus-one",
     "case.budget.request-bytes-plus-one",
     "case.budget.work-units-plus-one",
 }
-# Fixture total is pinned by fixture-index.schema.json (minItems=maxItems); it moved
-# from 324 to 357 with the rework2 unknown/number/UNBOUND/budget/feature cases, and
-# test_policy_oracle_inventory.py asserts the same total.
-EXPECTED_FIXTURE_COUNT = 357
+# The fixture total is pinned by fixture-index.schema.json (minItems == maxItems)
+# and is read from that schema; it grew from 357 to 427 when S05-03 appended its
+# 70 public raw fixtures.
 STAGE_02 = "S05-02"
+STAGE_03 = "S05-03"
+STAGES = (STAGE_02, STAGE_03)
 UNKNOWN_OPERATION = "unknown"
 # S05-02 stage-owned case total: 85 = 26 accepted / 59 rejected after the 33 rework2
 # unknown/number/UNBOUND/budget/feature cases were merged; it moves together with
-# EXPECTED_FIXTURE_COUNT.
+# the fixture schema pin.
 STAGE_02_CASE_COUNT = 85
+STAGE_DIGEST_SUBJECTS = {
+    "policy_source_digest": "PolicySource.source_digest",
+    "policy_composition_digest": "PolicyComposition.composition_digest",
+    "policy_rbac_inputs_digest": "PolicyRBACInputs.rbac_input_digest",
+    "policy_rbac_compile": "PolicyFragment.fragment_digest",
+}
 PYTHON_EFFECT_PROBES = {
     "py_os_mkdir": "business_write",
     "py_os_posix_spawn": "external_send",
@@ -193,9 +219,14 @@ def _fixture_map(
     except Exception as error:
         raise OracleError(f"invalid Policy fixture index: {error}") from error
     fixtures = fixtures_doc.get("fixtures")
-    if not isinstance(fixtures, list) or len(fixtures) != EXPECTED_FIXTURE_COUNT:
+    pinned = schema.get("properties", {}).get("fixtures", {})
+    if pinned.get("minItems") != pinned.get("maxItems") or not isinstance(
+        pinned.get("minItems"), int
+    ):
+        raise OracleError("fixture-index.schema.json must pin minItems == maxItems")
+    if not isinstance(fixtures, list) or len(fixtures) != pinned["minItems"]:
         raise OracleError(
-            f"Policy fixture index must contain exactly {EXPECTED_FIXTURE_COUNT} fixtures"
+            f"Policy fixture index must contain exactly {pinned['minItems']} fixtures"
         )
     indexed: dict[str, dict[str, Any]] = {}
     for fixture in fixtures:
@@ -422,7 +453,7 @@ def run(
     )
     Draft202012Validator.check_schema(schema)
 
-    if manifest.get("stage") not in {STAGE_02, "S05-01"}:
+    if manifest.get("stage") not in {*STAGES, "S05-01"}:
         raise OracleError("manifest must target a supported Policy stage")
     if manifest.get("stage") == "S05-01" and manifest.get("callable_allowlist") != []:
         raise OracleError("S05-01 manifest must target the empty callable allowlist")
@@ -432,7 +463,8 @@ def run(
     ):
         raise OracleError("S05-01 manifest must bind the checked-in fixture index")
     actual_case_files = {path.name for path in (oracle_root / "cases").glob("*.json")}
-    if actual_case_files != EXPECTED_CASE_FILES | STAGE_02_CASE_FILES:
+    registered_case_files = EXPECTED_CASE_FILES.union(*STAGE_CASE_FILES.values())
+    if actual_case_files != registered_case_files:
         raise OracleError(
             f"unregistered or missing Policy oracle case files: {sorted(actual_case_files)}"
         )
@@ -643,7 +675,7 @@ print(json.dumps(results, separators=(",", ":"), ensure_ascii=False))
 
 
 def _dispatch_many_python_observed(
-    repository: Path, module: str, raws: list[bytes]
+    repository: Path, module: str, items: list[dict[str, Any]]
 ) -> dict[str, Any]:
     source = """
 import base64
@@ -655,6 +687,7 @@ import sys
 import tempfile
 
 module = importlib.import_module(sys.argv[1])
+policy_module = importlib.import_module(sys.argv[1] + ".policy")
 events = []
 active = [False]
 WRITE_EVENTS = {
@@ -687,13 +720,24 @@ sys.addaudithook(audit)
 payload = json.load(sys.stdin)
 records = []
 for item in payload:
-    raw = base64.b64decode(item, validate=True)
+    raw = base64.b64decode(item["raw"], validate=True)
+    injected = item.get("injected_ms")
+    previous_clock = policy_module._TEST_CLOCK
+    if injected is not None:
+        # Advance the module-private monotonic clock by the injected elapsed
+        # milliseconds after the dispatcher's first reading, so the aggregate
+        # deadline observes exactly the injected value without touching the
+        # public request.
+        step = injected / 1000.0
+        ticks = iter([0.0] + [step] * 100000)
+        policy_module._TEST_CLOCK = lambda: next(ticks, step)
     before = len(events)
     active[0] = True
     try:
         result = module.execute_policy_operation(raw)
     finally:
         active[0] = False
+        policy_module._TEST_CLOCK = previous_clock
     records.append({"result": result, "side_effects": sorted(set(events[before:]))})
 
 # Mutation guard: real bypass actions run inside the trap window so that an
@@ -747,14 +791,20 @@ print(json.dumps({"records": records, "effect_probes": probes}, separators=(",",
     result = _run_process(
         [*command, "-c", source, module],
         cwd=repository,
-        stdin=[base64.b64encode(raw).decode("ascii") for raw in raws],
+        stdin=[
+            {
+                "raw": base64.b64encode(item["raw"]).decode("ascii"),
+                "injected_ms": item.get("injected_ms"),
+            }
+            for item in items
+        ],
         env=env,
     )
     if (
         not isinstance(result, dict)
         or not isinstance(result.get("records"), list)
         or not isinstance(result.get("effect_probes"), list)
-        or len(result["records"]) != len(raws)
+        or len(result["records"]) != len(items)
     ):
         raise OracleError(f"{module} observed result count mismatch")
     return result
@@ -793,7 +843,7 @@ process.stdout.write(JSON.stringify(results));
 
 
 def _dispatch_many_typescript_observed(
-    repository: Path, raws: list[bytes]
+    repository: Path, items: list[dict[str, Any]]
 ) -> dict[str, Any]:
     root = repository / "sdks/typescript"
     tsc = root / "node_modules/.bin/tsc"
@@ -852,13 +902,21 @@ patch(dgram.Socket.prototype, "bind", "external_send");
 if (typeof globalThis.fetch === "function") patch(globalThis, "fetch", "external_send");
 try {
   const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+  const originalNow = performance.now;
   const records = payload.map((item) => {
     const before = events.length;
     active = true;
     let result;
+    let clockCalls = 0;
+    if (item.injected_ms !== null) {
+      // Same injection contract as the Python runner: the first reading is the
+      // start, every later reading has advanced by the injected milliseconds.
+      performance.now = () => (clockCalls++ === 0 ? 0 : item.injected_ms);
+    }
     try {
-      result = dispatcher.executePolicyOperation(Buffer.from(item, "base64"));
+      result = dispatcher.executePolicyOperation(Buffer.from(item.raw, "base64"));
     } finally {
+      performance.now = originalNow;
       active = false;
     }
     return { result, side_effects: [...new Set(events.slice(before))].sort() };
@@ -905,14 +963,20 @@ try {
     result = _run_process(
         ["node", "--input-type=module", "-e", source],
         cwd=repository,
-        stdin=[base64.b64encode(raw).decode("ascii") for raw in raws],
+        stdin=[
+            {
+                "raw": base64.b64encode(item["raw"]).decode("ascii"),
+                "injected_ms": item.get("injected_ms"),
+            }
+            for item in items
+        ],
         env=env,
     )
     if (
         not isinstance(result, dict)
         or not isinstance(result.get("records"), list)
         or not isinstance(result.get("effect_probes"), list)
-        or len(result["records"]) != len(raws)
+        or len(result["records"]) != len(items)
     ):
         raise OracleError("TypeScript observed result count mismatch")
     return result
@@ -969,7 +1033,7 @@ def _digest_subject(operation: str) -> str | None:
         return "DataScopePlan"
     if operation in {"data_scope_digest", "data_scope_validate"}:
         return "DataScope.scope_digest"
-    return None
+    return STAGE_DIGEST_SUBJECTS.get(operation)
 
 
 def _project_result(
@@ -1057,47 +1121,6 @@ def _validate_stage_expected(
         raise OracleError(f"case must prohibit side effects: {case['case_id']}")
 
 
-def _stage_cases(
-    oracle_root: Path,
-    schema: dict[str, Any],
-    fixtures: dict[str, dict[str, Any]],
-    callable_operations: set[str],
-) -> tuple[list[dict[str, Any]], list[bytes]]:
-    cases: list[dict[str, Any]] = []
-    raws: list[bytes] = []
-    for filename in sorted(STAGE_02_CASE_FILES):
-        document = _load(oracle_root / "cases" / filename)
-        if document.get("stage") != STAGE_02 or not isinstance(document.get("cases"), list):
-            raise OracleError(f"invalid S05-02 case document: {filename}")
-        for case in document["cases"]:
-            if case.get("stage") != STAGE_02 or case.get("case_kind") != "raw_bytes":
-                raise OracleError(f"invalid S05-02 case boundary: {case.get('case_id')}")
-            if case.get("fixture_path") != "fixture-index.json":
-                raise OracleError(f"invalid S05-02 fixture path: {case.get('case_id')}")
-            if (
-                case.get("operation") != UNKNOWN_OPERATION
-                and case.get("operation") not in callable_operations
-            ):
-                raise OracleError(f"S05-02 case uses a non-callable operation: {case.get('case_id')}")
-            fixture = fixtures.get(case.get("fixture_id"))
-            if fixture is None or fixture.get("input_sha256") != case.get("input_sha256"):
-                raise OracleError(f"S05-02 case fixture binding mismatch: {case.get('case_id')}")
-            if fixture.get("operation") != case.get("operation"):
-                raise OracleError(f"S05-02 fixture operation mismatch: {case.get('case_id')}")
-            raw = base64.b64decode(fixture["raw_base64"], validate=True)
-            cases.append(case)
-            raws.append(raw)
-    _validate_cases(cases, schema)
-    ids = [case["case_id"] for case in cases]
-    if len(ids) != STAGE_02_CASE_COUNT or len(ids) != len(set(ids)):
-        raise OracleError(
-            f"S05-02 cases must contain exactly {STAGE_02_CASE_COUNT} unique entries: {len(ids)}"
-        )
-    if {case["operation"] for case in cases} - {UNKNOWN_OPERATION} != callable_operations:
-        raise OracleError("S05-02 runnable case operations differ from the exact six")
-    return cases, raws
-
-
 def _request_is_schema_valid(raw: bytes, operation: str, validator: Draft202012Validator) -> bool:
     try:
         value = json.loads(raw.decode("utf-8"))
@@ -1106,50 +1129,328 @@ def _request_is_schema_valid(raw: bytes, operation: str, validator: Draft202012V
     return isinstance(value, dict) and value.get("operation") == operation and validator.is_valid(value)
 
 
-def run_s05_02(*, repository: Path | None = None, oracle_root: Path | None = None) -> dict[str, Any]:
+def _expr_nodes_any(value: Any) -> int:
+    if isinstance(value, dict):
+        return (1 if "op" in value else 0) + sum(
+            _expr_nodes_any(item) for item in value.values()
+        )
+    if isinstance(value, list):
+        return sum(_expr_nodes_any(item) for item in value)
+    return 0
+
+
+def _stage_cases(
+    oracle_root: Path,
+    schema: dict[str, Any],
+    fixtures: dict[str, dict[str, Any]],
+    callable_operations: set[str],
+    stage: str,
+) -> tuple[list[dict[str, Any]], list[bytes]]:
+    cases: list[dict[str, Any]] = []
+    raws: list[bytes] = []
+    for filename in STAGE_CASE_FILES[stage]:
+        document = _load(oracle_root / "cases" / filename)
+        document_stage = document.get("stage")
+        if document_stage not in STAGES or STAGES.index(document_stage) > STAGES.index(stage):
+            raise OracleError(f"invalid stage-owned case document: {filename}")
+        if not isinstance(document.get("cases"), list):
+            raise OracleError(f"invalid stage-owned case document: {filename}")
+        for case in document["cases"]:
+            if case.get("stage") != document_stage or case.get("case_kind") != "raw_bytes":
+                raise OracleError(f"invalid stage-owned case boundary: {case.get('case_id')}")
+            if case.get("fixture_path") != "fixture-index.json":
+                raise OracleError(f"invalid stage-owned fixture path: {case.get('case_id')}")
+            if (
+                case.get("operation") != UNKNOWN_OPERATION
+                and case.get("operation") not in callable_operations
+            ):
+                raise OracleError(
+                    f"{document_stage} case uses a non-callable operation: {case.get('case_id')}"
+                )
+            fixture = fixtures.get(case.get("fixture_id"))
+            if fixture is None or fixture.get("input_sha256") != case.get("input_sha256"):
+                raise OracleError(
+                    f"{document_stage} case fixture binding mismatch: {case.get('case_id')}"
+                )
+            if fixture.get("operation") != case.get("operation"):
+                raise OracleError(
+                    f"{document_stage} fixture operation mismatch: {case.get('case_id')}"
+                )
+            raw = base64.b64decode(fixture["raw_base64"], validate=True)
+            cases.append(case)
+            raws.append(raw)
+    _validate_cases(cases, schema)
+    ids = [case["case_id"] for case in cases]
+    if len(ids) != len(set(ids)):
+        raise OracleError(f"{stage} cases must contain unique entries")
+    if stage == STAGE_02 and len(ids) != STAGE_02_CASE_COUNT:
+        raise OracleError(
+            f"S05-02 cases must contain exactly {STAGE_02_CASE_COUNT} unique entries: {len(ids)}"
+        )
+    if {case["operation"] for case in cases} - {UNKNOWN_OPERATION} != callable_operations:
+        raise OracleError(
+            f"{stage} runnable case operations differ from the catalog allowlist"
+        )
+    return cases, raws
+
+
+STAGE_BUDGET_CONTROL_KEYS = {
+    "budget_key",
+    "limit",
+    "measured",
+    "request_bytes",
+    "json_nodes",
+    "policy_expr_nodes",
+    "rule_count",
+    "effective_action_count",
+    "relation_edge_count",
+    "work_units",
+    "deadline_ms",
+    "injected_monotonic_elapsed_ms",
+    "all_children_schema_valid",
+    "only_target_aggregate_exceeds",
+}
+
+
+def _stage_budget_metrics(
+    raw: bytes,
+    request: dict[str, Any],
+    controls: dict[str, Any],
+    request_schema: dict[str, Any],
+    work_formula: str,
+) -> dict[str, int]:
+    """Independently measure one stage-owned budget fixture from its raw bytes.
+
+    The work-unit variables follow the frozen registry formula. rule_count,
+    effective_action_count and relation_edge_count are structural counts of
+    the request shape (rules carried or compiled, effective actions, and the
+    scope/reference edges the operation has to verify).
+    """
+
+    try:
+        Draft202012Validator(request_schema).validate(request)
+    except Exception as error:
+        raise OracleError(
+            f"stage budget fixture is not a schema-valid raw request: {error}"
+        ) from error
+    parsed, json_nodes = parse_raw_json(raw)
+    if parsed != request or json_nodes != _node_count(request):
+        raise OracleError("stage budget fixture parsing was not deterministic")
+    operation = request["operation"]
+    expr_nodes = _expr_nodes_any(request)
+    rule_count = 0
+    effective_action_count = 0
+    relation_edges = 0
+    if operation == "policy_source_digest":
+        rule_count = 1 if request.get("direct_rule") is not None else 0
+        relation_edges = sum(
+            request.get(key) is not None
+            for key in ("role_definition", "role_binding", "permission", "direct_rule")
+        ) + (1 if request.get("role_binding") is not None else 0)
+    elif operation == "policy_rbac_inputs_digest":
+        inputs = request["inputs"]
+        relation_edges = sum(
+            len(item["role_definitions"]) + len(item["role_bindings"]) for item in inputs
+        ) + sum(len(item["role_bindings"]) for item in inputs)
+    elif operation == "policy_rbac_compile":
+        roles = {role["role_id"]: role for role in request["role_definitions"]}
+        rule_count = sum(
+            len(roles[binding["role_id"]]["permissions"])
+            if binding["role_id"] in roles
+            else 0
+            for binding in request["role_bindings"]
+        )
+        effective_action_count = len(request["effective_actions"])
+        relation_edges = len(request["role_definitions"]) + 2 * len(
+            request["role_bindings"]
+        )
+    elif operation == "policy_composition_digest":
+        relation_edges = len(request["policy_dependencies"])
+    injected_deadline = controls.get("injected_monotonic_elapsed_ms", 50)
+    if not isinstance(injected_deadline, int) or isinstance(injected_deadline, bool):
+        raise OracleError("deadline fixture injection must be an integer")
+    work_units = _evaluate_work_formula(
+        work_formula,
+        {
+            "json_nodes": json_nodes,
+            "policy_expr_nodes": expr_nodes,
+            "rule_count": rule_count,
+            "effective_action_count": effective_action_count,
+            "relation_edge_count": relation_edges,
+        },
+    )
+    return {
+        "request_bytes": len(raw),
+        "json_nodes": json_nodes,
+        "policy_expr_nodes": expr_nodes,
+        "rule_count": rule_count,
+        "effective_action_count": effective_action_count,
+        "relation_edge_count": relation_edges,
+        "work_units": work_units,
+        "deadline_ms": injected_deadline,
+    }
+
+
+def _check_stage_budget_controls(
+    case: dict[str, Any],
+    fixture: dict[str, Any],
+    raw: bytes,
+    profile: dict[str, Any],
+    request_schema: dict[str, Any],
+) -> dict[str, Any] | None:
+    controls = fixture.get("oracle_controls")
+    if controls == {}:
+        return None
+    if not isinstance(controls, dict) or set(controls) - STAGE_BUDGET_CONTROL_KEYS:
+        raise OracleError(
+            f"stage-owned fixture controls are not budget measurements: {case['case_id']}"
+        )
+    budget_key = controls.get("budget_key")
+    if budget_key not in BUDGET_KEYS:
+        raise OracleError(f"unsupported stage budget target: {case['case_id']}")
+    try:
+        request = json.loads(raw)
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise OracleError(f"stage budget fixture is not complete JSON: {case['case_id']}") from error
+    if not isinstance(request, dict) or request.get("operation") != case["operation"]:
+        raise OracleError(f"stage budget fixture operation mismatch: {case['case_id']}")
+    metrics = _stage_budget_metrics(
+        raw, request, controls, request_schema, profile["work_units_formula"]
+    )
+    expected_controls = {
+        "budget_key": budget_key,
+        "limit": profile["limits"][budget_key],
+        "measured": metrics[budget_key],
+        **{key: metrics[key] for key in (
+            "request_bytes",
+            "json_nodes",
+            "policy_expr_nodes",
+            "rule_count",
+            "effective_action_count",
+            "relation_edge_count",
+            "work_units",
+            "deadline_ms",
+        )},
+        "all_children_schema_valid": True,
+        "only_target_aggregate_exceeds": True,
+    }
+    if budget_key == "deadline_ms":
+        expected_controls["injected_monotonic_elapsed_ms"] = metrics["deadline_ms"]
+    if controls != expected_controls:
+        raise OracleError(
+            f"stage budget fixture controls are not derived measurements: {case['case_id']}"
+        )
+    exceeded = [key for key in BUDGET_KEYS if metrics[key] > profile["limits"][key]]
+    if (
+        exceeded != [budget_key]
+        or metrics[budget_key] != profile["limits"][budget_key] + 1
+    ):
+        raise OracleError(f"stage budget fixture target isolation failed: {case['case_id']}")
+    measurement = {key: metrics[key] for key in BUDGET_KEYS}
+    actual = evaluate_budget(measurement, profile)
+    _assert_outcome(case["case_id"], actual, case["expected"])
+    return {
+        "case_id": case["case_id"],
+        "budget_key": budget_key,
+        "measurement": measurement,
+        "input_sha256": fixture["input_sha256"],
+    }
+
+
+def _cumulative_operations(catalog: dict[str, Any], stage: str) -> set[str]:
+    """Derive the stage allowlist from the inventory instead of a hardcoded list."""
+
+    order = ("S05-02", "S05-03", "S05-04", "S05-05", "S05-06")
+    return {
+        item["operation"]
+        for item in catalog["policy_operation_inventory"]
+        if item["implemented_in_stage"] in order
+        and order.index(item["implemented_in_stage"]) <= order.index(stage)
+    }
+
+
+def run_stage(stage: str, *, repository: Path | None = None, oracle_root: Path | None = None) -> dict[str, Any]:
+    if stage not in STAGES:
+        raise OracleError(f"stage runner semantics are not implemented for {stage}")
     repository = (repository or REPOSITORY).resolve()
     oracle_root = (oracle_root or ORACLE_ROOT).resolve()
     catalog = _load(repository / "contract/generated/catalog.json")
     manifest = _load(oracle_root / "case-manifest.json")
-    if manifest.get("stage") != STAGE_02:
-        raise OracleError("S05-02 manifest stage mismatch")
+    manifest_stage = manifest.get("stage")
+    # The requested stage selects the case set; the checked-in manifest may
+    # target the same or a later stage (the dispatchers then route more
+    # operations), so an earlier stage keeps running with unchanged results.
+    if manifest_stage not in STAGES or STAGES.index(manifest_stage) < STAGES.index(stage):
+        raise OracleError(
+            f"{stage} requires a manifest at or after {stage} (manifest stage: {manifest_stage})"
+        )
     registry = catalog.get("policy_operation_registry", {})
-    allowlist = registry.get("stage_allowlists", {}).get(STAGE_02)
-    if not isinstance(allowlist, list) or len(allowlist) != 6:
-        raise OracleError("catalog S05-02 allowlist must contain exactly six operations")
+    allowlist = registry.get("stage_allowlists", {}).get(stage)
+    if not isinstance(allowlist, list) or set(allowlist) != _cumulative_operations(catalog, stage):
+        raise OracleError(
+            f"catalog {stage} allowlist must equal the inventory operations implemented through {stage}"
+        )
     callable_operations = set(allowlist)
-    if manifest.get("callable_allowlist") != allowlist:
-        raise OracleError("manifest callable allowlist differs from catalog S05-02")
-    expected_case_files = [f"cases/{name}" for name in sorted(STAGE_02_CASE_FILES)]
-    if manifest.get("case_files") != expected_case_files:
-        raise OracleError("manifest stage-owned case files are not exact")
+    dispatcher_allowlist = manifest.get("callable_allowlist")
+    if not isinstance(dispatcher_allowlist, list) or set(dispatcher_allowlist) != set(
+        registry.get("stage_allowlists", {}).get(manifest_stage, [])
+    ):
+        raise OracleError(
+            f"manifest callable allowlist differs from catalog {manifest_stage}"
+        )
+    if not callable_operations <= set(dispatcher_allowlist):
+        raise OracleError(
+            f"manifest callable allowlist must contain every {stage} operation"
+        )
+    expected_case_files = [f"cases/{name}" for name in sorted(STAGE_CASE_FILES[stage])]
+    if not set(expected_case_files) <= set(manifest.get("case_files", [])):
+        raise OracleError("manifest stage-owned case files are not a superset of the requested stage")
     if manifest.get("fixture_index") != "fixture-index.json":
         raise OracleError("manifest must bind fixture-index.json")
 
     schema = _load(oracle_root / "case.schema.json")
     Draft202012Validator.check_schema(schema)
     fixtures_doc = _load(oracle_root / "fixture-index.json")
-    fixtures = _fixture_map(
-        fixtures_doc,
-        _load(oracle_root / "fixture-index.schema.json"),
-        oracle_root / "fixture-index.schema.json",
+    fixture_schema = _load(oracle_root / "fixture-index.schema.json")
+    fixtures = _fixture_map(fixtures_doc, fixture_schema, oracle_root / "fixture-index.schema.json")
+    request_schema = _load(
+        repository / "contract/generated/json-schema/policy-operation-request.json"
     )
-    request_schema = _load(repository / "contract/generated/json-schema/policy-operation-request.json")
     result_schema = _load(repository / "contract/generated/json-schema/policy-operation-result.json")
     request_validator = Draft202012Validator(request_schema)
     result_validator = Draft202012Validator(result_schema)
-    cases, raws = _stage_cases(oracle_root, schema, fixtures, callable_operations)
+    profile = catalog.get("policy_budget_profiles", {}).get("S05_OPERATION_BUDGET_V1")
+    if not isinstance(profile, dict):
+        raise OracleError("budget definitions drifted from the Wire registry")
+    cases, raws = _stage_cases(oracle_root, schema, fixtures, callable_operations, stage)
+    budget_results: list[dict[str, Any]] = []
     for case, raw in zip(cases, raws, strict=True):
         _validate_stage_expected(case, result_validator)
         schema_valid = _request_is_schema_valid(raw, case["operation"], request_validator)
         if case["expected"]["accepted"] and not schema_valid:
             raise OracleError(f"accepted public request fails generated schema: {case['case_id']}")
+        budget = _check_stage_budget_controls(
+            case, fixtures[case["fixture_id"]], raw, profile, request_schema
+        )
+        if budget is not None:
+            budget_results.append(budget)
+    dispatch_items = [
+        {
+            "raw": raw,
+            "injected_ms": fixtures[case["fixture_id"]]["oracle_controls"].get(
+                "injected_monotonic_elapsed_ms"
+            )
+            if fixtures[case["fixture_id"]]["oracle_controls"]
+            else None,
+        }
+        for case, raw in zip(cases, raws, strict=True)
+    ]
 
     foundation = run("S05-01", repository=repository, oracle_root=oracle_root)
     observed_results = (
-        _dispatch_many_python_observed(repository, "foundation_contract", raws),
-        _dispatch_many_python_observed(repository, "foundation_sdk", raws),
-        _dispatch_many_typescript_observed(repository, raws),
+        _dispatch_many_python_observed(repository, "foundation_contract", dispatch_items),
+        _dispatch_many_python_observed(repository, "foundation_sdk", dispatch_items),
+        _dispatch_many_typescript_observed(repository, dispatch_items),
     )
     case_results: list[dict[str, Any]] = []
     for case_index, case in enumerate(cases):
@@ -1208,13 +1509,7 @@ def run_s05_02(*, repository: Path | None = None, oracle_root: Path | None = Non
     guard_actual = dict(observed_results[0]["records"][accepted_index]["result"])
     guard_case = cases[accepted_index]
     clean_actual = observed_results[0]["records"][accepted_index]["result"]
-    guard_actual["suppressed_effects"] = [
-        "business_write",
-        "grant_consumption",
-        "permit_issuance",
-        "success_audit",
-        "external_send",
-    ]
+    guard_actual["suppressed_effects"] = list(REJECTED_EFFECTS)
     if _project_result(
         guard_case["operation"], guard_actual, guard_case["expected"], []
     ) == guard_case["expected"]:
@@ -1266,7 +1561,9 @@ def run_s05_02(*, repository: Path | None = None, oracle_root: Path | None = Non
     }
 
     target_operations = {item["operation"] for item in catalog["policy_operation_inventory"]}
-    future_operations = sorted(target_operations - callable_operations)
+    # Future means "not routed by the dispatchers under test", which follows
+    # the manifest stage rather than the requested case-selection stage.
+    future_operations = sorted(target_operations - set(dispatcher_allowlist))
     future_raws = [
         json.dumps({"operation": operation, "value": None}, separators=(",", ":")).encode()
         for operation in future_operations
@@ -1288,11 +1585,13 @@ def run_s05_02(*, repository: Path | None = None, oracle_root: Path | None = Non
     )
     return {
         "status": "PASS",
-        "stage": STAGE_02,
+        "stage": stage,
+        "dispatcher_stage": manifest_stage,
         "catalog_digest": catalog["catalog_digest"],
         "target_operation_count": len(target_operations),
         "implemented_operation_count": len(callable_operations),
-        "callable_allowlist": allowlist,
+        "dispatcher_callable_count": len(dispatcher_allowlist),
+        "callable_allowlist": dispatcher_allowlist,
         "runnable_operations": allowlist,
         "future_operation_count": len(future_operations),
         "future_operations": future_operations,
@@ -1301,6 +1600,9 @@ def run_s05_02(*, repository: Path | None = None, oracle_root: Path | None = Non
             operation: sum(case["operation"] == operation for case in cases)
             for operation in allowlist
         },
+        "stage_owned_case_files": list(STAGE_CASE_FILES[stage]),
+        "budget_case_count": len(budget_results),
+        "budget_results": sorted(budget_results, key=lambda item: item["case_id"]),
         "fixture_count": len(fixtures),
         "foundation": foundation,
         "cases": case_results,
@@ -1313,7 +1615,7 @@ def run_s05_02(*, repository: Path | None = None, oracle_root: Path | None = Non
         "adapter_contract": "public raw UTF-8 bytes through Contract, Python, and TypeScript package roots",
         "UNCOVERED": [
             "real Policy service, storage, network, PEP and business query executor",
-            "the remaining twelve Policy operations assigned to later S05 stages",
+            f"the remaining {len(future_operations)} Policy operations assigned to later S05 stages",
         ],
     }
 
@@ -1323,7 +1625,10 @@ def main() -> int:
     parser.add_argument("--stage", required=True)
     args = parser.parse_args()
     try:
-        report = run_s05_02() if args.stage == STAGE_02 else run(args.stage)
+        if args.stage in STAGES:
+            report = run_stage(args.stage)
+        else:
+            report = run(args.stage)
     except (OracleError, OSError, ValueError, TypeError) as error:
         print(f"Policy oracle FAIL: {error}", file=sys.stderr)
         return 1
