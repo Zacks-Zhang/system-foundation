@@ -806,11 +806,14 @@ def _normalize_role_definition(
     *,
     clock: Callable[[], float],
 ) -> dict[str, Any]:
+    # permissions carries no x-unordered marker in the generated schema, so its
+    # declared order is digest-significant; only the members inside each
+    # permission (and their x-unordered arrays) are normalized.
     normalized = copy.deepcopy(role_definition)
-    normalized["permissions"] = _canonical_sorted(
+    normalized["permissions"] = [
         _normalize_permission(permission, type_map, clock=clock)
         for permission in role_definition["permissions"]
-    )
+    ]
     return normalized
 
 

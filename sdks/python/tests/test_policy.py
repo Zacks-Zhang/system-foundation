@@ -1207,6 +1207,79 @@ def test_s05_03_reordered_inputs_are_canonicalized_before_digesting() -> None:
     assert result["canonical_hex"] == expected["canonical_hex"]
 
 
+def _permission(permission_id: str) -> dict:
+    return {
+        "permission_id": permission_id,
+        "actions": ["urn:omni:action:acme.report:read"],
+        "resource_types": ["urn:omni:resource:acme.report:report"],
+        "conditions": None,
+        "data_scope": None,
+        "field_projection": None,
+    }
+
+
+def test_s05_03_role_permissions_keep_input_order_in_digests() -> None:
+    # "aaa" sorts before "read" by JCS bytes, so [read, aaa] is the reverse of
+    # the sorted order. permissions has no x-unordered marker in the generated
+    # schema and must keep its declared order inside both digest preimages.
+    def with_permissions(request: dict, ids: list[str], *, where: str) -> dict:
+        request = copy.deepcopy(request)
+        if where == "inputs":
+            role = request["inputs"][0]["role_definitions"][0]
+        elif where == "source":
+            role = request["role_definition"]
+        else:
+            role = request["role_definitions"][0]
+        role["permissions"] = [_permission(i) for i in ids]
+        return request
+
+    forward = ["read", "aaa"]
+    reverse = ["aaa", "read"]
+
+    source = _s05_request("policy_source_digest")
+    source["permission"] = _permission("read")
+    source_forward = with_permissions(source, forward, where="source")
+    policy_module._validate_schema(parse_json(_raw(source_forward)), "PolicyOperationRequest")
+    forward_result = foundation_sdk.execute_policy_operation(_raw(source_forward))
+    reverse_result = foundation_sdk.execute_policy_operation(
+        _raw(with_permissions(source, reverse, where="source"))
+    )
+    assert forward_result["accepted"] is True, forward_result
+    assert [
+        item["permission_id"]
+        for item in _canonical_json(forward_result)["role_definition"]["permissions"]
+    ] == forward
+    assert forward_result["canonical_hex"] != reverse_result["canonical_hex"]
+    assert forward_result["digest"] != reverse_result["digest"]
+
+    forward_result = foundation_sdk.execute_policy_operation(
+        _raw(with_permissions(_s05_request("policy_rbac_inputs_digest"), forward, where="inputs"))
+    )
+    reverse_result = foundation_sdk.execute_policy_operation(
+        _raw(with_permissions(_s05_request("policy_rbac_inputs_digest"), reverse, where="inputs"))
+    )
+    assert forward_result["accepted"] is True, forward_result
+    assert [
+        item["permission_id"]
+        for item in _canonical_json(forward_result)[0]["role_definitions"][0]["permissions"]
+    ] == forward
+    assert forward_result["digest"] != reverse_result["digest"]
+
+    # Compiled rules are an unordered container: every permission yields one
+    # rule and the fragment lists the rules by JCS bytes regardless of the
+    # declared permission order.
+    for ids in (forward, reverse):
+        compile_result = foundation_sdk.execute_policy_operation(
+            _raw(with_permissions(_s05_request("policy_rbac_compile"), ids, where="compile"))
+        )
+        assert compile_result["accepted"] is True, compile_result
+        rules = _canonical_json(compile_result)["rules"]
+        assert sorted(rule["source_permission_id"] for rule in rules) == ["aaa", "read"]
+        assert [canonicalize(rule) for rule in rules] == sorted(
+            canonicalize(rule) for rule in rules
+        )
+
+
 def test_s05_03_composition_dependency_order_and_applicability() -> None:
     base = _s05_request("policy_composition_digest")
     reordered = copy.deepcopy(base)

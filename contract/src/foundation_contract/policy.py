@@ -880,10 +880,13 @@ def _normalize_role(
     clock: Callable[[], float],
 ) -> dict[str, Any]:
     role = copy.deepcopy(value)
-    role["permissions"] = _canonical_sorted(
+    # Only arrays the generated schema marks x-unordered are sorted before a
+    # digest; RoleDefinition.permissions carries no marker, so it keeps its
+    # input order while each member normalizes its own unordered arrays.
+    role["permissions"] = [
         _normalize_rule_body(permission, resource_attribute_type_map, clock=clock)
         for permission in value["permissions"]
-    )
+    ]
     return role
 
 

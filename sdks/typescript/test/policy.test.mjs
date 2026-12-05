@@ -212,7 +212,10 @@ test("policy_scope_validate enforces structured scope and returns a closed rejec
   assertRejected(rejected, "policy_scope_validate", "invalid_request");
 });
 
-test("policy_expr_validate enforces types, caller ordering and local limits", () => {
+test("policy_expr_validate enforces types, caller ordering and local limits", (context) => {
+  // Static limits only: hold the monotonic clock still so CPU load cannot trip the
+  // 10 ms local deadline (deadline behaviour has its own controlled-clock tests).
+  context.mock.method(performance, "now", () => 0);
   const eq = {
     op: "EQ",
     args: [
@@ -304,7 +307,8 @@ test("policy_expr_validate enforces types, caller ordering and local limits", ()
   assert.equal(execute({ operation: "hook_expression_validate", value: unboundOwner }).accepted, true);
 });
 
-test("hook_expression_validate accepts the closed boolean true form", () => {
+test("hook_expression_validate accepts the closed boolean true form", (context) => {
+  context.mock.method(performance, "now", () => 0);
   const accepted = execute({ operation: "hook_expression_validate", value: true });
   assert.equal(accepted.accepted, true);
   assert.equal(Buffer.from(accepted.canonical_hex, "hex").toString(), "true");
@@ -660,7 +664,8 @@ test("R2-4 raw rejection identity is the first top-level operation or the unknow
   );
 });
 
-test("R2-2 UNBOUND operands accept exactly one compatible operator signature", () => {
+test("R2-2 UNBOUND operands accept exactly one compatible operator signature", (context) => {
+  context.mock.method(performance, "now", () => 0);
   const unbound = (name) => ({ kind: "ATTR", source: "RESOURCE_ATTRIBUTE", name });
   const str = (value) => ({ kind: "LITERAL", type: "STRING", value });
   const set = (value) => ({ kind: "LITERAL", type: "STRING_SET", value });
@@ -1367,6 +1372,52 @@ test("policy_rbac_compile verifies descriptor and DataScope digests and rejects 
   const projected = execute(unsortedProjection);
   assert.deepEqual(JSON.parse(Buffer.from(projected.canonical_hex, "hex")).rules[0].field_projection, { fields: ["alpha", "zeta"] });
   assert.deepEqual(JSON.parse(Buffer.from(projected.canonical_hex, "hex")).rules[0].required_features, ["policy-rbac-v1"]);
+});
+
+test("RoleDefinition.permissions keep declaration order in digests while compile still sorts rules", () => {
+  // Only generated x-unordered arrays sort before digesting; permissions is not one of them.
+  const permissionDash = permission({ permission_id: "a-z", conditions: null });
+  const permissionUnderscore = permission({ permission_id: "a_z", conditions: null });
+  assert.equal(
+    Buffer.compare(Buffer.from(canonicalize(permissionDash)), Buffer.from(canonicalize(permissionUnderscore))) < 0,
+    true,
+    "a-z precedes a_z by JCS bytes",
+  );
+  const reversed = roleDefinition({ permissions: [permissionUnderscore, permissionDash] });
+  const forward = roleDefinition({ permissions: [permissionDash, permissionUnderscore] });
+
+  const sourceReversed = execute(sourceRequest({ role_definition: reversed, permission: permissionUnderscore }));
+  assert.equal(sourceReversed.accepted, true);
+  const sourcePreimage = { permission: permissionUnderscore, role_binding: roleBinding(), role_definition: reversed, scope: callerScope() };
+  assert.equal(sourceReversed.canonical_hex, Buffer.from(canonicalize(sourcePreimage)).toString("hex"));
+  assert.equal(sourceReversed.digest, domainDigest("omni.foundation.policy-source.v1", sourcePreimage));
+  const sourceForward = execute(sourceRequest({ role_definition: forward, permission: permissionUnderscore }));
+  assert.equal(sourceForward.accepted, true);
+  assert.notEqual(sourceForward.digest, sourceReversed.digest);
+  const forwardPreimage = { permission: permissionUnderscore, role_binding: roleBinding(), role_definition: forward, scope: callerScope() };
+  assert.equal(sourceForward.canonical_hex, Buffer.from(canonicalize(forwardPreimage)).toString("hex"));
+
+  const inputsReversed = execute(inputsRequest({ inputs: [{ scope: callerScope(), role_definitions: [reversed], role_bindings: [] }] }));
+  assert.equal(inputsReversed.accepted, true);
+  const inputsPreimage = [{ role_bindings: [], role_definitions: [reversed], scope: callerScope() }];
+  assert.equal(inputsReversed.canonical_hex, Buffer.from(canonicalize(inputsPreimage)).toString("hex"));
+  const inputsForward = execute(inputsRequest({ inputs: [{ scope: callerScope(), role_definitions: [forward], role_bindings: [] }] }));
+  assert.equal(inputsForward.accepted, true);
+  assert.notEqual(inputsForward.digest, inputsReversed.digest);
+
+  const compiled = execute(compileRequestRbac({ role_definitions: [reversed], role_bindings: [roleBinding()] }));
+  assert.equal(compiled.accepted, true);
+  const fragment = JSON.parse(Buffer.from(compiled.canonical_hex, "hex"));
+  assert.equal(fragment.rules.length, 2);
+  const rulesByJcs = [...fragment.rules].sort((left, right) =>
+    Buffer.compare(Buffer.from(canonicalize(left)), Buffer.from(canonicalize(right))));
+  assert.deepEqual(fragment.rules, rulesByJcs);
+  // rule_id does not depend on the permissions order: the golden ids from the forward vector reappear.
+  const golden = JSON.parse(Buffer.from(
+    execute(publicVectorRequest(vectorById("policy.rbac.accept.canonical-permission-order"))).canonical_hex,
+    "hex",
+  ));
+  assert.deepEqual(fragment.rules.map((rule) => rule.rule_id).sort(), golden.rules.map((rule) => rule.rule_id).sort());
 });
 
 test("S05-03 aggregate budget rejects request_bytes above the limit and a 51 ms elapsed deadline", (context) => {

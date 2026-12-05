@@ -836,9 +836,9 @@ function normalizeRoleDefinition(role: RecordValue, types: Readonly<Record<strin
   const { permissions, ...rest } = role;
   return {
     ...structuredClone(rest),
-    permissions: sortCanonical(
-      (permissions as RecordValue[]).map((permission) => normalizePermission(permission, types)),
-    ),
+    // The generated schema does not mark RoleDefinition.permissions as
+    // x-unordered, so declaration order is significant for every digest.
+    permissions: (permissions as RecordValue[]).map((permission) => normalizePermission(permission, types)),
   };
 }
 

@@ -1549,6 +1549,80 @@ def test_s05_03_object_relation_precedes_revision_regardless_of_binding_order() 
             assert _run(body) == _rejected_result(body["operation"], "integrity_error")
 
 
+def test_s05_03_role_permissions_keep_input_order_in_digest_preimages() -> None:
+    # RoleDefinition.permissions has no x-unordered marker in the generated
+    # schema, so only its members' own arrays are normalized: the preimages of
+    # policy_source_digest and policy_rbac_inputs_digest follow input order,
+    # while policy_rbac_compile still sorts the generated rules by JCS bytes.
+    def permissions(role: dict, first: str) -> list[dict]:
+        second = "p-b" if first == "p-a" else "p-a"
+        return [
+            {**copy.deepcopy(role["permissions"][0]), "permission_id": first},
+            {**copy.deepcopy(role["permissions"][0]), "permission_id": second},
+        ]
+
+    def source_body(first: str) -> dict:
+        body = _vector_request("policy.source.accept.role-binding")
+        body["role_definition"]["permissions"] = permissions(body["role_definition"], first)
+        body["permission"] = copy.deepcopy(body["role_definition"]["permissions"][0])
+        return body
+
+    body = source_body("p-b")
+    assert [item["permission_id"] for item in body["role_definition"]["permissions"]] == ["p-b", "p-a"]
+    reversed_order = _run(body)
+    assert reversed_order["accepted"] is True
+    expected = {
+        "permission": body["permission"],
+        "role_binding": body["role_binding"],
+        "role_definition": body["role_definition"],
+        "scope": body["scope"],
+    }
+    assert reversed_order["canonical_hex"] == foundation_contract.canonicalize(expected).hex()
+    assert reversed_order["digest"] != _run(source_body("p-a"))["digest"]
+
+    def inputs_body(first: str) -> dict:
+        body = _vector_request("policy.rbac-inputs.accept")
+        role = body["inputs"][2]["role_definitions"][0]
+        role["permissions"] = permissions(role, first)
+        return body
+
+    body = inputs_body("p-b")
+    reversed_order = _run(body)
+    assert reversed_order["accepted"] is True
+    rank = {"GLOBAL": 0, "TENANT": 1, "CALLER": 2}
+    expected = [
+        {
+            "role_bindings": item["role_bindings"],
+            "role_definitions": item["role_definitions"],
+            "scope": item["scope"],
+        }
+        for item in sorted(
+            body["inputs"],
+            key=lambda item: (rank[item["scope"]["scope_type"]], item["scope"]["scope_key"]),
+        )
+    ]
+    assert reversed_order["canonical_hex"] == foundation_contract.canonicalize(expected).hex()
+    assert reversed_order["digest"] != _run(inputs_body("p-a"))["digest"]
+
+    def compile_body(first: str) -> dict:
+        body = _compile_request()
+        body["role_definitions"][0]["permissions"] = permissions(body["role_definitions"][0], first)
+        return body
+
+    compiled = _run(compile_body("p-b"))
+    assert compiled["accepted"] is True
+    rules = json.loads(bytes.fromhex(compiled["canonical_hex"]))["rules"]
+    assert sorted(rule["source_permission_id"] for rule in rules) == ["p-a", "p-b"]
+    assert [foundation_contract.canonicalize(rule) for rule in rules] == sorted(
+        foundation_contract.canonicalize(rule) for rule in rules
+    )
+    other_rules = json.loads(bytes.fromhex(_run(compile_body("p-a"))["canonical_hex"]))["rules"]
+    # rule_id depends on identifiers only; source_digest covers the role
+    # definition as given, so it follows the permission order.
+    assert [rule["rule_id"] for rule in rules] == [rule["rule_id"] for rule in other_rules]
+    assert [rule["source_digest"] for rule in rules] != [rule["source_digest"] for rule in other_rules]
+
+
 def test_s05_03_inputs_and_compile_normalize_expressions_with_a_shared_type_map() -> None:
     conditions = {
         "op": "EQ",

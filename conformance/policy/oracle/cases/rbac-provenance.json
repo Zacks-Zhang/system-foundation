@@ -1613,6 +1613,124 @@
       ]
     },
     {
+      "case_id": "case.source.accept.permissions-order-preserved",
+      "stage": "S05-03",
+      "operation": "policy_source_digest",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.source.accept.permissions-order-preserved.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:49d28a1e3c511439c2573820b2a412405b1511dae3978eeeec733af7020e878f",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "canonical_subject": "PolicySource",
+        "canonical_sha256": "99291dd908cf5cc666000c93e166737e2c6daf3a442b6361eb2ad090e069f7b9",
+        "digest_subject": "PolicySource.source_digest",
+        "digest": "sha256:f6a0477f06187d2eb33c019e1b67695f0bdf7acc9af25830b8269019d201fac0",
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [],
+        "side_effects": []
+      },
+      "properties": [
+        "permissions_order_preserved",
+        "source_digest_preimage",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.source.accept.permissions-order-swapped-differs",
+      "stage": "S05-03",
+      "operation": "policy_source_digest",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.source.accept.permissions-order-swapped-differs.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:24cb57cf6bab2bda830dff1e9aa181fc1d6b33cf704b5074a20063900d9cd173",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "canonical_subject": "PolicySource",
+        "canonical_sha256": "9b9cd44519f09912ce0216aa965449ce6a87c770ae505074ac1daaee8f709c9a",
+        "digest_subject": "PolicySource.source_digest",
+        "digest": "sha256:d740dade0a2ab5811b226bdde2cde1a44300c0ffac89c956639a993a9ac8aaf7",
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [],
+        "side_effects": []
+      },
+      "properties": [
+        "permissions_order_preserved",
+        "order_sensitive_digest",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.inputs.accept.permissions-order-preserved",
+      "stage": "S05-03",
+      "operation": "policy_rbac_inputs_digest",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.inputs.accept.permissions-order-preserved.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:e3076dee09f4bf6fcb61dc25bc8920430f24c3e34b5841cb76609a86f2a95348",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "canonical_subject": "PolicyRBACInputs",
+        "canonical_sha256": "0194441c8d99a43fa3fe5c6599599e7bb7efd57e9dec85bd0874f3b630dee5c0",
+        "digest_subject": "PolicyRBACInputs.rbac_input_digest",
+        "digest": "sha256:9d2ebd8d3ec7d978aed686d084ac93c58cfe48ea7aff4b3b44209be0c0405c5d",
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [],
+        "side_effects": []
+      },
+      "properties": [
+        "permissions_order_preserved",
+        "rbac_inputs_digest_preimage",
+        "zero_side_effects"
+      ]
+    },
+    {
+      "case_id": "case.inputs.reject.duplicate-permission",
+      "stage": "S05-03",
+      "operation": "policy_rbac_inputs_digest",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.inputs.reject.duplicate-permission.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:15274debb45cf5a34c961b0558da4eee4bb71b08b3d08dae5f85e3bc91853a41",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "duplicate_permission_identity_reject",
+        "invalid_request",
+        "zero_side_effects"
+      ]
+    },
+    {
       "case_id": "case.inputs.reject.active-stale-binding",
       "stage": "S05-03",
       "operation": "policy_rbac_inputs_digest",
