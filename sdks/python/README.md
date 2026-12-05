@@ -1,4 +1,4 @@
-# Foundation Python SDK（Contract 1.0 S05-02 Policy runtime slice）
+# Foundation Python SDK（Contract 1.0 S05-03 Policy runtime slice）
 
 本包提供 Python 3.12 的生成类型、JCS/摘要、Manifest/Resource/Action/URN、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation，以及 ContextEnvelope、AuthorizationScope、ActionInvocation、RequestBinding、Replay/Nonce 与 AsyncContextRecord 语义。当前不是完整 SDK GA，不包含真实 IdP/Fence/Core、生产 TrustBundle、持久 replay 或本地 PEP。
 
@@ -21,7 +21,7 @@ uv run --project sdks/python --frozen foundation-sdk-generate \
   --catalog contract/generated/catalog.json --check
 ```
 
-线类型只能从上述 catalog 及其 digest 绑定的 67 份 JSON Schema 生成。S05-02 新增唯一公共入口 `foundation_sdk.execute_policy_operation(raw_bytes)`，从 catalog 的 `policy_operation_registry.stage_allowlists["S05-02"]` 精确派生六项：`data_scope_compile`、`data_scope_digest`、`data_scope_validate`、`hook_expression_validate`、`policy_expr_validate`、`policy_scope_validate`。operation 同名函数保持模块私有，不从 package root 导出；12 个未来 operation 与旧 alias 一律无 route、stub、wrapper 或 fallback。92 条 Policy vectors 仍只作 inventory，S05-02 的 85 条 runnable cases（26 accepted / 59 rejected）由 conformance runner 单独执行。generated `catalog.features` 是 feature 名称的唯一权威（当前为 `approval-grant-v1`、`resource-attributes-v1`、`resource-instance-digest-v1`）；`required_features`/`available_features` 的每项都必须属于该集合，SDK 不维护私有 feature allowlist，未知 feature 在任何 source/type-map/digest 关系工作之前返回 `invalid_request`。
+线类型只能从上述 catalog 及其 digest 绑定的 67 份 JSON Schema 生成。唯一公共入口 `foundation_sdk.execute_policy_operation(raw_bytes)` 从 catalog 的 `policy_operation_registry.stage_allowlists["S05-03"]` 精确派生累计十项：S05-02 的 `data_scope_compile`、`data_scope_digest`、`data_scope_validate`、`hook_expression_validate`、`policy_expr_validate`、`policy_scope_validate`，以及 S05-03 新增的 `policy_source_digest`、`policy_composition_digest`、`policy_rbac_inputs_digest`、`policy_rbac_compile`。operation 同名函数保持模块私有，不从 package root 导出；8 个未来 operation 与旧 alias 一律无 route、stub、wrapper 或 fallback。92 条 Policy vectors 仍只作 inventory；S05-02 的 85 条与 S05-03 的 85 条 runnable cases（合计 170 条：54 accepted / 116 rejected）由 conformance runner 单独执行。`examples/policy.py` 演示四个新 operation 的 raw-byte 调用与 digest 结果。generated `catalog.features` 是 feature 名称的唯一权威（当前为 `approval-grant-v1`、`resource-attributes-v1`、`resource-instance-digest-v1`）；`required_features`/`available_features` 的每项都必须属于该集合，SDK 不维护私有 feature allowlist，未知 feature 在任何 source/type-map/digest 关系工作之前返回 `invalid_request`。
 
 `foundation_sdk.contract.parse_json` 与 Contract owner 使用同一 raw JSON 前置边界：重复键、非法 UTF-8/Unicode、NaN/Infinity 和绝对值超过 RFC 8785 safe integer `9007199254740991` 的整数 token 直接返回 `invalid_request`，不等待后续 schema 或 canonicalization；通用 JCS 解析器保持历史向量行为。Policy dispatcher 在此之上按解析后的 IEEE-754 double 判定：非有限或绝对值超过 `9007199254740991` 的任何数字（含小数与指数拼写）以及 leading UTF-8 BOM 都在 schema 前返回 `invalid_request`。
 
@@ -242,4 +242,4 @@ uv run --project sdks/python --frozen python sdks/python/examples/context-envelo
 uv run --project sdks/python --frozen pytest sdks/python/tests
 ```
 
-真实 IdP/Keycloak、Manifest 接受/激活服务、RegistrationFacts 服务、Fence/Core、生产信任材料、注册 revision 分配、PEP、其余 12 个 Policy operation、真实 Policy service/store、业务 SQL/query executor、Trust、Fence、Approval/Permit、HTTP/MCP/WebSocket 生产服务与真实传输、持久 Replay/Nonce、Async worker 调度、真实 Event/Audit/Usage、L2/L3 互操作和生产准入仍为 UNCOVERED。S05-02 只证明六项有界 AST/DataScope public operation 在三端契约与 runnable case 上一致。
+真实 IdP/Keycloak、Manifest 接受/激活服务、RegistrationFacts 服务、Fence/Core、生产信任材料、注册 revision 分配、PEP、其余 8 个 Policy operation、真实 Policy service/store、业务 SQL/query executor、Trust、Fence、Approval/Permit、HTTP/MCP/WebSocket 生产服务与真实传输、持久 Replay/Nonce、Async worker 调度、真实 Event/Audit/Usage、L2/L3 互操作和生产准入仍为 UNCOVERED。S05-03 只证明累计十项 public operation（六项有界 AST/DataScope 与四项 RBAC source/provenance 摘要）在三端契约与 runnable case 上一致；`policy_rbac_compile` 生成的是单 scope fragment，不是签名 PolicyBundle，也不执行 PEP 决策。

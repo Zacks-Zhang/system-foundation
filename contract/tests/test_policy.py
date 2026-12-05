@@ -283,17 +283,23 @@ def _data_scope(*, expression: dict, features: list[str]) -> dict:
     return {**body, "scope_digest": digest}
 
 
-def test_s05_02_public_dispatcher_is_exactly_the_stage_allowlist() -> None:
+def test_s05_03_public_dispatcher_is_exactly_the_stage_allowlist() -> None:
     catalog = _json(GENERATED / "catalog.json")
-    expected = catalog["policy_operation_registry"]["stage_allowlists"]["S05-02"]
+    assert policy_module.CURRENT_STAGE == "S05-03"
+    expected = catalog["policy_operation_registry"]["stage_allowlists"]["S05-03"]
     assert set(expected) == {
         "data_scope_compile",
         "data_scope_digest",
         "data_scope_validate",
         "hook_expression_validate",
+        "policy_composition_digest",
         "policy_expr_validate",
+        "policy_rbac_compile",
+        "policy_rbac_inputs_digest",
         "policy_scope_validate",
+        "policy_source_digest",
     }
+    assert policy_module._stage_operations() == frozenset(expected)
     assert hasattr(foundation_contract, "execute_policy_operation")
     exported = set(foundation_contract.__all__)
     assert "execute_policy_operation" in exported
@@ -304,8 +310,12 @@ def test_s05_02_public_dispatcher_is_exactly_the_stage_allowlist() -> None:
             "data_scope_digest",
             "data_scope_validate",
             "hook_expression_validate",
+            "policy_composition_digest",
             "policy_expr_validate",
+            "policy_rbac_compile",
+            "policy_rbac_inputs_digest",
             "policy_scope_validate",
+            "policy_source_digest",
         )
     )
     future = {
@@ -313,13 +323,12 @@ def test_s05_02_public_dispatcher_is_exactly_the_stage_allowlist() -> None:
         for item in catalog["policy_operation_inventory"]
         if item["operation"] not in expected
     }
-    assert len(future) == 12
+    assert len(future) == 8
     for operation in future:
         result = foundation_contract.execute_policy_operation(
             _raw_request({"operation": operation, "value": {}})
         )
-        assert result["accepted"] is False
-        assert result["error_code"] == "invalid_request"
+        assert result == _rejected_result(operation)
 
 
 def test_policy_scope_expr_and_hook_are_raw_byte_only() -> None:
@@ -1150,3 +1159,773 @@ def test_generic_json_parser_keeps_the_frozen_jcs_number_behavior() -> None:
     assert foundation_contract.canonicalize_json(b'{"n":1e30}') == b'{"n":1e+30}'
     with pytest.raises(ContractError, match="safe integer range"):
         parse_json(b'{"n":9007199254740992}')
+
+
+# ------------------------------------------------- S05-03 RBAC source and provenance operations
+
+_POLICY_VECTORS = _json(GENERATED / "vectors/policy.json")
+_S05_03_VECTOR_IDS = (
+    "policy.source.accept.role-binding",
+    "policy.composition.accept",
+    "policy.rbac-inputs.accept",
+    "policy.rbac-inputs.reject-cross-scope",
+    "policy.rbac.compile.accept",
+    "policy.rbac.compile.reject-missing-revision",
+    "policy.rbac.compile.reject-noncanonical-condition",
+    "policy.rbac.reject-duplicate-role-element",
+    "policy.rbac.reject-conflict-role-identity",
+    "policy.rbac.reject-duplicate-binding-element",
+    "policy.rbac.reject-conflict-binding-identity",
+    "policy.rbac.accept.canonical-permission-order",
+    "policy.rbac.reject-missing-effective-now",
+    "policy.rbac.reject-missing-input",
+    "policy.rbac.compile.accept.disabled-stale-revision",
+    "policy.rbac.compile.accept.revoked-missing-revision",
+    "policy.rbac.compile.reject.active-stale-revision",
+    "policy.rbac-inputs.accept.inactive-history",
+)
+_S05_03_OPERATIONS = {
+    "policy_source_digest",
+    "policy_composition_digest",
+    "policy_rbac_inputs_digest",
+    "policy_rbac_compile",
+}
+_SCOPE_TENANT = {"caller_id": None, "scope_key": "tenant:acme", "scope_type": "TENANT", "tenant_id": "acme"}
+_SCOPE_CALLER = {"caller_id": "portal", "scope_key": "caller:acme:portal", "scope_type": "CALLER", "tenant_id": "acme"}
+
+
+def _vector(vector_id: str) -> dict:
+    return next(item for item in _POLICY_VECTORS["vectors"] if item["vector_id"] == vector_id)
+
+
+def _mutated(value: dict, mutations: list[dict]) -> dict:
+    result = copy.deepcopy(value)
+    for mutation in mutations:
+        parent = result
+        for part in mutation["path"][:-1]:
+            parent = parent[part]
+        if mutation["op"] == "set":
+            parent[mutation["path"][-1]] = copy.deepcopy(mutation["value"])
+        else:
+            parent.pop(mutation["path"][-1], None)
+    return result
+
+
+def _vector_request(vector_id: str) -> dict:
+    """Materialize one generated policy vector into a complete raw request.
+
+    Vector values carry the request body without the schema-required fields
+    that have only one possible value for the case (an empty request-level type
+    map, a null direct_rule for ROLE_BINDING sources), so those are added here.
+    """
+
+    vector = _vector(vector_id)
+    source = vector["input"]
+    body = (
+        copy.deepcopy(source["value"])
+        if "value" in source
+        else _mutated(_POLICY_VECTORS["values"][source["value_ref"]], source.get("mutations", []))
+    )
+    if vector["operation"] != "policy_composition_digest":
+        body.setdefault("resource_attribute_type_map", {})
+    if vector["operation"] == "policy_source_digest":
+        body.setdefault("direct_rule", None)
+    return {"operation": vector["operation"], **body}
+
+
+def _run(body: dict) -> dict:
+    result = foundation_contract.execute_policy_operation(_raw_request(body))
+    policy_module._validate_schema(result, "PolicyOperationResult")
+    return result
+
+
+def _golden(vector_id: str) -> dict:
+    return _vector(vector_id)["expected"]
+
+
+def test_s05_03_vectors_cover_every_new_operation_and_nothing_else() -> None:
+    ids = tuple(
+        vector["vector_id"]
+        for vector in _POLICY_VECTORS["vectors"]
+        if vector["operation"] in _S05_03_OPERATIONS
+    )
+    assert ids == _S05_03_VECTOR_IDS
+
+
+@pytest.mark.parametrize("vector_id", _S05_03_VECTOR_IDS)
+def test_s05_03_generated_vectors_are_golden(vector_id: str) -> None:
+    expected = _golden(vector_id)
+    result = _run(_vector_request(vector_id))
+    assert result["operation"] == _vector(vector_id)["operation"]
+    assert result["accepted"] is expected["accepted"]
+    assert result["error_code"] == expected["error_code"]
+    if expected["accepted"]:
+        assert result["digest"] == expected["digest"]
+        assert result["canonical_hex"] == expected["canonical_hex"]
+        assert result["suppressed_effects"] == []
+        assert result["value"] is None and result["decision"] is None
+    else:
+        assert result == _rejected_result(_vector(vector_id)["operation"], expected["error_code"])
+
+
+def test_s05_03_compile_fragment_and_rule_follow_the_generated_shape() -> None:
+    accepted = _run(_vector_request("policy.rbac.compile.accept"))
+    fragment = json.loads(bytes.fromhex(accepted["canonical_hex"]))
+    request = _vector_request("policy.rbac.compile.accept")
+    assert sorted(fragment) == ["effective_actions", "policy_revision", "rules", "scope"]
+    assert fragment["effective_actions"] == request["effective_actions"]
+    assert fragment["policy_revision"] == request["policy_revision"]
+    assert fragment["scope"] == request["scope"]
+    (rule,) = fragment["rules"]
+    assert len(rule) == 23
+    assert rule["rule_id"] == "rb-eee1adfc380158d9b8fefd190ef6798f857d14943359ccf8e2fbee7b930a47d3"
+    assert rule["source_digest"] == _golden("policy.source.accept.role-binding")["digest"]
+    assert rule["required_features"] == ["policy-ast-v1", "policy-rbac-v1"]
+    assert rule["effect"] == "ALLOW"
+    assert rule["rule_origin"] == "ROLE_BINDING"
+    binding = request["role_bindings"][0]
+    assert rule["principal_selector"] == binding["principal_selector"]
+    assert rule["source_scope"] == request["scope"]
+    assert rule["rule_revision"] == rule["source_revision"] == "1"
+    assert rule["source_role_binding_id"] == "bind-read"
+    assert rule["source_permission_id"] == "read"
+    assert rule["source_role_definition_revision"] == "1"
+    assert rule["conditions"] == request["role_definitions"][0]["permissions"][0]["conditions"]
+
+    ordered = _run(_vector_request("policy.rbac.accept.canonical-permission-order"))
+    rules = json.loads(bytes.fromhex(ordered["canonical_hex"]))["rules"]
+    assert [rule["source_permission_id"] for rule in rules] == ["a-z", "a_z"]
+    assert [rule["rule_id"] for rule in rules] == sorted(rule["rule_id"] for rule in rules)
+    assert all(rule["required_features"] == ["policy-rbac-v1"] for rule in rules)
+
+
+def test_s05_03_request_scope_key_must_match_its_fields() -> None:
+    for vector_id in (
+        "policy.source.accept.role-binding",
+        "policy.composition.accept",
+        "policy.rbac.compile.accept",
+    ):
+        body = _vector_request(vector_id)
+        body["scope"]["tenant_id"] = "other"
+        assert _run(body) == _rejected_result(body["operation"]), vector_id
+    dependency = _vector_request("policy.composition.accept")
+    dependency["policy_dependencies"][1]["scope"]["caller_id"] = "portal"
+    assert _run(dependency) == _rejected_result("policy_composition_digest")
+    inputs = _vector_request("policy.rbac-inputs.accept")
+    inputs["inputs"][0]["scope"]["scope_key"] = "tenant:acme"
+    assert _run(inputs) == _rejected_result("policy_rbac_inputs_digest")
+
+
+def _direct_rule() -> dict:
+    rule = json.loads(bytes.fromhex(_golden("policy.rbac.compile.accept")["canonical_hex"]))["rules"][0]
+    rule.update(
+        {
+            "module_ids": ["module-b", "module-a"],
+            "required_features": ["policy-rbac-v1", "policy-ast-v1"],
+            "rule_origin": "DIRECT",
+            "source_permission_id": None,
+            "source_role_binding_id": None,
+            "source_role_binding_revision": None,
+            "source_role_definition_revision": None,
+        }
+    )
+    return rule
+
+
+def _direct_request(rule: dict | None = None) -> dict:
+    rule = _direct_rule() if rule is None else rule
+    return {
+        "operation": "policy_source_digest",
+        "source_kind": "DIRECT",
+        "scope": _SCOPE_CALLER,
+        "role_definition": None,
+        "role_binding": None,
+        "permission": None,
+        "direct_rule": rule,
+        "resource_attribute_type_map": {},
+    }
+
+
+def test_s05_03_direct_source_is_normalized_and_digest_domain_separated() -> None:
+    request = _direct_request()
+    request["direct_rule"]["resource_types"] = list(reversed(request["direct_rule"]["resource_types"]))
+    request["direct_rule"]["resource_types"].append("urn:omni:resource:acme.report:archive")
+    result = _run(request)
+    assert result["accepted"] is True
+    canonical = bytes.fromhex(result["canonical_hex"])
+    preimage = json.loads(canonical)
+    assert sorted(preimage) == ["direct_rule", "scope"]
+    assert preimage["scope"] == _SCOPE_CALLER
+    assert preimage["direct_rule"]["resource_types"] == sorted(
+        request["direct_rule"]["resource_types"]
+    )
+    assert preimage["direct_rule"]["module_ids"] == ["module-a", "module-b"]
+    assert preimage["direct_rule"]["required_features"] == ["policy-ast-v1", "policy-rbac-v1"]
+    assert preimage["direct_rule"]["source_digest"] is None
+    assert result["digest"] == "sha256:" + hashlib.sha256(
+        b"omni.foundation.policy-source.v1\x00" + canonical
+    ).hexdigest()
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("rule_origin", "ROLE_BINDING"),
+        ("source_permission_id", "read"),
+        ("source_role_binding_id", "bind-read"),
+        ("source_role_binding_revision", "1"),
+        ("source_role_definition_revision", "1"),
+        ("source_revision", "2"),
+    ],
+)
+def test_s05_03_direct_source_rejects_role_binding_provenance(field: str, value: str) -> None:
+    rule = _direct_rule()
+    rule[field] = value
+    assert _run(_direct_request(rule)) == _rejected_result("policy_source_digest", "integrity_error")
+
+
+def test_s05_03_direct_source_accepts_an_omitted_optional_module_ids() -> None:
+    omitted = _direct_request()
+    del omitted["direct_rule"]["module_ids"]
+    policy_module._validate_schema(omitted, "PolicyOperationRequest")
+    result = _run(omitted)
+    assert result["accepted"] is True
+    assert json.loads(bytes.fromhex(result["canonical_hex"]))["direct_rule"]["module_ids"] == []
+    explicit = _direct_request()
+    explicit["direct_rule"]["module_ids"] = []
+    assert result == _run(explicit)
+
+
+# The raw request of conformance fixture case.source.accept.direct-rule.public.
+_DIRECT_GOLDEN_REQUEST = {
+    "operation": "policy_source_digest",
+    "source_kind": "DIRECT",
+    "scope": _SCOPE_CALLER,
+    "role_definition": None,
+    "role_binding": None,
+    "permission": None,
+    "resource_attribute_type_map": {},
+    "direct_rule": {
+        "rule_id": "direct-read",
+        "rule_revision": "1",
+        "rule_origin": "DIRECT",
+        "effect": "ALLOW",
+        "principal_selector": None,
+        "actions": ["urn:omni:action:acme.report:read"],
+        "resource_types": ["urn:omni:resource:acme.report:report"],
+        "conditions": None,
+        "data_scope": None,
+        "field_projection": None,
+        "approval_template_id": None,
+        "approval_template_revision": None,
+        "source_role_binding_id": None,
+        "source_role_binding_revision": None,
+        "source_role_definition_revision": None,
+        "source_permission_id": None,
+        "source_scope": _SCOPE_CALLER,
+        "source_revision": "1",
+        "source_digest": "sha256:" + "0" * 64,
+        "not_before": None,
+        "expires_at": None,
+        "required_features": [],
+        "module_ids": [],
+    },
+}
+_DIRECT_GOLDEN_DIGEST = "sha256:66f1ff71d7c62cce77fd811f34543a3574affcca676d7d3d9034030706e3270d"
+_DIRECT_GOLDEN_CANONICAL_SHA256 = "de3faf697d0bb72b12c8f1bd7a237af6254d59d2dca0012734e8c7ace00d5a7f"
+
+
+def test_s05_03_direct_source_golden_excludes_the_input_digest(monkeypatch) -> None:
+    # Static digest assertions only: hold the module-private clock still so CPU
+    # load cannot trip the 50 ms aggregate deadline on the backfilled call.
+    monkeypatch.setattr(policy_module, "_TEST_CLOCK", lambda: 0.0)
+    result = _run(copy.deepcopy(_DIRECT_GOLDEN_REQUEST))
+    assert result["accepted"] is True
+    assert result["digest"] == _DIRECT_GOLDEN_DIGEST
+    assert hashlib.sha256(bytes.fromhex(result["canonical_hex"])).hexdigest() == _DIRECT_GOLDEN_CANONICAL_SHA256
+    assert json.loads(bytes.fromhex(result["canonical_hex"]))["direct_rule"]["source_digest"] is None
+    # Any placeholder yields the same answer, and feeding the answer back is a
+    # fixed point: the input digest never enters the preimage.
+    answers = []
+    for placeholder in ("sha256:" + "1" * 64, result["digest"]):
+        body = copy.deepcopy(_DIRECT_GOLDEN_REQUEST)
+        body["direct_rule"]["source_digest"] = placeholder
+        answers.append(_run(body))
+    assert answers == [result, result]
+
+
+def test_s05_03_direct_source_revision_mismatch_is_an_integrity_error() -> None:
+    body = copy.deepcopy(_DIRECT_GOLDEN_REQUEST)
+    body["direct_rule"]["source_revision"] = "2"
+    assert _run(body) == _rejected_result("policy_source_digest", "integrity_error")
+
+
+def test_s05_03_source_rejects_duplicate_or_conflicting_role_permissions() -> None:
+    body = _vector_request("policy.source.accept.role-binding")
+    body["role_definition"]["permissions"] *= 2
+    assert _run(body) == _rejected_result("policy_source_digest")
+
+    body = _vector_request("policy.source.accept.role-binding")
+    conflicting = copy.deepcopy(body["role_definition"]["permissions"][0])
+    conflicting["actions"] = ["urn:omni:action:acme.report:write"]
+    body["role_definition"]["permissions"].append(conflicting)
+    assert _run(body) == _rejected_result("policy_source_digest")
+    # The structural duplicate check precedes the cross-scope integrity check.
+    body["role_definition"]["scope"] = copy.deepcopy(_SCOPE_TENANT)
+    assert _run(body) == _rejected_result("policy_source_digest")
+
+
+def test_s05_03_source_union_shape_and_scope_relations() -> None:
+    body = _vector_request("policy.source.accept.role-binding")
+    body["direct_rule"] = _direct_rule()
+    assert _run(body) == _rejected_result("policy_source_digest")
+    direct = _direct_request()
+    direct["permission"] = _vector_request("policy.source.accept.role-binding")["permission"]
+    assert _run(direct) == _rejected_result("policy_source_digest")
+    direct = _direct_request()
+    direct["role_binding"] = _vector_request("policy.source.accept.role-binding")["role_binding"]
+    assert _run(direct) == _rejected_result("policy_source_digest")
+
+    body = _vector_request("policy.source.accept.role-binding")
+    body["role_definition"]["scope"] = copy.deepcopy(_SCOPE_TENANT)
+    assert _run(body) == _rejected_result("policy_source_digest", "integrity_error")
+    body = _vector_request("policy.source.accept.role-binding")
+    body["role_binding"]["scope"] = copy.deepcopy(_SCOPE_TENANT)
+    assert _run(body) == _rejected_result("policy_source_digest", "integrity_error")
+    direct = _direct_request()
+    direct["direct_rule"]["source_scope"] = copy.deepcopy(_SCOPE_TENANT)
+    assert _run(direct) == _rejected_result("policy_source_digest", "integrity_error")
+
+
+def test_s05_03_source_object_relations_and_revision() -> None:
+    body = _vector_request("policy.source.accept.role-binding")
+    body["role_binding"]["role_id"] = "writer"
+    assert _run(body) == _rejected_result("policy_source_digest", "integrity_error")
+
+    body = _vector_request("policy.source.accept.role-binding")
+    body["permission"]["actions"] = ["urn:omni:action:acme.report:write"]
+    assert _run(body) == _rejected_result("policy_source_digest", "integrity_error")
+
+    body = _vector_request("policy.source.accept.role-binding")
+    body["role_binding"]["role_definition_revision"] = "2"
+    assert _run(body) == _rejected_result("policy_source_digest")
+
+    # Unsorted arrays are normalized before the membership comparison, so a
+    # permuted standalone permission is still the same member.
+    body = _vector_request("policy.source.accept.role-binding")
+    body["permission"]["resource_types"] = [
+        "urn:omni:resource:acme.report:summary",
+        "urn:omni:resource:acme.report:report",
+    ]
+    body["role_definition"]["permissions"][0]["resource_types"] = [
+        "urn:omni:resource:acme.report:report",
+        "urn:omni:resource:acme.report:summary",
+    ]
+    assert _run(body)["accepted"] is True
+
+    body = _vector_request("policy.source.accept.role-binding")
+    body["permission"]["conditions"] = {
+        "op": "AND",
+        "args": [
+            {"op": "EQ", "args": [_literal("STRING", "b"), _literal("STRING", "b")]},
+            {"op": "EQ", "args": [_literal("STRING", "a"), _literal("STRING", "a")]},
+        ],
+    }
+    assert _run(body) == _rejected_result("policy_source_digest")
+
+
+def test_s05_03_composition_dependency_order_and_applicability() -> None:
+    body = _vector_request("policy.composition.accept")
+    body["policy_dependencies"].reverse()
+    assert _run(body) == _rejected_result("policy_composition_digest")
+
+    body = _vector_request("policy.composition.accept")
+    body["policy_dependencies"].insert(0, copy.deepcopy(body["policy_dependencies"][0]))
+    assert _run(body) == _rejected_result("policy_composition_digest")
+
+    body = _vector_request("policy.composition.accept")
+    body["policy_dependencies"][1]["scope"] = {
+        "caller_id": None,
+        "scope_key": "tenant:other",
+        "scope_type": "TENANT",
+        "tenant_id": "other",
+    }
+    assert _run(body) == _rejected_result("policy_composition_digest", "integrity_error")
+
+    body = _vector_request("policy.composition.accept")
+    body["policy_dependencies"][2]["scope"] = {
+        "caller_id": "other",
+        "scope_key": "caller:acme:other",
+        "scope_type": "CALLER",
+        "tenant_id": "acme",
+    }
+    assert _run(body) == _rejected_result("policy_composition_digest", "integrity_error")
+
+    body = _vector_request("policy.composition.accept")
+    body["scope"] = copy.deepcopy(_SCOPE_TENANT)
+    body["policy_dependencies"].pop()
+    assert _run(body)["accepted"] is True
+    body["policy_dependencies"].append(
+        {
+            "digest": "sha256:" + "3" * 64,
+            "rbac_input_digest": "sha256:" + "4" * 64,
+            "revision": "1",
+            "scope": copy.deepcopy(_SCOPE_CALLER),
+        }
+    )
+    assert _run(body) == _rejected_result("policy_composition_digest", "integrity_error")
+
+    body = _vector_request("policy.composition.accept")
+    body["rbac_compiler_owner"] = "BAD OWNER"
+    assert _run(body) == _rejected_result("policy_composition_digest")
+
+
+def test_s05_03_inputs_reject_conflicts_and_live_binding_faults() -> None:
+    body = _vector_request("policy.rbac-inputs.accept")
+    body["inputs"][1]["role_definitions"].append(copy.deepcopy(body["inputs"][1]["role_definitions"][0]))
+    assert _run(body) == _rejected_result("policy_rbac_inputs_digest")
+
+    body = _vector_request("policy.rbac-inputs.accept")
+    conflicting = copy.deepcopy(body["inputs"][1]["role_bindings"][0])
+    conflicting["principal_selector"]["value"] = "u2"
+    body["inputs"][1]["role_bindings"].append(conflicting)
+    assert _run(body) == _rejected_result("policy_rbac_inputs_digest")
+
+    body = _vector_request("policy.rbac-inputs.accept")
+    body["inputs"][0]["role_definitions"][0]["permissions"] *= 2
+    assert _run(body) == _rejected_result("policy_rbac_inputs_digest")
+
+    body = _vector_request("policy.rbac-inputs.accept")
+    body["inputs"].append(copy.deepcopy(body["inputs"][0]))
+    assert _run(body) == _rejected_result("policy_rbac_inputs_digest")
+
+    body = _vector_request("policy.rbac-inputs.accept")
+    body["inputs"][2]["role_bindings"][0]["role_id"] = "missing"
+    assert _run(body) == _rejected_result("policy_rbac_inputs_digest", "integrity_error")
+
+    body = _vector_request("policy.rbac-inputs.accept.inactive-history")
+    body["inputs"][2]["role_bindings"][0]["state"] = "ACTIVE"
+    assert _run(body) == _rejected_result("policy_rbac_inputs_digest")
+
+    body = _vector_request("policy.rbac-inputs.accept")
+    body["inputs"][1]["role_bindings"][0]["role_definition_revision"] = "999"
+    assert _run(body) == _rejected_result("policy_rbac_inputs_digest")
+
+
+def test_s05_03_object_relation_precedes_revision_regardless_of_binding_order() -> None:
+    # A stale revision on one binding and an unknown role on another: the
+    # integrity_error of the missing role wins for either array order, in both
+    # operations that share the relation/revision predicates.
+    binding = _vector_request("policy.rbac.compile.accept")["role_bindings"][0]
+    stale = {**copy.deepcopy(binding), "role_binding_id": "bind-stale", "role_definition_revision": "999"}
+    missing = {**copy.deepcopy(binding), "role_binding_id": "bind-missing", "role_id": "missing"}
+    for template in (_compile_request(), _vector_request("policy.rbac-inputs.accept")):
+        for bindings in ([stale, missing], [missing, stale]):
+            body = copy.deepcopy(template)
+            if "inputs" in body:
+                body["inputs"][2]["role_bindings"] = copy.deepcopy(bindings)
+            else:
+                body["role_bindings"] = copy.deepcopy(bindings)
+            assert _run(body) == _rejected_result(body["operation"], "integrity_error")
+
+
+def test_s05_03_role_permissions_keep_input_order_in_digest_preimages() -> None:
+    # RoleDefinition.permissions has no x-unordered marker in the generated
+    # schema, so only its members' own arrays are normalized: the preimages of
+    # policy_source_digest and policy_rbac_inputs_digest follow input order,
+    # while policy_rbac_compile still sorts the generated rules by JCS bytes.
+    def permissions(role: dict, first: str) -> list[dict]:
+        second = "p-b" if first == "p-a" else "p-a"
+        return [
+            {**copy.deepcopy(role["permissions"][0]), "permission_id": first},
+            {**copy.deepcopy(role["permissions"][0]), "permission_id": second},
+        ]
+
+    def source_body(first: str) -> dict:
+        body = _vector_request("policy.source.accept.role-binding")
+        body["role_definition"]["permissions"] = permissions(body["role_definition"], first)
+        body["permission"] = copy.deepcopy(body["role_definition"]["permissions"][0])
+        return body
+
+    body = source_body("p-b")
+    assert [item["permission_id"] for item in body["role_definition"]["permissions"]] == ["p-b", "p-a"]
+    reversed_order = _run(body)
+    assert reversed_order["accepted"] is True
+    expected = {
+        "permission": body["permission"],
+        "role_binding": body["role_binding"],
+        "role_definition": body["role_definition"],
+        "scope": body["scope"],
+    }
+    assert reversed_order["canonical_hex"] == foundation_contract.canonicalize(expected).hex()
+    assert reversed_order["digest"] != _run(source_body("p-a"))["digest"]
+
+    def inputs_body(first: str) -> dict:
+        body = _vector_request("policy.rbac-inputs.accept")
+        role = body["inputs"][2]["role_definitions"][0]
+        role["permissions"] = permissions(role, first)
+        return body
+
+    body = inputs_body("p-b")
+    reversed_order = _run(body)
+    assert reversed_order["accepted"] is True
+    rank = {"GLOBAL": 0, "TENANT": 1, "CALLER": 2}
+    expected = [
+        {
+            "role_bindings": item["role_bindings"],
+            "role_definitions": item["role_definitions"],
+            "scope": item["scope"],
+        }
+        for item in sorted(
+            body["inputs"],
+            key=lambda item: (rank[item["scope"]["scope_type"]], item["scope"]["scope_key"]),
+        )
+    ]
+    assert reversed_order["canonical_hex"] == foundation_contract.canonicalize(expected).hex()
+    assert reversed_order["digest"] != _run(inputs_body("p-a"))["digest"]
+
+    def compile_body(first: str) -> dict:
+        body = _compile_request()
+        body["role_definitions"][0]["permissions"] = permissions(body["role_definitions"][0], first)
+        return body
+
+    compiled = _run(compile_body("p-b"))
+    assert compiled["accepted"] is True
+    rules = json.loads(bytes.fromhex(compiled["canonical_hex"]))["rules"]
+    assert sorted(rule["source_permission_id"] for rule in rules) == ["p-a", "p-b"]
+    assert [foundation_contract.canonicalize(rule) for rule in rules] == sorted(
+        foundation_contract.canonicalize(rule) for rule in rules
+    )
+    other_rules = json.loads(bytes.fromhex(_run(compile_body("p-a"))["canonical_hex"]))["rules"]
+    # rule_id depends on identifiers only; source_digest covers the role
+    # definition as given, so it follows the permission order.
+    assert [rule["rule_id"] for rule in rules] == [rule["rule_id"] for rule in other_rules]
+    assert [rule["source_digest"] for rule in rules] != [rule["source_digest"] for rule in other_rules]
+
+
+def test_s05_03_inputs_and_compile_normalize_expressions_with_a_shared_type_map() -> None:
+    conditions = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "name": "owner_id", "source": "RESOURCE_ATTRIBUTE"},
+            {"kind": "LITERAL", "type": "STRING", "value": "u1"},
+        ],
+    }
+    for vector_id in ("policy.rbac-inputs.accept", "policy.rbac.compile.accept"):
+        body = _vector_request(vector_id)
+        container = body["inputs"][2]["role_definitions"] if "inputs" in body else body["role_definitions"]
+        container[0]["permissions"][0]["conditions"] = copy.deepcopy(conditions)
+        missing = copy.deepcopy(body)
+        assert _run(missing) == _rejected_result(body["operation"]), vector_id
+        # An unused extra declaration is allowed: the map is request-level.
+        body["resource_attribute_type_map"] = {"owner_id": "STRING", "unused": "NUMBER"}
+        result = _run(body)
+        assert result["accepted"] is True, vector_id
+        assert result["digest"] != _golden(vector_id)["digest"]
+        permission = json.loads(bytes.fromhex(result["canonical_hex"]))
+        if "inputs" in body:
+            permission = permission[-1]["role_definitions"][0]["permissions"][0]
+        else:
+            permission = permission["rules"][0]
+        assert permission["conditions"] == conditions
+
+
+def _compile_request(**overrides) -> dict:
+    body = _vector_request("policy.rbac.compile.accept")
+    body.update(copy.deepcopy(overrides))
+    return body
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"role_definitions": []},
+        {"role_definitions": [{**_vector_request("policy.rbac.compile.accept")["role_definitions"][0], "scope": _SCOPE_TENANT}]},
+        {"role_bindings": [{**_vector_request("policy.rbac.compile.accept")["role_bindings"][0], "scope": _SCOPE_TENANT}]},
+    ],
+)
+def test_s05_03_compile_rejects_cross_scope_and_live_bindings_without_a_role(overrides: dict) -> None:
+    assert _run(_compile_request(**overrides)) == _rejected_result("policy_rbac_compile", "integrity_error")
+
+
+@pytest.mark.parametrize(
+    ("path", "value"),
+    [
+        (("role_bindings", 0, "not_before"), "2026-11-25T00:00:00.001Z"),
+        (("role_bindings", 0, "expires_at"), "2026-11-25T00:00:00.000Z"),
+        (("role_definitions", 0, "not_before"), "2026-11-26T00:00:00.000Z"),
+        (("role_definitions", 0, "state"), "DISABLED"),
+    ],
+)
+def test_s05_03_compile_filters_inactive_or_out_of_time_sources(path: tuple, value) -> None:
+    body = _compile_request()
+    body = _mutated(body, [{"op": "set", "path": list(path), "value": value}])
+    result = _run(body)
+    assert result["accepted"] is True
+    assert json.loads(bytes.fromhex(result["canonical_hex"]))["rules"] == []
+    assert result["digest"] == _golden("policy.rbac.compile.accept.disabled-stale-revision")["digest"]
+
+
+def test_s05_03_compile_rejects_duplicate_and_tampered_effective_actions() -> None:
+    body = _compile_request()
+    body["effective_actions"] *= 2
+    assert _run(body) == _rejected_result("policy_rbac_compile")
+
+    body = _compile_request()
+    body["effective_actions"][0]["effective_max_stale_ms"] = 999
+    assert _run(body) == _rejected_result("policy_rbac_compile", "integrity_error")
+
+    body = _compile_request()
+    action = body["effective_actions"][0]
+    action["approval_request_field_projection"] = {"fields": ["a", "b"]}
+    action = _redigested(action)
+    action["approval_request_field_projection"] = {"fields": ["b", "a"]}
+    body["effective_actions"] = [action]
+    result = _run(body)
+    assert result["accepted"] is True
+    assert json.loads(bytes.fromhex(result["canonical_hex"]))["effective_actions"][0][
+        "approval_request_field_projection"
+    ] == {"fields": ["a", "b"]}
+
+
+def test_s05_03_compile_duplicate_action_precedes_descriptor_digest_recomputation() -> None:
+    body = _compile_request()
+    tampered = copy.deepcopy(body["effective_actions"][0])
+    tampered["effective_max_stale_ms"] = 999
+    # The same action twice (structural) plus a stale descriptor digest
+    # (integrity): the structural invalid_request wins.
+    body["effective_actions"] = [body["effective_actions"][0], tampered]
+    assert _run(body) == _rejected_result("policy_rbac_compile")
+    body["effective_actions"] = [tampered]
+    assert _run(body) == _rejected_result("policy_rbac_compile", "integrity_error")
+
+
+def _redigested(action: dict) -> dict:
+    body = {key: item for key, item in action.items() if key != "action_descriptor_digest"}
+    return {
+        **action,
+        "action_descriptor_digest": "sha256:"
+        + hashlib.sha256(
+            b"omni.foundation.effective-action-descriptor.v1\x00" + rfc8785.dumps(body)
+        ).hexdigest(),
+    }
+
+
+def test_s05_03_compile_and_source_verify_data_scope_digest() -> None:
+    expression = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "name": "owner_id", "source": "RESOURCE_ATTRIBUTE"},
+            {"kind": "LITERAL", "type": "STRING", "value": "u1"},
+        ],
+    }
+    scope = _data_scope(expression=expression, features=["resource-attributes-v1"])
+
+    def with_data_scope(vector_id: str, *, tampered: bool) -> dict:
+        body = _vector_request(vector_id)
+        data_scope = copy.deepcopy(scope)
+        if tampered:
+            data_scope["scope_digest"] = "sha256:" + "0" * 64
+        body["resource_attribute_type_map"] = {"owner_id": "STRING"}
+        if "inputs" in body:
+            body["inputs"][2]["role_definitions"][0]["permissions"][0]["data_scope"] = data_scope
+        elif "permission" in body:
+            body["permission"]["data_scope"] = copy.deepcopy(data_scope)
+            body["role_definition"]["permissions"][0]["data_scope"] = data_scope
+        else:
+            body["role_definitions"][0]["permissions"][0]["data_scope"] = data_scope
+        return body
+
+    for vector_id in ("policy.source.accept.role-binding", "policy.rbac-inputs.accept", "policy.rbac.compile.accept"):
+        operation = _vector(vector_id)["operation"]
+        assert _run(with_data_scope(vector_id, tampered=True)) == _rejected_result(
+            operation, "integrity_error"
+        ), vector_id
+        result = _run(with_data_scope(vector_id, tampered=False))
+        assert result["accepted"] is True, vector_id
+    compiled = _run(with_data_scope("policy.rbac.compile.accept", tampered=False))
+    rule = json.loads(bytes.fromhex(compiled["canonical_hex"]))["rules"][0]
+    assert rule["data_scope"] == with_data_scope("policy.rbac.compile.accept", tampered=False)[
+        "role_definitions"
+    ][0]["permissions"][0]["data_scope"]
+    assert rule["required_features"] == ["policy-ast-v1", "policy-rbac-v1", "resource-attributes-v1"]
+
+
+def test_s05_03_request_bytes_budget_accepts_the_limit_and_rejects_one_more_byte(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The fixed clock isolates the byte boundary from the aggregate deadline.
+    monkeypatch.setattr(policy_module, "_TEST_CLOCK", lambda: 0.0)
+    limit = _json(GENERATED / "catalog.json")["policy_budget_profiles"]["S05_OPERATION_BUDGET_V1"][
+        "limits"
+    ]["request_bytes"]
+
+    def padded_inputs(length: int) -> dict:
+        body = _vector_request("policy.rbac-inputs.accept")
+        role = body["inputs"][2]["role_definitions"][0]
+        template = copy.deepcopy(role["permissions"][0])
+
+        def permission(index: int) -> dict:
+            item = copy.deepcopy(template)
+            item["permission_id"] = f"p-{index:02d}"
+            item["conditions"] = {
+                "op": "IN",
+                "args": [
+                    {"kind": "ATTR", "name": "tenant_id", "source": "TENANT"},
+                    {
+                        "kind": "LITERAL",
+                        "type": "STRING_SET",
+                        "value": [f"{index:02d}{slot:02d}" + "x" * length for slot in range(31)],
+                    },
+                ],
+            }
+            return item
+
+        # One PolicyExpr is capped at 64 KiB, so the padding is spread over 20
+        # permissions of 31 bounded STRING_SET members each.
+        role["permissions"] = [permission(index) for index in range(20)]
+        return body
+
+    low, high = 0, 2048
+    while high - low > 1:
+        middle = (low + high) // 2
+        if len(_raw_request(padded_inputs(middle))) <= limit:
+            low = middle
+        else:
+            high = middle
+    body = padded_inputs(low)
+    raw = _raw_request(body)
+    assert len(raw) <= limit < len(_raw_request(padded_inputs(high)))
+    remainder = limit - len(raw)
+    # Raising every member by one byte grows the request by 20 * 31 bytes, so
+    # the remainder always fits as single extra bytes on distinct members.
+    assert remainder < 20 * 31
+    for item in body["inputs"][2]["role_definitions"][0]["permissions"]:
+        values = item["conditions"]["args"][1]["value"]
+        for slot in range(min(remainder, len(values))):
+            values[slot] += "y"
+        remainder -= min(remainder, len(values))
+    raw = _raw_request(body)
+    assert len(raw) == limit
+    assert remainder == 0
+
+    accepted = _run(body)
+    assert accepted["accepted"] is True
+    assert accepted["operation"] == "policy_rbac_inputs_digest"
+    assert json.loads(bytes.fromhex(accepted["canonical_hex"]))[-1]["role_definitions"][0]["permissions"]
+    # Whitespace is still part of the captured raw bytes.
+    rejected = foundation_contract.execute_policy_operation(raw + b" ")
+    assert rejected == _rejected_result("policy_rbac_inputs_digest")
+
+
+def test_s05_03_aggregate_deadline_exceeding_fifty_ms_is_rejected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body = _vector_request("policy.composition.accept")
+    assert _run(body)["accepted"] is True
+    # 0 ms at start, 30 ms at the budget gate, 60 ms at finish(): only the
+    # final aggregate check rejects, so the finish() deadline is exercised.
+    ticks = itertools.count(0.0, 0.03)
+    monkeypatch.setattr(policy_module, "_TEST_CLOCK", lambda: next(ticks))
+    result = foundation_contract.execute_policy_operation(_raw_request(body))
+    assert result == _rejected_result("policy_composition_digest")

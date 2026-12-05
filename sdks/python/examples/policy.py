@@ -1,18 +1,103 @@
 #!/usr/bin/env python3
-"""Exercise the six S05-02 operations through the public raw-byte dispatcher."""
+"""Exercise the ten routed Policy operations (S05-02 and S05-03) through the public dispatcher."""
 
 from __future__ import annotations
 
+import copy
 import json
 import hashlib
+from pathlib import Path
 from typing import Any
 
 from foundation_sdk import canonicalize, execute_policy_operation
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 
 
 def _invoke(request: dict[str, Any]) -> dict[str, Any]:
     raw = json.dumps(request, separators=(",", ":"), ensure_ascii=False).encode()
     return execute_policy_operation(raw)
+
+
+def _s05_03_requests() -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
+    """Build the four flat S05-03 requests and their golden digests from the vectors."""
+
+    document = json.loads(
+        (REPOSITORY_ROOT / "contract/generated/vectors/policy.json").read_bytes()
+    )
+    values = document["values"]
+    requests = {
+        "policy_source_digest": {
+            **copy.deepcopy(values["source_input"]),
+            "operation": "policy_source_digest",
+            "direct_rule": None,
+            "resource_attribute_type_map": {},
+        },
+        "policy_composition_digest": {
+            **copy.deepcopy(values["composition_input"]),
+            "operation": "policy_composition_digest",
+        },
+        "policy_rbac_inputs_digest": {
+            **copy.deepcopy(values["rbac_inputs"]),
+            "operation": "policy_rbac_inputs_digest",
+            "resource_attribute_type_map": {},
+        },
+        "policy_rbac_compile": {
+            **copy.deepcopy(values["rbac_compile"]),
+            "operation": "policy_rbac_compile",
+            "resource_attribute_type_map": {},
+        },
+    }
+    vector_ids = {
+        "policy_source_digest": "policy.source.accept.role-binding",
+        "policy_composition_digest": "policy.composition.accept",
+        "policy_rbac_inputs_digest": "policy.rbac-inputs.accept",
+        "policy_rbac_compile": "policy.rbac.compile.accept",
+    }
+    expected = {
+        item["vector_id"]: item["expected"]["digest"]
+        for item in document["vectors"]
+        if item["vector_id"] in vector_ids.values()
+    }
+    return requests, {name: expected[vector_id] for name, vector_id in vector_ids.items()}
+
+
+def _direct_source_request(scope: dict[str, Any]) -> dict[str, Any]:
+    """Build a DIRECT policy_source_digest request for the given scope."""
+
+    return {
+        "operation": "policy_source_digest",
+        "source_kind": "DIRECT",
+        "scope": copy.deepcopy(scope),
+        "role_definition": None,
+        "role_binding": None,
+        "permission": None,
+        "resource_attribute_type_map": {},
+        "direct_rule": {
+            "rule_id": "direct-read",
+            "rule_revision": "1",
+            "rule_origin": "DIRECT",
+            "effect": "ALLOW",
+            "principal_selector": None,
+            "actions": ["urn:omni:action:acme.report:read"],
+            "resource_types": ["urn:omni:resource:acme.report:report"],
+            "conditions": None,
+            "data_scope": None,
+            "field_projection": None,
+            "approval_template_id": None,
+            "approval_template_revision": None,
+            "source_role_binding_id": None,
+            "source_role_binding_revision": None,
+            "source_role_definition_revision": None,
+            "source_permission_id": None,
+            "source_scope": copy.deepcopy(scope),
+            "source_revision": "1",
+            "source_digest": None,
+            "not_before": None,
+            "expires_at": None,
+            "required_features": [],
+        },
+    }
 
 
 def main() -> int:
@@ -134,6 +219,36 @@ def main() -> int:
     for name, result in negatives.items():
         assert result["accepted"] is False
         assert result["error_code"] == expected_errors[name]
+
+    s05_03, golden_digests = _s05_03_requests()
+    provenance = {name: _invoke(request) for name, request in s05_03.items()}
+    for name, digest in golden_digests.items():
+        assert provenance[name]["digest"] == digest
+
+    stale_binding = copy.deepcopy(s05_03["policy_rbac_compile"])
+    stale_binding["role_bindings"][0]["role_definition_revision"] = "999"
+    cross_scope_source = copy.deepcopy(s05_03["policy_source_digest"])
+    cross_scope_source["role_binding"]["scope"]["caller_id"] = "other"
+    s05_03_negatives = {
+        "stale-active-binding": _invoke(stale_binding),
+        "cross-scope-source": _invoke(cross_scope_source),
+    }
+    s05_03_errors = {
+        "stale-active-binding": "invalid_request",
+        "cross-scope-source": "integrity_error",
+    }
+    for name, result in s05_03_negatives.items():
+        assert result["accepted"] is False
+        assert result["error_code"] == s05_03_errors[name]
+    # A DIRECT rule cannot carry its own digest: any placeholder value digests
+    # to the same result, and refilling that result is a fixed point.
+    direct_placeholder = _direct_source_request(s05_03["policy_source_digest"]["scope"])
+    direct_placeholder["direct_rule"]["source_digest"] = "sha256:" + "0" * 64
+    direct_result = _invoke(direct_placeholder)
+    direct_refilled = copy.deepcopy(direct_placeholder)
+    direct_refilled["direct_rule"]["source_digest"] = direct_result["digest"]
+    assert _invoke(direct_refilled)["digest"] == direct_result["digest"]
+    compile_fragment = json.loads(bytes.fromhex(provenance["policy_rbac_compile"]["canonical_hex"]))
     print(
         json.dumps(
             {
@@ -156,6 +271,27 @@ def main() -> int:
                         "suppressed_effects": result["suppressed_effects"],
                     }
                     for name, result in negatives.items()
+                },
+                "s05_03": {
+                    name: {
+                        "accepted": result["accepted"],
+                        "digest": result["digest"],
+                        "suppressed_effects": result["suppressed_effects"],
+                    }
+                    for name, result in provenance.items()
+                },
+                "s05_03_compiled_rules": [rule["rule_id"] for rule in compile_fragment["rules"]],
+                "s05_03_direct_source": {
+                    "accepted": direct_result["accepted"],
+                    "digest": direct_result["digest"],
+                    "supplied_digest_excluded": True,
+                },
+                "s05_03_negatives": {
+                    name: {
+                        "accepted": result["accepted"],
+                        "error_code": result["error_code"],
+                    }
+                    for name, result in s05_03_negatives.items()
                 },
             },
             indent=2,

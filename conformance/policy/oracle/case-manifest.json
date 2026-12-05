@@ -1,13 +1,17 @@
 {
   "schema_version": "1.0.0",
-  "stage": "S05-02",
+  "stage": "S05-03",
   "callable_allowlist": [
     "data_scope_compile",
     "data_scope_digest",
     "data_scope_validate",
     "hook_expression_validate",
+    "policy_composition_digest",
     "policy_expr_validate",
-    "policy_scope_validate"
+    "policy_rbac_compile",
+    "policy_rbac_inputs_digest",
+    "policy_scope_validate",
+    "policy_source_digest"
   ],
   "inventory_only": [
     {
@@ -20,15 +24,17 @@
   "stage_owned_cases": [
     "cases/ast-datascope.json",
     "cases/datascope-validate.json",
+    "cases/rbac-provenance.json",
     "cases/raw-json.json",
     "cases/error-priority.json",
     "cases/budgets.json"
   ],
   "case_files": [
     "cases/ast-datascope.json",
-    "cases/datascope-validate.json"
+    "cases/datascope-validate.json",
+    "cases/rbac-provenance.json"
   ],
   "fixture_index": "fixture-index.json",
   "fixture_schema": "fixture-index.schema.json",
-  "execution": "test-only; S05-01 foundations plus exactly six public S05-02 operations through Contract, Python and TypeScript package roots"
+  "execution": "test-only; S05-01 foundations plus exactly ten cumulative public S05-02/S05-03 operations through Contract, Python and TypeScript package roots"
 }

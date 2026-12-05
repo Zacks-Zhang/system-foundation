@@ -47,7 +47,7 @@ npm run build
 node scripts/check-package.mjs
 ```
 
-测试执行 catalog 指定的九份运行向量，共 395 条（98 条接受、297 条拒绝），并将第十份 92 条 Policy 文件单独按 inventory-only 校验。S05-02 另有 85 条 raw-byte cases（26 accepted / 59 rejected），覆盖 `data_scope_compile`、`data_scope_digest`、`data_scope_validate`、`hook_expression_validate`、`policy_expr_validate` 与 `policy_scope_validate`。12 个未来 operation 只验证 `invalid_request`，没有 stub、alias 或占位 route。
+测试执行 catalog 指定的九份运行向量，共 395 条（98 条接受、297 条拒绝），并将第十份 92 条 Policy 文件单独按 inventory-only 校验。S05-02 的 85 条 raw-byte cases（26 accepted / 59 rejected）覆盖 `data_scope_compile`、`data_scope_digest`、`data_scope_validate`、`hook_expression_validate`、`policy_expr_validate` 与 `policy_scope_validate`；S05-03 新增 85 条（28 accepted / 57 rejected）覆盖 `policy_source_digest`、`policy_composition_digest`、`policy_rbac_inputs_digest` 与 `policy_rbac_compile`，`executePolicyOperation(rawBytes)` 的 callable 集合因此精确为累计十项。8 个未来 operation 只验证 `invalid_request`，没有 stub、alias 或占位 route。`examples/policy.mjs` 演示四个新 operation。
 
 ```sh
 node dist/conformance.js \

@@ -18,7 +18,7 @@ type RecordValue = Record<string, unknown>;
 type PolicyValueType = "STRING" | "NUMBER" | "BOOLEAN" | "TIME" | "STRING_SET";
 type ExpressionValueType = PolicyValueType | "UNBOUND";
 
-const CURRENT_STAGE = "S05-02";
+const CURRENT_STAGE = "S05-03";
 const STAGE_OPERATIONS = new Set<string>(
   generatedCatalog.policy_operation_registry.stage_allowlists[CURRENT_STAGE],
 );
@@ -88,6 +88,12 @@ const SUPPRESSED_EFFECTS = Object.freeze([
 ] as const);
 const DATA_SCOPE_DOMAIN = "omni.foundation.data-scope.v1";
 const DATA_SCOPE_PLAN_DOMAIN = "omni.foundation.data-scope-plan.v1";
+const POLICY_SOURCE_DOMAIN = "omni.foundation.policy-source.v1";
+const POLICY_COMPOSITION_DOMAIN = "omni.foundation.policy-composition.v1";
+const POLICY_RBAC_INPUTS_DOMAIN = "omni.foundation.policy-rbac-inputs.v1";
+const POLICY_FRAGMENT_DOMAIN = "omni.foundation.policy-fragment.v1";
+const RBAC_RULE_ID_DOMAIN = "omni.foundation.rbac-rule-id.v1";
+const SCOPE_RANK: Readonly<Record<string, number>> = { GLOBAL: 0, TENANT: 1, CALLER: 2 };
 // Source-to-feature derivation for DataScope required_features. The derived names
 // are checked against the generated catalog; this table is not an allowlist.
 const RESOURCE_ATTRIBUTE_FEATURE = "resource-attributes-v1";
@@ -162,14 +168,18 @@ function canonicalEqual(left: unknown, right: unknown): boolean {
   return canonicalHex(left) === canonicalHex(right);
 }
 
-function domainDigest(domain: string, value: unknown): string {
+function domainDigestBytes(domain: string, value: unknown): Uint8Array {
   const body = canonicalize(value);
   const prefix = utf8ToBytes(domain);
   const input = new Uint8Array(prefix.length + 1 + body.length);
   input.set(prefix);
   input[prefix.length] = 0;
   input.set(body, prefix.length + 1);
-  return `sha256:${bytesToHex(sha256(input))}`;
+  return sha256(input);
+}
+
+function domainDigest(domain: string, value: unknown): string {
+  return `sha256:${bytesToHex(domainDigestBytes(domain, value))}`;
 }
 
 function nodeCount(value: unknown): number {
@@ -180,25 +190,52 @@ function nodeCount(value: unknown): number {
   return 1;
 }
 
-function expressionNodes(value: unknown): number {
+// S05_OPERATION_BUDGET_V1 charges one policy expression node for every object
+// carrying an "op" member anywhere in the request, so nested conditions and
+// DataScope expressions inside RBAC sources are counted like S05-02 values.
+function policyExpressionNodes(value: unknown): number {
+  if (Array.isArray(value)) return value.reduce<number>((total, item) => total + policyExpressionNodes(item), 0);
   if (!isRecord(value)) return 0;
   return (Object.hasOwn(value, "op") ? 1 : 0)
-    + (Array.isArray(value.args) ? value.args.reduce((total, item) => total + expressionNodes(item), 0) : 0);
+    + Object.values(value).reduce<number>((total, item) => total + policyExpressionNodes(item), 0);
 }
 
-function operationExpression(value: unknown): unknown {
-  if (!isRecord(value)) return null;
-  if (typeof value.op === "string") return value;
-  if (isRecord(value.value) && typeof value.value.op === "string") return value.value;
-  if (isRecord(value.value) && isRecord(value.value.expression)) return value.value.expression;
-  if (isRecord(value.value) && isRecord(value.value.value)) return operationExpression(value.value.value);
-  return null;
+function arrayLength(value: unknown): number {
+  return Array.isArray(value) ? value.length : 0;
+}
+
+function measureWorkUnits(request: RecordValue, jsonNodes: number, policyExprNodes: number): number {
+  const operation = request.operation;
+  let ruleCount = 0;
+  let effectiveActionCount = 0;
+  let relationEdges = 0;
+  if (operation === "policy_source_digest") {
+    ruleCount = request.direct_rule === null ? 0 : 1;
+    relationEdges = [request.role_definition, request.role_binding, request.permission, request.direct_rule]
+      .filter((member) => member !== null).length + (request.role_binding === null ? 0 : 1);
+  } else if (operation === "policy_composition_digest") {
+    relationEdges = arrayLength(request.policy_dependencies);
+  } else if (operation === "policy_rbac_inputs_digest") {
+    for (const input of request.inputs as RecordValue[]) {
+      relationEdges += arrayLength(input.role_definitions) + 2 * arrayLength(input.role_bindings);
+    }
+  } else if (operation === "policy_rbac_compile") {
+    const permissionCounts = new Map<unknown, number>(
+      (request.role_definitions as RecordValue[]).map((role) => [role.role_id, arrayLength(role.permissions)]),
+    );
+    ruleCount = (request.role_bindings as RecordValue[]).reduce(
+      (total, binding) => total + (permissionCounts.get(binding.role_id) ?? 0),
+      0,
+    );
+    effectiveActionCount = arrayLength(request.effective_actions);
+    relationEdges = arrayLength(request.role_definitions) + 2 * arrayLength(request.role_bindings);
+  }
+  return jsonNodes + policyExprNodes + 2 * ruleCount + 2 * effectiveActionCount + relationEdges;
 }
 
 function enforceAggregateStructure(raw: Uint8Array, request: RecordValue): void {
   const jsonNodes = nodeCount(request);
-  const exprNodes = expressionNodes(operationExpression(request));
-  const workUnits = jsonNodes + exprNodes;
+  const workUnits = measureWorkUnits(request, jsonNodes, policyExpressionNodes(request));
   if (
     raw.byteLength > REQUEST_BUDGET.request_bytes
     || jsonNodes > REQUEST_BUDGET.json_nodes
@@ -726,6 +763,397 @@ function compileDataScope(request: RecordValue): { canonical: Uint8Array; digest
   return { canonical: canonicalize(plan), digest: domainDigest(DATA_SCOPE_PLAN_DOMAIN, plan) };
 }
 
+function sameScope(left: RecordValue, right: RecordValue): boolean {
+  return left.scope_type === right.scope_type
+    && left.tenant_id === right.tenant_id
+    && left.caller_id === right.caller_id
+    && left.scope_key === right.scope_key;
+}
+
+function scopeRank(scope: RecordValue): number {
+  const rank = SCOPE_RANK[scope.scope_type as string];
+  if (rank === undefined) throw invalidRequest("PolicyScope type is not supported");
+  return rank;
+}
+
+function compareScopePrecedence(left: RecordValue, right: RecordValue): number {
+  const rank = scopeRank(left) - scopeRank(right);
+  if (rank !== 0) return rank;
+  const leftKey = left.scope_key as string;
+  const rightKey = right.scope_key as string;
+  return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
+}
+
+// Canonical UTC millisecond strings compare lexically; equality with
+// expires_at means expired.
+function withinTimeWindow(notBefore: unknown, expiresAt: unknown, effectiveNow: string): boolean {
+  return (notBefore === null || (notBefore as string) <= effectiveNow)
+    && (expiresAt === null || effectiveNow < (expiresAt as string));
+}
+
+function integrity(message: string): ContractError {
+  return new ContractError("integrity_error", message);
+}
+
+// Duplicate and conflicting identities are both invalid_request; only the
+// message distinguishes them.
+function rejectIdentityConflicts(
+  items: readonly RecordValue[],
+  identity: (item: RecordValue) => unknown,
+  label: string,
+): void {
+  const bodies = new Map<string, string>();
+  for (const item of items) {
+    const key = canonicalHex(identity(item));
+    const body = canonicalHex(item);
+    const previous = bodies.get(key);
+    if (previous !== undefined) {
+      throw invalidRequest(previous === body
+        ? `${label} contains a duplicate element`
+        : `${label} contains conflicting identities`);
+    }
+    bodies.set(key, body);
+  }
+}
+
+function normalizeFieldProjection(value: unknown): RecordValue | null {
+  if (value === null) return null;
+  return { fields: sortCanonical((value as RecordValue).fields as string[]) };
+}
+
+function normalizePermission(permission: RecordValue, types: Readonly<Record<string, PolicyValueType>>): RecordValue {
+  return {
+    permission_id: permission.permission_id,
+    actions: sortCanonical(permission.actions as string[]),
+    resource_types: sortCanonical(permission.resource_types as string[]),
+    conditions: permission.conditions === null ? null : validateExpression(permission.conditions, types, false),
+    data_scope: permission.data_scope === null ? null : normalizeDataScope(permission.data_scope, types),
+    field_projection: normalizeFieldProjection(permission.field_projection),
+  };
+}
+
+function normalizeRoleDefinition(role: RecordValue, types: Readonly<Record<string, PolicyValueType>>): RecordValue {
+  const { permissions, ...rest } = role;
+  return {
+    ...structuredClone(rest),
+    // The generated schema does not mark RoleDefinition.permissions as
+    // x-unordered, so declaration order is significant for every digest.
+    permissions: (permissions as RecordValue[]).map((permission) => normalizePermission(permission, types)),
+  };
+}
+
+function normalizeDirectRule(rule: RecordValue, types: Readonly<Record<string, PolicyValueType>>): RecordValue {
+  const { actions, resource_types, conditions, data_scope, field_projection, module_ids, required_features, ...rest } = rule;
+  const normalized: RecordValue = {
+    ...structuredClone(rest),
+    actions: sortCanonical(actions as string[]),
+    resource_types: sortCanonical(resource_types as string[]),
+    conditions: conditions === null ? null : validateExpression(conditions, types, false),
+    data_scope: data_scope === null ? null : normalizeDataScope(data_scope, types),
+    field_projection: normalizeFieldProjection(field_projection),
+    // An omitted optional module_ids is normalized to the explicit empty
+    // array so DIRECT sources share the compiled rule's member shape.
+    module_ids: module_ids === undefined ? [] : sortCanonical(module_ids as string[]),
+    required_features: sortCanonical(required_features as string[]),
+  };
+  return normalized;
+}
+
+function rejectRbacIdentityConflicts(roleDefinitions: readonly RecordValue[], roleBindings: readonly RecordValue[]): void {
+  rejectIdentityConflicts(roleDefinitions, (role) => role.role_id, "role_definitions");
+  rejectIdentityConflicts(roleBindings, (binding) => binding.role_binding_id, "role_bindings");
+  for (const role of roleDefinitions) {
+    rejectIdentityConflicts(role.permissions as RecordValue[], (permission) => permission.permission_id, "role permissions");
+  }
+}
+
+function enforceRbacScopes(
+  roleDefinitions: readonly RecordValue[],
+  roleBindings: readonly RecordValue[],
+  scope: RecordValue,
+): void {
+  for (const role of roleDefinitions) {
+    if (!sameScope(role.scope as RecordValue, scope)) {
+      throw integrity("RoleDefinition scope differs from the request scope");
+    }
+  }
+  for (const binding of roleBindings) {
+    if (!sameScope(binding.scope as RecordValue, scope)) {
+      throw integrity("RoleBinding scope differs from the request scope");
+    }
+  }
+}
+
+function normalizeRbacObjects(
+  roleDefinitions: readonly RecordValue[],
+  roleBindings: readonly RecordValue[],
+  types: Readonly<Record<string, PolicyValueType>>,
+): { definitions: RecordValue[]; bindings: RecordValue[] } {
+  return {
+    definitions: roleDefinitions.map((role) => normalizeRoleDefinition(role, types)),
+    bindings: roleBindings.map((binding) => structuredClone(binding)),
+  };
+}
+
+// Object relation is checked for every participating binding before any
+// revision relation, so a missing role outranks a stale revision.
+function enforceBindingRelations(
+  bindings: readonly RecordValue[],
+  definitions: readonly RecordValue[],
+  participates: (binding: RecordValue) => boolean,
+): void {
+  const roles = new Map<unknown, RecordValue>(definitions.map((role) => [role.role_id, role]));
+  const participating = bindings.filter(participates);
+  for (const binding of participating) {
+    if (!roles.has(binding.role_id)) {
+      throw integrity("RoleBinding references a missing RoleDefinition");
+    }
+  }
+  for (const binding of participating) {
+    if (binding.role_definition_revision !== roles.get(binding.role_id)?.role_revision) {
+      throw invalidRequest("RoleBinding revision differs from its RoleDefinition revision");
+    }
+  }
+}
+
+function roleBindingSourcePreimage(
+  permission: RecordValue,
+  binding: RecordValue,
+  role: RecordValue,
+  scope: RecordValue,
+): RecordValue {
+  return { permission, role_binding: binding, role_definition: role, scope };
+}
+
+function executePolicySourceDigest(request: RecordValue): PolicyOperationResult {
+  const operation = "policy_source_digest";
+  const scope = validatePolicyScope(request.scope);
+  const types = validateTypeMap(request.resource_attribute_type_map);
+  const roleBindingSource = request.source_kind === "ROLE_BINDING";
+  const unionValid = roleBindingSource
+    ? request.role_definition !== null && request.role_binding !== null && request.permission !== null && request.direct_rule === null
+    : request.direct_rule !== null && request.role_definition === null && request.role_binding === null && request.permission === null;
+  if (!unionValid) throw invalidRequest("policy_source_digest union fields do not match source_kind");
+  if (roleBindingSource) {
+    rejectIdentityConflicts(
+      (request.role_definition as RecordValue).permissions as RecordValue[],
+      (permission) => permission.permission_id,
+      "role permissions",
+    );
+  }
+  const sourceScopes = roleBindingSource
+    ? [(request.role_definition as RecordValue).scope, (request.role_binding as RecordValue).scope]
+    : [(request.direct_rule as RecordValue).source_scope];
+  for (const sourceScope of sourceScopes) {
+    if (!sameScope(sourceScope as RecordValue, scope)) {
+      throw integrity("policy source scope differs from the request scope");
+    }
+  }
+  let preimage: RecordValue;
+  if (roleBindingSource) {
+    const permission = normalizePermission(request.permission as RecordValue, types);
+    const role = normalizeRoleDefinition(request.role_definition as RecordValue, types);
+    const binding = structuredClone(request.role_binding) as RecordValue;
+    if (binding.role_id !== role.role_id) {
+      throw integrity("RoleBinding does not reference the request RoleDefinition");
+    }
+    const member = (role.permissions as RecordValue[])
+      .find((item) => item.permission_id === permission.permission_id);
+    if (member === undefined || !canonicalEqual(member, permission)) {
+      throw integrity("permission is not a member of the RoleDefinition");
+    }
+    if (binding.role_definition_revision !== role.role_revision) {
+      throw invalidRequest("RoleBinding revision differs from its RoleDefinition revision");
+    }
+    preimage = roleBindingSourcePreimage(permission, binding, role, scope);
+  } else {
+    const rule = normalizeDirectRule(request.direct_rule as RecordValue, types);
+    if (
+      rule.rule_origin !== "DIRECT"
+      || rule.source_role_binding_id !== null
+      || rule.source_role_binding_revision !== null
+      || rule.source_role_definition_revision !== null
+      || rule.source_permission_id !== null
+    ) {
+      throw integrity("DIRECT policy source must not carry RoleBinding references");
+    }
+    if (rule.source_revision !== rule.rule_revision) {
+      throw integrity("DIRECT policy source_revision must equal rule_revision");
+    }
+    // A DIRECT rule cannot carry its own source digest: the input value is
+    // neither digested nor compared, and the preimage pins it to null.
+    preimage = { direct_rule: { ...rule, source_digest: null }, scope };
+  }
+  return accept(operation, canonicalize(preimage), domainDigest(POLICY_SOURCE_DOMAIN, preimage));
+}
+
+function dependencyApplies(target: RecordValue, dependency: RecordValue): boolean {
+  if (dependency.scope_type === "GLOBAL") return true;
+  if (dependency.scope_type === "TENANT") {
+    return scopeRank(target) >= 1 && target.tenant_id === dependency.tenant_id;
+  }
+  return target.scope_type === "CALLER"
+    && target.tenant_id === dependency.tenant_id
+    && target.caller_id === dependency.caller_id;
+}
+
+function executePolicyCompositionDigest(request: RecordValue): PolicyOperationResult {
+  const operation = "policy_composition_digest";
+  const scope = validatePolicyScope(request.scope);
+  const dependencies = request.policy_dependencies as RecordValue[];
+  const dependencyScopes = dependencies.map((dependency) => validatePolicyScope(dependency.scope));
+  let previous: RecordValue | undefined;
+  for (const current of dependencyScopes) {
+    if (previous !== undefined && compareScopePrecedence(previous, current) >= 0) {
+      throw invalidRequest("policy_dependencies must be strictly ordered by scope precedence");
+    }
+    previous = current;
+  }
+  for (const dependencyScope of dependencyScopes) {
+    if (!dependencyApplies(scope, dependencyScope)) {
+      throw integrity("policy dependency scope does not apply to the target scope");
+    }
+  }
+  const preimage = {
+    policy_dependencies: structuredClone(dependencies),
+    rbac_compiler_owner: request.rbac_compiler_owner,
+    rbac_compiler_revision: request.rbac_compiler_revision,
+    rbac_compiler_version: request.rbac_compiler_version,
+    scope,
+  };
+  return accept(operation, canonicalize(preimage), domainDigest(POLICY_COMPOSITION_DOMAIN, preimage));
+}
+
+function executePolicyRbacInputsDigest(request: RecordValue): PolicyOperationResult {
+  const operation = "policy_rbac_inputs_digest";
+  const types = validateTypeMap(request.resource_attribute_type_map);
+  const seenScopes: RecordValue[] = [];
+  const inputs = (request.inputs as RecordValue[]).map((input) => {
+    const scope = validatePolicyScope(input.scope);
+    if (seenScopes.some((previous) => sameScope(previous, scope))) {
+      throw invalidRequest("policy_rbac_inputs_digest inputs must carry distinct scopes");
+    }
+    seenScopes.push(scope);
+    rejectRbacIdentityConflicts(input.role_definitions as RecordValue[], input.role_bindings as RecordValue[]);
+    enforceRbacScopes(input.role_definitions as RecordValue[], input.role_bindings as RecordValue[], scope);
+    const { definitions, bindings } = normalizeRbacObjects(
+      input.role_definitions as RecordValue[],
+      input.role_bindings as RecordValue[],
+      types,
+    );
+    enforceBindingRelations(bindings, definitions, (binding) => binding.state === "ACTIVE");
+    return {
+      role_bindings: sortCanonical(bindings),
+      role_definitions: sortCanonical(definitions),
+      scope,
+    };
+  });
+  inputs.sort((left, right) => compareScopePrecedence(left.scope, right.scope));
+  return accept(operation, canonicalize(inputs), domainDigest(POLICY_RBAC_INPUTS_DOMAIN, inputs));
+}
+
+function normalizeEffectiveAction(action: RecordValue): RecordValue {
+  const normalized = structuredClone(action);
+  const projection = normalized.approval_request_field_projection;
+  if (isRecord(projection)) projection.fields = sortCanonical(projection.fields as string[]);
+  return normalized;
+}
+
+function effectiveActionDigest(action: RecordValue): string {
+  const body = structuredClone(action);
+  delete body.action_descriptor_digest;
+  return domainDigest(generatedCatalog.effective_action_digest_domain, body);
+}
+
+function compileRule(scope: RecordValue, role: RecordValue, binding: RecordValue, permission: RecordValue): RecordValue {
+  const requiredFeatures = new Set<string>(["policy-rbac-v1"]);
+  if (permission.conditions !== null || permission.data_scope !== null) requiredFeatures.add("policy-ast-v1");
+  if (permission.data_scope !== null) {
+    for (const feature of (permission.data_scope as RecordValue).required_features as string[]) {
+      requiredFeatures.add(feature);
+    }
+  }
+  const bindingRevision = binding.role_binding_revision;
+  return {
+    actions: permission.actions,
+    approval_template_id: null,
+    approval_template_revision: null,
+    conditions: permission.conditions,
+    data_scope: permission.data_scope,
+    effect: "ALLOW",
+    expires_at: null,
+    field_projection: permission.field_projection,
+    module_ids: [],
+    not_before: null,
+    principal_selector: structuredClone(binding.principal_selector),
+    required_features: sortCanonical([...requiredFeatures]),
+    resource_types: permission.resource_types,
+    rule_id: `rb-${bytesToHex(domainDigestBytes(RBAC_RULE_ID_DOMAIN, {
+      scope_key: scope.scope_key,
+      role_binding_id: binding.role_binding_id,
+      role_binding_revision: bindingRevision,
+      role_id: role.role_id,
+      role_definition_revision: binding.role_definition_revision,
+      permission_id: permission.permission_id,
+    }))}`,
+    rule_origin: "ROLE_BINDING",
+    rule_revision: bindingRevision,
+    source_digest: domainDigest(
+      POLICY_SOURCE_DOMAIN,
+      roleBindingSourcePreimage(permission, binding, role, scope),
+    ),
+    source_permission_id: permission.permission_id,
+    source_revision: bindingRevision,
+    source_role_binding_id: binding.role_binding_id,
+    source_role_binding_revision: bindingRevision,
+    source_role_definition_revision: role.role_revision,
+    source_scope: structuredClone(binding.scope),
+  };
+}
+
+function executePolicyRbacCompile(request: RecordValue): PolicyOperationResult {
+  const operation = "policy_rbac_compile";
+  const scope = validatePolicyScope(request.scope);
+  const types = validateTypeMap(request.resource_attribute_type_map);
+  const effectiveNow = request.effective_now as string;
+  const roleDefinitions = request.role_definitions as RecordValue[];
+  const roleBindings = request.role_bindings as RecordValue[];
+  rejectRbacIdentityConflicts(roleDefinitions, roleBindings);
+  enforceRbacScopes(roleDefinitions, roleBindings, scope);
+  const actions = request.effective_actions as RecordValue[];
+  // Duplicate identities are rejected before any digest work, like the
+  // generated x-deduplicate-before-digest rule.
+  rejectIdentityConflicts(actions, (action) => action.action, "effective_actions");
+  const normalizedActions = actions.map((action) => ({ action, normalized: normalizeEffectiveAction(action) }));
+  for (const { action, normalized } of normalizedActions) {
+    if (effectiveActionDigest(normalized) !== action.action_descriptor_digest) {
+      throw integrity("EffectiveActionDescriptor action_descriptor_digest does not match its body");
+    }
+  }
+  const { definitions, bindings } = normalizeRbacObjects(roleDefinitions, roleBindings, types);
+  const effectiveActions = sortCanonical(normalizedActions.map((entry) => entry.normalized));
+  const participates = (binding: RecordValue): boolean =>
+    binding.state === "ACTIVE" && withinTimeWindow(binding.not_before, binding.expires_at, effectiveNow);
+  enforceBindingRelations(bindings, definitions, participates);
+  const roles = new Map<unknown, RecordValue>(definitions.map((role) => [role.role_id, role]));
+  const rules: RecordValue[] = [];
+  for (const binding of bindings) {
+    if (!participates(binding)) continue;
+    const role = roles.get(binding.role_id) as RecordValue;
+    if (role.state !== "ACTIVE" || !withinTimeWindow(role.not_before, role.expires_at, effectiveNow)) continue;
+    for (const permission of role.permissions as RecordValue[]) {
+      rules.push(compileRule(scope, role, binding, permission));
+    }
+  }
+  const fragment = {
+    effective_actions: effectiveActions,
+    policy_revision: request.policy_revision,
+    rules: sortCanonical(rules),
+    scope,
+  };
+  return accept(operation, canonicalize(fragment), domainDigest(POLICY_FRAGMENT_DOMAIN, fragment));
+}
+
 function executeValidated(request: RecordValue): PolicyOperationResult {
   const operation = request.operation as string;
   const attributes: Readonly<Record<string, PolicyValueType>> = {};
@@ -755,6 +1183,10 @@ function executeValidated(request: RecordValue): PolicyOperationResult {
     const material = compileDataScope(request);
     return accept(operation, material.canonical, material.digest);
   }
+  if (operation === "policy_source_digest") return executePolicySourceDigest(request);
+  if (operation === "policy_composition_digest") return executePolicyCompositionDigest(request);
+  if (operation === "policy_rbac_inputs_digest") return executePolicyRbacInputsDigest(request);
+  if (operation === "policy_rbac_compile") return executePolicyRbacCompile(request);
   throw invalidRequest(`operation is not callable in ${CURRENT_STAGE}: ${operation}`);
 }
 
