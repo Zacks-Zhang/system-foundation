@@ -71,6 +71,14 @@ def check_design_placeholders(path: Path) -> None:
 
 
 def main() -> int:
+    if sys.argv[1:]:
+        print(
+            f"Usage: {sys.argv[0]}\n"
+            f"Error: {sys.argv[0]} does not accept arguments; it always checks the whole repository. "
+            f"Rejected arguments: {sys.argv[1:]}",
+            file=sys.stderr,
+        )
+        return 2
     check_required_files()
     markdown_files = sorted(
         path

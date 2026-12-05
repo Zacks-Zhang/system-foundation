@@ -14,7 +14,7 @@
 | Issues 与 Pull Requests | `has_issues=true`、`has_pull_requests=true`、`has_actions=true` |
 | 仓库可见性 | 读验时为公开（`private=false`）；可见性由仓库所有者决定，调整后需复核 [SECURITY.md](../SECURITY.md) 中的报告路径 |
 
-工作流文件仍位于 `.github/workflows/`，由 Gitea Actions 读取；工作流中的 Action SHA 固定、只读权限和凭据控制属于仓库文件配置，不能据此推断实例级 Actions 策略已经改变。
+工作流文件只位于 `.github/workflows/`，由 Gitea Actions 读取；`.gitea/workflows/` 不得存在：Gitea Actions 默认优先读取该目录并忽略 `.github/workflows/`，`scripts/check_workflow.py` 在该目录存在时失败；工作流中的 Action SHA 固定、只读权限和凭据控制属于仓库文件配置，不能据此推断实例级 Actions 策略已经改变。
 
 ## 当前项目约定
 
@@ -27,7 +27,7 @@
 
 ## CI 与合并门禁
 
-本地和 CI 均覆盖 docs、contract、Python、TypeScript、conformance 五类真实检查，包括依赖安装、生成漂移、静态检查、测试、构建、跨语言向量和隔离制品验证。工具链固定为 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8；Python 使用 frozen lockfile，TypeScript 使用 `npm ci`。
+本地和 CI 均覆盖 docs、contract、Python、TypeScript、conformance 五类真实检查，包括依赖安装、生成漂移、静态检查、测试、构建、跨语言向量和隔离制品验证。工具链固定为 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8；Python 使用 frozen lockfile，TypeScript 使用 `npm ci`。各 job 的 `timeout-minutes` 依据 Gitea Actions 实测 job 耗时推导（不低于最慢成功耗时的 2 倍并向上取整到 5 分钟），且受 `scripts/check_workflow.py` 中的统一上限常量（当前 20 分钟）约束，调整时须同步该常量。
 
 五类检查由 `main` 分支保护作为必需 status checks 在平台强制：PR 头提交缺少任一必需上下文、检查失败或仍在运行时不能合并。每个 PR 仍必须记录实际 check 名称、结论和运行链接，并在更新后核对最新 commit 的运行。非作者独立审查尚未由平台强制，依赖维护者在合并前核对。
 

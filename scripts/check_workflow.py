@@ -9,6 +9,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW_DIR = ROOT / ".github/workflows"
+GITEA_WORKFLOW_DIR = ROOT / ".gitea/workflows"
+# Must equal the largest timeout-minutes across the workflows in .github/workflows.
+MAX_TIMEOUT_MINUTES = 20
 PYTHON = "3.12.12"
 NODE = "22.22.0"
 UV = "0.9.8"
@@ -74,7 +77,7 @@ def action_steps(job: dict, repository: str) -> list[dict]:
 def check_job(name: str, job: dict, commands: list[str]) -> None:
     require(job.get("runs-on") == "ubuntu-24.04", f"{name}: ubuntu-24.04 is required for the pinned toolchains")
     timeout = job.get("timeout-minutes")
-    require(isinstance(timeout, int) and 0 < timeout <= 15, f"{name}: invalid timeout")
+    require(isinstance(timeout, int) and 0 < timeout <= MAX_TIMEOUT_MINUTES, f"{name}: invalid timeout")
     require("continue-on-error" not in job, f"{name}: job errors must fail the check")
     require(job.get("permissions", {"contents": "read"}) == {"contents": "read"}, f"{name}: excessive permissions")
     steps = job.get("steps")
@@ -140,7 +143,29 @@ def check_workflow(path: Path, expected_jobs: dict[str, list[str]]) -> None:
         check_job(f"{path.name}:{name}", jobs[name], commands)
 
 
+def list_tree(directory: Path) -> list[str]:
+    # iterdir() raises on unreadable directories; glob() would silently return nothing.
+    entries = []
+    for path in directory.iterdir():
+        entries.append(path.relative_to(ROOT).as_posix())
+        if path.is_dir():
+            entries.extend(list_tree(path))
+    return entries
+
+
+def check_gitea_workflows() -> None:
+    reason = ".gitea/workflows must not exist: Gitea Actions reads it instead of .github/workflows and would skip every validated workflow"
+    if not GITEA_WORKFLOW_DIR.exists():
+        return
+    if not GITEA_WORKFLOW_DIR.is_dir():
+        detail = "it is a regular file"
+    else:
+        detail = ", ".join(sorted(list_tree(GITEA_WORKFLOW_DIR))) or "the directory is empty"
+    raise ValueError(f"{reason}: {detail}")
+
+
 def main() -> None:
+    check_gitea_workflows()
     actual = {path.name for path in WORKFLOW_DIR.iterdir() if path.suffix in {".yml", ".yaml"}}
     require(actual == set(WORKFLOWS), f"unvalidated workflow set: {sorted(actual)}")
     for filename, jobs in WORKFLOWS.items():
