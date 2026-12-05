@@ -1,24 +1,27 @@
 # 项目治理基线
 
-本文区分 2026-11-22 已读验的 GitHub 设置、当前项目约定和 UNCOVERED 事项。本地文件和项目约定不代表对应平台约束已经生效。
+本文区分 2026-12-05 至 2026-12-06 在 Gitea 上已读验的平台设置、当前项目约定和 UNCOVERED 事项。本地文件和项目约定不代表对应平台约束已经生效；平台设置以 API 读验结果为准。
 
 ## 已验证平台设置
 
-| 项目 | 观察结果 |
-| --- | --- |
-| 仓库 | `Zacks-Zhang/system-foundation`，私有仓库，默认分支 `main` |
-| 合并策略 | 仅允许 squash merge；merge commit 和 rebase merge 均关闭 |
-| 分支清理 | 合并后自动删除来源分支已开启 |
-| Issues | Issues 已启用；私有仓库 Issue 仅供已有访问权限的协作者使用 |
+仓库已从 GitHub 迁移到 Gitea：`omni-agent/foundation`（仓库 id 29，<https://git.midgar.top:10443/omni-agent/foundation>），默认分支 `main`。GitHub 上的 `Zacks-Zhang/system-foundation` 保留为历史仓库（未归档），项目约定不再接收 Pull Request。
 
-以上合并策略和分支清理是已读验的平台设置。工作流中的 Action SHA 固定、凭据和权限控制属于仓库文件配置，不能据此推断仓库级 Actions 策略已经改变。
+| 项目 | 读验结果（Gitea API；未注明日期的行读验于 2026-12-05） |
+| --- | --- |
+| 合并方式 | 仅允许 squash merge（2026-12-06 读验）：`default_merge_style=squash`，`allow_squash_merge=true`；`allow_merge_commits=false`、`allow_rebase=false`、`allow_rebase_explicit=false`、`allow_fast_forward_only_merge=false`、`allow_manual_merge=false`（`allow_merge_update`/`allow_rebase_update` 仍为 true，只控制 PR 分支的更新方式，不是合并方式） |
+| `main` 分支保护 | `enable_push=false`：禁止直接 push 和 force push；`enable_status_check=true`，必需 status checks 为 `ci / contract (pull_request)`、`ci / python (pull_request)`、`ci / typescript (pull_request)`、`ci / conformance (pull_request)`、`docs / docs (pull_request)`；`block_on_rejected_reviews=true`；`required_approvals=0` |
+| CI runner | 仓库级 Gitea Runner，标签 `ubuntu-24.04`（Docker 镜像 `gitea/runner-images:ubuntu-24.04`）；`main` 的 ci 与 docs workflow 在该 runner 上产出五项 success |
+| Issues 与 Pull Requests | `has_issues=true`、`has_pull_requests=true`、`has_actions=true` |
+| 仓库可见性 | 读验时为公开（`private=false`）；可见性由仓库所有者决定，调整后需复核 [SECURITY.md](../SECURITY.md) 中的报告路径 |
+
+工作流文件仍位于 `.github/workflows/`，由 Gitea Actions 读取；工作流中的 Action SHA 固定、只读权限和凭据控制属于仓库文件配置，不能据此推断实例级 Actions 策略已经改变。
 
 ## 当前项目约定
 
-- 采用 GitHub Flow，从最新 `main` 创建 `feat/...`、`fix/...`、`docs/...` 短分支。
-- 提交信息使用中文并遵循 Conventional Commits；PR 标题和描述使用英文，PR 标题及 squash 后最终提交标题遵循同一规范。
-- 使用 squash merge，合并后删除来源分支并更新关联 Issue；这与上述已验证平台设置一致。
-- 每个 PR 至少需要一名非作者独立审查。agent 不能批准自己的变更或自行合并；审查最多三轮，同类问题一次修完。
+- 采用 GitHub Flow，从最新 `main` 创建 `feat/...`、`fix/...`、`docs/...` 短分支，推送到 Gitea 后新建 Pull Request。
+- 提交信息使用中文并遵循 Conventional Commits；PR 标题和描述使用英文，PR 标题及 squash 后最终提交标题遵循同一规范。PR 描述模板位于 `.gitea/PULL_REQUEST_TEMPLATE.md`。
+- 使用 squash merge，合并时勾选删除来源分支（Gitea 仓库级默认值 `default_delete_branch_after_merge=false`，需要合并者显式勾选），并更新关联 Issue；合并方式与上述已验证平台设置一致。
+- 每个 PR 至少需要一名非作者独立审查。平台未设置必需批准数（`required_approvals=0`），非作者审查是项目约定；agent 不能批准自己的变更或自行合并；审查最多三轮，同类问题一次修完。
 - 提交 PR 前必须完成文档影响分析，并在同一 PR 同步受影响文档；无文档变化时说明 diff 依据。具体要求见 [CONTRIBUTING.md](../CONTRIBUTING.md)。
 - PR 必须说明风险等级、验证证据和回滚方式。风险等级决定审查重点与恢复准备，不自动映射为额外审批人数。
 
@@ -26,7 +29,7 @@
 
 本地和 CI 均覆盖 docs、contract、Python、TypeScript、conformance 五类真实检查，包括依赖安装、生成漂移、静态检查、测试、构建、跨语言向量和隔离制品验证。工具链固定为 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8；Python 使用 frozen lockfile，TypeScript 使用 `npm ci`。
 
-五类 CI 全绿和非作者独立审查是项目约定的合并门禁。每个 PR 必须记录实际 check 名称、结论和运行 URL，并在更新后核对最新 commit 的运行。当前不能把这些项目约定描述为 GitHub required checks 或平台强制阻断。
+五类检查由 `main` 分支保护作为必需 status checks 在平台强制：PR 头提交缺少任一必需上下文、检查失败或仍在运行时不能合并。每个 PR 仍必须记录实际 check 名称、结论和运行链接，并在更新后核对最新 commit 的运行。非作者独立审查尚未由平台强制，依赖维护者在合并前核对。
 
 ## 分阶段落地
 
@@ -42,7 +45,7 @@
 
 | 动作 | 责任主体 | 验收证据 |
 | --- | --- | --- |
-| 如未来需要平台强制，单独评估主分支保护和 required checks | 仓库管理员 | 失败检查实际阻止合并，成功后允许合并；设置经 GET 读验 |
+| 核验 main 分支保护的实际阻断效果 | 仓库管理员 | 设置已 GET 读验且与本文一致；后续 PR 在必需检查缺失或失败时无法合并、全部成功后可合并 |
 | 接受外部漏洞报告前启用真实外部私密渠道 | 仓库管理员 | 渠道可实际提交私密报告，SECURITY 与 CHANGELOG 同步更新 |
 | 持续核验 Issue 模板和标签 | 仓库维护者 | 缺陷和功能 Issue 能按模板创建，无无效默认标签 |
 
@@ -56,6 +59,8 @@
 
 | 事项 | 当前边界 |
 | --- | --- |
-| branch protection / rulesets | 当前私有套餐查询返回 HTTP 403，无法配置或读验，不能宣称已生效。强推/删除限制、required checks 和必需审批均无平台强制证据；未来变更需要单独授权和读验。 |
-| 外部漏洞报告 | GitHub Private vulnerability reporting 和其他外部私密渠道均未确认可用，保持 UNCOVERED。[SECURITY.md](../SECURITY.md) 只提供现有协作者可访问的私有 Issue 路径。 |
+| 私密漏洞报告路径 | 仓库公开时，协作者与外部报告者当前均无私密报告路径；平台级私密漏洞报告入口和其他外部私密渠道均未启用或读验，保持 UNCOVERED。是否恢复私有可见性或启用真实私密渠道由仓库所有者决定，报告路径说明见 [SECURITY.md](../SECURITY.md)。 |
+| 分支保护阻断效果 | 设置已 GET 读验；缺失或失败的必需检查阻止合并尚未用真实 PR 验证。 |
+| 必需批准与管理员绕过 | `required_approvals=0`，非作者审查未由平台强制；管理员对分支保护的绕过行为未在本轮读验。 |
+| 托管迁移范围 | 实例级设置、仓库可见性决策、GitHub 历史 PR 和 Issue 迁移不在本轮范围；GitHub 仓库保留为历史仓库（未归档），项目约定不再接收 Pull Request。 |
 | 生产能力 | 生产 TrustBundle/bootstrap、真实组件、L2/L3、正式发布和生产准入不在 FC-S0 L0 覆盖范围内。 |

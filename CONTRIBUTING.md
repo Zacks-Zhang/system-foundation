@@ -69,7 +69,7 @@ bash conformance/check-isolation.sh
 
 契约和 SDK 生成物只能由对应生成器维护，不得手改 `contract/generated`、Wire 生成片段或 `_generated`。catalog identity 或 Wire source 变化会更新 catalog digest，并合法传递到既有 schema/向量制品；审查时必须核对完整生成 diff，不能只保留新增文件或还旧摘要。新增 catalog 对象或向量时，同一 PR 必须同步 Contract、Python、TypeScript、conformance、公共入口、可执行示例和实际文档，并由双语言与三个隔离消费者真正执行每个新向量。新增依赖必须评估 RFC/格式能力、license、精确版本和锁文件 hash；生产语义代码不得引入测试密钥、conformance fixture 或第二套 JCS/digest 实现。`conformance/reports/` 是临时输出，不得提交。
 
-上述命令对应 CI 的 docs、contract、Python、TypeScript 和 conformance 五类检查。当前 catalog 应有 67 个 schema、10 个向量文件和 78 个 artifact（连同 catalog 共 79 个生成文件）；其中九份运行向量保持 395 条（98 accepted / 297 rejected），Policy inventory 另为 92 条（32/60）且 `runnable_operations=[]`。S05-01 的 18-operation registry 只冻结类型和阶段，callable/public allowlist 必须为空。提交 PR 前必须本地执行完整命令并记录退出码；PR 上必须核对五类真实 check 全部成功。S05-01 不证明任何 Policy 语义、真实服务、持久存储、网络副作用或 GA。
+上述命令对应 CI（Gitea Actions）的 docs、contract、Python、TypeScript 和 conformance 五类检查。当前 catalog 应有 67 个 schema、10 个向量文件和 78 个 artifact（连同 catalog 共 79 个生成文件）；其中九份运行向量保持 395 条（98 accepted / 297 rejected），Policy inventory 另为 92 条（32/60）且 `runnable_operations=[]`。S05-01 的 18-operation registry 只冻结类型和阶段，callable/public allowlist 必须为空。提交 PR 前必须本地执行完整命令并记录退出码；PR 上必须核对五类真实 check 全部成功。S05-01 不证明任何 Policy 语义、真实服务、持久存储、网络副作用或 GA。
 
 Policy raw parser 必须在解析阶段拒绝超出 RFC 8785 safe integer 的整数；registry 的 operation predicates 必须保持 global error precedence 的严格有序子序列。inventory manifest 的 16-operation 计数由 92 条 vectors 推导校验，不允许手填漂移。
 
@@ -104,12 +104,14 @@ PR 必须列出更新的文档；无文档变化时明确写出“无文档变�
 
 ## Pull Request
 
-1. 按模板说明背景、主要变更、实际验证结果、风险等级、回滚和文档影响，并关联相关 Issue。
+仓库托管在 Gitea（<https://git.midgar.top:10443/omni-agent/foundation>）。分支推送到 Gitea 后，在仓库的 Pull Request 页面新建 PR；描述模板位于 `.gitea/PULL_REQUEST_TEMPLATE.md`。
+
+1. 按 Gitea PR 模板说明背景、主要变更、实际验证结果、风险等级、回滚和文档影响，并关联相关 Issue。
 2. PR 标题和描述使用英文，标题遵循 Conventional Commits；使用 squash merge 时，最终合并提交标题也须符合同一规范。分支内的临时提交无需为匹配最终标题反复改写历史。
 3. 合并前必须由至少一名非作者完成独立审查。agent 可以辅助发现和修复问题，但不能批准自己的变更或代替维护者合并。
 4. 审查最多三轮；同类问题一次修完，新提交后重跑受影响检查。超过三轮仍未收敛时升级维护者决定，不继续自动循环。
-5. 五类 CI 检查全绿且独立审查完成后，由维护者使用 squash merge。合并后删除来源短分支，并更新或关闭关联 Issue。
-6. CI 和独立审查是当前项目合并约定，不表示 GitHub branch protection 或 required checks 已在平台强制；实际边界见 [docs/governance.md](docs/governance.md)。
+5. 五类 Gitea Actions 检查（`ci / contract (pull_request)`、`ci / python (pull_request)`、`ci / typescript (pull_request)`、`ci / conformance (pull_request)`、`docs / docs (pull_request)`）全绿且独立审查完成后，由维护者在 Gitea 上使用 squash merge，并在合并时勾选删除来源短分支（Gitea 仓库级默认值 `default_delete_branch_after_merge=false`，需要合并者显式勾选），更新或关闭关联 Issue。
+6. 五类必需检查和禁止直接 push 由 Gitea 的 `main` 分支保护在平台强制；非作者独立审查是项目约定，平台未设置必需批准数。实际读验与边界见 [docs/governance.md](docs/governance.md)。
 
 ## 设计与契约变更
 

@@ -14,9 +14,14 @@
 - 增加覆盖 docs、contract、Python、TypeScript 和 conformance 的 GitHub Actions CI，并使用固定工具链和锁文件。
 - 建立贡献指南、安全政策、Issue/PR 模板、文档同步、风险/回滚和非作者独立审查约定；仓库仅允许 squash merge，并在合并后自动删除来源分支。
 
+### 变更
+
+- 仓库托管迁移到 Gitea（`omni-agent/foundation`），CI 由仓库级 Gitea Actions runner 执行，`main` 分支保护要求五类检查成功并禁止直接 push；GitHub 仓库保留为历史仓库（未归档），项目约定不再接收 Pull Request。合并后来源分支删除改为合并时按 PR 选择（Gitea 只提供按 PR 的删除选项，仓库级 `default_delete_branch_after_merge` 是该选项的默认值，当前为 false，没有无条件的自动删除）。
+
 ### 安全
 
 - 为现有协作者明确私有仓库 Issue 漏洞报告路径；外部 Private vulnerability reporting 和其他外部私密渠道仍为 UNCOVERED。
+- 仓库迁移到 Gitea 且公开后，原私有仓库 Issue 漏洞报告路径不再适用；仓库公开时不存在私密漏洞报告入口，细节披露前先由维护者确认私密渠道（当前尚未建立）。
 
 ### 修复
 

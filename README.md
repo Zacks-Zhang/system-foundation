@@ -116,7 +116,7 @@ bash conformance/check-isolation.sh
 
 两个入口默认在操作系统临时目录重新构建三种制品。L0 执行当前 395 条向量（98/297），其中历史 337 条、S04 调用绑定 58 条；三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并执行双语言公共入口可运行的当前 catalog 向量。最终制品级计数、逐向量结果和报告哈希以本 PR 的实际 conformance 证据为准。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；详细路由、报告和显式制品参数见 [conformance/README.md](conformance/README.md)。
 
-CI 对上述 docs、contract、Python、TypeScript 和 conformance 五类检查分别提供真实信号。五类检查全绿和非作者独立审查是项目合并约定，不代表 GitHub branch protection 已配置，平台边界见 [docs/governance.md](docs/governance.md)。
+CI（Gitea Actions）对上述 docs、contract、Python、TypeScript 和 conformance 五类检查分别提供真实信号。Gitea 的 `main` 分支保护要求这五项检查在 Pull Request 上全部成功，并禁止直接 push；非作者独立审查仍是项目合并约定，平台仅允许 squash merge。平台读验与边界见 [docs/governance.md](docs/governance.md)。
 
 ## 后续生产实施顺序
 
@@ -128,11 +128,11 @@ CI 对上述 docs、contract、Python、TypeScript 和 conformance 五类检查�
 
 ## 贡献
 
-贡献流程、分支约定和验证要求见 [CONTRIBUTING.md](CONTRIBUTING.md)。用户可见变化记录见 [CHANGELOG.md](CHANGELOG.md)，平台约束和分阶段治理安排见 [docs/governance.md](docs/governance.md)。
+贡献流程、分支约定和验证要求见 [CONTRIBUTING.md](CONTRIBUTING.md)。代码托管在 Gitea：<https://git.midgar.top:10443/omni-agent/foundation>，Pull Request、Issue 和 Actions 运行记录均在该仓库；GitHub 上的 `Zacks-Zhang/system-foundation` 保留为历史仓库（未归档），项目约定不再接收 Pull Request。用户可见变化记录见 [CHANGELOG.md](CHANGELOG.md)，平台约束和分阶段治理安排见 [docs/governance.md](docs/governance.md)。
 
 ## 安全
 
-现有协作者可按 [SECURITY.md](SECURITY.md) 使用私有仓库 Issue 报告；请勿通过公开渠道披露漏洞细节。外部 Private vulnerability reporting 和其他外部私密渠道仍为 UNCOVERED。
+漏洞报告路径见 [SECURITY.md](SECURITY.md)：报告前先核对仓库当前可见性，仓库公开时不存在私密报告入口，不得通过 Issue 或 Pull Request 披露漏洞细节；协作者与外部报告者的私密渠道均仍为 UNCOVERED。
 
 ## 许可证
 
