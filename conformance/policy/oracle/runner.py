@@ -59,8 +59,7 @@ BUDGET_FIXTURE_CASE_IDS = {
     "case.budget.work-units-plus-one",
 }
 # The fixture total is pinned by fixture-index.schema.json (minItems == maxItems)
-# and is read from that schema; it grew from 357 to 427 when S05-03 appended its
-# 70 public raw fixtures.
+# and is read from that schema; stages append fixtures and move the pin together.
 STAGE_02 = "S05-02"
 STAGE_03 = "S05-03"
 STAGES = (STAGE_02, STAGE_03)
@@ -1336,6 +1335,10 @@ def _check_stage_budget_controls(
     }
     if budget_key == "deadline_ms":
         expected_controls["injected_monotonic_elapsed_ms"] = metrics["deadline_ms"]
+    elif "injected_monotonic_elapsed_ms" in controls:
+        # A still injected clock (0 ms) isolates a request_bytes rejection from
+        # the aggregate deadline on slow hosts.
+        expected_controls["injected_monotonic_elapsed_ms"] = metrics["deadline_ms"]
     if controls != expected_controls:
         raise OracleError(
             f"stage budget fixture controls are not derived measurements: {case['case_id']}"
@@ -1392,9 +1395,8 @@ def run_stage(stage: str, *, repository: Path | None = None, oracle_root: Path |
         )
     callable_operations = set(allowlist)
     dispatcher_allowlist = manifest.get("callable_allowlist")
-    if not isinstance(dispatcher_allowlist, list) or set(dispatcher_allowlist) != set(
-        registry.get("stage_allowlists", {}).get(manifest_stage, [])
-    ):
+    if dispatcher_allowlist != registry.get("stage_allowlists", {}).get(manifest_stage):
+        # List equality: order and uniqueness are part of the manifest contract.
         raise OracleError(
             f"manifest callable allowlist differs from catalog {manifest_stage}"
         )

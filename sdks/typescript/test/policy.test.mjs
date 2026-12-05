@@ -1092,6 +1092,27 @@ test("policy_source_digest enforces scope keys, the union shape and cross-scope 
 });
 
 test("policy_source_digest checks membership, revision and DIRECT provenance relations", () => {
+  // F-10: duplicate or conflicting permission identities inside role_definition.permissions
+  // are rejected after the union shape and before cross-scope integrity.
+  assertRejected(
+    execute(sourceRequest({ role_definition: roleDefinition({ permissions: [permission(), permission()] }) })),
+    "policy_source_digest",
+    "invalid_request",
+  );
+  assertRejected(
+    execute(sourceRequest({
+      role_definition: roleDefinition({ permissions: [permission(), permission({ conditions: null })] }),
+    })),
+    "policy_source_digest",
+    "invalid_request",
+  );
+  assertRejected(
+    execute(sourceRequest({
+      role_definition: roleDefinition({ scope: tenantScopeValue(), permissions: [permission(), permission()] }),
+    })),
+    "policy_source_digest",
+    "invalid_request",
+  );
   assertRejected(
     execute(sourceRequest({ permission: permission({ actions: ["urn:omni:action:acme.report:export"] }) })),
     "policy_source_digest",
@@ -1146,6 +1167,19 @@ test("policy_source_digest checks membership, revision and DIRECT provenance rel
   assert.equal(direct.digest, domainDigest("omni.foundation.policy-source.v1", JSON.parse(Buffer.from(direct.canonical_hex, "hex"))));
   const directPreimage = JSON.parse(Buffer.from(direct.canonical_hex, "hex"));
   assert.deepEqual(Object.keys(directPreimage).sort(), ["direct_rule", "scope"]);
+  // F-01: the input source_digest is excluded from the preimage (pinned to null), so any
+  // placeholder yields the same result and backfilling the result digest is a fixed point.
+  assert.equal(directPreimage.direct_rule.source_digest, null);
+  for (const placeholder of [`sha256:${"0".repeat(64)}`, `sha256:${"1".repeat(64)}`]) {
+    const placeholderResult = execute(directSourceRequest({ direct_rule: directRule({ source_digest: placeholder }) }));
+    assert.equal(placeholderResult.accepted, true, placeholder);
+    assert.equal(placeholderResult.canonical_hex, direct.canonical_hex, placeholder);
+    assert.equal(placeholderResult.digest, direct.digest, placeholder);
+  }
+  const backfilled = execute(directSourceRequest({ direct_rule: directRule({ source_digest: direct.digest }) }));
+  assert.equal(backfilled.accepted, true);
+  assert.equal(backfilled.canonical_hex, direct.canonical_hex);
+  assert.equal(backfilled.digest, direct.digest);
   assert.deepEqual(directPreimage.direct_rule.field_projection.fields, ["department_id", "owner_id"]);
   assert.deepEqual(directPreimage.direct_rule.required_features, ["policy-rbac-v1"]);
   const withModuleIds = directSourceRequest({ direct_rule: directRule({ module_ids: ["m2", "m1"] }) });
@@ -1161,6 +1195,8 @@ test("policy_source_digest checks membership, revision and DIRECT provenance rel
   assert.equal(explicitEmptyResult.accepted, true);
   assert.equal(explicitEmptyResult.canonical_hex, direct.canonical_hex);
   assert.equal(explicitEmptyResult.digest, direct.digest);
+  // F-04: DIRECT provenance relations are integrity errors (the ROLE_BINDING revision
+  // relation below stays invalid_request per the frozen vector).
   assertRejected(execute(directSourceRequest({ direct_rule: directRule({ rule_origin: "ROLE_BINDING" }) })), "policy_source_digest", "integrity_error");
   assertRejected(execute(directSourceRequest({ direct_rule: directRule({ source_role_binding_id: "bind-read" }) })), "policy_source_digest", "integrity_error");
   assertRejected(execute(directSourceRequest({ direct_rule: directRule({ source_permission_id: "read" }) })), "policy_source_digest", "integrity_error");
@@ -1332,9 +1368,15 @@ test("policy_rbac_compile rejects relation drift before filtering and filters ti
 test("policy_rbac_compile verifies descriptor and DataScope digests and rejects duplicate actions", () => {
   const tamperedDescriptor = compileRequestRbac({ effective_actions: [effectiveAction({ action_descriptor_digest: `sha256:${"f".repeat(64)}` })] });
   assertRejected(execute(tamperedDescriptor), "policy_rbac_compile", "integrity_error");
-  // Duplicate identities are a structural defect and outrank digest drift.
+  // F-03: duplicate effective actions are a structural defect and outrank digest drift,
+  // for identical elements and for same-action conflicting bodies alike.
   assertRejected(
     execute(compileRequestRbac({ effective_actions: [effectiveAction({ action_descriptor_digest: `sha256:${"f".repeat(64)}` }), effectiveAction({ action_descriptor_digest: `sha256:${"f".repeat(64)}` })] })),
+    "policy_rbac_compile",
+    "invalid_request",
+  );
+  assertRejected(
+    execute(compileRequestRbac({ effective_actions: [effectiveAction({ action_descriptor_digest: `sha256:${"f".repeat(64)}` }), effectiveAction({ action_descriptor_digest: `sha256:${"e".repeat(64)}` })] })),
     "policy_rbac_compile",
     "invalid_request",
   );

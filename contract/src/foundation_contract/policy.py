@@ -1039,6 +1039,9 @@ def _policy_source_digest(
     if direct_rule is not None:
         _require_scope(direct_rule["source_scope"], scope, "direct_rule.source_scope")
         rule = _normalize_direct_rule(direct_rule, type_map, clock=clock)
+        # A direct rule cannot carry its own digest: the supplied value is
+        # excluded from the preimage and the result digest is the authority.
+        rule["source_digest"] = None
         if (
             rule["rule_origin"] != "DIRECT"
             or any(rule[field] is not None for field in DIRECT_RULE_SOURCE_FIELDS)
@@ -1047,6 +1050,7 @@ def _policy_source_digest(
             raise _invalid("DIRECT rule source fields are not self-consistent", "integrity_error")
         preimage: dict[str, Any] = {"direct_rule": rule, "scope": scope}
     else:
+        _reject_duplicate_elements(role_definition["permissions"], "permission_id", "role_definition.permissions")
         _require_scope(role_definition["scope"], scope, "RoleDefinition")
         _require_scope(role_binding["scope"], scope, "RoleBinding")
         normalized_permission = _normalize_rule_body(permission, type_map, clock=clock)

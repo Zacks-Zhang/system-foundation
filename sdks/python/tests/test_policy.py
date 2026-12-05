@@ -847,8 +847,9 @@ S05_03_REJECTED_VECTORS = {
 # Golden digest of the fragment whose binding is filtered out (no rules).
 EMPTY_RULES_FRAGMENT_DIGEST = "sha256:309a1e720131d01b9303a319fc5a41c964d7dec524b8ab72ab10d8d4146638b1"
 # DIRECT source shape built by _direct_source_request once the optional
-# module_ids set is normalized to the explicit empty array.
-DIRECT_SOURCE_DIGEST = "sha256:2c8906983d52df950e4c48809fae0f00a94eca0f2704bc1403769db3556da816"
+# module_ids set is normalized to the explicit empty array and the preimage
+# carries source_digest = null (the supplied value is excluded).
+DIRECT_SOURCE_DIGEST = "sha256:66f1ff71d7c62cce77fd811f34543a3574affcca676d7d3d9034030706e3270d"
 
 
 def _policy_vectors() -> dict:
@@ -1030,7 +1031,7 @@ def test_s05_03_source_union_shape_and_direct_relation() -> None:
     for mutate, error_code in (
         (lambda rule: rule.__setitem__("rule_origin", "ROLE_BINDING"), "integrity_error"),
         (lambda rule: rule.__setitem__("source_role_binding_id", "bind-read"), "integrity_error"),
-        (lambda rule: rule.__setitem__("source_revision", "2"), "invalid_request"),
+        (lambda rule: rule.__setitem__("source_revision", "2"), "integrity_error"),
         (lambda rule: rule["source_scope"].__setitem__("tenant_id", "other"), "integrity_error"),
     ):
         rejected = copy.deepcopy(direct)
@@ -1082,6 +1083,75 @@ def test_s05_03_binding_relation_precedence_is_order_independent(operation: str)
         assert foundation_sdk.execute_policy_operation(_raw(request)) == _rejected_result(
             operation, "integrity_error"
         )
+
+
+def test_s05_03_direct_source_digest_excludes_the_supplied_digest() -> None:
+    placeholder = _direct_source_request(_s05_request("policy_source_digest"))
+    placeholder["direct_rule"]["source_digest"] = "sha256:" + "0" * 64
+    other = copy.deepcopy(placeholder)
+    other["direct_rule"]["source_digest"] = "sha256:" + "1" * 64
+    first = foundation_sdk.execute_policy_operation(_raw(placeholder))
+    second = foundation_sdk.execute_policy_operation(_raw(other))
+    assert first["accepted"] is True, first
+    assert first["canonical_hex"] == second["canonical_hex"]
+    assert first["digest"] == second["digest"] == DIRECT_SOURCE_DIGEST
+    assert _canonical_json(first)["direct_rule"]["source_digest"] is None
+    # Refilling the result digest into the input is a fixed point.
+    refilled = copy.deepcopy(placeholder)
+    refilled["direct_rule"]["source_digest"] = first["digest"]
+    again = foundation_sdk.execute_policy_operation(_raw(refilled))
+    assert again["canonical_hex"] == first["canonical_hex"]
+    assert again["digest"] == first["digest"]
+
+
+def test_s05_03_direct_rule_source_revision_is_an_object_relation() -> None:
+    direct = _direct_source_request(_s05_request("policy_source_digest"))
+    direct["direct_rule"]["source_revision"] = "2"
+    policy_module._validate_schema(parse_json(_raw(direct)), "PolicyOperationRequest")
+    assert foundation_sdk.execute_policy_operation(_raw(direct)) == _rejected_result(
+        "policy_source_digest", "integrity_error"
+    )
+    direct["direct_rule"]["source_revision"] = "1"
+    assert foundation_sdk.execute_policy_operation(_raw(direct))["accepted"] is True
+
+
+def test_s05_03_source_permissions_duplicates_precede_cross_scope() -> None:
+    base = _s05_request("policy_source_digest")
+    member = copy.deepcopy(base["role_definition"]["permissions"][0])
+    conflict = copy.deepcopy(member)
+    conflict["actions"] = ["urn:omni:action:acme.report:export"]
+    for extra, label in ((member, "duplicate"), (conflict, "conflict")):
+        request = copy.deepcopy(base)
+        request["role_definition"]["permissions"].append(copy.deepcopy(extra))
+        # Cross scope would be integrity_error; the structural duplicate check
+        # runs first and must win with invalid_request.
+        request["role_binding"]["scope"]["caller_id"] = "other"
+        policy_module._validate_schema(parse_json(_raw(request)), "PolicyOperationRequest")
+        assert foundation_sdk.execute_policy_operation(_raw(request)) == _rejected_result(
+            "policy_source_digest"
+        ), label
+    request = copy.deepcopy(base)
+    request["role_binding"]["scope"]["caller_id"] = "other"
+    assert foundation_sdk.execute_policy_operation(_raw(request)) == _rejected_result(
+        "policy_source_digest", "integrity_error"
+    )
+
+
+def test_s05_03_compile_rejects_duplicate_action_before_descriptor_digest() -> None:
+    base = _s05_request("policy_rbac_compile")
+    tampered = copy.deepcopy(base["effective_actions"][0])
+    tampered["action_descriptor_digest"] = "sha256:" + "1" * 64
+    duplicated = copy.deepcopy(base)
+    duplicated["effective_actions"].append(tampered)
+    policy_module._validate_schema(parse_json(_raw(duplicated)), "PolicyOperationRequest")
+    assert foundation_sdk.execute_policy_operation(_raw(duplicated)) == _rejected_result(
+        "policy_rbac_compile"
+    )
+    single = copy.deepcopy(base)
+    single["effective_actions"] = [tampered]
+    assert foundation_sdk.execute_policy_operation(_raw(single)) == _rejected_result(
+        "policy_rbac_compile", "integrity_error"
+    )
 
 
 def test_s05_03_role_binding_source_relations_and_revision() -> None:

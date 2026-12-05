@@ -62,6 +62,44 @@ def _s05_03_requests() -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
     return requests, {name: expected[vector_id] for name, vector_id in vector_ids.items()}
 
 
+def _direct_source_request(scope: dict[str, Any]) -> dict[str, Any]:
+    """Build a DIRECT policy_source_digest request for the given scope."""
+
+    return {
+        "operation": "policy_source_digest",
+        "source_kind": "DIRECT",
+        "scope": copy.deepcopy(scope),
+        "role_definition": None,
+        "role_binding": None,
+        "permission": None,
+        "resource_attribute_type_map": {},
+        "direct_rule": {
+            "rule_id": "direct-read",
+            "rule_revision": "1",
+            "rule_origin": "DIRECT",
+            "effect": "ALLOW",
+            "principal_selector": None,
+            "actions": ["urn:omni:action:acme.report:read"],
+            "resource_types": ["urn:omni:resource:acme.report:report"],
+            "conditions": None,
+            "data_scope": None,
+            "field_projection": None,
+            "approval_template_id": None,
+            "approval_template_revision": None,
+            "source_role_binding_id": None,
+            "source_role_binding_revision": None,
+            "source_role_definition_revision": None,
+            "source_permission_id": None,
+            "source_scope": copy.deepcopy(scope),
+            "source_revision": "1",
+            "source_digest": None,
+            "not_before": None,
+            "expires_at": None,
+            "required_features": [],
+        },
+    }
+
+
 def main() -> int:
     scope = {
         "attribute_schema_digest": "sha256:" + "0" * 64,
@@ -202,6 +240,14 @@ def main() -> int:
     for name, result in s05_03_negatives.items():
         assert result["accepted"] is False
         assert result["error_code"] == s05_03_errors[name]
+    # A DIRECT rule cannot carry its own digest: any placeholder value digests
+    # to the same result, and refilling that result is a fixed point.
+    direct_placeholder = _direct_source_request(s05_03["policy_source_digest"]["scope"])
+    direct_placeholder["direct_rule"]["source_digest"] = "sha256:" + "0" * 64
+    direct_result = _invoke(direct_placeholder)
+    direct_refilled = copy.deepcopy(direct_placeholder)
+    direct_refilled["direct_rule"]["source_digest"] = direct_result["digest"]
+    assert _invoke(direct_refilled)["digest"] == direct_result["digest"]
     compile_fragment = json.loads(bytes.fromhex(provenance["policy_rbac_compile"]["canonical_hex"]))
     print(
         json.dumps(
@@ -235,6 +281,11 @@ def main() -> int:
                     for name, result in provenance.items()
                 },
                 "s05_03_compiled_rules": [rule["rule_id"] for rule in compile_fragment["rules"]],
+                "s05_03_direct_source": {
+                    "accepted": direct_result["accepted"],
+                    "digest": direct_result["digest"],
+                    "supplied_digest_excluded": True,
+                },
                 "s05_03_negatives": {
                     name: {
                         "accepted": result["accepted"],

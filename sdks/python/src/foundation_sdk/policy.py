@@ -942,18 +942,22 @@ def _policy_source_digest(
             item is None for item in (role_definition, role_binding, permission)
         ):
             raise _invalid("ROLE_BINDING source requires exactly role_definition, role_binding and permission")
+        _reject_duplicates(role_definition["permissions"], "permission_id", "permission")
     elif any(item is not None for item in (role_definition, role_binding, permission)) or direct_rule is None:
         raise _invalid("DIRECT source requires exactly direct_rule")
     type_map = _normalize_type_map(request["resource_attribute_type_map"])
     if direct_rule is not None:
         _check_cross_scope([direct_rule["source_scope"]], scope, "direct_rule.source_scope")
         normalized_rule = _normalize_direct_rule(direct_rule, type_map, clock=clock)
+        # A DIRECT rule cannot carry its own digest: the supplied value is
+        # neither digested nor compared, and the preimage always carries null.
+        normalized_rule["source_digest"] = None
         if direct_rule["rule_origin"] != "DIRECT":
             raise _invalid("direct_rule.rule_origin must be DIRECT", "integrity_error")
         if any(direct_rule[key] is not None for key in DIRECT_SOURCE_FIELDS):
             raise _invalid("direct_rule must not carry ROLE_BINDING provenance", "integrity_error")
         if direct_rule["source_revision"] != direct_rule["rule_revision"]:
-            raise _invalid("direct_rule.source_revision differs from rule_revision")
+            raise _invalid("direct_rule.source_revision differs from rule_revision", "integrity_error")
         preimage = {"direct_rule": normalized_rule, "scope": scope}
         return _success(operation, preimage, digest=_digest(POLICY_SOURCE_DIGEST_DOMAIN, preimage))
     _check_cross_scope(
@@ -1143,11 +1147,12 @@ def _policy_rbac_compile(
     normalized_actions: list[dict[str, Any]] = []
     seen_actions: set[str] = set()
     for descriptor in request["effective_actions"]:
-        normalized = _normalize_effective_action(descriptor)
-        if normalized["action"] in seen_actions:
+        # Action uniqueness is structural (invalid_request) and precedes the
+        # descriptor digest recomputation (integrity_error).
+        if descriptor["action"] in seen_actions:
             raise _invalid("effective_actions contains a duplicate action")
-        seen_actions.add(normalized["action"])
-        normalized_actions.append(normalized)
+        seen_actions.add(descriptor["action"])
+        normalized_actions.append(_normalize_effective_action(descriptor))
     normalized_definitions = [
         _normalize_role_definition(role_definition, type_map, clock=clock)
         for role_definition in role_definitions

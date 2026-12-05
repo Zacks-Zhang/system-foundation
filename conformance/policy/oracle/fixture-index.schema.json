@@ -11,8 +11,8 @@
     "bindings": {"$ref": "#/$defs/Bindings"},
     "fixtures": {
       "type": "array",
-      "minItems": 434,
-      "maxItems": 434,
+      "minItems": 441,
+      "maxItems": 441,
       "items": {"$ref": "#/$defs/Fixture"}
     }
   },

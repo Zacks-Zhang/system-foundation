@@ -934,6 +934,13 @@ function executePolicySourceDigest(request: RecordValue): PolicyOperationResult 
     ? request.role_definition !== null && request.role_binding !== null && request.permission !== null && request.direct_rule === null
     : request.direct_rule !== null && request.role_definition === null && request.role_binding === null && request.permission === null;
   if (!unionValid) throw invalidRequest("policy_source_digest union fields do not match source_kind");
+  if (roleBindingSource) {
+    rejectIdentityConflicts(
+      (request.role_definition as RecordValue).permissions as RecordValue[],
+      (permission) => permission.permission_id,
+      "role permissions",
+    );
+  }
   const sourceScopes = roleBindingSource
     ? [(request.role_definition as RecordValue).scope, (request.role_binding as RecordValue).scope]
     : [(request.direct_rule as RecordValue).source_scope];
@@ -973,7 +980,9 @@ function executePolicySourceDigest(request: RecordValue): PolicyOperationResult 
     if (rule.source_revision !== rule.rule_revision) {
       throw integrity("DIRECT policy source_revision must equal rule_revision");
     }
-    preimage = { direct_rule: rule, scope };
+    // A DIRECT rule cannot carry its own source digest: the input value is
+    // neither digested nor compared, and the preimage pins it to null.
+    preimage = { direct_rule: { ...rule, source_digest: null }, scope };
   }
   return accept(operation, canonicalize(preimage), domainDigest(POLICY_SOURCE_DOMAIN, preimage));
 }

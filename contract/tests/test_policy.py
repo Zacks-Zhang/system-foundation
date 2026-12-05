@@ -1361,6 +1361,7 @@ def test_s05_03_direct_source_is_normalized_and_digest_domain_separated() -> Non
     )
     assert preimage["direct_rule"]["module_ids"] == ["module-a", "module-b"]
     assert preimage["direct_rule"]["required_features"] == ["policy-ast-v1", "policy-rbac-v1"]
+    assert preimage["direct_rule"]["source_digest"] is None
     assert result["digest"] == "sha256:" + hashlib.sha256(
         b"omni.foundation.policy-source.v1\x00" + canonical
     ).hexdigest()
@@ -1393,6 +1394,82 @@ def test_s05_03_direct_source_accepts_an_omitted_optional_module_ids() -> None:
     explicit = _direct_request()
     explicit["direct_rule"]["module_ids"] = []
     assert result == _run(explicit)
+
+
+# The raw request of conformance fixture case.source.accept.direct-rule.public.
+_DIRECT_GOLDEN_REQUEST = {
+    "operation": "policy_source_digest",
+    "source_kind": "DIRECT",
+    "scope": _SCOPE_CALLER,
+    "role_definition": None,
+    "role_binding": None,
+    "permission": None,
+    "resource_attribute_type_map": {},
+    "direct_rule": {
+        "rule_id": "direct-read",
+        "rule_revision": "1",
+        "rule_origin": "DIRECT",
+        "effect": "ALLOW",
+        "principal_selector": None,
+        "actions": ["urn:omni:action:acme.report:read"],
+        "resource_types": ["urn:omni:resource:acme.report:report"],
+        "conditions": None,
+        "data_scope": None,
+        "field_projection": None,
+        "approval_template_id": None,
+        "approval_template_revision": None,
+        "source_role_binding_id": None,
+        "source_role_binding_revision": None,
+        "source_role_definition_revision": None,
+        "source_permission_id": None,
+        "source_scope": _SCOPE_CALLER,
+        "source_revision": "1",
+        "source_digest": "sha256:" + "0" * 64,
+        "not_before": None,
+        "expires_at": None,
+        "required_features": [],
+        "module_ids": [],
+    },
+}
+_DIRECT_GOLDEN_DIGEST = "sha256:66f1ff71d7c62cce77fd811f34543a3574affcca676d7d3d9034030706e3270d"
+_DIRECT_GOLDEN_CANONICAL_SHA256 = "de3faf697d0bb72b12c8f1bd7a237af6254d59d2dca0012734e8c7ace00d5a7f"
+
+
+def test_s05_03_direct_source_golden_excludes_the_input_digest() -> None:
+    result = _run(copy.deepcopy(_DIRECT_GOLDEN_REQUEST))
+    assert result["accepted"] is True
+    assert result["digest"] == _DIRECT_GOLDEN_DIGEST
+    assert hashlib.sha256(bytes.fromhex(result["canonical_hex"])).hexdigest() == _DIRECT_GOLDEN_CANONICAL_SHA256
+    assert json.loads(bytes.fromhex(result["canonical_hex"]))["direct_rule"]["source_digest"] is None
+    # Any placeholder yields the same answer, and feeding the answer back is a
+    # fixed point: the input digest never enters the preimage.
+    answers = []
+    for placeholder in ("sha256:" + "1" * 64, result["digest"]):
+        body = copy.deepcopy(_DIRECT_GOLDEN_REQUEST)
+        body["direct_rule"]["source_digest"] = placeholder
+        answers.append(_run(body))
+    assert answers == [result, result]
+
+
+def test_s05_03_direct_source_revision_mismatch_is_an_integrity_error() -> None:
+    body = copy.deepcopy(_DIRECT_GOLDEN_REQUEST)
+    body["direct_rule"]["source_revision"] = "2"
+    assert _run(body) == _rejected_result("policy_source_digest", "integrity_error")
+
+
+def test_s05_03_source_rejects_duplicate_or_conflicting_role_permissions() -> None:
+    body = _vector_request("policy.source.accept.role-binding")
+    body["role_definition"]["permissions"] *= 2
+    assert _run(body) == _rejected_result("policy_source_digest")
+
+    body = _vector_request("policy.source.accept.role-binding")
+    conflicting = copy.deepcopy(body["role_definition"]["permissions"][0])
+    conflicting["actions"] = ["urn:omni:action:acme.report:write"]
+    body["role_definition"]["permissions"].append(conflicting)
+    assert _run(body) == _rejected_result("policy_source_digest")
+    # The structural duplicate check precedes the cross-scope integrity check.
+    body["role_definition"]["scope"] = copy.deepcopy(_SCOPE_TENANT)
+    assert _run(body) == _rejected_result("policy_source_digest")
 
 
 def test_s05_03_source_union_shape_and_scope_relations() -> None:
@@ -1706,6 +1783,18 @@ def test_s05_03_compile_rejects_duplicate_and_tampered_effective_actions() -> No
     assert json.loads(bytes.fromhex(result["canonical_hex"]))["effective_actions"][0][
         "approval_request_field_projection"
     ] == {"fields": ["a", "b"]}
+
+
+def test_s05_03_compile_duplicate_action_precedes_descriptor_digest_recomputation() -> None:
+    body = _compile_request()
+    tampered = copy.deepcopy(body["effective_actions"][0])
+    tampered["effective_max_stale_ms"] = 999
+    # The same action twice (structural) plus a stale descriptor digest
+    # (integrity): the structural invalid_request wins.
+    body["effective_actions"] = [body["effective_actions"][0], tampered]
+    assert _run(body) == _rejected_result("policy_rbac_compile")
+    body["effective_actions"] = [tampered]
+    assert _run(body) == _rejected_result("policy_rbac_compile", "integrity_error")
 
 
 def _redigested(action: dict) -> dict:
