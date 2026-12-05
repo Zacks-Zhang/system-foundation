@@ -1243,6 +1243,26 @@ def run_s05_02(*, repository: Path | None = None, oracle_root: Path | None = Non
         "accepted_suppressed_effects_regression_detected": True,
         "side_effect_regression_detected": True,
         "trap_bypass_probes": bypass_probes,
+        "coverage_note": (
+            "Observed inside the per-dispatch trap window: Python audit events for open "
+            "with write flags, os.mkdir/rmdir/remove/rename/replace/link/symlink/truncate/chmod, "
+            "shutil.copyfile/move/rmtree, socket.*, urllib.*, subprocess.Popen, os.system, "
+            "os.posix_spawn/posix_spawnp/spawn/exec/fork and pty.spawn; TypeScript patches for "
+            "path-based and fd-based fs write APIs (sync, callbacks via the patched promise and "
+            "sync surface, createWriteStream), child_process spawn/exec/fork, net Socket connect, "
+            "dgram sockets and fetch. These are runtime traps, not OS-level isolation."
+        ),
+        "known_bypass_categories": [
+            "python: ctypes / libc direct calls (ctypes.CDLL(None).open/write, libc.system)",
+            "python: os.utime / os.chown metadata changes",
+            "typescript: process.binding('fs')",
+            "typescript: callback-form fs.mkdir/rename/chmod/utimes/chown",
+            "typescript: worker_threads.Worker side effects outside the main thread",
+        ],
+        "static_import_guard": (
+            "conformance/tests/test_policy_import_guard.py; imports only; "
+            "OS-level isolation deferred to OP420"
+        ),
     }
 
     target_operations = {item["operation"] for item in catalog["policy_operation_inventory"]}

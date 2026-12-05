@@ -7,7 +7,7 @@ import math
 import re
 import time
 from functools import lru_cache
-from pathlib import Path
+from importlib.resources import files
 from typing import Any, Callable, Iterable, Mapping
 
 from jsonschema import Draft202012Validator, FormatChecker
@@ -15,7 +15,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 from .errors import ContractError
 from .jsonio import NUMBER_TOKEN, canonicalize, contains_unsafe_number, parse_json
 
-GENERATED = Path(__file__).resolve().parents[2] / "generated"
+GENERATED = files("foundation_contract").joinpath("..", "..", "generated")
 CURRENT_STAGE = "S05-02"
 REJECTED_EFFECTS = [
     "business_write",
@@ -28,6 +28,11 @@ POLICY_VALUE_TYPES = {"STRING", "NUMBER", "BOOLEAN", "TIME", "STRING_SET"}
 RESOURCE_ATTRIBUTE_UNBOUND = "RESOURCE_ATTRIBUTE_UNBOUND"
 UNKNOWN_OPERATION = "unknown"
 JSON_WHITESPACE = " \t\n\r"
+# Clock injection hook for deterministic exercises of the public raw-byte
+# dispatcher. Production keeps the real monotonic clock; a fixed clock may be
+# installed to make the local deadline deterministic. Module-private, never
+# exported, and the None path is byte-for-byte the production call.
+_TEST_CLOCK: Callable[[], float] | None = None
 LOCAL_BUDGETS = {
     "PolicyExpr": {"instructions": 4096, "deadline_ms": 10},
     "DataScope": {"instructions": 2048, "deadline_ms": 10},
@@ -232,7 +237,7 @@ def _result_operation(identity: str | None) -> str:
 
 @lru_cache(maxsize=1)
 def _catalog() -> dict[str, Any]:
-    value = parse_json((GENERATED / "catalog.json").read_bytes())
+    value = parse_json(GENERATED.joinpath("catalog.json").read_bytes())
     if not isinstance(value, dict):
         raise _invalid("generated catalog must be an object")
     return value
@@ -255,8 +260,10 @@ def _known_operations() -> frozenset[str]:
 
 @lru_cache(maxsize=None)
 def _schema(title: str) -> dict[str, Any]:
-    for path in sorted((GENERATED / "json-schema").glob("*.json")):
-        value = parse_json(path.read_bytes())
+    for artifact in _catalog()["artifacts"]:
+        if artifact["kind"] != "json-schema":
+            continue
+        value = parse_json(GENERATED.joinpath(*artifact["path"].split("/")).read_bytes())
         if isinstance(value, dict) and value.get("title") == title:
             return value
     raise _invalid(f"generated schema not found: {title}")
@@ -831,7 +838,9 @@ def execute_policy_operation(raw_bytes: bytes) -> dict[str, Any]:
 
     if not isinstance(raw_bytes, bytes):
         raise TypeError("execute_policy_operation accepts raw UTF-8 bytes only")
-    return _execute_policy_operation(raw_bytes)
+    if _TEST_CLOCK is None:
+        return _execute_policy_operation(raw_bytes)
+    return _execute_policy_operation(raw_bytes, clock=_TEST_CLOCK)
 
 
 # Loading static generated validators is initialization, not request work. Keep

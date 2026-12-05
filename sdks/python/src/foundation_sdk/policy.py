@@ -32,6 +32,11 @@ POLICY_VALUE_TYPES = {"STRING", "NUMBER", "BOOLEAN", "TIME", "STRING_SET"}
 RESOURCE_ATTRIBUTE_UNBOUND = "RESOURCE_ATTRIBUTE_UNBOUND"
 UNKNOWN_OPERATION = "unknown"
 JSON_WHITESPACE = " \t\n\r"
+# Clock injection hook for deterministic exercises of the public raw-byte
+# dispatcher. Production keeps the real monotonic clock; a fixed clock may be
+# installed to make the local deadline deterministic. Module-private, never
+# exported, and the None path is byte-for-byte the production call.
+_TEST_CLOCK: Callable[[], float] | None = None
 LOCAL_BUDGETS = {
     "PolicyExpr": {"instructions": 4096, "deadline_ms": 10},
     "DataScope": {"instructions": 2048, "deadline_ms": 10},
@@ -814,7 +819,9 @@ def execute_policy_operation(raw_bytes: bytes) -> dict[str, Any]:
 
     if not isinstance(raw_bytes, bytes):
         raise TypeError("execute_policy_operation accepts raw UTF-8 bytes only")
-    return _execute_policy_operation(raw_bytes)
+    if _TEST_CLOCK is None:
+        return _execute_policy_operation(raw_bytes)
+    return _execute_policy_operation(raw_bytes, clock=_TEST_CLOCK)
 
 
 _packaged_validator("PolicyOperationRequest")

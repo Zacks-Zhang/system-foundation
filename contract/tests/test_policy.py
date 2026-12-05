@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import copy
 import hashlib
+import itertools
 import json
 from pathlib import Path
 
@@ -995,9 +996,14 @@ def test_unbound_slot_signatures_require_exactly_one_compatible_signature(operat
         assert result == _rejected_result(operation), (operation, expression)
 
 
-def test_local_instruction_budget_accepts_the_exact_limit_and_rejects_plus_one() -> None:
-    # A fixed injected clock isolates the instruction boundary from the separate
-    # 10 ms local deadline, which has its own injected-clock test above.
+def test_local_instruction_budget_accepts_the_exact_limit_and_rejects_plus_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A2: the exact-limit accept and limit+1 reject both run through the public
+    # raw-byte dispatcher with the module-private test clock installed, so the
+    # wrapper's own pre/post work is covered. The fixed clock isolates the
+    # instruction boundary from the separate 10 ms local deadline tested above.
+    monkeypatch.setattr(policy_module, "_TEST_CLOCK", lambda: 0.0)
     for size in (4090, 4091):
         expression = {
             "op": "IN",
@@ -1007,11 +1013,11 @@ def test_local_instruction_budget_accepts_the_exact_limit_and_rejects_plus_one()
             ],
         }
         assert policy_module._instruction_count(expression) == 4096 + (size - 4090)
-        result = policy_module._execute_policy_operation(
-            _raw_request({"operation": "policy_expr_validate", "value": expression}),
-            clock=lambda: 0.0,
-        )
+        raw = _raw_request({"operation": "policy_expr_validate", "value": expression})
+        policy_module._validate_schema(parse_json(raw), "PolicyOperationRequest")
+        result = foundation_contract.execute_policy_operation(raw)
         assert result["accepted"] is (size == 4090)
+        assert result["operation"] == "policy_expr_validate"
     for size in (2042, 2043):
         expression = {
             "op": "IN",
@@ -1022,17 +1028,51 @@ def test_local_instruction_budget_accepts_the_exact_limit_and_rejects_plus_one()
         }
         assert policy_module._instruction_count(expression) == 2048 + (size - 2042)
         scope = _data_scope(expression=expression, features=[])
-        result = policy_module._execute_policy_operation(
-            _raw_request(
-                {
-                    "operation": "data_scope_validate",
-                    "value": scope,
-                    "resource_attribute_type_map": {},
-                }
-            ),
-            clock=lambda: 0.0,
+        body = {key: item for key, item in scope.items() if key != "scope_digest"}
+        assert scope["scope_digest"] == "sha256:" + hashlib.sha256(
+            b"omni.foundation.data-scope.v1\x00" + rfc8785.dumps(body)
+        ).hexdigest()
+        raw = _raw_request(
+            {
+                "operation": "data_scope_validate",
+                "value": scope,
+                "resource_attribute_type_map": {},
+            }
         )
+        policy_module._validate_schema(parse_json(raw), "PolicyOperationRequest")
+        result = foundation_contract.execute_policy_operation(raw)
         assert result["accepted"] is (size == 2042)
+        assert result["operation"] == "data_scope_validate"
+
+
+def test_public_dispatcher_consults_the_test_only_clock_injection_point(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Production default: no injection, nothing exported from the package root.
+    assert policy_module._TEST_CLOCK is None
+    assert not hasattr(foundation_contract, "_TEST_CLOCK")
+    assert "_TEST_CLOCK" not in foundation_contract.__all__
+    raw = _raw_request(
+        {
+            "operation": "policy_scope_validate",
+            "value": {
+                "scope_type": "GLOBAL",
+                "tenant_id": None,
+                "caller_id": None,
+                "scope_key": "global",
+            },
+        }
+    )
+    policy_module._validate_schema(parse_json(raw), "PolicyOperationRequest")
+    assert foundation_contract.execute_policy_operation(raw)["accepted"] is True
+    # An advancing injected clock makes the public path exceed the aggregate
+    # deadline, proving the public wrapper really consults the injection point.
+    ticks = itertools.count(0.0, 0.1)
+    monkeypatch.setattr(policy_module, "_TEST_CLOCK", lambda: next(ticks))
+    result = foundation_contract.execute_policy_operation(raw)
+    assert result["accepted"] is False
+    assert result["error_code"] == "invalid_request"
+    assert result["operation"] == "policy_scope_validate"
 
 
 def test_unknown_feature_precedes_type_map_and_mapping_relations() -> None:
