@@ -43,7 +43,7 @@ def test_s05_01_policy_oracle_executes_only_stage_owned_foundations() -> None:
     assert report["inventory_policy_vectors"] == 92
     assert report["stage_owned_case_count"] == 16
     assert report["budget_case_count"] == 4
-    assert report["fixture_count"] == 324
+    assert report["fixture_count"] == 357
     assert report["future_operation_count"] == 18
 
 

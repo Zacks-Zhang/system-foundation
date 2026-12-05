@@ -35,6 +35,8 @@ const productionFiles = [
   "dist/jws.js",
   "dist/manifest.d.ts",
   "dist/manifest.js",
+  "dist/policy.d.ts",
+  "dist/policy.js",
   "dist/raw.d.ts",
   "dist/raw.js",
   "dist/semantics.d.ts",
@@ -146,6 +148,7 @@ export async function checkPackage() {
         delegationBodyDigest,
         executionContextMaterial,
         externalSubjectMaterial,
+        executePolicyOperation,
         fieldProjectionMaterial,
         HttpBody,
         httpBodyDigest,
@@ -214,6 +217,84 @@ export async function checkPackage() {
       assert.equal(Buffer.from(verified.payload).toString("hex"), Buffer.from(canonical).toString("hex"));
       assert.equal(verified.descriptorDigest, signed.descriptor_digest);
       assert.deepEqual(verified.descriptor.signatures, signed.signatures);
+      const tenantScope = {
+        attribute_schema_digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        expression: {
+          op: "EQ",
+          args: [
+            { kind: "ATTR", source: "TENANT", name: "tenant_id" },
+            { kind: "LITERAL", type: "STRING", value: "acme" },
+          ],
+        },
+        policy_revision: "1",
+        required_features: [],
+        resource_type: "urn:omni:resource:acme.report:report",
+        scope_digest: "sha256:a956960a98eb2d0b746b211621718ab07abe4a30e1ede5baae6dba3bae17f8cf",
+        scope_id: "ds-validate-tenant",
+      };
+      const policyRequests = {
+        data_scope_compile: {
+          operation: "data_scope_compile",
+          value: tenantScope,
+          field_mapping: { digest: tenantScope.attribute_schema_digest, fields: {} },
+          resource_attribute_types: {},
+          available_features: [],
+          expected_resource_type: tenantScope.resource_type,
+          expected_policy_revision: tenantScope.policy_revision,
+          operations: ["list"],
+        },
+        data_scope_digest: {
+          operation: "data_scope_digest",
+          value: tenantScope,
+          resource_attribute_type_map: {},
+        },
+        data_scope_validate: {
+          operation: "data_scope_validate",
+          value: tenantScope,
+          resource_attribute_type_map: {},
+        },
+        hook_expression_validate: {
+          operation: "hook_expression_validate",
+          value: true,
+        },
+        policy_expr_validate: {
+          operation: "policy_expr_validate",
+          value: tenantScope.expression,
+        },
+        policy_scope_validate: {
+          operation: "policy_scope_validate",
+          value: {
+            scope_type: "CALLER",
+            tenant_id: "acme",
+            caller_id: "portal",
+            scope_key: "caller:acme:portal",
+          },
+        },
+      };
+      const acceptedPolicyOperations = [];
+      for (const [operation, request] of Object.entries(policyRequests)) {
+        const result = executePolicyOperation(new TextEncoder().encode(JSON.stringify(request)));
+        assert.equal(result.operation, operation);
+        assert.equal(result.accepted, true, operation);
+        assert.equal(result.error_code, null, operation);
+        assert.deepEqual(result.suppressed_effects, [], operation);
+        acceptedPolicyOperations.push(result.operation);
+      }
+      assert.deepEqual(acceptedPolicyOperations.sort(), Object.keys(policyRequests).sort());
+      const futurePolicyResult = executePolicyOperation(new TextEncoder().encode(JSON.stringify({
+        operation: "policy_decision",
+        value: {},
+      })));
+      assert.equal(futurePolicyResult.accepted, false);
+      assert.equal(futurePolicyResult.error_code, "invalid_request");
+      assert.deepEqual(futurePolicyResult.suppressed_effects, [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send",
+      ]);
+      assert.equal(Object.hasOwn(futurePolicyResult, "side_effects"), false);
       const manifestDocument = ${JSON.stringify(manifestDocument)};
       const manifestResults = [];
       for (const vector of manifestDocument.vectors) {

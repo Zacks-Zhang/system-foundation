@@ -1,6 +1,6 @@
 # Foundation Contract
 
-本包从 `docs/design/foundation/wire-contract.md` 的 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量。当前交付是 S05-01 Policy operation 机器契约，并保留 T01/S02–S04 全部行为；它不是完整 Policy 实现、真实 Foundation Core、生产许可或 SDK GA。
+本包从 `docs/design/foundation/wire-contract.md` 的 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量。当前交付是 S05-02 六项有界 AST/DataScope public operation，并保留 T01/S02–S04 全部行为；它不是完整 Policy 实现、真实 Foundation Core、生产许可或 SDK GA。
 
 ## 安装与生成
 
@@ -22,15 +22,23 @@ uv run --project contract --frozen pytest contract/tests
 
 Wire Markdown 机器块是唯一机器输入。生成器维护 Wire 中 `BEGIN/END GENERATED: foundation-contract` 标记之间的片段；`--check` 只检测 source、生成片段、制品 hash、缺漏和额外文件，不写回。禁止手改 `contract/generated` 或生成片段绕过生成器。`schema://Name#/fragment` 是 Wire 构造块内的机械引用；生成器把引用定义合并到消费 schema 的本地 `$defs`，生成物不残留该自定义引用，所有独立 JSON Schema 的 `#/$defs/...` 都可在其自身 canonical absolute `$id` 下解析。OpenAPI component 副本移除 `$id`，递归引用机械改写为 `#/components/schemas/<name>/$defs/...`，由文档根解析；全部 components 必须通过 Draft 2020-12 metaschema 和 OpenAPI 校验，不得含非空 fragment `$id`。
 
-## S05-01 Policy operation registry
+## S05-02 Policy operation runtime
 
 `PolicyOperationRegistry` 是 18 个目标 operation 的唯一机器权威。每条记录包含 request/result schema、`implemented_in_stage`、`effective_now`、`proof_kind`、预算 profile、ordered predicates、allowed errors、required cases、surface 与 UNCOVERED 边界。`PolicyOperationRequest` 和 `PolicyOperationResult` 的 18 个闭合分支、Python/TypeScript 线类型及 catalog inventory 均由该 registry 生成。
 
-每个 operation 的 `predicate_ids` 必须是 global `error_precedence` 的严格有序子序列；generator 同时校验 rank、适用 predicate 与顺序，改变顺序会使生成失败。Python Contract raw parser 在 schema/canonicalization 前拒绝绝对值超过 `9007199254740991` 的整数。
+每个 operation 的 `predicate_ids` 必须是 global `error_precedence` 的严格有序子序列；generator 同时校验 rank、适用 predicate 与顺序，改变顺序会使生成失败。Python Contract raw parser 在 schema/canonicalization 前拒绝解析后 IEEE-754 double 非有限或绝对值超过 `9007199254740991` 的 JSON number（不按 token 是否为整数判断，例如 `9007199254740991.5` 解析为 `9007199254740992` 必须拒绝）。
 
-S05-01 的 `public_router_allowlist` 与 `policy_operation_stage_allowlist` 均为空。`policy_bundle_validate` 只保留 removed-without-alias 历史记录，不生成 wrapper、fallback 或 callable entry。92 条 Policy vectors 由 `vectors/policy.json` 以 `inventory_only=true` 冻结，`runnable_operations=[]`；这些 data 只证明历史输入/期望仍在，不证明任何 operation 已实现。
+S05-02 从 catalog 的 `policy_operation_registry.stage_allowlists["S05-02"]` 精确派生六个 callable operation：`data_scope_compile`、`data_scope_digest`、`data_scope_validate`、`hook_expression_validate`、`policy_expr_validate`、`policy_scope_validate`。`foundation_contract.execute_policy_operation(raw_bytes)` 是唯一的 Policy public dispatcher；operation 同名函数均为模块私有，不从 package root 导出。未知 operation、12 个未来 operation、旧 `policy_bundle_validate` 与 `run_policy_operation` 均无 route、stub、wrapper 或 alias。raw 拒绝路径无法可靠确定 operation identity，或 identity 不在 inventory 时，结果为 `operation="unknown"` 的 result 侧哨兵：仅 `invalid_request`、结果字段全空、`matched_rule_ids=[]`、固定五项 `suppressed_effects`，不 route、不执行语义；`unknown` 由 generator 物化为 `PolicyOperationResult.$defs/UnknownResult`，不出现在 request、inventory、registry 或 stage allowlist 中，不新增 feature、不升级 minor。
 
-测试只执行 6 个 raw JSON 基础 case、6 个错误优先级 case 和 4 个完整 raw 请求的 plus-one 预算 case。预算 case 只引用仓库内 `conformance/policy/oracle/fixture-index.json`；runner 从 bytes 重算 1,048,576-byte、8,192-node、16,384-work-unit 和 50-ms 边界。work formula 只能精确等于 Wire registry 的规范表达式；generator 与 runner 分别拒绝声明漂移和只改 budgets profile。fixture index 的 payload/schema 摘要同时绑定 design 与 product 两侧，规范器 `--check` 逐字节验证设计产物与仓库 fixture。node plus-one 的 work 为 8,201，work plus-one 为 16,385；fixture 的 hash、长度、受限 control、路径或唯一超限目标发生漂移时均 fail closed。真实 Policy 语义、SDK dispatcher、业务查询、持久状态、审计、Grant/Permit 和网络副作用均为 UNCOVERED。
+`data_scope_validate` 的 request 固定为闭合的 `{operation,value,resource_attribute_type_map}`。type map 始终必填且 key 集必须精确等于 `value.expression` 实际引用到的 `RESOURCE_ATTRIBUTE.name`；无资源属性时写 `{}`。成功返回 canonical DataScope 和 `digest=value.scope_digest`；拒绝返回全空 canonical/digest/派生 proof/decision、空 `matched_rule_ids`、固定五项 `suppressed_effects`，实际 `side_effects=[]`。accepted 的 `suppressed_effects` 为空。
+
+所有入口只接收原始 UTF-8 bytes。重复 object member、leading UTF-8 BOM、非法 UTF-8/Unicode、NaN/Infinity，以及解析后 double 非有限或绝对值超过 RFC 8785 safe integer `9007199254740991` 的普通、小数或指数数字，都在 schema/canonicalization 前返回 `invalid_request`。拒绝结果的 `operation` 由三端相同的 raw-prefix 单调单遍扫描确定：取首个顶层 `operation` 成员的 string 值；BOM、非法 UTF-8、非 string 值或无法按 JSON 语法跳过的前置值均视为不可确定并使用 `unknown` 哨兵。不构造 last-wins object，所有 public 结果直接满足 generated `PolicyOperationResult`。PolicyExpr 限制为 256 nodes / depth 16 / fanout 64 / 64 属性引用 / 65,536 canonical bytes / 4,096 instructions / 10 ms；DataScope 限制为 128 nodes / depth 8 / fanout 32 / 32 属性引用 / 32,768 canonical bytes / 2,048 instructions / 10 ms。公共调用的 50 ms aggregate deadline 使用真实 monotonic clock，覆盖 raw parse、generated schema、语义执行和成功返回前最终检查。`AND`/`OR` 必须已按元素 JCS bytes 排序且唯一；`STRING_SET` 自动按完整元素 canonical bytes 排序。
+
+`policy_expr_validate` 与 `hook_expression_validate` 没有 resource attribute type map，因此 `RESOURCE_ATTRIBUTE.name` 在这两个 operation 中只作受限未绑定操作数：按算子的 generated signature table 逐槽位枚举兼容签名，仅当恰好一个签名兼容时接受（`IN(unbound,unbound)` 唯一对应 STRING/STRING_SET，接受；`CONTAINS(unbound,STRING)` 在 STRING/STRING_SET 之间二义，拒绝；多个 UNBOUND 同样按唯一签名判定，不使用"恰好一个未绑定"启发式），普通来源或两个明确类型之间仍执行严格类型匹配。`data_scope_validate/digest/compile` 不做这种通配，必须用精确 type map 解析实际资源属性。`required_features`/`available_features` 的成员校验只读取 generated `catalog.features`，未登记名称在任何 source/type-map/digest 关系工作之前返回 `invalid_request`。
+
+92 条 Policy vectors 仍由 `vectors/policy.json` 以 `inventory_only=true` 冻结，`runnable_operations=[]`；S05-02 的 85 条可执行 case 位于 `conformance/policy/oracle/cases/datascope-validate.json` 与 `ast-datascope.json`，不计入历史 inventory。
+
+测试继续执行 6 个 raw JSON 基础 case、6 个错误优先级 case、4 个完整 raw 请求的 plus-one 预算 case，并执行 S05-02 的 85 条 stage-owned case（DataScope validate、AST/DataScope、raw identity/`unknown` 哨兵、number/BOM、UNBOUND 签名、instruction 预算与 feature 优先级）。case fixture hash 绑定实际送入三端 dispatcher 的顶层 request bytes；accepted request 通过 generated request schema，accepted/rejected expected 分别通过对应 generated result schema。预算 case 从 bytes 重算 1,048,576-byte、8,192-node、16,384-work-unit 和 50-ms 边界；node plus-one 的 work 为 8,201，work plus-one 为 16,385。真实 Policy service、业务查询、持久状态、审计、Grant/Permit 和网络副作用仍为 UNCOVERED。
 
 ## S04 对象与 schema
 
@@ -60,6 +68,8 @@ S03 身份 extensions 与 S04 Context 对象的 extensions 只检查 namespace �
 OpenAPI 继续包含既有最小路径：Manifest 提交、Manifest revision 读取、Workload registration 提交和 RegistrationFacts 状态读取。S03 身份、S04 Context 与 S05 Policy request/result 均作为共享 components 发布，没有虚构 Policy HTTP 路径；真实 handler 仍由后续切片实现。
 
 ## 可调用 API
+
+Policy 唯一公共入口为 `foundation_contract.execute_policy_operation(raw_bytes)`。成功结果返回 JCS `canonical_hex` 与 schema 规定的 digest（仅 DataScope validate/digest/compile 非空）；拒绝结果没有部分 canonical/digest，固定返回五项 suppressed effects 且不执行 parser 之后的任何业务副作用。该入口只覆盖上述六项，不代表后续 RBAC、bundle、decision、head 或授权约束已实现。
 
 `foundation_contract.manifest` 提供纯函数：
 
@@ -103,7 +113,7 @@ OpenAPI 继续包含既有最小路径：Manifest 提交、Manifest revision 读
 
 固定 digest domain 由 generated catalog 提供，调用方不能替换：Manifest、ManifestSet、EffectiveActionDescriptor、ApprovalOperation、ApprovalRequest operation/payload、EventSchema，S03 的 PrincipalContext、ExecutionContext、ActorContext、ActorAssertion、ExternalSubject、FieldProjection、DelegationGrant/Chain，以及 S04 的 ContextEnvelope、AuthorizationScope、ResourceFacts、RequestBinding、SemanticHeaders、HTTPBody 与 AsyncContextRecord 分别使用 Wire 第 1.3 章/第 5 章既定 domain。除 HTTPBody 对 raw bytes 使用 `SHA-256(UTF-8(domain) || 0x00 || raw_body)` 外，JCS 对象统一为 `SHA-256(UTF-8(domain) || 0x00 || JCS(value))`。
 
-兼容元数据仍为 Contract `1.0`、`min_reader_minor=0`，feature 集保持 `approval-grant-v1` 与 `resource-instance-digest-v1`。S05 catalog/schema/vector 与 generator 局部版本推进到 `0.5.0`；历史运行向量、RegistrationFacts 四态和 S02–S04 行为保持不变。
+兼容元数据仍为 Contract `1.0`、`min_reader_minor=0`，feature 集为 `approval-grant-v1`、`resource-attributes-v1` 与 `resource-instance-digest-v1`；generated `catalog.features` 是 feature 名称的唯一权威，SDK 不得维护私有 feature allowlist。S05-02 把 catalog/schema/vector 与 generator 局部版本从 `0.5.0` 推进到 `0.6.0`（vector 文件嵌入 catalog digest，内容实际变化）；历史运行向量语义、RegistrationFacts 四态和 S02–S04 行为保持不变。
 
 ## 向量与回归
 
@@ -151,7 +161,7 @@ OpenAPI 继续包含既有最小路径：Manifest 提交、Manifest revision 读
 - `registration_revision` 的首次分配值、并发与恢复分配规则仍是 UNCOVERED；示例中的显式 revision 只证明语法与摘要，不选择首值。
 - ContextEnvelope 与 AsyncContextRecord 的生产 TrustBundle bootstrap/key 当前状态、真实 workload issuer 解析与持久恢复仍为 UNCOVERED；本片使用注入 test-only trust view 完成真实 Ed25519 验签。
 - 完整 `ApprovalOperation`、ApprovalCase/Grant/Permit、Policy/Trust/Fence 仍是后续领域；本片只提供申请操作所需的 operation/payload 派生入口。
-- 完整 PolicyExpr、DataScope 与 S05 后续字段策略不属于本片；DelegationGrant 当前只接受 `null` PolicyExpr/DataScope，并实现可表达的 field projection 缩窄。
+- S05-02 只覆盖六项有界 AST/DataScope 操作。其余 12 个 Policy operation、Policy service、持久 State、决策/PEP、授权约束与业务 SQL/query executor 不属于本片。
 - `SERVER_SESSION` 作为独立 principal 形态、真实 Trust/Fence、HTTP/MCP/WebSocket 服务、Event/Audit/Usage 全量对象和真实组件不属于本片。
 - ReplayStore/NonceStore 仅为进程内测试 adapter；跨实例/重启持久化、原子数据库边界、灾备水位与恢复证明仍为 UNCOVERED。
 - 真实 Foundation/IdP/Postgres/Collector、真实副作用、完整 L2/L3、生产门禁与 Core/SDK GA 均未覆盖；测试 schema/vector 不能当作生产实现或互操作证据。

@@ -1,13 +1,13 @@
-# Foundation Python SDK（Contract 1.0 S05-01 机器契约）
+# Foundation Python SDK（Contract 1.0 S05-02 Policy runtime slice）
 
 本包提供 Python 3.12 的生成类型、JCS/摘要、Manifest/Resource/Action/URN、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation，以及 ContextEnvelope、AuthorizationScope、ActionInvocation、RequestBinding、Replay/Nonce 与 AsyncContextRecord 语义。当前不是完整 SDK GA，不包含真实 IdP/Fence/Core、生产 TrustBundle、持久 replay 或本地 PEP。
 
 当前 catalog 包含 67 份 JSON Schema、78 个 artifacts、395 条运行向量（98 accepted / 297 rejected），并另有 92 条 inventory-only Policy vectors（32 accepted / 60 rejected）。
 
-- Catalog digest：`sha256:7d11e8fdefab2da06cf0759372387a06754b4d525176285b914a4df80b4c4ee2`
-- Catalog file SHA-256：`507134b3b732a7be1bff80adf9ea9baa9d5019fe630ed2e218d9c448721f7d5a`
-- Identity vector SHA-256：`3773559c6b5264939aafc603fea1bca31e7fc220df4945ea495cd49c5e0ae8c8`
-- Context vector SHA-256：`3ad92ba4074e55479f62a4c3b21ecd2f7663ee02e989faddd96b3623886582dd`
+- Catalog digest：`sha256:607e780cfc9771128d49034d2e01a00d09c9d34d91ffa1b31157ad993d08d329`
+- Catalog file SHA-256：`f9df37e6011fce08125f8e17a0aac0fb52144817fea9d45e974bfa86f60ee9c9`
+- Identity vector file SHA-256（`contract/generated/vectors/identity-context.json`）：`01e5f8d9b8ce8cda6d09737892917da22a31d25f7659efde6855a727350eaca5`
+- Context vector file SHA-256（`contract/generated/vectors/context-envelope.json`）：`a393a28a477883ebd41f3c2140c422294b16094b406f2f0b1532ed6a09d91d95`
 
 ## 安装与生成
 
@@ -21,9 +21,23 @@ uv run --project sdks/python --frozen foundation-sdk-generate \
   --catalog contract/generated/catalog.json --check
 ```
 
-线类型只能从上述 catalog 及其 digest 绑定的 67 份 JSON Schema 生成。S05-01 生成 `PolicyOperationRequest`、`PolicyOperationResult` 的 18 个闭合分支，以及 `POLICY_OPERATIONS`、阶段 allowlist 和 removed-without-alias inventory。当前没有 `execute_policy_operation` 或其他 Policy callable export；92 条 Policy vectors 只作 inventory，不进入 `run_vector`。生成器仍以未知结构直接失败的方式处理 schema，不用 `Any` 掩盖。
+线类型只能从上述 catalog 及其 digest 绑定的 67 份 JSON Schema 生成。S05-02 新增唯一公共入口 `foundation_sdk.execute_policy_operation(raw_bytes)`，从 catalog 的 `policy_operation_registry.stage_allowlists["S05-02"]` 精确派生六项：`data_scope_compile`、`data_scope_digest`、`data_scope_validate`、`hook_expression_validate`、`policy_expr_validate`、`policy_scope_validate`。operation 同名函数保持模块私有，不从 package root 导出；12 个未来 operation 与旧 alias 一律无 route、stub、wrapper 或 fallback。92 条 Policy vectors 仍只作 inventory，S05-02 的 85 条 runnable cases（26 accepted / 59 rejected）由 conformance runner 单独执行。generated `catalog.features` 是 feature 名称的唯一权威（当前为 `approval-grant-v1`、`resource-attributes-v1`、`resource-instance-digest-v1`）；`required_features`/`available_features` 的每项都必须属于该集合，SDK 不维护私有 feature allowlist，未知 feature 在任何 source/type-map/digest 关系工作之前返回 `invalid_request`。
 
-`foundation_sdk.contract.parse_json` 与 Contract owner 使用同一 raw JSON 前置边界：重复键、非法 UTF-8/Unicode、NaN/Infinity 和绝对值超过 RFC 8785 safe integer `9007199254740991` 的整数直接返回 `invalid_request`，不等待后续 schema 或 canonicalization。
+`foundation_sdk.contract.parse_json` 与 Contract owner 使用同一 raw JSON 前置边界：重复键、非法 UTF-8/Unicode、NaN/Infinity 和绝对值超过 RFC 8785 safe integer `9007199254740991` 的整数 token 直接返回 `invalid_request`，不等待后续 schema 或 canonicalization；通用 JCS 解析器保持历史向量行为。Policy dispatcher 在此之上按解析后的 IEEE-754 double 判定：非有限或绝对值超过 `9007199254740991` 的任何数字（含小数与指数拼写）以及 leading UTF-8 BOM 都在 schema 前返回 `invalid_request`。
+
+## Policy AST 与 DataScope
+
+`execute_policy_operation(raw_bytes)` 只接收原始 UTF-8 bytes，返回 generated `PolicyOperationResult` 闭结果。成功返回 schema 规定的 JCS `canonical_hex` 和 digest；`data_scope_validate` 必须携带始终存在的 `resource_attribute_type_map`，其 key 集精确等于表达式引用的 `RESOURCE_ATTRIBUTE.name`，无资源属性时为空对象。接受结果 `suppressed_effects=[]`；拒绝结果 canonical/digest/proof/decision 全空、`matched_rule_ids=[]`、固定五项 suppressed effects，实际 `side_effects=[]`。当 raw 拒绝路径无法可靠确定 operation identity（非法 UTF-8、leading BOM、首个顶层 `operation` 非 string、畸形值无法跳过），或 identity 不在 operation inventory 时，结果为 generated `unknown` 哨兵：`operation="unknown"`、仅 `invalid_request`、其余字段全空、五项 suppressed effects；它不 route、不执行任何语义，每个 public 结果都直接满足 generated `PolicyOperationResult`。
+
+PolicyExpr 接受闭合算子/来源/类型组合，限制 256 nodes、depth 16、fanout 64、64 个属性引用、65,536 canonical bytes、4,096 instructions 和 10 ms local deadline；DataScope 限制 128/8/32/32/32,768/2,048 instructions/10 ms。每条 operator 计入 2 加参数数，每个 ATTR/标量 LITERAL 计入 1，STRING_SET 另计其元素数；局部 deadline 覆盖 normalization、类型推断和结构遍历，compile 还覆盖映射关系与 plan 派生。`AND`/`OR` 必须由调用方按元素 JCS bytes 排序且唯一；`STRING_SET` 自动规范排序，重复或非字符串仍拒绝。全局 1,048,576 bytes、8,192 nodes、16,384 work units 和 50 ms aggregate deadline 使用 public wrapper 的真实 monotonic clock，覆盖 parse、schema、语义和成功返回前最终检查。
+
+`policy_expr_validate` 与 `hook_expression_validate` 没有 type map；其中 `RESOURCE_ATTRIBUTE.name` 作为受限未绑定操作数，按算子的 generated signature table 逐槽位枚举兼容签名，仅当恰好一个签名兼容时接受（`IN(unbound,unbound)` 接受，`CONTAINS(unbound,STRING)` 与 `EQ(unbound,unbound)` 因二义拒绝）。普通类型 mismatch 仍拒绝。
+
+可执行示例只通过 package root dispatcher 展示六项 accepted 操作，并逐个断言 missing、unused 和 expression/type mismatch 三种 `resource_attribute_type_map` 负例，以及 future-operation 拒绝：
+
+```bash
+uv run --project sdks/python --frozen python sdks/python/examples/policy.py
+```
 
 ## Manifest、Resource、Action 与 URN
 
@@ -228,4 +242,4 @@ uv run --project sdks/python --frozen python sdks/python/examples/context-envelo
 uv run --project sdks/python --frozen pytest sdks/python/tests
 ```
 
-真实 IdP/Keycloak、Manifest 接受/激活服务、RegistrationFacts 服务、Fence/Core、生产信任材料、注册 revision 分配、PEP、完整 Policy/DataScope、Trust、Fence、Approval/Permit、HTTP/MCP/WebSocket 生产服务与真实传输、持久 Replay/Nonce、Async worker 调度、真实 Event/Audit/Usage、L2/L3 互操作和生产准入仍为 UNCOVERED。S04 只证明当前 Context Envelope/Scope/RequestBinding/Replay/Async 契约、Python 行为、制品与 L0 向量。
+真实 IdP/Keycloak、Manifest 接受/激活服务、RegistrationFacts 服务、Fence/Core、生产信任材料、注册 revision 分配、PEP、其余 12 个 Policy operation、真实 Policy service/store、业务 SQL/query executor、Trust、Fence、Approval/Permit、HTTP/MCP/WebSocket 生产服务与真实传输、持久 Replay/Nonce、Async worker 调度、真实 Event/Audit/Usage、L2/L3 互操作和生产准入仍为 UNCOVERED。S05-02 只证明六项有界 AST/DataScope public operation 在三端契约与 runnable case 上一致。

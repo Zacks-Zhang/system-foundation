@@ -175,7 +175,7 @@ SOURCE_ROUTES: dict[str, dict[str, Any]] = {
     },
 }
 UNCOVERED = [
-    "PolicyExpr/DataScope 全量与 S05 后续语义",
+    "S05-02 之外的 12 个 Policy operation、真实 Policy service/store 与业务 SQL/query executor",
     "TrustBundle、Fence、Approval 与 HTTP 实装",
     "真实 IdP、当前身份/撤销持久化和生产密钥管理",
     "extensions/evidence_extensions 的外部 namespace 注册权威校验",
@@ -1770,6 +1770,10 @@ def main() -> int:
             check_identity_context_semantics(vectors)
         if artifact["source_id"] == CONTEXT_ENVELOPE_SOURCE_ID:
             check_context_envelope_semantics(vectors, catalog)
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
+    from policy.oracle.runner import run_s05_02
+    policy_s05_02 = run_s05_02(repository=REPOSITORY)
     artifacts = prepare_artifacts(REPOSITORY)
     python_env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=str(REPOSITORY / "sdks/python/src"))
     comparisons: list[dict[str, Any]] = []
@@ -1912,6 +1916,11 @@ def main() -> int:
                 HERE / "problem_probe.py",
                 HERE / "problem_probe.mjs",
                 HERE / "run-l0.sh",
+                HERE / "policy/oracle/runner.py",
+                HERE / "policy/oracle/case.schema.json",
+                REPOSITORY / "contract/src/foundation_contract/policy.py",
+                REPOSITORY / "sdks/python/src/foundation_sdk/policy.py",
+                REPOSITORY / "sdks/typescript/src/policy.ts",
                 REPOSITORY / "sdks/python/examples/manifest.py",
                 REPOSITORY / "sdks/typescript/examples/manifest.mjs",
                 REPOSITORY / "sdks/python/examples/identity-context.py",
@@ -2073,6 +2082,13 @@ def main() -> int:
         "identity_context": {"vectors": len(identity_vectors), "accepted": identity_accepted, "rejected": len(identity_vectors) - identity_accepted},
         "context_envelope": {"vectors": len(context_vectors), "accepted": context_accepted, "rejected": len(context_vectors) - context_accepted},
         "problem": {"positives": problem["positive_count"], "negatives": problem["negative_invalid_request_count"]},
+        "policy_s05_02": {
+            "implemented_operation_count": policy_s05_02["implemented_operation_count"],
+            "runnable_operation_count": len(policy_s05_02["runnable_operations"]),
+            "case_count": policy_s05_02["stage_owned_case_count"],
+            "future_operation_count": policy_s05_02["future_operation_count"],
+            "side_effect_count": policy_s05_02["effects"]["side_effect_count"],
+        },
         "report": str(args.output),
         "sha256": sha256(args.output),
     }, ensure_ascii=False))

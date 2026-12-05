@@ -17,7 +17,7 @@ from openapi_spec_validator import validate as validate_openapi
 from .errors import ContractError
 from .jsonio import canonicalize, parse_json
 
-GENERATOR_VERSION = "0.5.0"
+GENERATOR_VERSION = "0.6.0"
 CONTRACT_VERSION = "1.0"
 BEGIN_MARKER = "<!-- BEGIN GENERATED: foundation-contract -->"
 END_MARKER = "<!-- END GENERATED: foundation-contract -->"
@@ -28,6 +28,8 @@ FORBIDDEN_SIDE_EFFECTS = [
     "success_audit",
     "external_send",
 ]
+UNKNOWN_OPERATION = "unknown"
+UNKNOWN_RESULT_DEF = "UnknownResult"
 PROBLEM_STATUSES = {
     "invalid_request": 400,
     "invalid_urn": 400,
@@ -1660,8 +1662,30 @@ def _materialize_policy_operation_schemas(
         )
         accepted_schema = {"type": "object", "additionalProperties": False, "required": sorted(accepted), "properties": accepted}
         rejected_schema = {"type": "object", "additionalProperties": False, "required": sorted(rejected), "properties": rejected}
+        if operation_id == UNKNOWN_OPERATION:
+            _fail(f"policy operation must not use the result sentinel name: {UNKNOWN_OPERATION}")
         result_defs[result_name] = {"oneOf": [accepted_schema, rejected_schema]}
         result_branches.append({"$ref": f"#/$defs/{result_name}"})
+    unknown_properties = {
+        "operation": {"type": "string", "const": UNKNOWN_OPERATION},
+        "accepted": {"type": "boolean", "const": False},
+        "error_code": {"type": "string", "const": "invalid_request"},
+        "canonical_hex": {"type": "null"},
+        "digest": {"type": "null"},
+        "value": {"type": "null"},
+        "proof_kind": {"type": "null"},
+        "provenance_proof": {"type": "null"},
+        "decision": {"type": "null"},
+        "matched_rule_ids": {"type": "array", "items": {"type": "string"}, "maxItems": 0},
+        "suppressed_effects": {**side_effects, "minItems": len(FORBIDDEN_SIDE_EFFECTS)},
+    }
+    result_defs[UNKNOWN_RESULT_DEF] = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": sorted(unknown_properties),
+        "properties": unknown_properties,
+    }
+    result_branches.append({"$ref": f"#/$defs/{UNKNOWN_RESULT_DEF}"})
     request_root.clear()
     request_root.update(
         {

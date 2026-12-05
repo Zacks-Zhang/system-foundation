@@ -83,6 +83,7 @@ from .contract import (
     parse_json,
     validate_descriptor,
 )
+from .policy import execute_policy_operation
 from .workload_jws import (
     WorkloadRegistrationTrustView,
     WorkloadRegistrationVerification,
@@ -334,6 +335,7 @@ __all__ = [
     "effective_action_digest",
     "event_schema_digest",
     "execution_context_digest",
+    "execute_policy_operation",
     "external_subject_digest",
     "field_projection_digest",
     "http_body_digest",

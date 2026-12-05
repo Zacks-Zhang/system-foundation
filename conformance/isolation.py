@@ -112,6 +112,7 @@ PYTHON_EXPORTS = {
     "descriptor_digest",
     "effective_action_digest",
     "event_schema_digest",
+    "execute_policy_operation",
     "execution_context_digest",
     "external_subject_digest",
     "field_projection_digest",
@@ -200,6 +201,7 @@ NODE_EXPORTS = {
     "descriptorDigest",
     "effectiveActionDigest",
     "eventSchemaDigest",
+    "executePolicyOperation",
     "executionContextDigest",
     "executionContextMaterial",
     "externalSubjectDigest",
@@ -314,29 +316,45 @@ UNCOVERED = [
 ]
 
 
-def _entries(path: Path) -> dict[str, bytes]:
-    result = {}
+class ArchiveEntries(dict[str, bytes]):
+    def __init__(self) -> None:
+        super().__init__()
+        self.duplicates: list[str] = []
+
+
+def _entries(path: Path) -> ArchiveEntries:
+    result = ArchiveEntries()
     if path.suffix == ".whl":
         with zipfile.ZipFile(path) as archive:
             for info in archive.infolist():
                 if info.is_dir():
                     continue
                 name = info.filename
-                if name.startswith("/") or ".." in PurePosixPath(name).parts or name in result:
-                    raise RuntimeError(f"unsafe or duplicate wheel entry: {name}")
-                result[name] = archive.read(info)
+                if name.startswith("/") or ".." in PurePosixPath(name).parts:
+                    raise RuntimeError(f"unsafe wheel entry: {name}")
+                content = archive.read(info)
+                if name in result:
+                    result[name] += b"\n" + content
+                    result.duplicates.append(name)
+                else:
+                    result[name] = content
     else:
         with tarfile.open(path, "r:gz") as archive:
             for member in archive.getmembers():
                 if member.isdir():
                     continue
                 name = member.name
-                if not member.isfile() or name.startswith("/") or ".." in PurePosixPath(name).parts or name in result:
-                    raise RuntimeError(f"unsafe, non-regular or duplicate tar entry: {name}")
+                if not member.isfile() or name.startswith("/") or ".." in PurePosixPath(name).parts:
+                    raise RuntimeError(f"unsafe or non-regular tar entry: {name}")
                 extracted = archive.extractfile(member)
                 if extracted is None:
                     raise RuntimeError(f"cannot read tar entry: {name}")
-                result[name] = extracted.read()
+                content = extracted.read()
+                if name in result:
+                    result[name] += b"\n" + content
+                    result.duplicates.append(name)
+                else:
+                    result[name] = content
     return result
 
 
@@ -496,15 +514,19 @@ def inspect_sources(repository: Path = REPOSITORY) -> dict[str, Any]:
         "sdks/python/src/foundation_sdk/_generated/schemas/async-context-record.json",
         "sdks/python/src/foundation_sdk/_generated/schemas/authorization-scope.json",
         "sdks/python/src/foundation_sdk/_generated/schemas/context-envelope.json",
+        "sdks/python/src/foundation_sdk/_generated/schemas/policy-operation-request.json",
+        "sdks/python/src/foundation_sdk/_generated/schemas/policy-operation-result.json",
         "sdks/python/src/foundation_sdk/_generated/schemas/request-binding.json",
         "sdks/python/src/foundation_sdk/manifest.py",
         "sdks/python/src/foundation_sdk/identity_context.py",
+        "sdks/python/src/foundation_sdk/policy.py",
         "sdks/python/src/foundation_sdk/workload_jws.py",
         "sdks/typescript/src/identity-context.ts",
         "sdks/typescript/src/context-envelope.ts",
         "sdks/typescript/src/_generated/index.ts",
         "sdks/typescript/src/jws.ts",
         "sdks/typescript/src/manifest.ts",
+        "sdks/typescript/src/policy.ts",
     }
     findings = [
         _finding("production_sources", "missing_production_source", name, "required production source is absent")
@@ -559,6 +581,8 @@ def inspect_artifacts(paths: dict[str, object]) -> dict[str, Any]:
     inventory = {}
     key_markers = _golden_key_markers()
     for name, entries in archives.items():
+        for duplicate in entries.duplicates:
+            findings.append(_finding(name, "archive_duplicate_entry", duplicate, "duplicate archive path"))
         findings.extend(_scan_content(name, entries, key_markers))
         findings.extend(_signature_verification_findings(name, entries))
         inventory[name] = {"entries": sorted(entries)}
@@ -609,6 +633,28 @@ def inspect_artifacts(paths: dict[str, object]) -> dict[str, Any]:
             declarations = [name for name in entries if name.endswith("/dist/manifest.d.ts")]
             if len(declarations) != 1:
                 findings.append(_finding(artifact, "missing_manifest_artifact", "archive", f"expected one Manifest declaration file, got {declarations}"))
+        policy_names = [
+            name for name in entries
+            if name.endswith("foundation_sdk/policy.py")
+            or name.endswith("/dist/policy.js")
+        ]
+        if len(policy_names) != 1:
+            findings.append(_finding(artifact, "missing_policy_artifact", "archive", f"expected one policy runtime module, got {policy_names}"))
+        if artifact == "typescript_tarball":
+            policy_declarations = [name for name in entries if name.endswith("/dist/policy.d.ts")]
+            if len(policy_declarations) != 1:
+                findings.append(_finding(artifact, "missing_policy_artifact", "archive", f"expected one policy declaration file, got {policy_declarations}"))
+            generated_indexes = [
+                content for name, content in entries.items()
+                if name.endswith("/dist/_generated/index.js")
+            ]
+            if len(generated_indexes) != 1 or b"policy-operation-request-v1" not in generated_indexes[0] or b"policy-operation-result-v1" not in generated_indexes[0]:
+                findings.append(_finding(artifact, "missing_policy_schema", "dist/_generated/index.js", "policy request/result schemas are absent"))
+        else:
+            for schema_name in ("policy-operation-request.json", "policy-operation-result.json"):
+                matches = [name for name in entries if name.endswith(f"_generated/schemas/{schema_name}")]
+                if len(matches) != 1:
+                    findings.append(_finding(artifact, "missing_policy_schema", "archive", f"expected one {schema_name}, got {matches}"))
         context_names = [
             name for name in entries
             if name.endswith("foundation_sdk/context_envelope.py")

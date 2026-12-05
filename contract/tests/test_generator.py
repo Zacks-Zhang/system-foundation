@@ -13,6 +13,8 @@ from referencing.jsonschema import DRAFT202012
 
 from foundation_contract.errors import ContractError
 from foundation_contract.generator import (
+    FORBIDDEN_SIDE_EFFECTS,
+    GENERATOR_VERSION,
     decimal_lexical_pattern,
     generate,
     parse_specification,
@@ -316,6 +318,7 @@ def test_registration_facts_machine_slice_preserves_contract_compatibility() -> 
     assert specification.catalog["reader_minor"] == 0
     assert specification.catalog["features"] == [
         "approval-grant-v1",
+        "resource-attributes-v1",
         "resource-instance-digest-v1",
     ]
     assert specification.catalog["registration_facts_digest_domain"] == "omni.foundation.registration-facts.v1"
@@ -328,6 +331,95 @@ def test_registration_facts_machine_slice_preserves_contract_compatibility() -> 
     assert manifest["additionalProperties"] is False
     assert workload["additionalProperties"] is False
     assert "microfrontends" not in schema["properties"]
+
+
+def test_unknown_result_sentinel_is_a_result_side_variant_only() -> None:
+    catalog = json.loads((GENERATED / "catalog.json").read_bytes())
+    request = json.loads((GENERATED / "json-schema/policy-operation-request.json").read_bytes())
+    result = json.loads((GENERATED / "json-schema/policy-operation-result.json").read_bytes())
+
+    assert result["oneOf"][-1] == {"$ref": "#/$defs/UnknownResult"}
+    assert len(result["oneOf"]) == 19
+    unknown = result["$defs"]["UnknownResult"]
+    assert unknown["type"] == "object"
+    assert unknown["additionalProperties"] is False
+    assert set(unknown["required"]) == {
+        "operation",
+        "accepted",
+        "error_code",
+        "canonical_hex",
+        "digest",
+        "value",
+        "proof_kind",
+        "provenance_proof",
+        "decision",
+        "matched_rule_ids",
+        "suppressed_effects",
+    }
+    properties = unknown["properties"]
+    assert properties["operation"] == {"type": "string", "const": "unknown"}
+    assert properties["accepted"] == {"type": "boolean", "const": False}
+    assert properties["error_code"] == {"type": "string", "const": "invalid_request"}
+    for field in ("canonical_hex", "digest", "value", "proof_kind", "provenance_proof", "decision"):
+        assert properties[field] == {"type": "null"}
+    assert properties["matched_rule_ids"] == {"type": "array", "items": {"type": "string"}, "maxItems": 0}
+    assert properties["suppressed_effects"] == {
+        "type": "array",
+        "items": {"type": "string", "enum": FORBIDDEN_SIDE_EFFECTS},
+        "minItems": len(FORBIDDEN_SIDE_EFFECTS),
+        "maxItems": len(FORBIDDEN_SIDE_EFFECTS),
+        "uniqueItems": True,
+        "x-unordered": True,
+    }
+
+    inventory = [item["operation"] for item in catalog["policy_operation_inventory"]]
+    assert len(inventory) == 18
+    assert "unknown" not in inventory
+    assert "unknown" not in json.dumps(catalog["policy_operation_registry"])
+    assert "unknown" not in json.dumps(request)
+
+    validator = Draft202012Validator(result)
+    sentinel = {
+        "operation": "unknown",
+        "accepted": False,
+        "error_code": "invalid_request",
+        "canonical_hex": None,
+        "digest": None,
+        "value": None,
+        "proof_kind": None,
+        "provenance_proof": None,
+        "decision": None,
+        "matched_rule_ids": [],
+        "suppressed_effects": list(FORBIDDEN_SIDE_EFFECTS),
+    }
+    validator.validate(sentinel)
+    for mutation in (
+        {"accepted": True},
+        {"error_code": "internal"},
+        {"canonical_hex": "00"},
+        {"matched_rule_ids": ["rule"]},
+        {"suppressed_effects": FORBIDDEN_SIDE_EFFECTS[:4]},
+        {"suppressed_effects": FORBIDDEN_SIDE_EFFECTS + ["business_write"]},
+        {"decision": "DENY"},
+        {"value": "leak"},
+    ):
+        with pytest.raises(ValidationError):
+            validator.validate({**sentinel, **mutation})
+
+    assert GENERATOR_VERSION == "0.6.0"
+    assert catalog["generator_version"] == GENERATOR_VERSION
+    assert catalog["catalog_version"] == "0.6.0"
+    assert catalog["schema_version"] == "0.6.0"
+    assert catalog["vector_version"] == "0.6.0"
+    assert catalog["contract_version"] == "1.0"
+    assert catalog["reader_minor"] == 0
+    vector_digests = set()
+    for path in sorted((GENERATED / "vectors").glob("*.json")):
+        document = json.loads(path.read_bytes())
+        assert document["vector_version"] == "0.6.0", path
+        assert document["contract_version"] == "1.0", path
+        vector_digests.add(document["catalog_digest"])
+    assert len(vector_digests) == 1
 
 
 def test_identity_schema_and_vector_slice_is_closed_and_complete() -> None:

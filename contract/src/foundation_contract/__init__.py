@@ -2,6 +2,7 @@
 
 from .errors import ContractError
 from .jsonio import canonicalize, canonicalize_json, parse_json
+from .policy import execute_policy_operation
 from .semantics import (
     CompatibilityResult,
     check_compatibility,
@@ -25,6 +26,7 @@ __all__ = [
     "check_compatibility",
     "descriptor_digest",
     "domain_separated_digest",
+    "execute_policy_operation",
     "parse_json",
     "problem_details",
     "validate_descriptor",
