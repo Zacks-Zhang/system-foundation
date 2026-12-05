@@ -1139,10 +1139,14 @@ def test_s05_03_source_permissions_duplicates_precede_cross_scope() -> None:
 
 def test_s05_03_compile_rejects_duplicate_action_before_descriptor_digest() -> None:
     base = _s05_request("policy_rbac_compile")
-    tampered = copy.deepcopy(base["effective_actions"][0])
+    first = base["effective_actions"][0]
+    # A different action with a bad descriptor digest, listed before the
+    # repeated first action: the whole-list duplicate scan must decide first.
+    tampered = copy.deepcopy(first)
+    tampered["action"] = "urn:omni:action:acme.report:export"
     tampered["action_descriptor_digest"] = "sha256:" + "1" * 64
     duplicated = copy.deepcopy(base)
-    duplicated["effective_actions"].append(tampered)
+    duplicated["effective_actions"] = [first, tampered, copy.deepcopy(first)]
     policy_module._validate_schema(parse_json(_raw(duplicated)), "PolicyOperationRequest")
     assert foundation_sdk.execute_policy_operation(_raw(duplicated)) == _rejected_result(
         "policy_rbac_compile"
@@ -1150,6 +1154,11 @@ def test_s05_03_compile_rejects_duplicate_action_before_descriptor_digest() -> N
     single = copy.deepcopy(base)
     single["effective_actions"] = [tampered]
     assert foundation_sdk.execute_policy_operation(_raw(single)) == _rejected_result(
+        "policy_rbac_compile", "integrity_error"
+    )
+    without_duplicate = copy.deepcopy(base)
+    without_duplicate["effective_actions"] = [first, tampered]
+    assert foundation_sdk.execute_policy_operation(_raw(without_duplicate)) == _rejected_result(
         "policy_rbac_compile", "integrity_error"
     )
 

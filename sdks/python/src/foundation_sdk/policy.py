@@ -1144,14 +1144,11 @@ def _policy_rbac_compile(
         [item["scope"] for item in role_bindings], scope, "role_binding.scope"
     )
     type_map = _normalize_type_map(request["resource_attribute_type_map"])
+    # Action uniqueness is structural (invalid_request) and is decided over the
+    # whole list before any descriptor digest is recomputed (integrity_error).
+    _reject_duplicates(request["effective_actions"], "action", "effective action")
     normalized_actions: list[dict[str, Any]] = []
-    seen_actions: set[str] = set()
     for descriptor in request["effective_actions"]:
-        # Action uniqueness is structural (invalid_request) and precedes the
-        # descriptor digest recomputation (integrity_error).
-        if descriptor["action"] in seen_actions:
-            raise _invalid("effective_actions contains a duplicate action")
-        seen_actions.add(descriptor["action"])
         normalized_actions.append(_normalize_effective_action(descriptor))
     normalized_definitions = [
         _normalize_role_definition(role_definition, type_map, clock=clock)

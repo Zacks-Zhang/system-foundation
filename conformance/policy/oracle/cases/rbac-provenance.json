@@ -2087,6 +2087,41 @@
       ]
     },
     {
+      "case_id": "case.compile.reject.duplicate-action-after-bad-digest",
+      "stage": "S05-03",
+      "operation": "policy_rbac_compile",
+      "case_kind": "raw_bytes",
+      "fixture_id": "case.compile.reject.duplicate-action-after-bad-digest.public",
+      "fixture_path": "fixture-index.json",
+      "input_sha256": "sha256:8b06ea808f86582f5f5f5b2dcb91975fb480cbda34e8d06a9b00d78ae49b21fc",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request",
+        "canonical_subject": null,
+        "canonical_sha256": null,
+        "digest_subject": null,
+        "digest": null,
+        "proof_kind": null,
+        "provenance_proof": null,
+        "decision": null,
+        "matched_rule_ids": [],
+        "suppressed_effects": [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send"
+        ],
+        "side_effects": []
+      },
+      "properties": [
+        "error_priority",
+        "whole_set_duplicate_action_before_digest",
+        "invalid_request",
+        "zero_side_effects"
+      ]
+    },
+    {
       "case_id": "case.compile.reject.duplicate-action",
       "stage": "S05-03",
       "operation": "policy_rbac_compile",

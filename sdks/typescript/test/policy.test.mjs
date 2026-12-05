@@ -963,7 +963,10 @@ function compileRequestRbac(overrides = {}) {
   };
 }
 
-test("S05-03 accepted results match the generated golden digests byte for byte", () => {
+test("S05-03 accepted results match the generated golden digests byte for byte", (context) => {
+  // Hold the monotonic clock still: this test asserts semantics only. The local 10 ms and
+  // aggregate 50 ms deadlines are covered by the injected-clock tests below.
+  context.mock.method(performance, "now", () => 0);
   const accepted = [
     ["policy.source.accept.role-binding", "6cee25eca7369128819fac69f106b0a25f658492102d2279dd2262fbbd89fdaf", "sha256:b7100de4a4a41810380534ed4e6d88af7ac5045356f4dfe7a1f1def6cbf5e74d"],
     ["policy.composition.accept", "5f988cf23ea66a765c65026257db6cf2f12de8d3c6c5fe3cdcf3d388c74679d6", "sha256:4201a0e63adec2286a9e8b1e2d9dee307c0d8ae8bf75a289b6ac5615990be937"],
@@ -1037,7 +1040,10 @@ test("S05-03 accepted results match the generated golden digests byte for byte",
   assert.deepEqual(empty.rules, []);
 });
 
-test("S05-03 generated rejection vectors keep their operation identity and closed result shape", () => {
+test("S05-03 generated rejection vectors keep their operation identity and closed result shape", (context) => {
+  // Hold the monotonic clock still: this test asserts semantics only. The local 10 ms and
+  // aggregate 50 ms deadlines are covered by the injected-clock tests below.
+  context.mock.method(performance, "now", () => 0);
   const table = [
     ["policy.rbac-inputs.reject-cross-scope", "integrity_error"],
     ["policy.rbac.compile.reject-missing-revision", "invalid_request"],
@@ -1059,7 +1065,10 @@ test("S05-03 generated rejection vectors keep their operation identity and close
   }
 });
 
-test("policy_source_digest enforces scope keys, the union shape and cross-scope integrity", () => {
+test("policy_source_digest enforces scope keys, the union shape and cross-scope integrity", (context) => {
+  // Hold the monotonic clock still: this test asserts semantics only. The local 10 ms and
+  // aggregate 50 ms deadlines are covered by the injected-clock tests below.
+  context.mock.method(performance, "now", () => 0);
   const inconsistent = sourceRequest({ scope: { scope_type: "TENANT", tenant_id: "acme", caller_id: null, scope_key: "tenant:other" } });
   assertRejected(execute(inconsistent), "policy_source_digest", "invalid_request");
   const roleBindingWithDirect = sourceRequest({ direct_rule: directRule() });
@@ -1091,7 +1100,10 @@ test("policy_source_digest enforces scope keys, the union shape and cross-scope 
   );
 });
 
-test("policy_source_digest checks membership, revision and DIRECT provenance relations", () => {
+test("policy_source_digest checks membership, revision and DIRECT provenance relations", (context) => {
+  // Hold the monotonic clock still: this test asserts semantics only. The local 10 ms and
+  // aggregate 50 ms deadlines are covered by the injected-clock tests below.
+  context.mock.method(performance, "now", () => 0);
   // F-10: duplicate or conflicting permission identities inside role_definition.permissions
   // are rejected after the union shape and before cross-scope integrity.
   assertRejected(
@@ -1203,7 +1215,10 @@ test("policy_source_digest checks membership, revision and DIRECT provenance rel
   assertRejected(execute(directSourceRequest({ direct_rule: directRule({ source_revision: "2" }) })), "policy_source_digest", "integrity_error");
 });
 
-test("policy_composition_digest orders dependencies and binds them to the target scope", () => {
+test("policy_composition_digest orders dependencies and binds them to the target scope", (context) => {
+  // Hold the monotonic clock still: this test asserts semantics only. The local 10 ms and
+  // aggregate 50 ms deadlines are covered by the injected-clock tests below.
+  context.mock.method(performance, "now", () => 0);
   const request = compositionRequest();
   assert.equal(validateRequest(request), true);
   const accepted = execute(request);
@@ -1256,7 +1271,10 @@ test("policy_composition_digest orders dependencies and binds them to the target
   assertRejected(execute(compositionRequest({ rbac_compiler_revision: "01" })), "policy_composition_digest", "invalid_request");
 });
 
-test("policy_rbac_inputs_digest sorts inputs by scope and keeps inactive history without relation checks", () => {
+test("policy_rbac_inputs_digest sorts inputs by scope and keeps inactive history without relation checks", (context) => {
+  // Hold the monotonic clock still: this test asserts semantics only. The local 10 ms and
+  // aggregate 50 ms deadlines are covered by the injected-clock tests below.
+  context.mock.method(performance, "now", () => 0);
   const ordered = execute(inputsRequest());
   assert.equal(ordered.accepted, true);
   const reordered = inputsRequest();
@@ -1312,7 +1330,10 @@ test("policy_rbac_inputs_digest sorts inputs by scope and keeps inactive history
   assert.deepEqual(rolesPreimage[0].role_definitions.map((role) => role.role_id), ["reader", "aaa"]);
 });
 
-test("policy_rbac_compile rejects relation drift before filtering and filters time windows afterwards", () => {
+test("policy_rbac_compile rejects relation drift before filtering and filters time windows afterwards", (context) => {
+  // Hold the monotonic clock still: this test asserts semantics only. The local 10 ms and
+  // aggregate 50 ms deadlines are covered by the injected-clock tests below.
+  context.mock.method(performance, "now", () => 0);
   const base = compileRequestRbac();
   assert.equal(execute(base).accepted, true);
   assertRejected(
@@ -1365,7 +1386,10 @@ test("policy_rbac_compile rejects relation drift before filtering and filters ti
   assert.equal(twoRules[0].source_role_binding_id !== twoRules[1].source_role_binding_id, true);
 });
 
-test("policy_rbac_compile verifies descriptor and DataScope digests and rejects duplicate actions", () => {
+test("policy_rbac_compile verifies descriptor and DataScope digests and rejects duplicate actions", (context) => {
+  // Hold the monotonic clock still: this test asserts semantics only. The local 10 ms and
+  // aggregate 50 ms deadlines are covered by the injected-clock tests below.
+  context.mock.method(performance, "now", () => 0);
   const tamperedDescriptor = compileRequestRbac({ effective_actions: [effectiveAction({ action_descriptor_digest: `sha256:${"f".repeat(64)}` })] });
   assertRejected(execute(tamperedDescriptor), "policy_rbac_compile", "integrity_error");
   // F-03: duplicate effective actions are a structural defect and outrank digest drift,
@@ -1416,7 +1440,10 @@ test("policy_rbac_compile verifies descriptor and DataScope digests and rejects 
   assert.deepEqual(JSON.parse(Buffer.from(projected.canonical_hex, "hex")).rules[0].required_features, ["policy-rbac-v1"]);
 });
 
-test("RoleDefinition.permissions keep declaration order in digests while compile still sorts rules", () => {
+test("RoleDefinition.permissions keep declaration order in digests while compile still sorts rules", (context) => {
+  // Hold the monotonic clock still: this test asserts semantics only. The local 10 ms and
+  // aggregate 50 ms deadlines are covered by the injected-clock tests below.
+  context.mock.method(performance, "now", () => 0);
   // Only generated x-unordered arrays sort before digesting; permissions is not one of them.
   const permissionDash = permission({ permission_id: "a-z", conditions: null });
   const permissionUnderscore = permission({ permission_id: "a_z", conditions: null });
