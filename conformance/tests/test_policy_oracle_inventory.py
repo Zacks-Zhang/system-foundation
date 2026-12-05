@@ -43,7 +43,11 @@ def test_s05_01_policy_oracle_executes_only_stage_owned_foundations() -> None:
     assert report["inventory_policy_vectors"] == 92
     assert report["stage_owned_case_count"] == 16
     assert report["budget_case_count"] == 4
-    assert report["fixture_count"] == 357
+    # The fixture total is pinned by the schema (minItems == maxItems); stages
+    # append fixtures and move the pin together (357 at S05-02, 430 at S05-03).
+    fixture_schema = _json(ORACLE / "fixture-index.schema.json")["properties"]["fixtures"]
+    assert fixture_schema["minItems"] == fixture_schema["maxItems"]
+    assert report["fixture_count"] == fixture_schema["minItems"]
     assert report["future_operation_count"] == 18
 
 
