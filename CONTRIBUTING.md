@@ -8,7 +8,7 @@
 
 ## 本地开发
 
-仓库当前包含 S05-01 阶段化 Policy operation registry 与 67 个目标 schema，并保留 S02–S04 公共行为、Python/TypeScript 公共消费者和 catalog 驱动 conformance。S05-01 不暴露 callable Policy operation。验证工具链固定为 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8；所有命令均从仓库根目录执行。文档检查器依赖 `requirements-docs.txt` 中固定版本的 PyYAML：
+仓库当前包含 S05-01 阶段化 Policy operation registry 与 67 个目标 schema，并保留 S02–S04 公共行为、Python/TypeScript 公共消费者和 catalog 驱动 conformance。S05-01 不暴露 callable Policy operation。验证工具链固定为 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8；所有命令均从仓库根目录执行。文档检查器使用 `requirements-docs.txt` 中固定版本的 PyYAML；校验脚本的回归测试使用同一文件中固定版本的 pytest 及其传递依赖。本地命令如下：
 
 ```bash
 uv venv --python 3.12.12 --seed --clear .venv
@@ -16,6 +16,7 @@ uv venv --python 3.12.12 --seed --clear .venv
 .venv/bin/python scripts/check_workflow.py
 .venv/bin/python scripts/check_docs.py
 .venv/bin/python -m py_compile scripts/check_docs.py scripts/check_workflow.py
+.venv/bin/python -m pytest tests/scripts/test_check_workflow.py -q
 ```
 
 这些步骤对应 CI 的 docs 检查。新增或修改运行时代码、命令和依赖时，必须在同一 PR 更新本文和实际 CI，不得保留无法执行的占位命令。

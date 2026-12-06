@@ -14,7 +14,9 @@
 | Issues 与 Pull Requests | `has_issues=true`、`has_pull_requests=true`、`has_actions=true` |
 | 仓库可见性 | 读验时为公开（`private=false`）；可见性由仓库所有者决定，调整后需复核 [SECURITY.md](../SECURITY.md) 中的报告路径 |
 
-工作流文件只位于 `.github/workflows/`，由 Gitea Actions 读取；`.gitea/workflows/` 不得存在：Gitea Actions 默认优先读取该目录并忽略 `.github/workflows/`，`scripts/check_workflow.py` 在该目录存在时失败；工作流中的 Action SHA 固定、只读权限和凭据控制属于仓库文件配置，不能据此推断实例级 Actions 策略已经改变。
+工作流文件只位于 `.github/workflows/`，由 Gitea Actions 读取；`.gitea/workflows/` 不得以任何形式存在：Gitea Actions 默认优先读取该目录并忽略 `.github/workflows/`，`scripts/check_workflow.py` 在该路径为目录（含内容或为空）、普通文件、悬空符号链接或不可读目录时均失败；布尔型 `timeout-minutes` 同样会被拒绝。工作流中的 Action SHA 固定、只读权限和凭据控制属于仓库文件配置，不能据此推断实例级 Actions 策略已经改变。
+
+`scripts/check_workflow.py` 的回归测试位于 `tests/scripts/test_check_workflow.py`，它在临时目录布局中运行该脚本，覆盖布尔型 `timeout-minutes` 与 `.gitea/workflows` 的悬空符号链接、普通文件、不可读目录；docs job 在编译校验脚本之后执行 `python3 -m pytest tests/scripts/test_check_workflow.py -q`，该命令同时登记在 `DOCS_COMMANDS` 中。
 
 ## 当前项目约定
 
@@ -27,7 +29,21 @@
 
 ## CI 与合并门禁
 
-本地和 CI 均覆盖 docs、contract、Python、TypeScript、conformance 五类真实检查，包括依赖安装、生成漂移、静态检查、测试、构建、跨语言向量和隔离制品验证。工具链固定为 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8；Python 使用 frozen lockfile，TypeScript 使用 `npm ci`。各 job 的 `timeout-minutes` 依据 Gitea Actions 实测 job 耗时推导（不低于最慢成功耗时的 2 倍并向上取整到 5 分钟），且受 `scripts/check_workflow.py` 中的统一上限常量（当前 20 分钟）约束，调整时须同步该常量。
+本地和 CI 均覆盖 docs、contract、Python、TypeScript、conformance 五类真实检查，包括依赖安装、生成漂移、静态检查、测试、构建、跨语言向量和隔离制品验证。工具链固定为 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8；Python 使用 frozen lockfile，TypeScript 使用 `npm ci`。各 job 的 `timeout-minutes` 依据 Gitea Actions 实测 job 耗时逐 job 推导：`新上限 = max(2 × 该 job 最慢成功耗时, 2 × 仓库已观测工具下载步骤最慢耗时)`，向上取整到 5 分钟且不超过 60 分钟；计算值不高于现值时保持现值。job 耗时取 Gitea Actions job 记录的 `completed_at − started_at`，只统计 success；步骤耗时取 job 日志中相邻 `::group::Run` 行的时间戳之差（最后一个步骤取其后的 Post/清理行，被取消的步骤取日志末行）。工具下载步骤指 Set up Python、Set up uv、Set up Node.js，统计全部已观测 job（含失败与取消的 job），因为冷启动慢样本出现在这类 job 中。统一上限常量 `MAX_TIMEOUT_MINUTES` 等于 `.github/workflows/` 中各 job 上限的最大值（当前 20 分钟），调整时必须同步该常量。
+
+当前上限与推导依据（2026-12-06 快照）：
+
+| job | 上限（分钟） | 推导 |
+| --- | --- | --- |
+| contract | 20 | max(2×590=1180 秒, 868.7 秒)，向上取整为 20 |
+| python | 15 | max(2×431=862 秒, 2×434.338≈868.7 秒)，向上取整为 15 |
+| typescript | 15 | max(2×154=308 秒, 868.7 秒)，向上取整为 15 |
+| conformance | 20 | max(2×586=1172 秒, 868.7 秒)，向上取整为 20 |
+| docs | 15 | max(2×86=172 秒, 868.7 秒)，向上取整为 15 |
+
+该快照中工具下载步骤最慢 434–435 秒，2 倍约 14.5 分钟。
+
+已知边界：该规则取单个工具下载步骤的最慢值，不覆盖多个工具下载步骤在同一次 job 中同时变慢的叠加；出现这类样本后需要重新推导上限。
 
 五类检查由 `main` 分支保护作为必需 status checks 在平台强制：PR 头提交缺少任一必需上下文、检查失败或仍在运行时不能合并。每个 PR 仍必须记录实际 check 名称、结论和运行链接，并在更新后核对最新 commit 的运行。非作者独立审查尚未由平台强制，依赖维护者在合并前核对。
 

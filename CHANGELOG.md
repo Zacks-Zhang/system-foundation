@@ -16,7 +16,7 @@
 
 ### 变更
 
-- CI job 超时上限改为依据 Gitea Actions 实测 job 耗时推导（不低于最慢成功耗时的 2 倍并向上取整到 5 分钟）：`ci.yml` 的 contract 调整为 20 分钟、python 为 15 分钟、conformance 为 20 分钟，typescript 与 `docs.yml` 的 docs 保持不变；`scripts/check_workflow.py` 以单一常量 `MAX_TIMEOUT_MINUTES = 20` 约束所有 job 的 `timeout-minutes`，调整上限时必须同步该常量。
+- CI job 超时上限改为依据 Gitea Actions 实测 job 耗时逐 job 推导：取 `max(2 × 最慢成功耗时, 2 × 仓库已观测工具下载步骤最慢耗时)`，向上取整到 5 分钟且不超过 60 分钟，不高于现值时保持；`ci.yml` 的 contract 为 20 分钟、python 为 15 分钟、typescript 为 15 分钟、conformance 为 20 分钟，`docs.yml` 的 docs 为 15 分钟；`scripts/check_workflow.py` 以单一常量 `MAX_TIMEOUT_MINUTES = 20` 约束所有 job 的 `timeout-minutes`，调整上限时必须同步该常量。
 - 仓库托管迁移到 Gitea（`omni-agent/foundation`），CI 由仓库级 Gitea Actions runner 执行，`main` 分支保护要求五类检查成功并禁止直接 push；GitHub 仓库保留为历史仓库（未归档），项目约定不再接收 Pull Request。合并后来源分支删除改为合并时按 PR 选择（Gitea 只提供按 PR 的删除选项，仓库级 `default_delete_branch_after_merge` 是该选项的默认值，当前为 false，没有无条件的自动删除）。
 
 ### 安全
@@ -26,6 +26,7 @@
 
 ### 修复
 
+- `scripts/check_workflow.py` 拒绝布尔型 `timeout-minutes`，并在 `.gitea/workflows` 为普通文件、悬空符号链接或不可读目录时给出明确失败，避免无效配置或 Gitea Actions 忽略已校验工作流；新增 `tests/scripts/test_check_workflow.py` 回归测试，由 docs job 在编译校验脚本后执行。
 - 修复 `scripts/check_docs.py` 带多余位置参数时静默忽略参数并返回 0 的问题：任何参数都会在检查前以用法错误和退出码 2 结束；`scripts/check_workflow.py` 在 `.gitea/workflows/` 存在时即失败（Gitea Actions 默认优先读取该目录并忽略 `.github/workflows/`），避免出现未被校验的工作流或 CI 静默消失。
 - 修正 S05-01 两轮定向复审 F-01..F-07：新增四个完整、schema-valid raw 预算 fixture，由在库索引绑定 bytes、长度、SHA-256、受限 control 与唯一超限目标；保留 `json_nodes=8192` 和 work formula，将 work 上限调整为 `16384`，并要求 work plus-one 实际为 `16385`。runner 拒绝缺 fixture、hash/length/control 篡改、路径越界和额外目标超限；design/product fixture payload 与 schema 通过可执行摘要和 normalizer `--check` 双向绑定；work formula 由 generator 与安全受限 runner 精确绑定唯一规范表达式。operation predicates 必须是 global error precedence 的严格有序子序列；Contract/Python raw parser 在解析阶段拒绝超过 RFC 8785 safe integer 的整数；Policy inventory manifest 的 16-operation 计数从 92 条 vectors 推导校验；TypeScript OpenAPI `$defs` component 回归恢复为精确 57。
 - 三端签名前拒绝公私钥成员不一致的 Ed25519 JWK，并拒绝返回超过 16384 ASCII 上限的 Compact JWS；新增两条语言中立负例和合法边界回归。

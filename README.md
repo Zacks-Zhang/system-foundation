@@ -45,7 +45,7 @@ TypeScript 的构建和真实 tarball 隔离安装检查见下文；三种制品
 
 ## 本地文档验证
 
-文档检查器使用 `requirements-docs.txt` 中固定版本的 PyYAML。在仓库根目录创建隔离环境并执行检查：
+文档检查器使用 `requirements-docs.txt` 中固定版本的 PyYAML；校验脚本的回归测试使用同一文件中固定版本的 pytest 及其传递依赖。在仓库根目录创建隔离环境并执行检查：
 
 ```bash
 uv venv --python 3.12.12 --seed --clear .venv
@@ -53,6 +53,7 @@ uv venv --python 3.12.12 --seed --clear .venv
 .venv/bin/python scripts/check_workflow.py
 .venv/bin/python scripts/check_docs.py
 .venv/bin/python -m py_compile scripts/check_docs.py scripts/check_workflow.py
+.venv/bin/python -m pytest tests/scripts/test_check_workflow.py -q
 ```
 
 这些步骤检查工作流结构、必需文档、本地链接、代码围栏、尾随空格、设计稿占位符和验证脚本语法。CI 在隔离 runner 中安装同一固定版本依赖并执行相同脚本。

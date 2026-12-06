@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -26,6 +27,7 @@ DOCS_COMMANDS = [
     "python3 scripts/check_workflow.py",
     "python3 scripts/check_docs.py",
     "python3 -m py_compile scripts/check_docs.py scripts/check_workflow.py",
+    "python3 -m pytest tests/scripts/test_check_workflow.py -q",
 ]
 CONTRACT_COMMANDS = [
     "uv sync --project contract --frozen",
@@ -77,6 +79,7 @@ def action_steps(job: dict, repository: str) -> list[dict]:
 def check_job(name: str, job: dict, commands: list[str]) -> None:
     require(job.get("runs-on") == "ubuntu-24.04", f"{name}: ubuntu-24.04 is required for the pinned toolchains")
     timeout = job.get("timeout-minutes")
+    require(not isinstance(timeout, bool), f"{name}: timeout-minutes must be an integer: {timeout}")
     require(isinstance(timeout, int) and 0 < timeout <= MAX_TIMEOUT_MINUTES, f"{name}: invalid timeout")
     require("continue-on-error" not in job, f"{name}: job errors must fail the check")
     require(job.get("permissions", {"contents": "read"}) == {"contents": "read"}, f"{name}: excessive permissions")
@@ -155,12 +158,25 @@ def list_tree(directory: Path) -> list[str]:
 
 def check_gitea_workflows() -> None:
     reason = ".gitea/workflows must not exist: Gitea Actions reads it instead of .github/workflows and would skip every validated workflow"
-    if not GITEA_WORKFLOW_DIR.exists():
-        return
-    if not GITEA_WORKFLOW_DIR.is_dir():
-        detail = "it is a regular file"
-    else:
-        detail = ", ".join(sorted(list_tree(GITEA_WORKFLOW_DIR))) or "the directory is empty"
+    try:
+        is_symlink = GITEA_WORKFLOW_DIR.is_symlink()
+        exists = GITEA_WORKFLOW_DIR.exists()
+        if not is_symlink and not exists:
+            return
+        if is_symlink and not exists:
+            detail = "it is a dangling symbolic link"
+        elif not GITEA_WORKFLOW_DIR.is_dir():
+            kind = "regular file" if GITEA_WORKFLOW_DIR.is_file() else "non-directory"
+            detail = f"it is a symbolic link to a {kind}" if is_symlink else f"it is a {kind}"
+        else:
+            if os.access(GITEA_WORKFLOW_DIR, os.R_OK) and not os.access(GITEA_WORKFLOW_DIR, os.R_OK | os.X_OK):
+                raise ValueError(f"{reason}: cannot read its contents (missing search permission: {GITEA_WORKFLOW_DIR})")
+            try:
+                detail = ", ".join(sorted(list_tree(GITEA_WORKFLOW_DIR))) or "the directory is empty"
+            except OSError as error:
+                raise ValueError(f"{reason}: cannot read its contents ({error})") from None
+    except OSError as error:
+        raise ValueError(f"{reason}: cannot inspect the path ({error})") from None
     raise ValueError(f"{reason}: {detail}")
 
 
