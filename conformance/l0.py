@@ -3,7 +3,10 @@ from __future__ import annotations
 import argparse
 import base64
 from collections import Counter
+from collections.abc import Iterator
+import contextlib
 from datetime import datetime, timezone
+import functools
 import hashlib
 import json
 import os
@@ -1727,6 +1730,75 @@ def _commands(
     return python, typescript
 
 
+POLICY_STAGE_DISPATCHERS = (
+    "_dispatch_many_python_observed",
+    "_dispatch_many_typescript_observed",
+)
+
+
+def l0_policy_dispatch_items(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Give every Policy dispatch the L0 clock unless its fixture injects elapsed time.
+
+    The stage runner installs a deterministic clock in Contract, Python and
+    TypeScript only for dispatch items that carry ``injected_ms``; every other
+    item reads the real monotonic clock, so CPU load can push a request past the
+    50 ms aggregate or 10 ms local deadline and turn an expected accepted result
+    or a specific error code into ``invalid_request`` (OP443). The L0 path
+    injects an elapsed time of 0 ms for those items. Fixtures that inject
+    ``injected_monotonic_elapsed_ms`` keep their own value, so deadline limit+1
+    cases still reject deterministically.
+    """
+    return [
+        item if item.get("injected_ms") is not None else {**item, "injected_ms": 0}
+        for item in items
+    ]
+
+
+@contextlib.contextmanager
+def l0_policy_clock() -> Iterator[None]:
+    """Apply the L0 clock policy to the stage runner's observed dispatchers.
+
+    ``run_stage`` builds its dispatch items internally and hands them to the
+    module-level dispatchers below, so the L0 kit wraps those two entry points
+    for one stage run and restores them afterwards; the runner is not edited.
+    A new observed dispatcher in the runner fails closed here instead of
+    silently reading the wall clock.
+    """
+    from policy.oracle import runner
+
+    observed = {
+        name
+        for name in vars(runner)
+        if name.startswith("_dispatch_many_") and name.endswith("_observed")
+    }
+    if observed != set(POLICY_STAGE_DISPATCHERS):
+        raise ComparisonError(f"stage runner observed dispatchers drifted: {sorted(observed)}")
+    originals = {name: getattr(runner, name) for name in POLICY_STAGE_DISPATCHERS}
+
+    def with_l0_clock(dispatch):
+        @functools.wraps(dispatch)
+        def dispatch_with_l0_clock(repository: Path, *args: Any) -> Any:
+            return dispatch(repository, *args[:-1], l0_policy_dispatch_items(args[-1]))
+
+        return dispatch_with_l0_clock
+
+    try:
+        for name, dispatch in originals.items():
+            setattr(runner, name, with_l0_clock(dispatch))
+        yield
+    finally:
+        for name, dispatch in originals.items():
+            setattr(runner, name, dispatch)
+
+
+def run_policy_stage(stage: str, *, repository: Path = REPOSITORY) -> dict[str, Any]:
+    """Run one Policy stage on the L0 path under the L0 clock policy."""
+    from policy.oracle.runner import run_stage
+
+    with l0_policy_clock():
+        return run_stage(stage, repository=repository)
+
+
 def _versions() -> dict[str, str]:
     return {
         "python": sys.version.split()[0],
@@ -1772,8 +1844,7 @@ def main() -> int:
             check_context_envelope_semantics(vectors, catalog)
     if str(HERE) not in sys.path:
         sys.path.insert(0, str(HERE))
-    from policy.oracle.runner import run_stage
-    policy_s05_04 = run_stage("S05-04", repository=REPOSITORY)
+    policy_s05_04 = run_policy_stage("S05-04")
     artifacts = prepare_artifacts(REPOSITORY)
     python_env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=str(REPOSITORY / "sdks/python/src"))
     comparisons: list[dict[str, Any]] = []

@@ -1,14 +1,18 @@
+import base64
 from copy import deepcopy
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+from urllib.parse import quote
 
 from jsonschema import Draft202012Validator
 import pytest
 
+import l0
 from l0 import (
     ACTOR_ASSERTION_FIELDS,
     ACTOR_CONTEXT_FIELDS,
@@ -19,6 +23,7 @@ from l0 import (
     FIELDS,
     IDENTITY_SOURCE_ID,
     REPLAY_FIELDS,
+    REPOSITORY,
     ComparisonError,
     _recompute_catalog_digest,
     _identity_normalize,
@@ -30,6 +35,7 @@ from l0 import (
     compare_probe_results,
     inspect_catalog,
 )
+from policy.oracle import runner
 from isolation import _node_exports
 
 
@@ -1112,3 +1118,161 @@ export { canonicalize } from "./json.js";
         "validateRegistrationFacts",
         "canonicalize",
     }
+
+
+POLICY_MODULES = {"contract": "foundation_contract", "python": "foundation_sdk"}
+# OP443: an accepted vector without a fixture clock injection, rejected only
+# because a loaded host let the real monotonic clock pass the 50-ms deadline.
+L0_ACCEPTED_CASE = "case.rel-bundle-provenance-context"
+# Same operation, deadline limit+1: the fixture injects 51 ms and must keep it.
+L0_DEADLINE_CASE = "case.budget.s05-04.deadline-plus-one.policy_bundle_provenance_validate"
+
+
+def _policy_stage_fixture(case_id):
+    """Return one S05-04 case, its fixture and the fixture's verified raw bytes."""
+    oracle = Path(__file__).parents[1] / "policy/oracle"
+    index = json.loads((oracle / "fixture-index.json").read_text(encoding="utf-8"))
+    fixtures = {fixture["fixture_id"]: fixture for fixture in index["fixtures"]}
+    for filename in runner.STAGE_CASE_FILES["S05-04"]:
+        cases = json.loads((oracle / "cases" / filename).read_text(encoding="utf-8"))["cases"]
+        for case in cases:
+            if case["case_id"] == case_id:
+                fixture = fixtures[case["fixture_id"]]
+                raw = base64.b64decode(fixture["raw_base64"], validate=True)
+                assert "sha256:" + hashlib.sha256(raw).hexdigest() == fixture["input_sha256"]
+                return case, fixture, raw
+    raise AssertionError(f"{case_id} is not an S05-04 stage-owned case")
+
+
+def _dispatch_python_with_real_clock_past_deadline(label, raw):
+    """Call the public entry once in a subprocess on the production clock path.
+
+    ``_TEST_CLOCK`` stays ``None``, so the public wrapper calls the private
+    ``_execute_policy_operation(raw)`` without a clock. The private function is
+    wrapped so that this default clock advances one second per reading, the
+    way a loaded host makes the real monotonic clock pass the deadline; the
+    public entry, the public request and the product sources stay untouched.
+    """
+    source = """
+import base64, importlib, json, sys
+module = importlib.import_module(sys.argv[1])
+policy = importlib.import_module(sys.argv[1] + ".policy")
+original = policy._execute_policy_operation
+
+def execute_with_slow_clock(raw_bytes, *, clock=None):
+    if clock is None:
+        ticks = iter([0.0, 1.0])
+        clock = lambda: next(ticks, 1.0)
+    return original(raw_bytes, clock=clock)
+
+policy._execute_policy_operation = execute_with_slow_clock
+assert policy._TEST_CLOCK is None
+print(json.dumps(module.execute_policy_operation(base64.b64decode(sys.argv[2], validate=True))))
+"""
+    command = (
+        ["uv", "run", "--project", str(REPOSITORY / "contract"), "--frozen", "python"]
+        if label == "contract"
+        else [sys.executable]
+    )
+    env = dict(
+        os.environ,
+        PYTHONPATH=os.pathsep.join([str(REPOSITORY / "contract/src"), str(REPOSITORY / "sdks/python/src")]),
+        PYTHONDONTWRITEBYTECODE="1",
+    )
+    completed = subprocess.run(
+        [*command, "-c", source, POLICY_MODULES[label], base64.b64encode(raw).decode("ascii")],
+        cwd=REPOSITORY,
+        env=env,
+        text=True,
+        capture_output=True,
+    )
+    assert completed.returncode == 0, completed.stderr
+    return json.loads(completed.stdout)
+
+
+def _typescript_real_clock_past_deadline(monkeypatch):
+    # The dispatcher's control item keeps this real clock: every reading jumps
+    # one second, so parse, schema and semantic work always miss the deadline.
+    monkeypatch.setenv(
+        "NODE_OPTIONS",
+        "--import=data:text/javascript," + quote("let t=0;performance.now=()=>(t+=1000);"),
+    )
+
+
+@pytest.mark.parametrize("label", ["contract", "python", "typescript"])
+def test_l0_policy_clock_keeps_accepted_vector_when_real_time_exceeds_deadline(label, monkeypatch):
+    case, fixture, raw = _policy_stage_fixture(L0_ACCEPTED_CASE)
+    assert fixture["oracle_controls"] == {}
+    assert case["expected"]["accepted"] is True and case["expected"]["error_code"] is None
+    item = {"raw": raw, "injected_ms": None, "fault": None}
+    l0_item = l0.l0_policy_dispatch_items([item])[0]
+    assert l0_item["injected_ms"] == 0
+
+    if label == "typescript":
+        _typescript_real_clock_past_deadline(monkeypatch)
+        # One dispatcher run: the control item reads the jumping real clock,
+        # the L0 item gets the frozen clock.
+        control, observed = runner._dispatch_many_typescript_observed(REPOSITORY, [item, l0_item])["records"]
+    else:
+        control = {"result": _dispatch_python_with_real_clock_past_deadline(label, raw)}
+        observed = runner._dispatch_many_python_observed(REPOSITORY, POLICY_MODULES[label], [l0_item])["records"][0]
+
+    # Control: on the production clock path the same request misses the deadline.
+    assert control["result"]["accepted"] is False
+    assert control["result"]["error_code"] == "invalid_request"
+    # L0: the frozen clock keeps the accepted result independent of host load.
+    assert observed["result"]["accepted"] is True
+    assert observed["result"]["error_code"] is None
+    assert observed["result"]["digest"] == case["expected"]["digest"]
+    assert observed["side_effects"] == []
+
+
+@pytest.mark.parametrize("label", ["contract", "python", "typescript"])
+def test_l0_policy_clock_keeps_deadline_rejection_deterministic(label):
+    deadline_case, deadline_fixture, deadline_raw = _policy_stage_fixture(L0_DEADLINE_CASE)
+    assert deadline_case["operation"] == "policy_bundle_provenance_validate"
+    assert deadline_fixture["oracle_controls"]["budget_key"] == "deadline_ms"
+    injected = deadline_fixture["oracle_controls"]["injected_monotonic_elapsed_ms"]
+    assert injected == 51
+    accepted_case, _, accepted_raw = _policy_stage_fixture(L0_ACCEPTED_CASE)
+    assert accepted_case["operation"] == deadline_case["operation"]
+
+    # The fixture's own injection survives the L0 policy unchanged, and it also
+    # applies to a request that is accepted when its clock stays at 0 ms.
+    items = l0.l0_policy_dispatch_items([
+        {"raw": deadline_raw, "injected_ms": injected, "fault": None},
+        {"raw": accepted_raw, "injected_ms": injected, "fault": None},
+    ])
+    assert [policy_item["injected_ms"] for policy_item in items] == [51, 51]
+    if label == "typescript":
+        records = runner._dispatch_many_typescript_observed(REPOSITORY, items)["records"]
+    else:
+        records = runner._dispatch_many_python_observed(REPOSITORY, POLICY_MODULES[label], items)["records"]
+    assert [(record["result"]["accepted"], record["result"]["error_code"]) for record in records] == [
+        (False, "invalid_request"),
+        (False, "invalid_request"),
+    ]
+
+
+def test_l0_policy_clock_applies_to_run_stage_dispatch_items_and_restores(monkeypatch):
+    received = []
+    fakes = {}
+    for name in l0.POLICY_STAGE_DISPATCHERS:
+        fakes[name] = lambda repository, *args, name=name: received.append((name, args[-1])) or {"records": []}
+        monkeypatch.setattr(runner, name, fakes[name])
+
+    def run_stage(stage, *, repository):
+        # Same call shape as the real stage runner: module-level dispatchers.
+        runner._dispatch_many_python_observed(repository, "foundation_contract", [{"raw": b"", "injected_ms": None}])
+        runner._dispatch_many_python_observed(repository, "foundation_sdk", [{"raw": b"", "injected_ms": None}, {"raw": b"", "injected_ms": 51}])
+        runner._dispatch_many_typescript_observed(repository, [{"raw": b"", "injected_ms": None}])
+        return {"stage": stage}
+
+    monkeypatch.setattr(runner, "run_stage", run_stage)
+    assert l0.run_policy_stage("S05-04") == {"stage": "S05-04"}
+    assert received == [
+        ("_dispatch_many_python_observed", [{"raw": b"", "injected_ms": 0}]),
+        ("_dispatch_many_python_observed", [{"raw": b"", "injected_ms": 0}, {"raw": b"", "injected_ms": 51}]),
+        ("_dispatch_many_typescript_observed", [{"raw": b"", "injected_ms": 0}]),
+    ]
+    assert all(getattr(runner, name) is fake for name, fake in fakes.items())
