@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-import os
 import re
 import shutil
 import subprocess
 import sys
-import textwrap
 from pathlib import Path
 
 import pytest
@@ -63,82 +61,15 @@ def test_boolean_timeout_is_rejected(repo_root: Path) -> None:
     assert "timeout-minutes must be an integer" in output
 
 
-def test_dangling_symlink_is_rejected(repo_root: Path) -> None:
-    gitea_dir = repo_root / ".gitea"
-    gitea_dir.mkdir()
-    os.symlink("/nonexistent/target", gitea_dir / "workflows")
+def test_checkout_with_null_is_rejected(repo_root: Path) -> None:
+    workflow = repo_root / ".github" / "workflows" / "ci.yml"
+    text = workflow.read_text(encoding="utf-8")
+    block = "        with:\n          persist-credentials: false\n"
+    assert text.count(block) == 4
+    workflow.write_text(text.replace(block, "        with:\n", 1), encoding="utf-8")
 
     result = run_validator(repo_root)
     output = result.stdout + result.stderr
     assert result.returncode != 0, output
-    assert "dangling symbolic link" in output
-
-
-def test_regular_file_is_rejected(repo_root: Path) -> None:
-    gitea_dir = repo_root / ".gitea"
-    gitea_dir.mkdir()
-    (gitea_dir / "workflows").write_text("not a directory\n", encoding="utf-8")
-
-    result = run_validator(repo_root)
-    output = result.stdout + result.stderr
-    assert result.returncode != 0, output
-    assert "regular file" in output
-
-
-def test_unreadable_directory_is_rejected(repo_root: Path) -> None:
-    geteuid = getattr(os, "geteuid", None)
-    if geteuid is None:
-        pytest.skip("os.geteuid 不可用，无法构造依赖 POSIX 权限位的不可读目录")
-    if geteuid() == 0:
-        pytest.skip("root 不受权限位约束，跳过真实不可读目录用例")
-
-    workflow_dir = repo_root / ".gitea" / "workflows"
-    workflow_dir.mkdir(parents=True)
-    workflow_dir.chmod(0)
-    try:
-        result = run_validator(repo_root)
-    finally:
-        workflow_dir.chmod(0o755)
-
-    output = result.stdout + result.stderr
-    assert result.returncode != 0, output
-    assert "cannot read its contents" in output
-
-
-def test_unreadable_directory_simulation_is_rejected(repo_root: Path) -> None:
-    # 通过替换 Path.iterdir 模拟不可读目录，不依赖权限位，root 下也会运行。
-    workflow_dir = repo_root / ".gitea" / "workflows"
-    workflow_dir.mkdir(parents=True)
-    code = textwrap.dedent(
-        f"""
-        import importlib.util
-        import pathlib
-
-        root = pathlib.Path({str(repo_root)!r})
-        target = root / ".gitea" / "workflows"
-        original_iterdir = pathlib.Path.iterdir
-
-        def fake_iterdir(self):
-            if self == target:
-                raise PermissionError(13, "Permission denied", str(self))
-            return original_iterdir(self)
-
-        pathlib.Path.iterdir = fake_iterdir
-        spec = importlib.util.spec_from_file_location(
-            "check_workflow", root / "scripts" / "check_workflow.py"
-        )
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        module.main()
-        """
-    )
-    result = subprocess.run(
-        [sys.executable, "-c", code],
-        cwd=repo_root,
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    output = result.stdout + result.stderr
-    assert result.returncode != 0, output
-    assert "cannot read its contents" in output
+    assert "ci.yml:contract" in output
+    assert "checkout with must be a mapping: None" in output

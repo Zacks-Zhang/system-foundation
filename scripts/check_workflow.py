@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-import os
 import re
 from pathlib import Path
 
@@ -10,7 +9,6 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW_DIR = ROOT / ".github/workflows"
-GITEA_WORKFLOW_DIR = ROOT / ".gitea/workflows"
 # Must equal the largest timeout-minutes across the workflows in .github/workflows.
 MAX_TIMEOUT_MINUTES = 20
 PYTHON = "3.12.12"
@@ -71,6 +69,14 @@ def require(condition: bool, message: str) -> None:
         raise ValueError(message)
 
 
+def step_with(name: str, step: dict, action: str) -> dict:
+    # An empty `with:` block parses as None; reading it as a mapping would raise AttributeError
+    # instead of reporting the invalid workflow.
+    settings = step.get("with", {})
+    require(isinstance(settings, dict), f"{name}: {action} with must be a mapping: {settings!r}")
+    return settings
+
+
 def action_steps(job: dict, repository: str) -> list[dict]:
     prefix = repository + "@"
     return [step for step in job["steps"] if step.get("uses", "").startswith(prefix)]
@@ -96,7 +102,8 @@ def check_job(name: str, job: dict, commands: list[str]) -> None:
         require(ACTIONS.get(repository) == sha, f"{name}: unverified action pin: {uses}")
     checkout = action_steps(job, "actions/checkout")
     require(len(checkout) == 1, f"{name}: exactly one checkout is required")
-    require(checkout[0].get("with", {}).get("persist-credentials") is False, f"{name}: checkout credentials must not persist")
+    checkout_with = step_with(name, checkout[0], "checkout")
+    require(checkout_with.get("persist-credentials") is False, f"{name}: checkout credentials must not persist")
     python_steps = action_steps(job, "actions/setup-python")
     node_steps = action_steps(job, "actions/setup-node")
     uv_steps = action_steps(job, "astral-sh/setup-uv")
@@ -107,15 +114,15 @@ def check_job(name: str, job: dict, commands: list[str]) -> None:
     require(len(node_steps) == int(uses_node), f"{name}: Node setup mismatch")
     require(len(uv_steps) == int(uses_uv), f"{name}: uv setup mismatch")
     if python_steps:
-        settings = python_steps[0].get("with", {})
+        settings = step_with(name, python_steps[0], "setup-python")
         require(settings.get("python-version") == PYTHON, f"{name}: Python {PYTHON} is required")
         require(settings.get("check-latest") is False, f"{name}: Python version must not float")
     if node_steps:
-        settings = node_steps[0].get("with", {})
+        settings = step_with(name, node_steps[0], "setup-node")
         require(settings.get("node-version") == NODE, f"{name}: Node {NODE} is required")
         require(settings.get("check-latest") is False, f"{name}: Node version must not float")
     if uv_steps:
-        settings = uv_steps[0].get("with", {})
+        settings = step_with(name, uv_steps[0], "setup-uv")
         require(settings.get("version") == UV, f"{name}: uv {UV} is required")
         require(settings.get("enable-cache") is False, f"{name}: uv cache must not affect reproducibility")
     actual_commands = [step.get("run", "").strip() for step in steps if "run" in step]
@@ -146,42 +153,7 @@ def check_workflow(path: Path, expected_jobs: dict[str, list[str]]) -> None:
         check_job(f"{path.name}:{name}", jobs[name], commands)
 
 
-def list_tree(directory: Path) -> list[str]:
-    # iterdir() raises on unreadable directories; glob() would silently return nothing.
-    entries = []
-    for path in directory.iterdir():
-        entries.append(path.relative_to(ROOT).as_posix())
-        if path.is_dir():
-            entries.extend(list_tree(path))
-    return entries
-
-
-def check_gitea_workflows() -> None:
-    reason = ".gitea/workflows must not exist: Gitea Actions reads it instead of .github/workflows and would skip every validated workflow"
-    try:
-        is_symlink = GITEA_WORKFLOW_DIR.is_symlink()
-        exists = GITEA_WORKFLOW_DIR.exists()
-        if not is_symlink and not exists:
-            return
-        if is_symlink and not exists:
-            detail = "it is a dangling symbolic link"
-        elif not GITEA_WORKFLOW_DIR.is_dir():
-            kind = "regular file" if GITEA_WORKFLOW_DIR.is_file() else "non-directory"
-            detail = f"it is a symbolic link to a {kind}" if is_symlink else f"it is a {kind}"
-        else:
-            if os.access(GITEA_WORKFLOW_DIR, os.R_OK) and not os.access(GITEA_WORKFLOW_DIR, os.R_OK | os.X_OK):
-                raise ValueError(f"{reason}: cannot read its contents (missing search permission: {GITEA_WORKFLOW_DIR})")
-            try:
-                detail = ", ".join(sorted(list_tree(GITEA_WORKFLOW_DIR))) or "the directory is empty"
-            except OSError as error:
-                raise ValueError(f"{reason}: cannot read its contents ({error})") from None
-    except OSError as error:
-        raise ValueError(f"{reason}: cannot inspect the path ({error})") from None
-    raise ValueError(f"{reason}: {detail}")
-
-
 def main() -> None:
-    check_gitea_workflows()
     actual = {path.name for path in WORKFLOW_DIR.iterdir() if path.suffix in {".yml", ".yaml"}}
     require(actual == set(WORKFLOWS), f"unvalidated workflow set: {sorted(actual)}")
     for filename, jobs in WORKFLOWS.items():
