@@ -18,6 +18,7 @@ import {
   policyOperationResultSchema,
 } from "../dist/_generated/index.js";
 import { parseJson, topLevelOperationIdentity } from "../dist/raw.js";
+import { executePolicyOperationWithRuntimeFault } from "../dist/test-only-policy-fault.js";
 
 const effects = [
   "business_write",
@@ -2302,17 +2303,62 @@ test("S05-04 aggregate budget accepts the exact work_units limit and rejects one
   assertRejected(execute(over), "policy_bundle_compile", "invalid_request");
 });
 
-test("S05-04 runtime fault injection maps to internal after schema and budget", (context) => {
+test("legacy oracle fault global has no effect on the production dispatcher", (context) => {
   context.mock.method(performance, "now", () => 0);
   const request = fragmentRequest(fragment(callerScope(), [fragmentRule()]));
   globalThis.__FOUNDATION_POLICY_ORACLE_FAULT__ = "injected";
   try {
-    assertRejected(execute(request), "policy_fragment_digest", "internal");
-    // Schema failures keep invalid_request: the fault is read after schema and budget.
+    assert.equal(execute(request).accepted, true);
+    // Schema failures still reject with invalid_request.
     assertRejected(execute(fragmentRequest({})), "policy_fragment_digest", "invalid_request");
-    assertRejected(execute(fragmentRequest({ scope: callerScope(), policy_revision: "1", rules: [], effective_actions: "not-an-array" })), "policy_fragment_digest", "invalid_request");
   } finally {
     delete globalThis.__FOUNDATION_POLICY_ORACLE_FAULT__;
+  }
+  assert.equal(Object.hasOwn(packageRoot, "executePolicyOperationWithRuntimeFault"), false);
+  assert.equal(Object.hasOwn(packageRoot, "createPolicyOperationDispatcher"), false);
+});
+
+test("S05-04 runtime fault injection maps to internal after schema and budget", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const request = fragmentRequest(fragment(callerScope(), [fragmentRule()]));
+  const schemaFailures = [
+    fragmentRequest({}),
+    fragmentRequest({ scope: callerScope(), policy_revision: "1", rules: [], effective_actions: "not-an-array" }),
+  ];
+  // The fault is passed per call through the test-only entry.
+  assertRejected(executePolicyOperationWithRuntimeFault(bytes(request), "injected"), "policy_fragment_digest", "internal");
+  // Schema failures keep invalid_request: the fault is raised after schema and budget.
+  for (const invalid of schemaFailures) {
+    assertRejected(executePolicyOperationWithRuntimeFault(bytes(invalid), "injected"), "policy_fragment_digest", "invalid_request");
+  }
+  // Aggregate work_units above the limit keeps invalid_request: extra CALLER
+  // bindings multiply the binding-permission relation edges while the other
+  // budget dimensions stay inside their limits.
+  const overWorkUnits = compileFixture();
+  const callerInput = overWorkUnits.value.rbac_inputs[2];
+  callerInput.role_definitions[0].permissions = Array.from({ length: 100 }, (_, index) => permission({ permission_id: `bulk-${index}` }));
+  callerInput.role_bindings = Array.from({ length: 200 }, (_, index) => roleBinding({ role_binding_id: `bind-bulk-${index}` }));
+  const limits = generatedCatalog.policy_budget_profiles.S05_OPERATION_BUDGET_V1.limits;
+  assert.equal(validateRequest(overWorkUnits), true);
+  assert.ok(jsonNodeCount(overWorkUnits) <= limits.json_nodes);
+  assert.ok(bytes(overWorkUnits).length <= limits.request_bytes);
+  assert.ok(compileWorkUnits(overWorkUnits) > limits.work_units);
+  assertRejected(execute(overWorkUnits), "policy_bundle_compile", "invalid_request");
+  assertRejected(executePolicyOperationWithRuntimeFault(bytes(overWorkUnits), "injected"), "policy_bundle_compile", "invalid_request");
+  // The aggregate deadline also runs before the fault: the first clock reading
+  // is the start and every later reading exceeds 50 ms.
+  context.mock.restoreAll();
+  let clock = 0;
+  context.mock.method(performance, "now", () => (clock++ === 0 ? 0 : 51));
+  assertRejected(execute(request), "policy_fragment_digest", "invalid_request");
+  clock = 0;
+  assertRejected(executePolicyOperationWithRuntimeFault(bytes(request), "injected"), "policy_fragment_digest", "invalid_request");
+  // An empty or absent fault dispatches through the public entry unchanged.
+  context.mock.restoreAll();
+  context.mock.method(performance, "now", () => 0);
+  for (const fault of ["", null, undefined]) {
+    assert.equal(executePolicyOperationWithRuntimeFault(bytes(request), fault).accepted, true);
+    assert.deepEqual(executePolicyOperationWithRuntimeFault(bytes(request), fault), executePolicyOperation(bytes(request)));
   }
   assert.equal(execute(request).accepted, true);
 });
