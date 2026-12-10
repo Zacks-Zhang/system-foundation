@@ -5,6 +5,7 @@ import copy
 import hashlib
 import itertools
 import json
+import time
 from pathlib import Path
 
 import foundation_contract
@@ -1066,7 +1067,7 @@ def test_local_instruction_budget_accepts_the_exact_limit_and_rejects_plus_one(
 
 
 def test_public_dispatcher_consults_the_test_only_clock_injection_point(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, host_policy_clock: None
 ) -> None:
     # Production default: no injection, nothing exported from the package root.
     assert policy_module._TEST_CLOCK is None
@@ -1822,7 +1823,7 @@ def _redigested(action: dict) -> dict:
     }
 
 
-def test_s05_03_compile_and_source_verify_data_scope_digest() -> None:
+def _assert_s05_03_compile_and_source_verify_data_scope_digest() -> None:
     expression = {
         "op": "EQ",
         "args": [
@@ -1860,6 +1861,47 @@ def test_s05_03_compile_and_source_verify_data_scope_digest() -> None:
         "role_definitions"
     ][0]["permissions"][0]["data_scope"]
     assert rule["required_features"] == ["policy-ast-v1", "policy-rbac-v1", "resource-attributes-v1"]
+
+
+def test_s05_03_compile_and_source_verify_data_scope_digest() -> None:
+    _assert_s05_03_compile_and_source_verify_data_scope_digest()
+
+
+def _stall_request_schema_validation(monkeypatch: pytest.MonkeyPatch, stall_ms: int) -> list[str]:
+    """Make every request schema validation take ``stall_ms`` of real time.
+
+    The stall happens inside the dispatcher's deadline window, like work on a
+    loaded host, and does not depend on how fast the machine really is. The
+    returned list records each validation that was stalled.
+    """
+
+    validate = policy_module._validate_schema
+    stalled_titles: list[str] = []
+
+    def stalled(value, title: str) -> None:
+        if title == "PolicyOperationRequest":
+            time.sleep(stall_ms / 1000)
+            stalled_titles.append(title)
+        return validate(value, title)
+
+    monkeypatch.setattr(policy_module, "_validate_schema", stalled)
+    return stalled_titles
+
+
+@pytest.mark.parametrize("stall_ms", [0, 51], ids=["idle-host", "host-stalled-past-deadline"])
+def test_s05_03_data_scope_digest_semantics_ignore_a_host_stall(
+    monkeypatch: pytest.MonkeyPatch, stall_ms: int
+) -> None:
+    """Regression for OP465: a stalled host must not change the semantic result.
+
+    The post-merge CI runner once rejected an accepted request here because a
+    single dispatch crossed the 50 ms aggregate deadline on the real clock.
+    """
+
+    stalled = _stall_request_schema_validation(monkeypatch, stall_ms)
+    _assert_s05_03_compile_and_source_verify_data_scope_digest()
+    # All seven dispatches ran with the host stall inside their deadline window.
+    assert len(stalled) == 7
 
 
 def test_s05_03_request_bytes_budget_accepts_the_limit_and_rejects_one_more_byte(
@@ -2687,14 +2729,22 @@ def test_s05_04_removed_alias_and_future_operations_are_not_routable() -> None:
 
 
 @pytest.fixture
-def frozen_policy_clock(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep S05-04 semantic paths off the host clock (review F-02).
+def host_policy_clock() -> None:
+    """Keep the real monotonic clock for a test that asserts the production default."""
 
-    Accepted and rejected S05-04 cases assert semantics, not timing; the
-    aggregate deadline is exercised only by the controlled-clock tests that
-    install their own ticking clock on top of this fixture.
+
+@pytest.fixture(autouse=True)
+def frozen_policy_clock(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep semantic paths in this module off the host clock (review F-02, OP465).
+
+    Accepted and rejected cases assert semantics, not timing, so every test in
+    this module freezes the dispatcher clock unless it requests
+    ``host_policy_clock``. Tests that measure a deadline install their own
+    ticking clock on top of this fixture.
     """
 
+    if "host_policy_clock" in request.fixturenames:
+        return
     monkeypatch.setattr(policy_module, "_TEST_CLOCK", lambda: 0.0)
 
 def _s05_04_bodies() -> dict[str, dict]:
