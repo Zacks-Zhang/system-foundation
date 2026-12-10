@@ -114,6 +114,18 @@ PR 必须列出更新的文档；无文档变化时明确写出“无文档变�
 5. 合并前保持 PR 分支与 `main` 最新：`main` 前进后先更新分支，再等待五类 GitHub Actions 必需检查（`ci` 的 `contract`、`python`、`typescript`、`conformance` 与 `docs` 的 `docs`；实际 check 名称以 PR 页面和运行记录为准）在最新头提交上全部成功。独立审查完成后，由维护者在 GitHub 上使用 squash merge，合并后自动删除来源短分支（GitHub 仓库级 `delete_branch_on_merge=true`，2026-12-10 读验），并更新或关闭关联 Issue。
 6. 平台强制范围：GitHub `main` 的分支保护要求通过 Pull Request 合并，五项必需检查缺失、失败或仍在运行时拒绝合并，管理员同样不能绕过（`enforce_admins=true`）；禁止 force push 和删除 `main`，并要求线性历史。GitHub 的必需批准数为 0，平台不强制批准，非作者独立审查仍是项目合并门禁，由维护者在合并前核对。实际配置与边界见 [docs/governance.md](docs/governance.md)。
 
+**分支保护文档同步的合并门禁（PR #18）。** PR #18 按以下七步顺序合并，其中第 3、4 步是负向验证。顺序不得调换，任一步未通过即停止：
+
+1. 启用 branch protection，并逐字段 `GET` 读回；任一字段不一致即停止。
+2. 将 PR #18 标记 ready for review，并读回 `isDraft=false`；仍为 draft 时不得执行负向验证。
+3. 在 exact head 重新运行 `ci`，使至少一个 required check 进入 pending。
+4. 尝试 merge，保存拒绝响应，并确认原因确为 required status check 未满足，而不是 draft、权限、冲突或其他原因；否则负向验证无效。
+5. 关闭 #10/#12/#17，并读回 `closed`、`merged=false`。
+6. 等待最新 head 的 contract、python、typescript、conformance、docs 五项 checks 全部 success。
+7. 使用 squash merge 合并 PR #18。
+
+第 4 步未通过时立即停止：不合并，也不关闭历史 Pull Request。该顺序与 [docs/governance.md](docs/governance.md) 和 PR #18 描述一致。
+
 ## 设计与契约变更
 
 - Foundation 不得引入知识库、模型、Agent 等具体业务分支；业务概念只能通过通用 Manifest、URN、action 或版本化扩展表达。
