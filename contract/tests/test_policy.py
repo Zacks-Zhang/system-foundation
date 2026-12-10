@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import copy
 import hashlib
+import inspect
 import itertools
 import json
 import time
@@ -1085,7 +1086,26 @@ def test_public_dispatcher_consults_the_test_only_clock_injection_point(
         }
     )
     policy_module._validate_schema(parse_json(raw), "PolicyOperationRequest")
-    assert foundation_contract.execute_policy_operation(raw)["accepted"] is True
+    # The production default clock is the real monotonic clock.
+    assert (
+        inspect.signature(policy_module._execute_policy_operation).parameters["clock"].default
+        is time.monotonic
+    )
+    # With no injection the public wrapper must reach the private entry point
+    # without a clock argument, i.e. exactly the production default path. The
+    # call itself runs on a controlled clock so the assertion cannot depend on
+    # host timing.
+    private = policy_module._execute_policy_operation
+    passed: list[dict] = []
+
+    def recording(raw_bytes, **kwargs):
+        passed.append(kwargs)
+        return private(raw_bytes, clock=lambda: 0.0)
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(policy_module, "_execute_policy_operation", recording)
+        assert foundation_contract.execute_policy_operation(raw)["accepted"] is True
+    assert passed == [{}]
     # An advancing injected clock makes the public path exceed the aggregate
     # deadline, proving the public wrapper really consults the injection point.
     ticks = itertools.count(0.0, 0.1)
