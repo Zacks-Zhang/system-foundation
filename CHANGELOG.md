@@ -4,6 +4,7 @@
 
 ### 新增
 
+- 新增 GitHub `main` 分支保护（在本条目所在变更合并前启用并读回）：要求通过 Pull Request 合并，`contract`、`python`、`typescript`、`conformance`、`docs` 为必需检查且要求分支保持最新，管理员同样受约束，禁止 force push 和删除 `main`，并要求线性历史；GitHub 必需批准数为 0，非作者独立审查仍是项目合并门禁。README、CONTRIBUTING 和 docs/governance 同步更新平台设置、合并门禁、阻断验证与历史 Pull Request 状态。
 - 新增 S05-01 阶段化 Policy 契约权威：Wire `PolicyOperationRegistry` 一次声明最终 18 个 operation，generator 派生 18 个闭合 request/result branch、Python/TypeScript 类型、operation inventory 与阶段 allowlist。Catalog 扩展至 67 个 schema；S05-01 callable/public router allowlist 为空，不生成 stub、alias 或兼容入口。
 - 冻结 92 条 Policy vectors 为 inventory-only 历史回归（32 accepted / 60 rejected），`policy_bundle_validate` 标记 removed-without-alias，并建立独立 test-only oracle skeleton、全局预算/错误优先级定义和 raw-byte 基础负例。Policy 后续语义、真实服务与副作用保持 UNCOVERED。
 - 导入 Foundation 平台、SDK、Wire Contract 和总体索引四份设计文档。

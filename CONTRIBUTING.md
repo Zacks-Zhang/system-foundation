@@ -101,7 +101,7 @@ PR 必须列出更新的文档；无文档变化时明确写出“无文档变�
 - 中风险：可回滚的普通契约/SDK 行为和构建变化，重点验证兼容性、负例、制品和跨语言结果。
 - 高风险：认证、签名与信任、安全、破坏性公共契约、CI、发布或安装路径变化，必须加强人工审查、完整验证和恢复准备。
 
-风险等级由变更内容决定，用于确定审查重点和验证深度，不用于虚构额外审批人数。每个 PR 都要给出可执行的回滚方式和验证点。通常通过 `git revert <squash-merge-commit>` 还原合并提交并重新运行五类检查恢复；涉及生成物时必须从同一规范源重新生成，不能只还原文档或部分生成文件。尚未合并的变更可关闭 PR 并删除短分支。
+风险等级由变更内容决定，用于确定审查重点和验证深度，不用于虚构额外审批人数。每个 PR 都要给出可执行的回滚方式和验证点。通常在短分支上通过 `git revert <squash-merge-commit>` 还原合并提交，经 Pull Request 重新运行五类检查并合并后恢复；涉及生成物时必须从同一规范源重新生成，不能只还原文档或部分生成文件。尚未合并的变更可关闭 PR 并删除短分支。
 
 ## Pull Request
 
@@ -111,8 +111,8 @@ PR 必须列出更新的文档；无文档变化时明确写出“无文档变�
 2. PR 标题和描述使用英文，标题遵循 Conventional Commits；使用 squash merge 时，最终合并提交标题也须符合同一规范。分支内的临时提交无需为匹配最终标题反复改写历史。
 3. 合并前必须由至少一名非作者完成独立审查。agent 可以辅助发现和修复问题，但不能批准自己的变更或代替维护者合并。
 4. 审查最多三轮；同类问题一次修完，新提交后重跑受影响检查。超过三轮仍未收敛时升级维护者决定，不继续自动循环。
-5. 五类 GitHub Actions 检查（`ci` 的 `contract`、`python`、`typescript`、`conformance` 与 `docs` 的 `docs`；实际 check 名称以 PR 页面和运行记录为准）全绿且独立审查完成后，由维护者在 GitHub 上使用 squash merge，合并后自动删除来源短分支（GitHub 仓库级 `delete_branch_on_merge=true`，2026-12-10 读验），并更新或关闭关联 Issue。
-6. 五类必需检查、禁止直接 push 和非作者独立审查目前都是项目约定：GitHub 的 `main` 当前没有分支保护（2026-12-10 读验），这些约束尚未由平台强制。实际读验与边界见 [docs/governance.md](docs/governance.md)。
+5. 合并前保持 PR 分支与 `main` 最新：`main` 前进后先更新分支，再等待五类 GitHub Actions 必需检查（`ci` 的 `contract`、`python`、`typescript`、`conformance` 与 `docs` 的 `docs`；实际 check 名称以 PR 页面和运行记录为准）在最新头提交上全部成功。独立审查完成后，由维护者在 GitHub 上使用 squash merge，合并后自动删除来源短分支（GitHub 仓库级 `delete_branch_on_merge=true`，2026-12-10 读验），并更新或关闭关联 Issue。
+6. 平台强制范围：GitHub `main` 的分支保护要求通过 Pull Request 合并，五项必需检查缺失、失败或仍在运行时拒绝合并，管理员同样不能绕过（`enforce_admins=true`）；禁止 force push 和删除 `main`，并要求线性历史。GitHub 的必需批准数为 0，平台不强制批准，非作者独立审查仍是项目合并门禁，由维护者在合并前核对。实际配置与边界见 [docs/governance.md](docs/governance.md)。
 
 ## 设计与契约变更
 
