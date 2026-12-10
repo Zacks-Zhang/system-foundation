@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import inspect
 import itertools
 import json
+import time
 from pathlib import Path
 
 import foundation_sdk
@@ -160,7 +162,9 @@ def test_scope_expr_hook_budget_and_raw_duplicate() -> None:
     assert foundation_sdk.execute_policy_operation(
         _raw({"operation": "hook_expression_validate", "value": True})
     )["accepted"] is True
-    assert policy_module._execute_policy_operation(request)["accepted"] is True
+    # A semantic assertion about the private entry, so it runs on a controlled clock.
+    private = policy_module._execute_policy_operation(request, clock=lambda: 0.0)
+    assert private["accepted"] is True
 
 
 def test_unbound_resource_attribute_is_limited_and_data_scope_remains_bound() -> None:
@@ -701,8 +705,28 @@ def test_local_instruction_budget_accepts_the_exact_limit_and_rejects_plus_one(
         assert result["operation"] == "data_scope_validate"
 
 
+@pytest.fixture
+def host_policy_clock() -> None:
+    """Keep the real monotonic clock for a test that asserts the production default."""
+
+
+@pytest.fixture(autouse=True)
+def frozen_policy_clock(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep semantic paths in this module off the host clock (OP470).
+
+    Accepted and rejected cases assert semantics, not timing, so every test in
+    this module freezes the SDK dispatcher clock unless it requests
+    ``host_policy_clock``. Tests that measure a deadline install their own
+    ticking clock on top of this fixture.
+    """
+
+    if "host_policy_clock" in request.fixturenames:
+        return
+    monkeypatch.setattr(policy_module, "_TEST_CLOCK", lambda: 0.0)
+
+
 def test_public_dispatcher_consults_the_test_only_clock_injection_point(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, host_policy_clock: None
 ) -> None:
     # Production default: no injection, nothing exported from the package root.
     assert policy_module._TEST_CLOCK is None
@@ -720,7 +744,26 @@ def test_public_dispatcher_consults_the_test_only_clock_injection_point(
         }
     )
     policy_module._validate_schema(parse_json(raw), "PolicyOperationRequest")
-    assert foundation_sdk.execute_policy_operation(raw)["accepted"] is True
+    # The production default clock is the real monotonic clock.
+    assert (
+        inspect.signature(policy_module._execute_policy_operation).parameters["clock"].default
+        is time.monotonic
+    )
+    # With no injection the public wrapper must reach the private entry point
+    # without a clock argument, i.e. exactly the production default path. The
+    # call itself runs on a controlled clock so the acceptance assertion cannot
+    # depend on host timing.
+    private = policy_module._execute_policy_operation
+    passed: list[dict] = []
+
+    def recording(raw_bytes, **kwargs):
+        passed.append(kwargs)
+        return private(raw_bytes, clock=lambda: 0.0)
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(policy_module, "_execute_policy_operation", recording)
+        assert foundation_sdk.execute_policy_operation(raw)["accepted"] is True
+    assert passed == [{}]
     # An advancing injected clock makes the public path exceed the aggregate
     # deadline, proving the public wrapper really consults the injection point.
     ticks = itertools.count(0.0, 0.1)
@@ -729,6 +772,75 @@ def test_public_dispatcher_consults_the_test_only_clock_injection_point(
     assert result["accepted"] is False
     assert result["error_code"] == "invalid_request"
     assert result["operation"] == "policy_scope_validate"
+
+
+def _stall_request_schema_validation(monkeypatch: pytest.MonkeyPatch, stall_ms: int) -> list[str]:
+    """Make every request schema validation take ``stall_ms`` of real time.
+
+    The stall happens inside the dispatcher's deadline window, like work on a
+    loaded host, and does not depend on how fast the machine really is. The
+    returned list records each validation that was stalled.
+    """
+
+    validate = policy_module._validate_schema
+    stalled_titles: list[str] = []
+
+    def stalled(value, title: str) -> None:
+        if title == "PolicyOperationRequest":
+            time.sleep(stall_ms / 1000)
+            stalled_titles.append(title)
+        return validate(value, title)
+
+    monkeypatch.setattr(policy_module, "_validate_schema", stalled)
+    return stalled_titles
+
+
+@pytest.mark.parametrize("stall_ms", [0, 51], ids=["idle-host", "host-stalled-past-deadline"])
+def test_public_dispatch_semantics_ignore_a_host_stall(
+    monkeypatch: pytest.MonkeyPatch, stall_ms: int
+) -> None:
+    """Regression for OP470: a stalled host must not change the semantic result.
+
+    The stall lands inside the 50 ms aggregate deadline window of each public
+    dispatch. On the real clock it would turn both an accepted request and a
+    specific ``integrity_error`` into the ``invalid_request`` deadline rejection;
+    the frozen module clock keeps both semantic results unchanged.
+    """
+
+    stalled = _stall_request_schema_validation(monkeypatch, stall_ms)
+    accepted = foundation_sdk.execute_policy_operation(
+        _raw(
+            {
+                "operation": "policy_scope_validate",
+                "value": {
+                    "scope_type": "GLOBAL",
+                    "tenant_id": None,
+                    "caller_id": None,
+                    "scope_key": "global",
+                },
+            }
+        )
+    )
+    assert accepted["accepted"] is True
+    expression = {
+        "op": "IN",
+        "args": [
+            {"kind": "ATTR", "source": "RESOURCE_ATTRIBUTE", "name": "tags"},
+            {"kind": "LITERAL", "type": "STRING_SET", "value": ["Z", "a"]},
+        ],
+    }
+    rejected = foundation_sdk.execute_policy_operation(
+        _raw(
+            {
+                "operation": "data_scope_validate",
+                "value": _data_scope(expression=expression, features=["resource-attributes-v1"]),
+                "resource_attribute_type_map": {"tags": "STRING_SET", "unused": "NUMBER"},
+            }
+        )
+    )
+    assert rejected["error_code"] == "integrity_error"
+    # Both dispatches ran with the host stall inside their deadline window.
+    assert len(stalled) == 2
 
 
 def test_unknown_feature_precedes_type_map_and_mapping_relations() -> None:
