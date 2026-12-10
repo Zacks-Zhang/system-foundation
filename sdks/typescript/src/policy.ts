@@ -1938,49 +1938,61 @@ function executeValidated(request: RecordValue): PolicyOperationResult {
   throw invalidRequest(`operation is not callable in ${CURRENT_STAGE}: ${operation}`);
 }
 
-// Oracle-only fault injection: the production path never defines this global,
-// so its bytes and behaviour stay unchanged.
-function enforceInjectedRuntimeFault(): void {
-  const fault = (globalThis as { __FOUNDATION_POLICY_ORACLE_FAULT__?: unknown }).__FOUNDATION_POLICY_ORACLE_FAULT__;
-  if (typeof fault === "string" && fault.length > 0) {
-    throw new Error(`injected policy runtime fault: ${fault}`);
-  }
+/**
+ * Builds a Policy dispatcher that runs the same schema, budget and routing
+ * path as the public entry. `beforeExecution` runs after schema,
+ * aggregate-structure and budget validation and before any semantic
+ * evaluation; a non-ContractError it raises is mapped to `internal` by the
+ * existing error mapping. The package root exports `executePolicyOperation`,
+ * which delegates to a default instance built without a callback. This
+ * factory is not re-exported from `index.ts`:
+ * only modules reserved for tests that are excluded from the npm package
+ * build their own instance, and it installs or shares no state.
+ */
+export function createPolicyOperationDispatcher(
+  beforeExecution: () => void = () => undefined,
+): (rawBytes: Uint8Array) => PolicyOperationResult {
+  return (rawBytes: Uint8Array): PolicyOperationResult => {
+    if (!(rawBytes instanceof Uint8Array)) {
+      throw new TypeError("executePolicyOperation accepts raw UTF-8 bytes only");
+    }
+    const startedAt = performance.now();
+    try {
+      // Policy requests enforce the RFC 8785 safe range on the parsed number value.
+      const parsed = parseJson(rawBytes, { safeNumberRange: true });
+      if (!isRecord(parsed)) throw invalidRequest("PolicyOperationRequest must be an object");
+      const operation = parsed.operation;
+      if (typeof operation !== "string" || !STAGE_OPERATIONS.has(operation)) {
+        throw invalidRequest(
+          `operation is not callable in ${CURRENT_STAGE}: ${typeof operation === "string" ? operation : "<non-string>"}`,
+        );
+      }
+      if (!requestValidator(parsed)) {
+        const first = requestValidator.errors?.[0];
+        throw invalidRequest(
+          `PolicyOperationRequest validation failed at ${first?.instancePath || "<root>"}: ${first?.message || "invalid value"}`,
+        );
+      }
+      enforceAggregateStructure(rawBytes, parsed);
+      enforceAggregateDeadline(startedAt);
+      beforeExecution();
+      const result = executeValidated(parsed);
+      enforceAggregateDeadline(startedAt);
+      return result;
+    } catch (error) {
+      // A rejected result carries the identity found by the bounded raw-prefix scan
+      // when it names a catalog operation; every other case is the schema-valid
+      // "unknown" sentinel. Nothing is routed or executed on this path.
+      const identity = topLevelOperationIdentity(rawBytes);
+      const operation = identity !== null && TARGET_OPERATIONS.has(identity) ? identity : "unknown";
+      if (error instanceof ContractError) return reject(operation, error.error_code);
+      return reject(operation, "internal");
+    }
+  };
 }
 
+const executePolicyOperationWithoutHook = createPolicyOperationDispatcher();
+
 export function executePolicyOperation(rawBytes: Uint8Array): PolicyOperationResult {
-  if (!(rawBytes instanceof Uint8Array)) {
-    throw new TypeError("executePolicyOperation accepts raw UTF-8 bytes only");
-  }
-  const startedAt = performance.now();
-  try {
-    // Policy requests enforce the RFC 8785 safe range on the parsed number value.
-    const parsed = parseJson(rawBytes, { safeNumberRange: true });
-    if (!isRecord(parsed)) throw invalidRequest("PolicyOperationRequest must be an object");
-    const operation = parsed.operation;
-    if (typeof operation !== "string" || !STAGE_OPERATIONS.has(operation)) {
-      throw invalidRequest(
-        `operation is not callable in ${CURRENT_STAGE}: ${typeof operation === "string" ? operation : "<non-string>"}`,
-      );
-    }
-    if (!requestValidator(parsed)) {
-      const first = requestValidator.errors?.[0];
-      throw invalidRequest(
-        `PolicyOperationRequest validation failed at ${first?.instancePath || "<root>"}: ${first?.message || "invalid value"}`,
-      );
-    }
-    enforceAggregateStructure(rawBytes, parsed);
-    enforceAggregateDeadline(startedAt);
-    enforceInjectedRuntimeFault();
-    const result = executeValidated(parsed);
-    enforceAggregateDeadline(startedAt);
-    return result;
-  } catch (error) {
-    // A rejected result carries the identity found by the bounded raw-prefix scan
-    // when it names a catalog operation; every other case is the schema-valid
-    // "unknown" sentinel. Nothing is routed or executed on this path.
-    const identity = topLevelOperationIdentity(rawBytes);
-    const operation = identity !== null && TARGET_OPERATIONS.has(identity) ? identity : "unknown";
-    if (error instanceof ContractError) return reject(operation, error.error_code);
-    return reject(operation, "internal");
-  }
+  return executePolicyOperationWithoutHook(rawBytes);
 }

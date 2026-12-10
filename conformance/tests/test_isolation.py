@@ -133,6 +133,7 @@ def test_actual_production_sources_include_and_isolate_jws():
     assert result["inventory"]["nonproduction_exclusions"] == [
         "sdks/python/src/foundation_sdk/conformance_probe.py",
         "sdks/typescript/src/conformance.ts",
+        "sdks/typescript/src/test-only-policy-fault.ts",
         "sdks/typescript/src/test-only-trust.ts",
     ]
 
@@ -211,6 +212,7 @@ test_forbidden_production_samples_fail_without_mutating_original = pytest.mark.p
         ("python_wheel", "foundation_sdk/trust.py", b"test_only_trust = {}\n", "test_only_material"),
         ("typescript_tarball", "package/dist/trust.js", b'export const root = "foundation-registration-test-root";\n', "test_only_key_material"),
         ("typescript_tarball", "package/dist/test-only-trust.js", b"export {};\n", "test_only_material"),
+        ("typescript_tarball", "package/dist/test-only-policy-fault.js", b"export {};\n", "test_only_material"),
         ("typescript_tarball", "package/dist/runtime.js", b'import "../../conformance/run-l0.js";\n', "conformance_import"),
         ("python_sdist", "foundation_sdk-0.1.0/src/foundation_sdk/fake.py", b"class FakeFoundation: pass\n", "fake_foundation"),
         ("python_wheel", "foundation_sdk/policy.py", b"class AllowAllPEP: pass\n", "allow_all_pep"),

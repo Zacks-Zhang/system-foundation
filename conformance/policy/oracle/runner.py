@@ -888,6 +888,10 @@ import net from "node:net";
 import { pathToFileURL } from "node:url";
 
 const dispatcher = await import(pathToFileURL(process.env.POLICY_ENTRY).href);
+// Runtime faults are passed per record through the test-only entry that sits
+// next to the public entry in the build output; the production dispatcher
+// reads no injected state.
+const runtimeFaultDispatcher = await import(new URL("./test-only-policy-fault.js", pathToFileURL(process.env.POLICY_ENTRY)).href);
 const events = [];
 let active = false;
 const trap = (effect, fn) => (...args) => {
@@ -930,9 +934,6 @@ try {
     const before = events.length;
     active = true;
     let result;
-    if (item.fault !== null && item.fault !== undefined) {
-      globalThis.__FOUNDATION_POLICY_ORACLE_FAULT__ = item.fault;
-    }
     let clockCalls = 0;
     if (item.injected_ms !== null) {
       // Same injection contract as the Python runner: the first reading is the
@@ -940,11 +941,13 @@ try {
       performance.now = () => (clockCalls++ === 0 ? 0 : item.injected_ms);
     }
     try {
-      result = dispatcher.executePolicyOperation(Buffer.from(item.raw, "base64"));
+      const raw = Buffer.from(item.raw, "base64");
+      result = item.fault === null || item.fault === undefined
+        ? dispatcher.executePolicyOperation(raw)
+        : runtimeFaultDispatcher.executePolicyOperationWithRuntimeFault(raw, item.fault);
     } finally {
       performance.now = originalNow;
       active = false;
-      delete globalThis.__FOUNDATION_POLICY_ORACLE_FAULT__;
     }
     return { result, side_effects: [...new Set(events.slice(before))].sort() };
   });
@@ -1390,8 +1393,8 @@ def _check_stage_budget_controls(
     if controls == {}:
         return None
     if isinstance(controls, dict) and set(controls) == {"injected_runtime_fault"}:
-        # Runtime fault controls are dispatched through the module-private
-        # injection point; they are not budget measurements.
+        # Runtime fault controls are dispatched through each runtime's
+        # test-only injection path; they are not budget measurements.
         return None
     if not isinstance(controls, dict) or set(controls) - STAGE_BUDGET_CONTROL_KEYS:
         raise OracleError(

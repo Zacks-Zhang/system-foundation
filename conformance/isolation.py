@@ -265,6 +265,7 @@ NONPRODUCTION_SOURCES = {
     "sdks/python/src/foundation_sdk/conformance_probe.py",
     "sdks/typescript/src/conformance.ts",
     "sdks/typescript/src/test-only-trust.ts",
+    "sdks/typescript/src/test-only-policy-fault.ts",
 }
 CODE_SUFFIXES = {".py", ".js", ".ts", ".json", ".jwk", ".key", ".pem"}
 PYTHON_CACHE_SUFFIXES = {".pyc", ".pyo"}
