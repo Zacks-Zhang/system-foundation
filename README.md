@@ -117,7 +117,7 @@ bash conformance/check-isolation.sh
 
 两个入口默认在操作系统临时目录重新构建三种制品。L0 执行当前 395 条向量（98/297），其中历史 337 条、S04 调用绑定 58 条；三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并执行双语言公共入口可运行的当前 catalog 向量。最终制品级计数、逐向量结果和报告哈希以本 PR 的实际 conformance 证据为准。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；详细路由、报告和显式制品参数见 [conformance/README.md](conformance/README.md)。
 
-CI（GitHub Actions）对上述 docs、contract、Python、TypeScript 和 conformance 五类检查分别提供真实信号。GitHub 的 `main` 当前没有分支保护（2026-12-10 读验），这五项检查在 Pull Request 上全部成功、禁止直接 push 和非作者独立审查都是项目约定，尚未由平台强制；平台仅允许 squash merge。平台读验与边界见 [docs/governance.md](docs/governance.md)。
+CI（GitHub Actions）对上述 docs、contract、Python、TypeScript 和 conformance 五类检查分别提供真实信号。GitHub 的 `main` 由分支保护约束：变更只能通过 Pull Request 合并，`contract`、`python`、`typescript`、`conformance`、`docs` 五项检查为必需检查，PR 分支必须与 `main` 保持最新（strict），管理员同样受约束（`enforce_admins`）；禁止 force push 和删除 `main`，并要求线性历史。平台仅允许 squash merge。GitHub 的必需批准数为 0（仓库当前只有一个可操作的 GitHub 账号），非作者独立审查仍是项目合并门禁，不由平台批准数代替。平台配置、合并门禁与边界见 [docs/governance.md](docs/governance.md)。
 
 ## 后续生产实施顺序
 

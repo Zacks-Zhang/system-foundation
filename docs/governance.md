@@ -1,16 +1,16 @@
 # 项目治理基线
 
-本文区分 2026-12-10 在 GitHub 上已读验的平台设置、当前项目约定和 UNCOVERED 事项；2026-12-05 至 2026-12-06 在 Gitea 上的读验结果仅作历史证据，不再指导当前平台。本地文件和项目约定不代表对应平台约束已经生效；平台设置以 API 读验结果为准。
+本文记录 GitHub 的平台配置、当前项目约定和 UNCOVERED 事项；除分支保护外，平台设置读验于 2026-12-10。`main` 分支保护描述启用后的最终配置。本页对应的 PR #18 按“CI 与合并门禁”中的七步顺序合并，任一步未通过即停止，因此未生效的配置不会进入 `main`。2026-12-05 至 2026-12-06 在 Gitea 上的读验结果仅作历史证据，不再指导当前平台。本地文件和项目约定不代表对应平台约束已经生效；平台设置以 API 读验结果为准。
 
-## 已验证平台设置
+## 平台设置
 
 代码托管与工作流平台是 GitHub：`Zacks-Zhang/system-foundation`（<https://github.com/Zacks-Zhang/system-foundation>），默认分支 `main`。Gitea 上的 `omni-agent/foundation` 仅作为历史平台保留，不再接收新 Pull Request 或合并。
 
-| 项目 | 读验结果（GitHub API；读验于 2026-12-10） |
+| 项目 | GitHub API 读验（2026-12-10）或目标配置 |
 | --- | --- |
 | 合并方式 | 仅允许 squash merge：`allow_squash_merge=true`；`allow_merge_commit=false`、`allow_rebase_merge=false` |
 | 合并后删除来源分支 | `delete_branch_on_merge=true`：合并后自动删除来源分支 |
-| `main` 分支保护 | 无 branch protection（`GET /branches/main/protection` 返回 404），rulesets 为空：五类必需检查、禁止直接 push 和必需批准数都未由平台强制 |
+| `main` 分支保护 | 目标配置见下文“`main` 分支保护”；启用后以 `GET /branches/main/protection` 读回且逐字段一致为准 |
 | Actions | `ci`（`.github/workflows/ci.yml`）与 `docs`（`.github/workflows/docs.yml`）状态为 `active` |
 | CI runner | 各 job 固定 `runs-on: ubuntu-24.04`；2026-12-05 的成功运行读验为 GitHub-hosted runner（runner group `GitHub Actions`，镜像 `ubuntu-24.04`） |
 | Issues 与 Pull Requests | `has_issues=true`、`has_pull_requests=true` |
@@ -20,12 +20,35 @@
 
 `scripts/check_workflow.py` 的回归测试位于 `tests/scripts/test_check_workflow.py`，它在临时目录布局中运行该脚本，覆盖布尔型 `timeout-minutes` 与 `checkout with: null`；docs job 在编译校验脚本之后执行 `python3 -m pytest tests/scripts/test_check_workflow.py -q`，该命令同时登记在 `DOCS_COMMANDS` 中。
 
+## `main` 分支保护
+
+分支保护通过 GitHub branch protection 配置，未使用 rulesets（2026-12-10 读验为空）。目标配置如下；启用后以 `GET /branches/main/protection` 逐字段读回且一致为准，任一字段不一致即停止（合并门禁第 1 步）。
+
+| 字段 | 值 | 含义 |
+| --- | --- | --- |
+| `required_pull_request_reviews` | 必须通过 Pull Request 合并；`required_approving_review_count=0`、`dismiss_stale_reviews=false`、`require_code_owner_reviews=false`、`require_last_push_approval=false` | 禁止直接 push 到 `main`；不要求 GitHub 批准 |
+| `required_status_checks.contexts` | `contract`、`python`、`typescript`、`conformance`、`docs` | 五项必需检查 |
+| `required_status_checks.strict` | `true` | PR 分支必须与 `main` 保持最新才能合并 |
+| `enforce_admins` | `true` | 管理员同样受全部规则约束，不能绕过 |
+| `required_linear_history` | `true` | `main` 只保留线性历史，与仅允许 squash merge 一致 |
+| `allow_force_pushes` | `false` | 禁止 force push |
+| `allow_deletions` | `false` | 禁止删除 `main` |
+| `block_creations` | `false` | — |
+| `required_conversation_resolution` | `false` | 不要求合并前解决全部评论，评审意见的收敛由审查流程负责 |
+| `restrictions` | `null` | 不额外限制可推送的用户或团队 |
+| `lock_branch` | `false` | 不把 `main` 锁定为只读 |
+| `allow_fork_syncing` | `false` | — |
+
+合并语义：变更只能通过 Pull Request 进入 `main`；PR 头提交缺少任一必需检查、检查失败或仍在运行时，GitHub 拒绝合并；`main` 前进后，PR 分支必须先更新并重新通过五项检查。
+
+必需批准数为 0 是有意配置：仓库当前只有一个可操作的 GitHub 账号，设为 1 会让所有 PR 永久无法合并。该数字不代替审查。每个 PR 仍须由非作者独立审查，审查证据记录在 OpenProject；GitHub 不校验这项审查，agent 不得批准自己的变更或代替维护者合并。
+
 ## 当前项目约定
 
 - 采用 GitHub Flow，从最新 `main` 创建 `feat/...`、`fix/...`、`docs/...` 短分支，推送到 GitHub 后新建 Pull Request。
 - 提交信息使用中文并遵循 Conventional Commits；PR 标题和描述使用英文，PR 标题及 squash 后最终提交标题遵循同一规范。PR 描述模板位于 `.github/PULL_REQUEST_TEMPLATE.md`。
-- 使用 squash merge，合并后自动删除来源分支（GitHub 仓库级 `delete_branch_on_merge=true`），并更新关联 Issue；合并方式与上述已验证平台设置一致。
-- 每个 PR 至少需要一名非作者独立审查。平台未设置必需批准数（当前没有分支保护），非作者审查是项目约定；agent 不能批准自己的变更或自行合并；审查最多三轮，同类问题一次修完。
+- 使用 squash merge，合并后自动删除来源分支（GitHub 仓库级 `delete_branch_on_merge=true`），并更新关联 Issue；合并方式与上述平台设置一致。
+- 每个 PR 至少需要一名非作者独立审查。GitHub 必需批准数为 0，平台不强制该审查，非作者审查仍是项目合并门禁；agent 不能批准自己的变更或自行合并；审查最多三轮，同类问题一次修完。
 - 提交 PR 前必须完成文档影响分析，并在同一 PR 同步受影响文档；无文档变化时说明 diff 依据。具体要求见 [CONTRIBUTING.md](../CONTRIBUTING.md)。
 - PR 必须说明风险等级、验证证据和回滚方式。风险等级决定审查重点与恢复准备，不自动映射为额外审批人数。
 
@@ -47,7 +70,19 @@
 
 已知边界：该规则取单个工具下载步骤的最慢值，不覆盖多个工具下载步骤在同一次 job 中同时变慢的叠加；出现这类样本后需要重新推导上限。
 
-五类检查目前是项目约定，尚未由 GitHub 平台强制：`main` 没有分支保护，PR 头提交缺少任一检查、检查失败或仍在运行时平台不会阻止合并。每个 PR 仍必须记录实际 check 名称、结论和运行链接，并在更新后核对最新 commit 的运行。非作者独立审查同样未由平台强制，依赖维护者在合并前核对。
+五类检查是 `main` 的必需检查，由 GitHub 平台强制：PR 头提交缺少任一检查、检查失败或仍在运行时，合并被拒绝；`strict=true` 要求 PR 分支先与 `main` 保持最新，`main` 前进后必须更新分支，并等待五项检查在最新头提交上重新通过。管理员同样受 `enforce_admins=true` 约束。每个 PR 仍必须记录实际 check 名称、结论和运行链接，并在更新后核对最新 commit 的运行。非作者独立审查不由平台强制，依赖维护者在合并前核对。
+
+本页对应的 PR #18 按以下七步顺序合并，其中第 3、4 步是负向验证。顺序不得调换，任一步未通过即停止：
+
+1. 启用 branch protection，并逐字段 `GET` 读回；任一字段不一致即停止。
+2. 将 PR #18 标记 ready for review，并读回 `isDraft=false`；仍为 draft 时不得执行负向验证。
+3. 在 exact head 重新运行 `ci`，使至少一个 required check 进入 pending。
+4. 尝试 merge，保存拒绝响应，并确认原因确为 required status check 未满足，而不是 draft、权限、冲突或其他原因；否则负向验证无效。
+5. 关闭 #10/#12/#17，并读回 `closed`、`merged=false`。
+6. 等待最新 head 的 contract、python、typescript、conformance、docs 五项 checks 全部 success。
+7. 使用 squash merge 合并 PR #18。
+
+第 4 步未通过时立即停止：不合并，也不关闭历史 Pull Request。
 
 ## 分阶段落地
 
@@ -63,7 +98,7 @@
 
 | 动作 | 责任主体 | 验收证据 |
 | --- | --- | --- |
-| 启用并核验 `main` 分支保护与五类必需检查 | 仓库管理员 | 分支保护已启用并 GET 读验且与本文一致；后续 PR 在必需检查缺失或失败时无法合并、全部成功后可合并 |
+| 启用并核验 `main` 分支保护与五类必需检查 | 仓库管理员 | 本页合并门禁，按“CI 与合并门禁”的七步顺序执行：分支保护启用并逐字段读回且与本文一致；PR #18 转为 ready 后，必需检查处于 pending 时合并被拒绝，且原因确为 required status check 未满足；五项全部 success 后 squash merge |
 | 接受外部漏洞报告前启用真实外部私密渠道 | 仓库管理员 | 渠道可实际提交私密报告，SECURITY 与 CHANGELOG 同步更新 |
 | 持续核验 Issue 模板和标签 | 仓库维护者 | 缺陷和功能 Issue 能按模板创建，无无效默认标签 |
 
@@ -78,7 +113,7 @@
 | 事项 | 当前边界 |
 | --- | --- |
 | 私密漏洞报告路径 | 仓库公开时，协作者与外部报告者当前均无私密报告路径；GitHub Private vulnerability reporting 读验为未启用（`enabled=false`，2026-12-10），其他外部私密渠道也未启用或读验，保持 UNCOVERED。是否恢复私有可见性或启用真实私密渠道由仓库所有者决定，报告路径说明见 [SECURITY.md](../SECURITY.md)。 |
-| 分支保护阻断效果 | GitHub `main` 当前无 branch protection、rulesets 为空（2026-12-10 读验）；启用分支保护并验证阻断效果不在本轮范围。 |
-| 必需批准与管理员绕过 | 平台未设置必需批准数（无分支保护），非作者审查未由平台强制；管理员绕过行为未在本轮读验。 |
-| 托管迁移范围 | GitHub 上仍有 3 个历史 open Pull Request（#10、#12、#17），本轮不关闭、不迁移；Gitea 仅作历史证据，不再接收新 Pull Request 或合并。 |
+| 分支保护阻断验证范围 | 阻断验证（合并门禁第 3、4 步）只覆盖“必需检查处于 pending 时合并被拒绝，且拒绝原因确为 required status check 未满足”这一场景；检查失败、必需检查缺失等其他场景依赖同一必需检查机制，未逐一实测。 |
+| 必需批准与非作者审查 | GitHub 必需批准数为 0 是目标配置，平台不强制非作者独立审查；该审查仍是项目合并门禁，以 OpenProject 中的独立审查记录为证。管理员不能绕过必需检查（`enforce_admins=true`）；仓库只有一个可操作的 GitHub 账号，合并门禁第 3、4 步的负向验证由该管理员账号执行。 |
+| 托管迁移范围 | 历史 Pull Request #10、#12、#17 由恢复后的 `main` 和后续 GitHub 工作取代，不迁移其提交；三者按合并门禁第 5 步关闭并读回为 `closed`、`merged=false`，分支与讨论记录保留。Gitea 仅作历史证据，不再接收新 Pull Request 或合并。 |
 | 生产能力 | 生产 TrustBundle/bootstrap、真实组件、L2/L3、正式发布和生产准入不在 FC-S0 L0 覆盖范围内。 |
