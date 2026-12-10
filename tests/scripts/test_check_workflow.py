@@ -15,6 +15,20 @@ WORKFLOWS = (
     Path(".github/workflows/ci.yml"),
     Path(".github/workflows/docs.yml"),
 )
+# The Node.js 20 pins behind HOST-GITHUB-2 finding R3-P3-001; the validator must keep rejecting them.
+NODE20_PINS = {
+    "actions/checkout": "11bd71901bbe5b1630ceea73d27597364c9af683",
+    "actions/setup-python": "a26af69be951a213d495a4c3e4e4022e16d87065",
+    "actions/setup-node": "49933ea5288caeca8642d1e84afbd3f7d6820020",
+    "astral-sh/setup-uv": "b75a909f75acd358c2196fb9a5f1299a9a8868a4",
+}
+# repository -> (pinned commit, upstream release tag). Each pinned action.yml declares `runs.using: node24`.
+NODE24_PINS = {
+    "actions/checkout": ("3d3c42e5aac5ba805825da76410c181273ba90b1", "v7.0.1"),
+    "actions/setup-python": ("6d4fd22b20465ccc0f7354476588e8df7c9ca0e0", "v7.1.0"),
+    "actions/setup-node": ("8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce", "v7.2.0"),
+    "astral-sh/setup-uv": ("36300bab3f61b84e19f32b6bd26b7897f3c7e951", "v10.4.2"),
+}
 
 
 @pytest.fixture
@@ -73,3 +87,28 @@ def test_checkout_with_null_is_rejected(repo_root: Path) -> None:
     assert result.returncode != 0, output
     assert "ci.yml:contract" in output
     assert "checkout with must be a mapping: None" in output
+
+
+@pytest.mark.parametrize("repository", sorted(NODE24_PINS))
+def test_action_pins_match_node24_releases(repo_root: Path, repository: str) -> None:
+    sha, version = NODE24_PINS[repository]
+    expected = f"uses: {repository}@{sha} # {version}"
+    pins = []
+    for workflow in WORKFLOWS:
+        text = (repo_root / workflow).read_text(encoding="utf-8")
+        pins += re.findall(rf"uses: {re.escape(repository)}@[0-9a-f]{{40}}.*", text)
+    assert pins, f"{repository} is not pinned"
+    assert set(pins) == {expected}, pins
+
+
+@pytest.mark.parametrize("repository", sorted(NODE20_PINS))
+def test_node20_action_pin_is_rejected(repo_root: Path, repository: str) -> None:
+    sha, _ = NODE24_PINS[repository]
+    workflow = repo_root / ".github" / "workflows" / "ci.yml"
+    text = workflow.read_text(encoding="utf-8")
+    workflow.write_text(text.replace(f"{repository}@{sha}", f"{repository}@{NODE20_PINS[repository]}"), encoding="utf-8")
+
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert f"unverified action pin: {repository}@{NODE20_PINS[repository]}" in output

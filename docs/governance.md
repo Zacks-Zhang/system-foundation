@@ -16,9 +16,9 @@
 | Issues 与 Pull Requests | `has_issues=true`、`has_pull_requests=true` |
 | 仓库可见性 | 公开（`private=false`、`visibility=public`）、未归档；可见性由仓库所有者决定，调整后需复核 [SECURITY.md](../SECURITY.md) 中的报告路径 |
 
-工作流文件只位于 `.github/workflows/`，由 GitHub Actions 读取；`.gitea/` 已从仓库删除，Gitea 专用校验不再存在。`scripts/check_workflow.py` 保留平台无关加固：布尔型 `timeout-minutes` 被拒绝，Action 的 `with` 必须为映射（`checkout with: null` 给出明确失败），Action SHA 固定、只读权限和凭据不持久化。工作流中的 Action SHA 固定、只读权限和凭据控制属于仓库文件配置，不能据此推断平台级 Actions 策略已经改变。
+工作流文件只位于 `.github/workflows/`，由 GitHub Actions 读取；`.gitea/` 已从仓库删除，Gitea 专用校验不再存在。`scripts/check_workflow.py` 保留平台无关加固：布尔型 `timeout-minutes` 被拒绝，Action 的 `with` 必须为映射（`checkout with: null` 给出明确失败），Action 固定为经核验的完整 commit SHA（四个 Action 当前均原生声明 Node.js 24 运行时，该运行时要求 Actions Runner 不低于 v2.327.1）、只读权限和凭据不持久化。工作流中的 Action SHA 固定、只读权限和凭据控制属于仓库文件配置，不能据此推断平台级 Actions 策略已经改变。
 
-`scripts/check_workflow.py` 的回归测试位于 `tests/scripts/test_check_workflow.py`，它在临时目录布局中运行该脚本，覆盖布尔型 `timeout-minutes` 与 `checkout with: null`；docs job 在编译校验脚本之后执行 `python3 -m pytest tests/scripts/test_check_workflow.py -q`，该命令同时登记在 `DOCS_COMMANDS` 中。
+`scripts/check_workflow.py` 的回归测试位于 `tests/scripts/test_check_workflow.py`，它在临时目录布局中运行该脚本，覆盖布尔型 `timeout-minutes`、`checkout with: null`、Node.js 20 的 Action 固定被拒绝，以及工作流中固定 SHA 与版本注释的一致性；docs job 在编译校验脚本之后执行 `python3 -m pytest tests/scripts/test_check_workflow.py -q`，该命令同时登记在 `DOCS_COMMANDS` 中。
 
 ## `main` 分支保护
 
