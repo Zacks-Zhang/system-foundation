@@ -1395,7 +1395,7 @@
   ],
   "title": "PolicySource",
   "type": "object",
-  "x-catalog-digest": "sha256:607e780cfc9771128d49034d2e01a00d09c9d34d91ffa1b31157ad993d08d329",
+  "x-catalog-digest": "sha256:31382a3d840af0601716260a087802512ea5e514787f3e3fe8427a243a0e3568",
   "x-contract-version": "1.0",
   "x-source-id": "schema.policy-source.v1"
 }

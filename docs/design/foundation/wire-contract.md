@@ -913,9 +913,9 @@ GLOBAL fragment 只包含全局发布的共享规则；Foundation 不得把某�
 | `rule_origin` | enum | `DIRECT` 或 `ROLE_BINDING` |
 | `effect` | enum | `ALLOW`,`DENY`,`APPROVAL_REQUIRED` |
 | `principal_selector` | object/null | `{kind,value}`；`ROLE_BINDING` 规则必填，`DIRECT` 规则可为 null |
-| `module_ids` | `id`[] | 可选；空数组等于无模块限制，非空时只匹配所列模块 |
-| `actions` | action URN[] | 非空唯一；必须存在于目标 scope 可用的 Manifest 集 |
-| `resource_types` | resource type URN[] | 非空唯一；实例 ACL 仍由业务检查 |
+| `module_ids` | `id`[] | 可选；无序且唯一，重复值拒绝；空数组等于无模块限制，非空时只匹配所列模块 |
+| `actions` | action URN[] | 非空、无序且唯一，重复值拒绝；必须存在于目标 scope 可用的 Manifest 集 |
+| `resource_types` | resource type URN[] | 非空、无序且唯一，重复值拒绝；实例 ACL 仍由业务检查 |
 | `conditions` | `PolicyExpr`/null | 第 7 章有界 AST；null 表示仅按 action/resource 匹配 |
 | `data_scope` | `DataScope`/null | 只可收窄；不得扩大资源实例 ACL |
 | `field_projection` | object/null | `{fields:string[]}`；只可收窄 |
@@ -930,7 +930,7 @@ GLOBAL fragment 只包含全局发布的共享规则；Foundation 不得把某�
 | `source_digest` | `digest` | 精确源输入摘要；按 `omni.foundation.policy-source.v1` 覆盖源 scope 与 `{role_definition,role_binding,permission}` 或 direct rule body |
 | `not_before` | `time`/null | 可选规则级起点，不得早于 bundle 起点 |
 | `expires_at` | `time`/null | 可选规则级终点，不得晚于 bundle 终点 |
-| `required_features` | string[] | 规则使用的新 feature；未声明算子或字段时 fail-closed |
+| `required_features` | string[] | 无序且唯一，重复值拒绝；规则使用的新 feature；未声明算子或字段时 fail-closed |
 
 ### 6.1.1 RoleDefinition/RoleBinding 到 PolicyRule
 
@@ -948,8 +948,8 @@ RBAC 不在 PEP 运行时解析。RoleDefinition 和 RoleBinding 是 Foundation 
 | `RolePermission` 字段 | 类型 | 约束 |
 | --- | --- | --- |
 | `permission_id` | `id` | role 内唯一 |
-| `actions` | action URN[] | 非空唯一 |
-| `resource_types` | resource type URN[] | 非空唯一 |
+| `actions` | action URN[] | 非空、无序且唯一，重复值拒绝 |
+| `resource_types` | resource type URN[] | 非空、无序且唯一，重复值拒绝 |
 | `conditions` | PolicyExpr/null | 有界 AST；不得引用角色 |
 | `data_scope` | DataScope/null | 只可收窄 |
 | `field_projection` | object/null | `{fields:string[]}` |
@@ -2180,12 +2180,14 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
   "kind": "catalog",
   "payload": {
     "source_path": "docs/design/foundation/wire-contract.md",
-    "catalog_version": "0.6.0",
-    "schema_version": "0.6.0",
-    "vector_version": "0.6.0",
+    "catalog_version": "0.7.0",
+    "schema_version": "0.7.0",
+    "vector_version": "0.7.0",
     "reader_minor": 0,
     "features": [
       "approval-grant-v1",
+      "policy-ast-v1",
+      "policy-rbac-v1",
       "resource-attributes-v1",
       "resource-instance-digest-v1"
     ],
@@ -50463,7 +50465,7 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
         },
         "expected": {
           "accepted": false,
-          "error_code": "integrity_error"
+          "error_code": "invalid_request"
         },
         "provenance": "S05 policy conformance"
       },
@@ -50581,7 +50583,7 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
 | `vectors/workload-registration-jws.json` | `vectors.workload-registration-jws.v1` / Contract `1.0` |
 | `vectors/workload-registration.json` | `vectors.workload-registration.v1` / Contract `1.0` |
 
-catalog/schema/vector/generator SemVer：`0.6.0` / `0.6.0` / `0.6.0` / `0.6.0`。OpenAPI 覆盖本片 Manifest 提交/读取、revision 与 Workload registration 路径及共享 components；S04 Context/Scope/RequestBinding 只生成语言中立对象，不声明生产 HTTP 服务。第 10 章其余路径仍为 UNCOVERED。
+catalog/schema/vector/generator SemVer：`0.7.0` / `0.7.0` / `0.7.0` / `0.6.0`。OpenAPI 覆盖本片 Manifest 提交/读取、revision 与 Workload registration 路径及共享 components；S04 Context/Scope/RequestBinding 只生成语言中立对象，不声明生产 HTTP 服务。第 10 章其余路径仍为 UNCOVERED。
 
 本纵切不覆盖：SERVER_SESSION 作为独立 principal 形态；S03 仅实现 CALLER_ONLY/END_USER；完整 PolicyExpr/DataScope 与 S05 后续字段投影；S03 仅接受 null 约束并使用受限字段缩窄；ContextEnvelope/AsyncRecord 已做真实 JWS 验签；生产 TrustBundle/bootstrap 与当前 workload key/registration 状态仍 UNCOVERED；TrustBundle/Fence/审批/完整第 10 章 OpenAPI 与真实 HTTP/MCP/WebSocket 服务；生产 ReplayStore/NonceStore 持久化、跨实例原子性与灾备恢复；S04 只有进程内 test adapter；真实 IdP 与生产身份材料管理；完整 L2/L3 与其余领域的真实副作用；真实 Foundation/Postgres/Collector 组件与部署安全。
 

@@ -8,7 +8,7 @@
 
 ## 本地开发
 
-仓库当前包含 S05-01 阶段化 Policy operation registry 与 67 个目标 schema，并保留 S02–S04 公共行为、Python/TypeScript 公共消费者和 catalog 驱动 conformance。S05-01 不暴露 callable Policy operation。验证工具链固定为 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8；所有命令均从仓库根目录执行。文档检查器使用 `requirements-docs.txt` 中固定版本的 PyYAML；校验脚本的回归测试使用同一文件中固定版本的 pytest 及其传递依赖。本地命令如下：
+仓库当前包含 S05-04 阶段化 Policy operation registry 与 67 个目标 schema，并保留 S02–S04 公共行为、Python/TypeScript 公共消费者和 catalog 驱动 conformance。S05-04 从 registry 的 `stage_allowlists["S05-04"]` 派生累计 14 个 callable Policy operation，其余 4 个未来 operation 仍以 `invalid_request` 拒绝。验证工具链固定为 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8；所有命令均从仓库根目录执行。文档检查器使用 `requirements-docs.txt` 中固定版本的 PyYAML；校验脚本的回归测试使用同一文件中固定版本的 pytest 及其传递依赖。本地命令如下：
 
 ```bash
 uv venv --python 3.12.12 --seed --clear .venv
@@ -68,9 +68,18 @@ bash conformance/run-l0.sh
 bash conformance/check-isolation.sh
 ```
 
+F3（OP447）与 F1（OP448）的聚焦验证命令：
+
+```bash
+bash conformance/run-policy-oracle.sh --stage S05-04
+uv run --project conformance --frozen pytest conformance/tests/test_rbac_array_order_contract.py
+uv run --project conformance --frozen pytest conformance/tests/test_policy_semantic_oracle.py
+PYTHONPATH=conformance uv run --project conformance --frozen python -m policy.semantic_oracle.runner
+```
+
 契约和 SDK 生成物只能由对应生成器维护，不得手改 `contract/generated`、Wire 生成片段或 `_generated`。catalog identity 或 Wire source 变化会更新 catalog digest，并合法传递到既有 schema/向量制品；审查时必须核对完整生成 diff，不能只保留新增文件或还旧摘要。新增 catalog 对象或向量时，同一 PR 必须同步 Contract、Python、TypeScript、conformance、公共入口、可执行示例和实际文档，并由双语言与三个隔离消费者真正执行每个新向量。新增依赖必须评估 RFC/格式能力、license、精确版本和锁文件 hash；生产语义代码不得引入测试密钥、conformance fixture 或第二套 JCS/digest 实现。`conformance/reports/` 是临时输出，不得提交。
 
-上述命令对应 CI（GitHub Actions）的 docs、contract、Python、TypeScript 和 conformance 五类检查。当前 catalog 应有 67 个 schema、10 个向量文件和 78 个 artifact（连同 catalog 共 79 个生成文件）；其中九份运行向量保持 395 条（98 accepted / 297 rejected），Policy inventory 另为 92 条（32/60）且 `runnable_operations=[]`。S05-01 的 18-operation registry 只冻结类型和阶段，callable/public allowlist 必须为空。提交 PR 前必须本地执行完整命令并记录退出码；PR 上必须核对五类真实 check 全部成功。S05-01 不证明任何 Policy 语义、真实服务、持久存储、网络副作用或 GA。
+上述命令对应 CI（GitHub Actions）的 docs、contract、Python、TypeScript 和 conformance 五类检查。当前 catalog 应有 67 个 schema、10 个向量文件和 78 个 artifact（连同 catalog 共 79 个生成文件）；其中九份运行向量保持 395 条（98 accepted / 297 rejected），Policy inventory 另为 92 条（32/60）且 `runnable_operations=[]`。catalog/schema/vector 版本为 `0.7.0`，Contract `1.0` 与 `min_reader_minor=0` 不变，feature 集为 `approval-grant-v1`、`policy-ast-v1`、`policy-rbac-v1`、`resource-attributes-v1` 与 `resource-instance-digest-v1`；Wire source SHA-256 为 `cf308a03461eed97891f97f4adc4d969cc1ffdc28af5a10bdabf562572b113a2`，catalog identity 为 `sha256:31382a3d840af0601716260a087802512ea5e514787f3e3fe8427a243a0e3568`，catalog 文件 SHA-256 为 `f0003099c3782c3761ccd953e0af79cb7ce3c0fdf644f80ee20e51aa97dede07`，OpenAPI SHA-256 为 `e822e65d2ee897b80a6cb629d5377a7cc1c7581e9ea9f0cfd6934e1a9935c46b`，Policy inventory 向量 SHA-256 为 `b6e1a2f8c8873674ab7f8db398a4214ab85dd83752772cef0fca969c4d50addb`。S05-04 的 18-operation registry 冻结类型和阶段，callable/public allowlist 必须精确等于 `stage_allowlists["S05-04"]` 的累计 14 项。提交 PR 前必须本地执行完整命令并记录退出码；PR 上必须核对五类真实 check 全部成功。S05-04 只证明 test-only oracle 覆盖的 Policy 语义，不证明真实服务、持久存储、网络副作用或 GA。
 
 Policy raw parser 必须在解析阶段拒绝超出 RFC 8785 safe integer 的整数；registry 的 operation predicates 必须保持 global error precedence 的严格有序子序列。inventory manifest 的 16-operation 计数由 92 条 vectors 推导校验，不允许手填漂移。
 

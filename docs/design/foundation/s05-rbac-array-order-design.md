@@ -2,9 +2,9 @@
 
 ## 状态与范围
 
-本文是 S05-CANON-B01 的 test-only 设计切片，基于 Wire Contract 1.0 基线和 origin/main `20a6cd4fd96d4f69ae731358bdf2115dd7c6ba14`。机器可读真源是 `conformance/policy/semantic_oracle/array-order.json`，其闭合结构由 `array-order.schema.json` 约束。本文与 manifest 使用同一套 26 条路径分类：10 条 `ORDERED_PRESERVE`，16 条 `UNORDERED_SORT`。
+本文是 S05-CANON-B01 的 test-only 设计切片，基于 Wire Contract 1.0 基线和 origin/main `20a6cd4fd96d4f69ae731358bdf2115dd7c6ba14`。机器可读真源是 `conformance/policy/semantic_oracle/array-order.json`，其闭合结构由 `array-order.schema.json` 约束。本文与 manifest 使用同一套 26 条路径分类：4 条 `ORDERED_PRESERVE`，22 条 `UNORDERED_SORT`。
 
-本切片不实现生产 RBAC compiler、normalizer、dispatcher、PolicyBundle 发布、Decision 或服务集成。它也不把冻结 PR #12 的实现当作规范；PR #12 只提供 B01 失败证据：`RolePermission.actions` 与 `resource_types` 被排序后，两个不同声明顺序折叠成相同规则和摘要。
+本切片不实现生产 RBAC compiler、normalizer、dispatcher、PolicyBundle 发布、Decision 或服务集成。它也不把冻结 PR #12 的实现当作规范；PR #12 只提供 B01 的历史证据：当时 Wire 尚未写明 `RolePermission.actions` 与 `resource_types` 无序，排序后两个不同声明顺序折叠成相同规则和摘要。FC-ALL-F1 起 Wire 机器块把这组数组登记为 `x-unordered`，本 manifest 按机器块对齐。
 
 ## 权威规则
 
@@ -24,9 +24,9 @@ Wire Contract 规定：数组顺序只有在字段说明明确写明“无序”
 B01 的正确结论是输入、来源摘要和输出字段都必须保真，而不是“授权匹配恰好相同，所以数组可以排序”。具体边界为：
 
 - `RoleDefinition.permissions` 保持声明顺序；调换 permission 会改变 normalized source、逐 permission `source_digest` 和 `rbac_input_digest`。
-- 每个 `RolePermission.actions` 保持声明顺序；不得排序，也不得因 action 集可用于匹配而折叠。
-- 每个 `RolePermission.resource_types` 保持声明顺序；规则投影必须逐元素复制同一顺序。
-- `PolicyRule.actions`、`PolicyRule.resource_types` 同样按默认 ordered 处理，确保来源数组经过编译层后没有被篡改。
+- 每个 `RolePermission.actions` 按 Wire 机器块 `x-unordered` 声明按完整元素排序并拒绝重复值；声明顺序不参与 source/input 摘要。
+- 每个 `RolePermission.resource_types` 同样按 `x-unordered` 声明排序并拒绝重复值；规则投影复制同一规范集合。
+- `PolicyRule.actions`、`PolicyRule.resource_types` 同样按 `x-unordered` 声明排序并拒绝重复值；`PolicyRule.module_ids`、`PolicyRule.required_features` 按 `x-unordered` 声明排序并拒绝重复值，不做静默去重。来源数组经过编译层后以规范顺序进入摘要。
 - `PolicyRule` 容器本身在 fragment/bundle 中是 unordered set。容器排序不能递归重排规则内部的 ordered 数组。
 - `source_digest` 应从规范化 source object 计算。不得从已排序的规则投影反推或声称“精确来源”。
 
@@ -42,18 +42,18 @@ B01 的正确结论是输入、来源摘要和输出字段都必须保真，而�
 | `"rbac_compile.role_definitions"` | `"RbacCompileInput"` | `"$.RbacCompileInput.role_definitions"` | `"UNORDERED_SORT"` | `"SORT_AND_REJECT_DUPLICATE_IDENTITY"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":null,"unique":true,"unique_by":"role_id"}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"REJECT_DUPLICATE_ROLE_ID"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["115"]` |
 | `"rbac_compile.role_bindings"` | `"RbacCompileInput"` | `"$.RbacCompileInput.role_bindings"` | `"UNORDERED_SORT"` | `"SORT_AND_REJECT_DUPLICATE_IDENTITY"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":null,"unique":true,"unique_by":"role_binding_id"}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"REJECT_DUPLICATE_ROLE_BINDING_ID"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["115"]` |
 | `"role_definition.permissions"` | `"RoleDefinition"` | `"$.RoleDefinition.permissions"` | `"ORDERED_PRESERVE"` | `"PRESERVE_ORDER_REJECT_DUPLICATE_IDENTITY"` | `null` | `{"min_items":1,"max_items":1024,"unique":true,"unique_by":"permission_id"}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-source.v1","omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"REJECT_DUPLICATE_PERMISSION_ID"` | `"DO_NOT_COPY_ACROSS_LAYERS"` | `["945"]` |
-| `"role_permission.actions"` | `"RolePermission"` | `"$.RoleDefinition.permissions[*].actions"` | `"ORDERED_PRESERVE"` | `"PRESERVE_ORDER_REJECT_DUPLICATE_VALUES"` | `null` | `{"min_items":1,"max_items":null,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-source.v1","omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"REJECT_DUPLICATE_ACTION"` | `"COPY_SOURCE_ORDER"` | `["951","972"]` |
-| `"role_permission.resource_types"` | `"RolePermission"` | `"$.RoleDefinition.permissions[*].resource_types"` | `"ORDERED_PRESERVE"` | `"PRESERVE_ORDER_REJECT_DUPLICATE_VALUES"` | `null` | `{"min_items":1,"max_items":null,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-source.v1","omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"REJECT_DUPLICATE_RESOURCE_TYPE"` | `"COPY_SOURCE_ORDER"` | `["952","972"]` |
+| `"role_permission.actions"` | `"RolePermission"` | `"$.RoleDefinition.permissions[*].actions"` | `"UNORDERED_SORT"` | `"SORT_AND_REJECT_DUPLICATE_VALUES"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":1,"max_items":null,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-source.v1","omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"REJECT_DUPLICATE_ACTION"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["951","972"]` |
+| `"role_permission.resource_types"` | `"RolePermission"` | `"$.RoleDefinition.permissions[*].resource_types"` | `"UNORDERED_SORT"` | `"SORT_AND_REJECT_DUPLICATE_VALUES"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":1,"max_items":null,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-source.v1","omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"REJECT_DUPLICATE_RESOURCE_TYPE"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["952","972"]` |
 | `"role_permission.field_projection.fields"` | `"RolePermission"` | `"$.RoleDefinition.permissions[*].field_projection.fields"` | `"UNORDERED_SORT"` | `"SORT_AND_DEDUPE"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":256,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.field-projection.v1","omni.foundation.policy-source.v1","omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"UNORDERED_FIELD_SET"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["605"]` |
 | `"policy_expr.and_or.args"` | `"PolicyExpr"` | `"$.PolicyExpr[op=AND&#124;OR].args"` | `"UNORDERED_SORT"` | `"SORT_AND_DEDUPE"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":2,"max_items":64,"unique":true,"unique_by":null}` | `{"kind":"PROPERTY_IN","property":"op","values":["AND","OR"]}` | `["omni.foundation.data-scope.v1","omni.foundation.policy-source.v1","omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"ORDER_INSENSITIVE_BOOLEAN_OPERANDS"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["1341"]` |
 | `"policy_expr.ordered.args"` | `"PolicyExpr"` | `"$.PolicyExpr[op=NOT&#124;EXISTS&#124;EQ&#124;NE&#124;IN&#124;NOT_IN&#124;LT&#124;LE&#124;GT&#124;GE&#124;STARTS_WITH&#124;ENDS_WITH&#124;CONTAINS&#124;TIME_BEFORE&#124;TIME_AFTER].args"` | `"ORDERED_PRESERVE"` | `"PRESERVE_ORDER"` | `null` | `{"min_items":1,"max_items":2,"unique":false,"unique_by":null}` | `{"kind":"PROPERTY_IN","property":"op","values":["NOT","EXISTS","EQ","NE","IN","NOT_IN","LT","LE","GT","GE","STARTS_WITH","ENDS_WITH","CONTAINS","TIME_BEFORE","TIME_AFTER"]}` | `["omni.foundation.data-scope.v1","omni.foundation.policy-source.v1","omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"POSITIONAL_EXPRESSION_ARGS"` | `"COPY_SOURCE_ORDER"` | `["1325","1350"]` |
 | `"policy_expr.string_set.value"` | `"PolicyExpr"` | `"$.PolicyExpr.Operand[kind=LITERAL,type=STRING_SET].value"` | `"UNORDERED_SORT"` | `"SORT_AND_DEDUPE"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":1,"max_items":null,"unique":true,"unique_by":null}` | `{"kind":"PARENT_PROPERTY_IN","property":"type","values":["STRING_SET"]}` | `["omni.foundation.data-scope.v1","omni.foundation.policy-source.v1","omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"ORDER_INSENSITIVE_STRING_SET"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["1335"]` |
 | `"data_scope.required_features"` | `"DataScope"` | `"$.DataScope.required_features"` | `"UNORDERED_SORT"` | `"SORT_AND_DEDUPE"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":null,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.data-scope.v1","omni.foundation.policy-source.v1","omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"UNORDERED_FEATURE_SET"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["1407"]` |
-| `"policy_rule.module_ids"` | `"PolicyRule"` | `"$.PolicyRule.module_ids"` | `"ORDERED_PRESERVE"` | `"PRESERVE_ORDER"` | `null` | `{"min_items":0,"max_items":null,"unique":false,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-source.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"PRESERVE_MODULE_LIST"` | `"COPY_SOURCE_ORDER"` | `["916"]` |
-| `"policy_rule.actions"` | `"PolicyRule"` | `"$.PolicyRule.actions"` | `"ORDERED_PRESERVE"` | `"PRESERVE_ORDER_REJECT_DUPLICATE_VALUES"` | `null` | `{"min_items":1,"max_items":null,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-source.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"PRESERVE_SOURCE_ACTION_ORDER"` | `"COPY_SOURCE_ORDER"` | `["917","972"]` |
-| `"policy_rule.resource_types"` | `"PolicyRule"` | `"$.PolicyRule.resource_types"` | `"ORDERED_PRESERVE"` | `"PRESERVE_ORDER_REJECT_DUPLICATE_VALUES"` | `null` | `{"min_items":1,"max_items":null,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-source.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"PRESERVE_SOURCE_RESOURCE_ORDER"` | `"COPY_SOURCE_ORDER"` | `["918","972"]` |
+| `"policy_rule.module_ids"` | `"PolicyRule"` | `"$.PolicyRule.module_ids"` | `"UNORDERED_SORT"` | `"SORT_AND_REJECT_DUPLICATE_VALUES"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":null,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-source.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"UNORDERED_MODULE_SET"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["916"]` |
+| `"policy_rule.actions"` | `"PolicyRule"` | `"$.PolicyRule.actions"` | `"UNORDERED_SORT"` | `"SORT_AND_REJECT_DUPLICATE_VALUES"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":1,"max_items":null,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-source.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"REJECT_DUPLICATE_ACTION"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["917","972"]` |
+| `"policy_rule.resource_types"` | `"PolicyRule"` | `"$.PolicyRule.resource_types"` | `"UNORDERED_SORT"` | `"SORT_AND_REJECT_DUPLICATE_VALUES"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":1,"max_items":null,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-source.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"REJECT_DUPLICATE_RESOURCE_TYPE"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["918","972"]` |
 | `"policy_rule.field_projection.fields"` | `"PolicyRule"` | `"$.PolicyRule.field_projection.fields"` | `"UNORDERED_SORT"` | `"SORT_AND_DEDUPE"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":256,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.field-projection.v1","omni.foundation.policy-source.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"UNORDERED_FIELD_SET"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["605","921"]` |
-| `"policy_rule.required_features"` | `"PolicyRule"` | `"$.PolicyRule.required_features"` | `"ORDERED_PRESERVE"` | `"PRESERVE_ORDER"` | `null` | `{"min_items":0,"max_items":null,"unique":false,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-source.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"PRESERVE_RULE_FEATURE_ORDER"` | `"COPY_SOURCE_ORDER"` | `["933"]` |
+| `"policy_rule.required_features"` | `"PolicyRule"` | `"$.PolicyRule.required_features"` | `"UNORDERED_SORT"` | `"SORT_AND_REJECT_DUPLICATE_VALUES"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":null,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-source.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"UNORDERED_FEATURE_SET"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["933"]` |
 | `"policy_fragment.rules"` | `"PolicyFragment"` | `"$.PolicyFragment.rules"` | `"UNORDERED_SORT"` | `"SORT_AND_DEDUPE"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":4096,"unique":true,"unique_by":"source_scope.scope_key,rule_id"}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"UNIQUE_POLICY_RULE_IDENTITY"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["899"]` |
 | `"policy_fragment.effective_actions"` | `"PolicyFragment"` | `"$.PolicyFragment.effective_actions"` | `"UNORDERED_SORT"` | `"SORT_AND_DEDUPE"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":4096,"unique":true,"unique_by":"action"}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"UNIQUE_EFFECTIVE_ACTION"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["899"]` |
 | `"effective_action.approval_request_field_projection.fields"` | `"EffectiveActionDescriptor"` | `"$.EffectiveActionDescriptor.approval_request_field_projection.fields"` | `"UNORDERED_SORT"` | `"SORT_AND_DEDUPE"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":256,"unique":true,"unique_by":null}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.field-projection.v1","omni.foundation.effective-action-descriptor.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"UNORDERED_FIELD_SET"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["326"]` |
@@ -67,7 +67,7 @@ B01 的正确结论是输入、来源摘要和输出字段都必须保真，而�
 | `"policy_rbac_input.role_bindings"` | `"PolicyRbacInput"` | `"$.PolicyRbacInput.role_bindings"` | `"UNORDERED_SORT"` | `"SORT_AND_REJECT_DUPLICATE_IDENTITY"` | `"RFC8785_UTF8_BYTES"` | `{"min_items":0,"max_items":null,"unique":true,"unique_by":"role_binding_id"}` | `{"kind":"NONE","property":null,"values":[]}` | `["omni.foundation.rbac-input.v1","omni.foundation.policy-rbac-inputs.v1","omni.foundation.policy-fragment.v1","omni.foundation.policy-bundle.v1","omni.foundation.policy-composition.v1"]` | `"REJECT_DUPLICATE_ROLE_BINDING_ID"` | `"CANONICALIZE_CONTAINER_NOT_MEMBERS"` | `["115"]` |
 <!-- reviewed-array-matrix:end -->
 
-`PolicyRule.required_features` 因 Wire 未声明无序而保留顺序。`PolicyBundle.content_signatures` 同样保留顺序与 multiplicity，但因 PolicyBundle domain 的 preimage 明确排除签名数组，其 digest projection 为空。
+`PolicyRule.module_ids` 与 `PolicyRule.required_features` 按 Wire 机器块 `x-unordered` 声明排序并拒绝重复值。`PolicyBundle.content_signatures` 保留顺序与 multiplicity，但因 PolicyBundle domain 的 preimage 明确排除签名数组，其 digest projection 为空。
 
 ### Digest projection 根与传递闭包
 
@@ -137,7 +137,7 @@ manifest 的 selector 因此允许同一 owner 内按父对象属性选择规则
 4. **Ordered normalization**：保持原列表和元素位置；执行非空、长度、grammar、唯一性或 relation 校验。禁止用 sort 来“修复”输入。
 5. **Unordered normalization before digest**：按完整元素 JCS UTF-8 字节排序，并按该路径的 canonical action 去重或拒绝重复 identity。主键重复错误优先于摘要。
 6. **Canonical boundary**：产生将进入签名、持久化或摘要的 canonical object。已签名 unordered 容器若未按上述规则排序，receiver 立即拒绝；不得在验证后静默修复。
-7. **Output projection**：容器级排序与成员级 copying 分开执行。排序 `rules` 时只移动完整 rule 元素，不进入 rule 内修改 `actions/resource_types`。
+7. **Output projection**：容器级排序与成员级规范化分开执行。排序 `rules` 时只移动完整 rule 元素；rule 内的 `module_ids`、`actions`、`resource_types`、`required_features` 各自在成员规范化阶段按自身 manifest 条目排序。
 8. **Digest**：只对声明的 digest projection 以固定 domain 加 NUL 加 JCS 计算。
 
 封闭解码与规范化是两个阶段。解码错误和 unknown path 都必须在产生 canonical bytes、digest 或副作用前拒绝。
@@ -146,9 +146,9 @@ manifest 的 selector 因此允许同一 owner 内按父对象属性选择规则
 
 | 对象/边界 | 输入 | 允许的容器级规范化 | 必须保留的顺序 |
 | --- | --- | --- | --- |
-| RBAC input | 单个 scope 的 `{role_definitions,role_bindings}` | 两个顶层集合排序；按主键拒绝重复 | 每个 role 的 permissions；permission 的 actions/resource_types；PolicyExpr 位置参数 |
-| Policy source | scope 加精确 role/binding/permission 或 direct rule body | 只应用对象自身已声明无序的嵌套字段 | permission 数组及 action/resource type 声明顺序 |
-| Policy fragment | `{scope,policy_revision,rules,effective_actions}` | `rules/effective_actions` 排序去重 | 每个 rule 的 ordered 成员及 ordered feature 数组 |
+| RBAC input | 单个 scope 的 `{role_definitions,role_bindings}` | 两个顶层集合排序并按主键拒绝重复；permission 的 actions/resource_types 排序并拒绝重复 | 每个 role 的 permissions；PolicyExpr 位置参数 |
+| Policy source | scope 加精确 role/binding/permission 或 direct rule body | 对象自身已声明无序的嵌套字段，含 permission/rule 的 actions、resource_types 与 rule 的 module_ids、required_features | permission 数组声明顺序 |
+| Policy fragment | `{scope,policy_revision,rules,effective_actions}` | `rules/effective_actions` 排序去重；rule 的 module_ids/actions/resource_types/required_features 按各自条目规范化 | 每个 rule 的 ordered 成员（PolicyExpr 位置参数） |
 | Policy bundle | 完整 bundle body（去掉摘要/签名槽） | rules/effective_actions/required_features 按其分类处理 | policy_dependencies、signatures、每个 rule 的 ordered 成员 |
 | EffectiveActionDescriptor | descriptor body（去掉自身 digest） | 只有 approval request fields 排序去重 | descriptor 标量、所有来源与审批引用 |
 
@@ -156,7 +156,7 @@ manifest 的 selector 因此允许同一 owner 内按父对象属性选择规则
 
 `source_digest` 的 preimage 必须是规范化 source object。顺序变化若属于 ordered 输入，必须改变 source digest。fragment/bundle digest 的 preimage 是其自身闭合对象；容器排序不得反向改变或替代 source digest。
 
-输出规则 `actions`/`resource_types` 从 permission 逐元素复制。这里不把 `source_digest` 重算成“已排序输出摘要”，也不让 projection digest 冒充输入证明。需要精确来源时验证 source digest 与关联 identity/revision；需要规则集身份时验证 fragment 或 bundle digest。两类摘要回答不同问题。
+输出规则 `actions`/`resource_types` 从 permission 复制同一无序集合，并以规范顺序写入。这里不把 `source_digest` 重算成“已排序输出摘要”，也不让 projection digest 冒充输入证明。需要精确来源时验证 source digest 与关联 identity/revision；需要规则集身份时验证 fragment 或 bundle digest。两类摘要回答不同问题。
 
 ## 新增字段与未知路径
 
@@ -169,7 +169,7 @@ manifest 的 selector 因此允许同一 owner 内按父对象属性选择规则
 5. 任何未知 owner/path/action/domain、未命中或重复 selector、重复 manifest path、重复实际匹配、空或过宽的 source ref、quote/hash 漂移、未知分类、错配 action/sort pair、错误 scope sort 上下文、projection membership 漂移、计数不符或额外 normalization marker 都必须失败。
 6. 已发布 schema 的新增数组若尚未完成分类，发布和验签保持拒绝；不能以兼容层或“未知数组忽略”绕过。
 
-manifest 的 `source_sha256` 固定当前 Wire 原文，`inventory_sha256` 固定全部规则、projection membership 与规范化后的 13-owner boundary 集合，每一步测试还冻结 manifest 与 schema 文件摘要。合法新增必须显式改变这些锚点并接受 diff 审查。
+manifest 的 `source_sha256` 固定当前 Wire 原文，`inventory_sha256` 固定全部规则、projection membership 与规范化后的 13-owner boundary 集合，每一步测试还冻结 manifest 与 schema 文件摘要。合法新增必须显式改变这些锚点并接受 diff 审查。FC-ALL-F1 的最终锚点为：Wire `cf308a03461eed97891f97f4adc4d969cc1ffdc28af5a10bdabf562572b113a2`、manifest 文件 `88a06654868bc629491a21c40eb7e6cc5a223f37ba9e9a2959518ff11007406f`、schema 文件 `f585ed24354b66ad2e1045cb52742896473bc141adb5e91d5f546253ccc55e66`、inventory `3f3d4e57ef473d7b27e95884c0ae9ad4d794945b69cc504a3d4dbfca7e37a2fd`、frozen reviewed inventory `c7ffc2f22840920b2915d7c637b0dfac1e76cc3cff8948a9d856022b6f7b854d`。
 
 ## 后续测试矩阵
 
@@ -177,15 +177,15 @@ manifest 的 `source_sha256` 固定当前 Wire 原文，`inventory_sha256` 固�
 
 | 类别 | 断言 |
 | --- | --- |
-| ordered permutation | 分别交换 `permissions`、RolePermission 的 `actions`、`resource_types`；source/rule 字段/相关 digest 必须变化；rule 容器顺序仍规范 |
-| unordered permutation | 对 rules、effective_actions、field sets、features、AND/OR、STRING_SET 和 RBAC scope entries 做排列；normalized bytes 与 digest 不变 |
-| duplicate | ordered unique 字段拒绝；unordered set 去重；带 identity 的集合拒绝 identity 重复，不得 last-wins |
+| ordered permutation | 分别交换 `permissions` 的元素与 PolicyExpr 位置参数；source/rule 字段/相关 digest 必须变化；rule 容器顺序仍规范 |
+| unordered permutation | 对 rules、effective_actions、field sets、features、AND/OR、STRING_SET、RBAC scope entries、RolePermission/PolicyRule 的 actions 与 resource_types、PolicyRule 的 module_ids 做排列；normalized bytes 与 digest 不变 |
+| duplicate | ordered unique 字段拒绝；unordered set 去重；带 identity 的集合拒绝 identity 重复，不得 last-wins；`PolicyRule.module_ids` 与 `PolicyRule.required_features` 拒绝重复完整值，不得静默去重 |
 | selector | 同一递归路径中 AND/OR 与比较算子得到不同分类；STRING_SET 与其它 literal 得到不同分类 |
 | unknown/missing | 增加未知数组、删除 manifest 路径、重复 path、重复匹配、未知分类和空 source ref 均失败 |
 | length/budget | permissions、AND/OR、DataScope、fragment/bundle 与字段投影边界分别执行 min/max 和 +1 拒绝 |
-| digest separation | ordered 输入重排改变 source digest；仅 unordered 容器重排不改变对应 digest；不存在“排序后来源相同”的误证 |
+| digest separation | ordered 输入重排改变 source digest；unordered 数组重排不改变对应 digest；内容不同的来源在排序后仍保持不同 source digest |
 | anchors | Wire、manifest、schema 与 inventory 任一项漂移均使 focused test 失败，要求显式更新 |
-| nested digest closure | field sets、PolicyExpr、STRING_SET、DataScope features 的 unordered 重排在各 affected projection 中稳定；permissions/actions/resource_types 的 ordered 重排改变相应 source/input/fragment/bundle 摘要 |
+| nested digest closure | field sets、PolicyExpr、STRING_SET、DataScope features、permission/rule 的 actions/resource_types 的 unordered 重排在各 affected projection 中稳定；permissions 的 ordered 重排改变相应 source/input/fragment/bundle 摘要 |
 | reviewed tuple | path_id、owner、json_path、classification、action、sort_key、constraints、selector、digest domains、guard、output 与 source ref 的任一单字段漂移均失败 |
 | canonical pair | 未知 action、未知 sort key、错配 pair 与 scope sort 上下文漂移均以结构化错误失败 |
 | source anchoring | quote 内容与哈希、精确最小行范围、source 文件或空 source refs 的漂移均失败 |
@@ -197,7 +197,7 @@ permutation 测试必须比较完整 normalized object 和至少一个相关 dom
 
 数组语义变化的最小 PR 顺序是：更新 Wire 原文与行锚点；更新 manifest 和 schema；更新设计矩阵；更新生成器/三端消费器；新增 permutation、duplicate、unknown 与长度边界向量；运行 focused/full checks。任何生产代码变更都必须在后续独立切片完成，不能从本 test-only manifest 自动获得生产准入。
 
-本切片没有用户可见安装、配置、API、CLI、制品或发布变化，因此根 README 与 CHANGELOG 无需修改。相关命令与边界写入 `conformance/README.md` 和 `conformance/policy/semantic_oracle/README.md`。
+本切片没有用户可见安装、配置、API、CLI 或制品变化；但 FC-ALL-F1 同时改变 Wire 数组语义与 contract digest，按仓库治理要求必须在同一 PR 同步根 README、CONTRIBUTING、CHANGELOG、`contract/README.md`、`conformance/README.md`、`docs/migrations/foundation-contract-1.0.md` 与两个 SDK README。相关命令与边界写入 `conformance/README.md` 和 `conformance/policy/semantic_oracle/README.md`。
 
 ## UNCOVERED
 
