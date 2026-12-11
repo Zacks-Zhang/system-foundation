@@ -23,6 +23,7 @@
 - 恢复 GitHub 为唯一权威代码托管与工作流平台：删除 `.gitea/`，PR 描述模板改为 `.github/PULL_REQUEST_TEMPLATE.md`（要求实际 GitHub Actions 运行链接、check 名称、风险/回滚、文档影响和非作者审查说明），README、CONTRIBUTING、SECURITY 与 docs/governance 的当前平台表述改为 GitHub；Gitea 仅作为明确标注的历史平台保留，不再接收新 Pull Request 或合并。
 - CI job 超时规则改为 GitHub Actions 语义：job 耗时取 GitHub Actions job 记录，步骤耗时取日志中相邻 `##[group]Run` 行的时间戳；被 job 上限取消且仍在运行的工具下载步骤不提供耗时样本、不触发上限上调；历史 Gitea 样本仅作历史证据，不再指导当前平台，当前各 job 上限保持现值。
 - `requirements-docs.txt` 的 `packaging` 固定为 26.3，与 `contract/uv.lock`、`sdks/python/uv.lock`、`conformance/uv.lock` 一致。
+- CI 中固定的四个 GitHub Action 升级为原生声明 Node.js 24 运行时的版本，并继续以完整 40 位 commit SHA 固定：`actions/checkout` v4.2.2 → v7.0.1、`actions/setup-python` v5.6.0 → v7.1.0、`actions/setup-node` v4.4.0 → v7.2.0、`astral-sh/setup-uv` v6.7.0 → v10.4.2；`scripts/check_workflow.py` 的 `ACTIONS` 映射同步为相同 SHA，`tests/scripts/test_check_workflow.py` 新增两项回归测试：四个 Node.js 20 固定必须被 validator 拒绝，工作流中的固定 SHA 与版本注释必须与所记录的发布标签一致。job 名称、步骤命令、工具链版本和 Action 输入均未改变。Node.js 24 Action 要求 Actions Runner 不低于 v2.327.1；`astral-sh/setup-uv` 自 v10.3.3 起默认优先从 Astral Mirror 获取版本清单与 uv 包、以 GitHub 作为回退，上游说明已知校验和仍会校验。
 
 ### 安全
 

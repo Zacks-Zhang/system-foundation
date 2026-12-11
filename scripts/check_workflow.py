@@ -15,10 +15,10 @@ PYTHON = "3.12.12"
 NODE = "22.22.0"
 UV = "0.9.8"
 ACTIONS = {
-    "actions/checkout": "11bd71901bbe5b1630ceea73d27597364c9af683",
-    "actions/setup-python": "a26af69be951a213d495a4c3e4e4022e16d87065",
-    "actions/setup-node": "49933ea5288caeca8642d1e84afbd3f7d6820020",
-    "astral-sh/setup-uv": "b75a909f75acd358c2196fb9a5f1299a9a8868a4",
+    "actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1",
+    "actions/setup-python": "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
+    "actions/setup-node": "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+    "astral-sh/setup-uv": "36300bab3f61b84e19f32b6bd26b7897f3c7e951",
 }
 DOCS_COMMANDS = [
     "python3 -m pip install --disable-pip-version-check --no-cache-dir --requirement requirements-docs.txt",
