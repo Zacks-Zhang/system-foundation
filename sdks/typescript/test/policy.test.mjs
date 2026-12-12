@@ -312,6 +312,119 @@ test("policy_expr_validate enforces types, caller ordering and local limits", (c
   assert.equal(execute({ operation: "hook_expression_validate", value: unboundOwner }).accepted, true);
 });
 
+// OP498: AND/OR operand order is decided on the normalized operand copies, so a
+// nested unordered member can never change an operand's rank.
+function op498Membership(values) {
+  return {
+    op: "IN",
+    args: [
+      { kind: "ATTR", source: "TENANT", name: "tenant_id" },
+      { kind: "LITERAL", type: "STRING_SET", value: values },
+    ],
+  };
+}
+
+test("AND and OR operand order is decided on normalized operand copies", (context) => {
+  // Static limits only: the 10 ms local deadline has its own controlled-clock tests.
+  context.mock.method(performance, "now", () => 0);
+  const declared = op498Membership(["z", "a"]);
+  const other = op498Membership(["m"]);
+  for (const op of ["AND", "OR"]) {
+    const accepted = execute({ operation: "policy_expr_validate", value: { op, args: [declared, other] } });
+    assert.equal(accepted.accepted, true, op);
+    assert.equal(accepted.error_code, null, op);
+    assert.equal(validateResult(accepted), true, JSON.stringify(validateResult.errors));
+    // Only the nested STRING_SET is canonicalized; the outer args keep the declared order.
+    assert.equal(
+      accepted.canonical_hex,
+      Buffer.from(canonicalize({ op, args: [op498Membership(["a", "z"]), other] })).toString("hex"),
+      op,
+    );
+    assertRejected(
+      execute({ operation: "policy_expr_validate", value: { op, args: [other, declared] } }),
+      "policy_expr_validate",
+      "invalid_request",
+    );
+  }
+});
+
+test("nested AND/OR operands are ranked by their own normalized bytes", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const ranked = { op: "OR", args: [op498Membership(["z", "a"]), op498Membership(["m"])] };
+  const later = { op: "OR", args: [op498Membership(["m"]), op498Membership(["n"])] };
+  const accepted = execute({ operation: "policy_expr_validate", value: { op: "AND", args: [ranked, later] } });
+  assert.equal(accepted.accepted, true);
+  assert.equal(
+    accepted.canonical_hex,
+    Buffer.from(canonicalize({
+      op: "AND",
+      args: [{ op: "OR", args: [op498Membership(["a", "z"]), op498Membership(["m"])] }, later],
+    })).toString("hex"),
+  );
+  assertRejected(
+    execute({ operation: "policy_expr_validate", value: { op: "AND", args: [later, ranked] } }),
+    "policy_expr_validate",
+    "invalid_request",
+  );
+  // A nested AND/OR still completes its own canonical-order check on normalized copies.
+  const unsortedNested = { op: "OR", args: [op498Membership(["m"]), op498Membership(["z", "a"])] };
+  const outerPartner = { op: "OR", args: [op498Membership(["m"]), op498Membership(["zz"])] };
+  assertRejected(
+    execute({ operation: "policy_expr_validate", value: { op: "AND", args: [unsortedNested, outerPartner] } }),
+    "policy_expr_validate",
+    "invalid_request",
+  );
+});
+
+test("operands that normalize to identical bytes are rejected as duplicates", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const canonical = op498Membership(["a", "z"]);
+  const permuted = op498Membership(["z", "a"]);
+  for (const op of ["AND", "OR"]) {
+    for (const args of [[canonical, permuted], [permuted, canonical]]) {
+      assertRejected(
+        execute({ operation: "policy_expr_validate", value: { op, args } }),
+        "policy_expr_validate",
+        "invalid_request",
+      );
+    }
+  }
+});
+
+test("data_scope_validate and policy_rbac_compile share the normalized operand order", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const declared = op498Membership(["z", "a"]);
+  const other = op498Membership(["m"]);
+  const scope = sealedDataScope({
+    attribute_schema_digest: `sha256:${"0".repeat(64)}`,
+    expression: { op: "AND", args: [op498Membership(["a", "z"]), other] },
+    policy_revision: "1",
+    required_features: [],
+    resource_type: "urn:omni:resource:acme.report:report",
+    scope_id: "and-or-operand-order",
+  });
+  scope.expression = { op: "AND", args: [declared, other] };
+  const acceptedRequest = dataScopeValidate(scope);
+  assert.equal(validateRequest(acceptedRequest), true);
+  const accepted = execute(acceptedRequest);
+  assert.equal(accepted.accepted, true);
+  assert.equal(accepted.digest, scope.scope_digest);
+  const canonicalScope = JSON.parse(Buffer.from(accepted.canonical_hex, "hex").toString());
+  assert.deepEqual(canonicalScope.expression.args.map((operand) => operand.args[1].value), [["a", "z"], ["m"]]);
+  const reversed = structuredClone(scope);
+  reversed.expression = { op: "AND", args: [other, declared] };
+  assertRejected(execute(dataScopeValidate(reversed)), "data_scope_validate", "invalid_request");
+
+  const compile = (args) => compileRequestRbac({
+    role_definitions: [roleDefinition({ permissions: [permission({ conditions: { op: "AND", args } })] })],
+  });
+  const compiled = execute(compile([declared, other]));
+  assert.equal(compiled.accepted, true);
+  const [rule] = JSON.parse(Buffer.from(compiled.canonical_hex, "hex")).rules;
+  assert.deepEqual(rule.conditions.args.map((operand) => operand.args[1].value), [["a", "z"], ["m"]]);
+  assertRejected(execute(compile([other, declared])), "policy_rbac_compile", "invalid_request");
+});
+
 test("hook_expression_validate accepts the closed boolean true form", (context) => {
   context.mock.method(performance, "now", () => 0);
   const accepted = execute({ operation: "hook_expression_validate", value: true });

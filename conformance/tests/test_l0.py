@@ -36,6 +36,7 @@ from l0 import (
     inspect_catalog,
 )
 from policy.oracle import runner
+from policy.semantic_oracle.reference import evaluate, load_feature_catalog
 from isolation import _node_exports
 
 
@@ -1276,3 +1277,102 @@ def test_l0_policy_clock_applies_to_run_stage_dispatch_items_and_restores(monkey
         ("_dispatch_many_typescript_observed", [{"raw": b"", "injected_ms": 0}]),
     ]
     assert all(getattr(runner, name) is fake for name, fake in fakes.items())
+
+
+# ---- OP498: AND/OR operand order must agree across the four ends ----
+
+
+def _op498_public_rbac_compile_payload() -> dict:
+    index = json.loads(
+        (REPOSITORY / "conformance/policy/oracle/fixture-index.json").read_text(encoding="utf-8")
+    )
+    items = index["fixtures"] if isinstance(index, dict) and "fixtures" in index else index
+    fixture = next(item for item in items if item.get("fixture_id") == "policy.rbac.compile.accept.public")
+    return json.loads(base64.b64decode(fixture["raw_base64"]))
+
+
+def _op498_membership(values) -> dict:
+    return {
+        "op": "IN",
+        "args": [
+            {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+            {"kind": "LITERAL", "type": "STRING_SET", "value": list(values)},
+        ],
+    }
+
+
+def _op498_verdict(result: dict) -> str:
+    return "accept" if result.get("accepted") else f"reject:{result.get('error_code')}"
+
+
+def _op498_oracle_verdict(request: dict, catalog) -> str:
+    result = evaluate(
+        "rbac_compile",
+        {
+            "scope": deepcopy(request["scope"]),
+            "policy_revision": deepcopy(request["policy_revision"]),
+            "evaluated_at": request["effective_now"],
+            "role_definitions": deepcopy(request["role_definitions"]),
+            "role_bindings": deepcopy(request["role_bindings"]),
+        },
+        feature_catalog=catalog,
+    )
+    return "accept" if result.accepted else f"reject:{result.error_code}"
+
+
+def _op498_cases():
+    payload = _op498_public_rbac_compile_payload()
+
+    def request_with(conditions):
+        request = deepcopy(payload)
+        request["role_definitions"][0]["permissions"][0]["conditions"] = conditions
+        return request
+
+    declared = _op498_membership(["z", "a"])
+    other = _op498_membership(["m"])
+    canonical = _op498_membership(["a", "z"])
+    single = _op498_membership(["a"])
+    subtree = {"op": "OR", "args": [deepcopy(declared), deepcopy(other)]}
+    later = {"op": "OR", "args": [_op498_membership(["m"]), _op498_membership(["n"])]}
+    unsorted_subtree = {"op": "OR", "args": [_op498_membership(["m"]), deepcopy(declared)]}
+    outer_partner = {"op": "OR", "args": [_op498_membership(["m"]), _op498_membership(["zz"])]}
+
+    cases = [
+        ("case0-unmodified-control", deepcopy(payload), "accept"),
+        ("case1-declared-AB", request_with({"op": "AND", "args": [declared, other]}), "accept"),
+        ("case2-declared-BA", request_with({"op": "AND", "args": [other, declared]}), "reject:invalid_request"),
+        ("case3-canonical-control", request_with({"op": "AND", "args": [canonical, other]}), "accept"),
+        ("case4-duplicate-operands", request_with({"op": "AND", "args": [single, single]}), "reject:invalid_request"),
+        ("case1-declared-AB-or", request_with({"op": "OR", "args": [declared, other]}), "accept"),
+        ("case2-declared-BA-or", request_with({"op": "OR", "args": [other, declared]}), "reject:invalid_request"),
+        ("case3-canonical-control-or", request_with({"op": "OR", "args": [canonical, other]}), "accept"),
+        ("case4-duplicate-operands-or", request_with({"op": "OR", "args": [single, single]}), "reject:invalid_request"),
+        ("subtree-declared-AB", request_with({"op": "AND", "args": [subtree, later]}), "accept"),
+        ("subtree-declared-BA", request_with({"op": "AND", "args": [later, subtree]}), "reject:invalid_request"),
+        ("subtree-unsorted-nested", request_with({"op": "AND", "args": [unsorted_subtree, outer_partner]}), "reject:invalid_request"),
+        ("normalized-duplicate-AB", request_with({"op": "AND", "args": [canonical, declared]}), "reject:invalid_request"),
+        ("normalized-duplicate-BA", request_with({"op": "AND", "args": [declared, canonical]}), "reject:invalid_request"),
+    ]
+    return cases
+
+
+def test_and_or_operand_order_agrees_across_contract_python_typescript_and_oracle():
+    catalog = load_feature_catalog()
+    cases = _op498_cases()
+    raws = [
+        json.dumps(request, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        for _, request, _ in cases
+    ]
+    contract = runner._dispatch_many_python(REPOSITORY, "foundation_contract", raws)
+    python = runner._dispatch_many_python(REPOSITORY, "foundation_sdk", raws)
+    typescript = runner._dispatch_many_typescript(REPOSITORY, raws)
+    for (name, request, expected), contract_result, python_result, typescript_result in zip(
+        cases, contract, python, typescript, strict=True
+    ):
+        observed = {
+            "contract_python": _op498_verdict(contract_result),
+            "python_sdk": _op498_verdict(python_result),
+            "typescript": _op498_verdict(typescript_result),
+            "semantic_oracle": _op498_oracle_verdict(request, catalog),
+        }
+        assert set(observed.values()) == {expected}, (name, observed)

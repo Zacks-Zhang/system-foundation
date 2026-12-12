@@ -567,6 +567,37 @@ function expressionType(
   throw invalidRequest(`Policy operator is not whitelisted: ${op}`);
 }
 
+function normalizeOperand(
+  argument: unknown,
+  resourceAttributes: Readonly<Record<string, PolicyValueType>>,
+  scopeMode: boolean,
+  allowUnboundResourceAttribute: boolean,
+): RecordValue {
+  if (!isRecord(argument)) throw invalidRequest("expression operand must be an object");
+  if (typeof argument.op === "string") {
+    return normalizeExpression(argument, resourceAttributes, scopeMode, allowUnboundResourceAttribute);
+  }
+  if (argument.kind === "ATTR") {
+    attributeType(
+      argument.source,
+      argument.name,
+      resourceAttributes,
+      scopeMode,
+      allowUnboundResourceAttribute,
+    );
+    return structuredClone(argument);
+  }
+  if (argument.kind === "LITERAL") {
+    literalType(argument);
+    const literal = structuredClone(argument);
+    if (literal.type === "STRING_SET" && Array.isArray(literal.value)) {
+      literal.value = sortCanonical(literal.value as string[]);
+    }
+    return literal;
+  }
+  throw invalidRequest("expression operand is not one of the closed forms");
+}
+
 function normalizeExpression(
   value: unknown,
   resourceAttributes: Readonly<Record<string, PolicyValueType>>,
@@ -580,31 +611,12 @@ function normalizeExpression(
   if (scopeMode && !DATA_SCOPE_OPERATORS.has(op)) throw invalidRequest(`DataScope operator is not whitelisted: ${op}`);
   return {
     op,
-    args: args.map((argument) => {
-      if (!isRecord(argument)) throw invalidRequest("expression operand must be an object");
-      if (typeof argument.op === "string") {
-        return normalizeExpression(argument, resourceAttributes, scopeMode, allowUnboundResourceAttribute);
-      }
-      if (argument.kind === "ATTR") {
-        attributeType(
-          argument.source,
-          argument.name,
-          resourceAttributes,
-          scopeMode,
-          allowUnboundResourceAttribute,
-        );
-        return structuredClone(argument);
-      }
-      if (argument.kind === "LITERAL") {
-        literalType(argument);
-        const literal = structuredClone(argument);
-        if (literal.type === "STRING_SET" && Array.isArray(literal.value)) {
-          literal.value = sortCanonical(literal.value as string[]);
-        }
-        return literal;
-      }
-      throw invalidRequest("expression operand is not one of the closed forms");
-    }),
+    args: args.map((argument) => normalizeOperand(
+      argument,
+      resourceAttributes,
+      scopeMode,
+      allowUnboundResourceAttribute,
+    )),
   };
 }
 
@@ -634,7 +646,12 @@ function walkExpression(
     const minimum = op === "NOT" || op === "EXISTS" ? 1 : 2;
     if (args.length < minimum || args.length > maximum) throw invalidRequest(`${op} has an invalid argument count`);
     if ((op === "AND" || op === "OR") && enforceCanonicalArguments) {
-      const keys = args.map((item) => canonicalHex(item));
+      // The rank of an operand is its complete canonical bytes after its own unordered
+      // members are normalized, so a nested STRING_SET can never change a rank. The
+      // declared order itself is never sorted, deduplicated or rewritten.
+      const keys = args.map((item) => canonicalHex(
+        normalizeOperand(item, resourceAttributes, scopeMode, allowUnboundResourceAttribute),
+      ));
       if (keys.some((key, index) => key !== sortCanonical(keys)[index]) || new Set(keys).size !== keys.length) {
         throw invalidRequest(`${op} arguments must be caller-sorted and unique`);
       }
