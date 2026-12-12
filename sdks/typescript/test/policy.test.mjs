@@ -429,7 +429,7 @@ test("data_scope_validate and policy_rbac_compile share the normalized operand o
 // legal caller-sorted AND chain used to be normalized and re-serialized once per AND/OR
 // ancestor, which pushed the real 10 ms local and 50 ms aggregate deadlines over the
 // limit. The frozen-clock test proves both requests stay inside every static budget; the
-// real-clock test proves the deadlines are met without relaxing any budget.
+// real-clock test proves the local deadline is met without relaxing any budget.
 function op503Comparison(id, setSize, elemLen) {
   return {
     op: "IN",
@@ -493,6 +493,45 @@ test("OP503 deadline regression request stays inside the real local deadline", (
   const result = execute(op503LocalRequest());
   assert.equal(result.accepted, true, `local: ${result.error_code}`);
   assert.equal(result.error_code, null, "local");
+});
+
+// OP504-M01: the aggregate request has no real-clock gate (see above), so the same
+// per-ancestor re-normalization also needs a deterministic work bound. One normalization
+// pass may clone an operand once while normalizing it and once while emitting the
+// normalized value, so three clones per operand leave room for request-level clones. The
+// round-1 implementation re-normalized once per AND/OR ancestor and reached about eight
+// clones per operand on this request.
+function op504OperandObjects(value) {
+  if (value === null || typeof value !== "object") return 0;
+  if (Array.isArray(value)) return value.reduce((total, item) => total + op504OperandObjects(item), 0);
+  if (typeof value.kind === "string") return 1;
+  return Object.values(value).reduce((total, item) => total + op504OperandObjects(item), 0);
+}
+
+test("OP504-M01 aggregate normalization stays within a single-pass clone bound", (context) => {
+  const request = op503AggregateRequest();
+  const operands = op504OperandObjects(request);
+  const realClone = globalThis.structuredClone;
+  let cloneCalls = 0;
+  context.mock.method(globalThis, "structuredClone", (value, options) => {
+    cloneCalls += 1;
+    return options === undefined ? realClone(value) : realClone(value, options);
+  });
+  let clockReads = 0;
+  context.mock.method(performance, "now", () => {
+    clockReads += 1;
+    return 0;
+  });
+  const result = execute(request);
+  assert.equal(result.accepted, true, `aggregate: ${result.error_code}`);
+  assert.equal(result.error_code, null, "aggregate");
+  // The dispatcher must consult the frozen clock; otherwise this gate would depend on
+  // machine speed again.
+  assert.ok(clockReads > 0, "the dispatcher never read the frozen clock");
+  assert.ok(
+    cloneCalls <= 3 * operands,
+    `single-pass normalization bound: ${cloneCalls} structuredClone calls for ${operands} operand objects`,
+  );
 });
 
 test("hook_expression_validate accepts the closed boolean true form", (context) => {
