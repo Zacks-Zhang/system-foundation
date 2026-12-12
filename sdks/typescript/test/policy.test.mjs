@@ -528,6 +528,7 @@ test("OP504-M01 aggregate normalization stays within a single-pass clone bound",
   // The dispatcher must consult the frozen clock; otherwise this gate would depend on
   // machine speed again.
   assert.ok(clockReads > 0, "the dispatcher never read the frozen clock");
+  assert.ok(cloneCalls > 0, "the dispatcher never cloned an operand");
   assert.ok(
     cloneCalls <= 3 * operands,
     `single-pass normalization bound: ${cloneCalls} structuredClone calls for ${operands} operand objects`,
