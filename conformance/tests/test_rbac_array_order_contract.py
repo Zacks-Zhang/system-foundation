@@ -25,9 +25,9 @@ WIRE_LINES = tuple(WIRE_PATH.read_text(encoding="utf-8").splitlines())
 
 BASELINE_COMMIT = "20a6cd4fd96d4f69ae731358bdf2115dd7c6ba14"
 WIRE_SHA256 = "cf308a03461eed97891f97f4adc4d969cc1ffdc28af5a10bdabf562572b113a2"
-MANIFEST_SHA256 = "88a06654868bc629491a21c40eb7e6cc5a223f37ba9e9a2959518ff11007406f"
-SCHEMA_SHA256 = "f585ed24354b66ad2e1045cb52742896473bc141adb5e91d5f546253ccc55e66"
-INVENTORY_SHA256 = "3f3d4e57ef473d7b27e95884c0ae9ad4d794945b69cc504a3d4dbfca7e37a2fd"
+MANIFEST_SHA256 = "cb54eb9e5ee8cdc004314aaa9462cbb286e1a1d75adf86823065d5ab679f5584"
+SCHEMA_SHA256 = "9afec8f6980230366ea08e6e750bf13341901ba9549a978749a439f9d08a64fa"
+INVENTORY_SHA256 = "ccfe2817af81dd0f37862412a7e7cb4a96facdfc41a687d2be7b394c5db45f30"
 
 ORDERED = "ORDERED_PRESERVE"
 UNORDERED = "UNORDERED_SORT"
@@ -37,7 +37,7 @@ REVIEWED_CONTRACT_JSON = """{
     {
       "path_id": "rbac_compile.role_definitions",
       "json_path": "$.RbacCompileInput.role_definitions",
-      "semantic_owner": "RbacCompileInput",
+      "semantic_owner": "PolicyRbacCompileInput",
       "classification": "UNORDERED_SORT",
       "canonical_action": "SORT_AND_REJECT_DUPLICATE_IDENTITY",
       "sort_key": "RFC8785_UTF8_BYTES",
@@ -63,7 +63,7 @@ REVIEWED_CONTRACT_JSON = """{
       },
       "constraints": {
         "min_items": 0,
-        "max_items": null,
+        "max_items": 4096,
         "unique": true,
         "unique_by": "role_id"
       },
@@ -74,7 +74,7 @@ REVIEWED_CONTRACT_JSON = """{
     {
       "path_id": "rbac_compile.role_bindings",
       "json_path": "$.RbacCompileInput.role_bindings",
-      "semantic_owner": "RbacCompileInput",
+      "semantic_owner": "PolicyRbacCompileInput",
       "classification": "UNORDERED_SORT",
       "canonical_action": "SORT_AND_REJECT_DUPLICATE_IDENTITY",
       "sort_key": "RFC8785_UTF8_BYTES",
@@ -100,7 +100,7 @@ REVIEWED_CONTRACT_JSON = """{
       },
       "constraints": {
         "min_items": 0,
-        "max_items": null,
+        "max_items": 4096,
         "unique": true,
         "unique_by": "role_binding_id"
       },
@@ -182,7 +182,7 @@ REVIEWED_CONTRACT_JSON = """{
       },
       "constraints": {
         "min_items": 1,
-        "max_items": null,
+        "max_items": 256,
         "unique": true,
         "unique_by": null
       },
@@ -226,7 +226,7 @@ REVIEWED_CONTRACT_JSON = """{
       },
       "constraints": {
         "min_items": 1,
-        "max_items": null,
+        "max_items": 256,
         "unique": true,
         "unique_by": null
       },
@@ -239,7 +239,7 @@ REVIEWED_CONTRACT_JSON = """{
       "json_path": "$.RoleDefinition.permissions[*].field_projection.fields",
       "semantic_owner": "RolePermission",
       "classification": "UNORDERED_SORT",
-      "canonical_action": "SORT_AND_DEDUPE",
+      "canonical_action": "SORT_AND_REJECT_DUPLICATE_VALUES",
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.field-projection.v1",
@@ -269,7 +269,7 @@ REVIEWED_CONTRACT_JSON = """{
         "unique": true,
         "unique_by": null
       },
-      "validation": "Normalize the semantic field set by RFC 8785 bytes and deduplicate before signing or digesting.",
+      "validation": "Sort the semantic field set by RFC 8785 bytes and reject duplicate values before signing or digesting.",
       "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
       "guard": "UNORDERED_FIELD_SET"
     },
@@ -278,7 +278,7 @@ REVIEWED_CONTRACT_JSON = """{
       "json_path": "$.PolicyExpr[op=AND|OR].args",
       "semantic_owner": "PolicyExpr",
       "classification": "UNORDERED_SORT",
-      "canonical_action": "SORT_AND_DEDUPE",
+      "canonical_action": "REQUIRE_CANONICAL_ORDER_REJECT_DUPLICATE_VALUES",
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.data-scope.v1",
@@ -311,7 +311,7 @@ REVIEWED_CONTRACT_JSON = """{
         "unique": true,
         "unique_by": null
       },
-      "validation": "AND and OR operands are sets: sort complete operand JCS bytes and deduplicate before the signed canonical object exists.",
+      "validation": "AND and OR operands must already be sorted by complete operand JCS bytes and unique; reject unsorted or duplicate operands and never sort, deduplicate, or rewrite them.",
       "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
       "guard": "ORDER_INSENSITIVE_BOOLEAN_OPERANDS"
     },
@@ -368,7 +368,7 @@ REVIEWED_CONTRACT_JSON = """{
       },
       "constraints": {
         "min_items": 1,
-        "max_items": 2,
+        "max_items": 64,
         "unique": false,
         "unique_by": null
       },
@@ -381,7 +381,7 @@ REVIEWED_CONTRACT_JSON = """{
       "json_path": "$.PolicyExpr.Operand[kind=LITERAL,type=STRING_SET].value",
       "semantic_owner": "PolicyExpr",
       "classification": "UNORDERED_SORT",
-      "canonical_action": "SORT_AND_DEDUPE",
+      "canonical_action": "SORT_AND_REJECT_DUPLICATE_VALUES",
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.data-scope.v1",
@@ -413,7 +413,7 @@ REVIEWED_CONTRACT_JSON = """{
         "unique": true,
         "unique_by": null
       },
-      "validation": "Normalize only the STRING_SET literal value by RFC 8785 bytes and deduplicate strings; preserve all other literal types.",
+      "validation": "Sort only the STRING_SET literal value by RFC 8785 bytes and reject duplicate strings; preserve all other literal types.",
       "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
       "guard": "ORDER_INSENSITIVE_STRING_SET"
     },
@@ -422,7 +422,7 @@ REVIEWED_CONTRACT_JSON = """{
       "json_path": "$.DataScope.required_features",
       "semantic_owner": "DataScope",
       "classification": "UNORDERED_SORT",
-      "canonical_action": "SORT_AND_DEDUPE",
+      "canonical_action": "SORT_AND_REJECT_DUPLICATE_VALUES",
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.data-scope.v1",
@@ -452,7 +452,7 @@ REVIEWED_CONTRACT_JSON = """{
         "unique": true,
         "unique_by": null
       },
-      "validation": "Sort feature names by RFC 8785 bytes and deduplicate before validating catalog availability or computing scope_digest.",
+      "validation": "Sort feature names by RFC 8785 bytes and reject duplicate values before validating catalog availability or computing scope_digest.",
       "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
       "guard": "UNORDERED_FEATURE_SET"
     },
@@ -484,7 +484,7 @@ REVIEWED_CONTRACT_JSON = """{
       },
       "constraints": {
         "min_items": 0,
-        "max_items": null,
+        "max_items": 64,
         "unique": true,
         "unique_by": null
       },
@@ -526,7 +526,7 @@ REVIEWED_CONTRACT_JSON = """{
       },
       "constraints": {
         "min_items": 1,
-        "max_items": null,
+        "max_items": 256,
         "unique": true,
         "unique_by": null
       },
@@ -568,7 +568,7 @@ REVIEWED_CONTRACT_JSON = """{
       },
       "constraints": {
         "min_items": 1,
-        "max_items": null,
+        "max_items": 256,
         "unique": true,
         "unique_by": null
       },
@@ -581,7 +581,7 @@ REVIEWED_CONTRACT_JSON = """{
       "json_path": "$.PolicyRule.field_projection.fields",
       "semantic_owner": "PolicyRule",
       "classification": "UNORDERED_SORT",
-      "canonical_action": "SORT_AND_DEDUPE",
+      "canonical_action": "SORT_AND_REJECT_DUPLICATE_VALUES",
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.field-projection.v1",
@@ -615,7 +615,7 @@ REVIEWED_CONTRACT_JSON = """{
         "unique": true,
         "unique_by": null
       },
-      "validation": "Normalize the projected field set by RFC 8785 bytes and deduplicate; never apply the permission or rule container sort here.",
+      "validation": "Sort the projected field set by RFC 8785 bytes and reject duplicate values; never apply the permission or rule container sort here.",
       "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
       "guard": "UNORDERED_FIELD_SET"
     },
@@ -730,7 +730,7 @@ REVIEWED_CONTRACT_JSON = """{
       "json_path": "$.EffectiveActionDescriptor.approval_request_field_projection.fields",
       "semantic_owner": "EffectiveActionDescriptor",
       "classification": "UNORDERED_SORT",
-      "canonical_action": "SORT_AND_DEDUPE",
+      "canonical_action": "SORT_AND_REJECT_DUPLICATE_VALUES",
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.field-projection.v1",
@@ -754,11 +754,11 @@ REVIEWED_CONTRACT_JSON = """{
       },
       "constraints": {
         "min_items": 0,
-        "max_items": 256,
+        "max_items": null,
         "unique": true,
         "unique_by": null
       },
-      "validation": "Normalize the approval request field projection as a set; preserve all descriptor scalar and provenance fields unchanged.",
+      "validation": "Sort the approval request field projection by RFC 8785 bytes and reject duplicate values; preserve all descriptor scalar and provenance fields unchanged.",
       "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
       "guard": "UNORDERED_FIELD_SET"
     },
@@ -906,7 +906,7 @@ REVIEWED_CONTRACT_JSON = """{
       "json_path": "$.PolicyBundle.content_signatures",
       "semantic_owner": "PolicyBundle",
       "classification": "ORDERED_PRESERVE",
-      "canonical_action": "PRESERVE_ORDER",
+      "canonical_action": "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES",
       "sort_key": null,
       "digest_domains": [],
       "source_refs": [
@@ -924,13 +924,13 @@ REVIEWED_CONTRACT_JSON = """{
       },
       "constraints": {
         "min_items": 1,
-        "max_items": null,
-        "unique": false,
+        "max_items": 16,
+        "unique": true,
         "unique_by": null
       },
-      "validation": "The Contract declares a non-empty signature array without unordered semantics; preserve its order and multiplicity exactly.",
+      "validation": "Preserve declaration order, reject duplicate signatures, and allow at most 16 signatures.",
       "output_rule": "COPY_SOURCE_ORDER",
-      "guard": "PRESERVE_SIGNATURE_MULTIPLICITY"
+      "guard": "REJECT_DUPLICATE_SIGNATURE"
     },
     {
       "path_id": "policy_rbac_inputs.entries",
@@ -962,7 +962,7 @@ REVIEWED_CONTRACT_JSON = """{
         "unique": true,
         "unique_by": "scope.scope_key"
       },
-      "validation": "Order entries by GLOBAL→TENANT→CALLER semantic precedence, then reject more than one entry for the same scope; do not use lexical scope_key ordering.",
+      "validation": "Order entries by GLOBAL→TENANT→CALLER semantic precedence, then reject more than one entry for the same scope; do not use lexical scope_key ordering. SCOPE_PRECEDENCE is a semantic precedence sort, not a generic x-unordered declaration, so the machine block carries no x-unordered marker.",
       "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
       "guard": "SCOPE_ENTRY_UNIQUENESS"
     },
@@ -995,7 +995,7 @@ REVIEWED_CONTRACT_JSON = """{
       },
       "constraints": {
         "min_items": 0,
-        "max_items": null,
+        "max_items": 4096,
         "unique": true,
         "unique_by": "role_id"
       },
@@ -1032,7 +1032,7 @@ REVIEWED_CONTRACT_JSON = """{
       },
       "constraints": {
         "min_items": 0,
-        "max_items": null,
+        "max_items": 4096,
         "unique": true,
         "unique_by": "role_binding_id"
       },
@@ -1248,7 +1248,7 @@ REVIEWED_CONTRACT_JSON = """{
 }"""
 REVIEWED_CONTRACT = json.loads(REVIEWED_CONTRACT_JSON)
 REVIEWED_CONTRACT_SHA256 = (
-    "c7ffc2f22840920b2915d7c637b0dfac1e76cc3cff8948a9d856022b6f7b854d"
+    "528fa3ec9603e613612d136d8266f0816ca7f20bc2625e37e25c6273880f89dd"
 )
 EXPECTED_CLASSIFICATIONS = {
     rule["path_id"]: rule["classification"] for rule in REVIEWED_CONTRACT["arrays"]
@@ -1257,6 +1257,7 @@ CANONICAL_ACTION_SORT_KEYS = {
     "PRESERVE_ORDER": None,
     "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES": None,
     "PRESERVE_ORDER_REJECT_DUPLICATE_IDENTITY": None,
+    "REQUIRE_CANONICAL_ORDER_REJECT_DUPLICATE_VALUES": "RFC8785_UTF8_BYTES",
     "SORT_AND_DEDUPE": "RFC8785_UTF8_BYTES",
     "SORT_AND_REJECT_DUPLICATE_VALUES": "RFC8785_UTF8_BYTES",
     "SORT_AND_REJECT_DUPLICATE_IDENTITY": "RFC8785_UTF8_BYTES",
@@ -1264,6 +1265,7 @@ CANONICAL_ACTION_SORT_KEYS = {
 }
 VALUE_UNIQUE_ACTIONS = {
     "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES",
+    "REQUIRE_CANONICAL_ORDER_REJECT_DUPLICATE_VALUES",
     "SORT_AND_REJECT_DUPLICATE_VALUES",
 }
 IDENTITY_UNIQUE_ACTIONS = {
@@ -1623,6 +1625,15 @@ def normalize_array(
             "PRESERVE_ORDER_REJECT_DUPLICATE_IDENTITY",
         }:
             _reject_duplicates(normalized, constraints["unique_by"])
+        return _check_length(rule, normalized)
+
+    if action == "REQUIRE_CANONICAL_ORDER_REJECT_DUPLICATE_VALUES":
+        # The caller must publish canonical input. Verify it; never repair it.
+        keys = _canonical_keys(normalized)
+        if keys != sorted(keys):
+            raise ContractFailure("array_not_canonically_sorted", rule["path_id"])
+        if len(keys) != len(set(keys)):
+            raise ContractFailure("duplicate_array_value", "complete element")
         return _check_length(rule, normalized)
 
     if rule["sort_key"] == "SCOPE_PRECEDENCE":
@@ -2036,15 +2047,20 @@ def test_policy_expr_and_string_set_selectors_distinguish_order_semantics() -> N
     assert select_rule(manifest, and_observation)["classification"] == UNORDERED
     assert select_rule(manifest, comparison_observation)["classification"] == ORDERED
     assert select_rule(manifest, string_set_observation)["classification"] == UNORDERED
-    assert normalize_array(manifest, and_observation, ["b", "a"]) == ["a", "b"]
+    # AND/OR keeps its unordered classification, but the input must already be canonical.
+    assert normalize_array(manifest, and_observation, ["a", "b"]) == ["a", "b"]
+    with pytest.raises(ContractFailure, match="array_not_canonically_sorted"):
+        normalize_array(manifest, and_observation, ["b", "a"])
     assert normalize_array(manifest, comparison_observation, ["left", "right"]) == [
         "left",
         "right",
     ]
-    assert normalize_array(manifest, string_set_observation, ["b", "a", "a"]) == [
+    assert normalize_array(manifest, string_set_observation, ["b", "a"]) == [
         "a",
         "b",
     ]
+    with pytest.raises(ContractFailure, match="duplicate_array_value"):
+        normalize_array(manifest, string_set_observation, ["b", "a", "a"])
 
 
 def test_unknown_missing_duplicate_unknown_classification_and_bad_source_fail() -> None:
@@ -2414,8 +2430,23 @@ def test_duplicate_policy_separates_dedupe_from_identity_rejection() -> None:
     unordered_observation = Observation(
         fields["semantic_owner"], fields["json_path"], {}
     )
+    assert normalize_array(manifest, unordered_observation, ["beta", "alpha"]) == [
+        "alpha",
+        "beta",
+    ]
+    with pytest.raises(ContractFailure, match="duplicate_array_value"):
+        normalize_array(manifest, unordered_observation, ["beta", "alpha", "alpha"])
+
+    bundle_features = next(
+        rule
+        for rule in manifest["arrays"]
+        if rule["path_id"] == "policy_bundle.required_features"
+    )
+    dedupe_observation = Observation(
+        bundle_features["semantic_owner"], bundle_features["json_path"], {}
+    )
     assert normalize_array(
-        manifest, unordered_observation, ["beta", "alpha", "alpha"]
+        manifest, dedupe_observation, ["beta", "alpha", "beta"]
     ) == [
         "alpha",
         "beta",
@@ -2654,14 +2685,14 @@ def _digest_sensitive_material() -> dict[str, Any]:
                             "args": [
                                 {"op": "EQ", "args": ["left", "right"]},
                                 {
-                                    "kind": "LITERAL",
-                                    "type": "STRING_SET",
-                                    "value": ["set-z", "set-a"],
-                                },
-                                {
                                     "kind": "ATTR",
                                     "source": "TENANT",
                                     "name": "tenant_id",
+                                },
+                                {
+                                    "kind": "LITERAL",
+                                    "type": "STRING_SET",
+                                    "value": ["set-z", "set-a"],
                                 },
                             ],
                         },
@@ -2672,14 +2703,14 @@ def _digest_sensitive_material() -> dict[str, Any]:
                                 "args": [
                                     {"op": "EQ", "args": ["left", "right"]},
                                     {
-                                        "kind": "LITERAL",
-                                        "type": "STRING_SET",
-                                        "value": ["set-z", "set-a"],
-                                    },
-                                    {
                                         "kind": "ATTR",
                                         "source": "TENANT",
                                         "name": "tenant_id",
+                                    },
+                                    {
+                                        "kind": "LITERAL",
+                                        "type": "STRING_SET",
+                                        "value": ["set-z", "set-a"],
                                     },
                                 ],
                             },
@@ -2827,12 +2858,9 @@ def test_nested_array_reordering_affects_exact_digest_projection_closure() -> No
         "role_permission.field_projection.fields": lambda material: material[
             "role_definitions"
         ][0]["permissions"][0]["field_projection"]["fields"].reverse(),
-        "policy_expr.and_or.args": lambda material: material["role_definitions"][0][
-            "permissions"
-        ][0]["conditions"]["args"].reverse(),
         "policy_expr.string_set.value": lambda material: material["role_definitions"][
             0
-        ]["permissions"][0]["conditions"]["args"][1]["value"].reverse(),
+        ]["permissions"][0]["conditions"]["args"][2]["value"].reverse(),
         "data_scope.required_features": lambda material: material["role_definitions"][
             0
         ]["permissions"][0]["data_scope"]["required_features"].reverse(),
@@ -2846,6 +2874,40 @@ def test_nested_array_reordering_affects_exact_digest_projection_closure() -> No
         assert {domain: changed_digests[domain] for domain in affected_domains} == {
             domain: base_digests[domain] for domain in affected_domains
         }
+
+    # AND/OR operands must already be canonical. A permutation or a duplicate operand is
+    # rejected before any digest exists; the material is never sorted or deduplicated.
+    and_or_rule = next(
+        item for item in manifest["arrays"] if item["path_id"] == "policy_expr.and_or.args"
+    )
+    assert and_or_rule["canonical_action"] == "REQUIRE_CANONICAL_ORDER_REJECT_DUPLICATE_VALUES"
+    and_or_args = [
+        "role_definitions",
+        0,
+        "permissions",
+        0,
+        "conditions",
+        "args",
+    ]
+
+    def condition_args(material: dict[str, Any]) -> list[Any]:
+        args = material
+        for part in and_or_args:
+            args = args[part]
+        return args
+
+    normalized_base = _normalize_rbac_material(manifest, base)
+    # Non-literal operands are returned as declared; only the nested STRING_SET is sorted.
+    assert condition_args(normalized_base)[:2] == condition_args(base)[:2]
+    reordered = deepcopy(base)
+    condition_args(reordered).reverse()
+    with pytest.raises(ContractFailure, match="array_not_canonically_sorted"):
+        _normalize_rbac_material(manifest, reordered)
+    duplicated = deepcopy(base)
+    # Keep the keys non-decreasing so the duplicate check, not the order check, fires.
+    condition_args(duplicated).insert(1, deepcopy(condition_args(duplicated)[0]))
+    with pytest.raises(ContractFailure, match="duplicate_array_value"):
+        _normalize_rbac_material(manifest, duplicated)
 
     ordered_mutations = {
         "role_definition.permissions": lambda material: material["role_definitions"][0][
@@ -2975,14 +3037,19 @@ def test_generated_implementation_matrix_covers_each_array_path() -> None:
                 "path_id": rule["path_id"],
                 "classification": rule["classification"],
                 "permutation_assertion": (
-                    "REORDER_MUST_CHANGE_SOURCE_BYTES"
-                    if rule["classification"] == ORDERED
-                    else "REORDER_MUST_BE_INVARIANT"
+                    "REORDER_MUST_BE_REJECTED"
+                    if rule["canonical_action"]
+                    == "REQUIRE_CANONICAL_ORDER_REJECT_DUPLICATE_VALUES"
+                    else {
+                        ORDERED: "REORDER_MUST_CHANGE_SOURCE_BYTES",
+                        UNORDERED: "REORDER_MUST_BE_INVARIANT",
+                    }[rule["classification"]]
                 ),
                 "duplicate_assertion": {
                     "PRESERVE_ORDER": "RETAIN_VALID_DUPLICATES",
                     "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES": "REJECT",
                     "PRESERVE_ORDER_REJECT_DUPLICATE_IDENTITY": "REJECT_IDENTITY",
+                    "REQUIRE_CANONICAL_ORDER_REJECT_DUPLICATE_VALUES": "REJECT",
                     "SORT_AND_DEDUPE": "DEDUPE_COMPLETE_ELEMENT",
                     "SORT_AND_REJECT_DUPLICATE_VALUES": "REJECT",
                     "SORT_AND_REJECT_DUPLICATE_IDENTITY": "REJECT_IDENTITY",
@@ -2996,7 +3063,24 @@ def test_generated_implementation_matrix_covers_each_array_path() -> None:
     assert {item["permutation_assertion"] for item in matrix} == {
         "REORDER_MUST_CHANGE_SOURCE_BYTES",
         "REORDER_MUST_BE_INVARIANT",
+        "REORDER_MUST_BE_REJECTED",
     }
+    assert [
+        item["path_id"]
+        for item in matrix
+        if item["permutation_assertion"] == "REORDER_MUST_BE_REJECTED"
+    ] == ["policy_expr.and_or.args"]
+    assert [
+        item["path_id"]
+        for item in matrix
+        if item["duplicate_assertion"] == "DEDUPE_COMPLETE_ELEMENT"
+    ] == [
+        "policy_fragment.rules",
+        "policy_fragment.effective_actions",
+        "policy_bundle.rules",
+        "policy_bundle.effective_actions",
+        "policy_bundle.required_features",
+    ]
 
 
 def test_design_and_readmes_explain_the_same_manifest_and_boundaries() -> None:
@@ -3020,3 +3104,337 @@ def test_design_and_readmes_explain_the_same_manifest_and_boundaries() -> None:
     changelog = (REPOSITORY / "CHANGELOG.md").read_text(encoding="utf-8")
     assert not any(rule["path_id"] in root_readme for rule in manifest["arrays"])
     assert not any(rule["path_id"] in changelog for rule in manifest["arrays"])
+
+
+# ---------------------------------------------------------------------------
+# Regressions for the aligned contract: AND/OR canonical order, duplicate rejection,
+# generated-schema constraints, PolicyRbacCompileInput ownership, scope precedence
+# and guard closure.
+# ---------------------------------------------------------------------------
+
+GENERATED_SCHEMA_DIR = REPOSITORY / "contract/generated/json-schema"
+VERIFY_ONLY_ACTION = "REQUIRE_CANONICAL_ORDER_REJECT_DUPLICATE_VALUES"
+REJECT_VALUES_ACTION = "SORT_AND_REJECT_DUPLICATE_VALUES"
+VALUE_SET_PATHS = (
+    "policy_expr.string_set.value",
+    "role_permission.field_projection.fields",
+    "policy_rule.field_projection.fields",
+    "data_scope.required_features",
+    "effective_action.approval_request_field_projection.fields",
+)
+# Explicit pointer per aligned path. This is deliberately not a repository-wide mapper.
+ALIGNED_GENERATED_ARRAYS = {
+    "policy_bundle.content_signatures": (
+        "policy-bundle.json",
+        "/properties/content_signatures",
+    ),
+    "role_permission.actions": ("role-permission.json", "/properties/actions"),
+    "role_permission.resource_types": (
+        "role-permission.json",
+        "/properties/resource_types",
+    ),
+    "policy_rule.actions": ("policy-rule.json", "/properties/actions"),
+    "policy_rule.resource_types": ("policy-rule.json", "/properties/resource_types"),
+    "policy_rule.module_ids": ("policy-rule.json", "/properties/module_ids"),
+    "rbac_compile.role_definitions": (
+        "policy-operation-request.json",
+        "/$defs/PolicyRbacCompileInput/properties/role_definitions",
+    ),
+    "rbac_compile.role_bindings": (
+        "policy-operation-request.json",
+        "/$defs/PolicyRbacCompileInput/properties/role_bindings",
+    ),
+    "policy_rbac_input.role_definitions": (
+        "policy-rbac-input.json",
+        "/properties/role_definitions",
+    ),
+    "policy_rbac_input.role_bindings": (
+        "policy-rbac-input.json",
+        "/properties/role_bindings",
+    ),
+    "policy_expr.ordered.args": ("policy-expr.json", "/$defs/Expr/properties/args"),
+    "effective_action.approval_request_field_projection.fields": (
+        "effective-action-descriptor.json",
+        "/properties/approval_request_field_projection/anyOf/0/properties/fields",
+    ),
+}
+ALIGNED_MAXIMUMS = (
+    ("policy_bundle.content_signatures", 16, None),
+    ("role_permission.actions", 256, None),
+    ("role_permission.resource_types", 256, None),
+    ("policy_rule.actions", 256, None),
+    ("policy_rule.resource_types", 256, None),
+    ("policy_rule.module_ids", 64, None),
+    ("rbac_compile.role_definitions", 4096, "role_id"),
+    ("rbac_compile.role_bindings", 4096, "role_binding_id"),
+    ("policy_rbac_input.role_definitions", 4096, "role_id"),
+    ("policy_rbac_input.role_bindings", 4096, "role_binding_id"),
+    ("policy_expr.ordered.args", 64, None),
+)
+
+
+def _rule_of(manifest: dict[str, Any], path_id: str) -> dict[str, Any]:
+    return next(rule for rule in manifest["arrays"] if rule["path_id"] == path_id)
+
+
+def _observe(rule: dict[str, Any], parent: dict[str, Any] | None = None) -> Observation:
+    selectors = {
+        "policy_expr.and_or.args": {"op": "AND"},
+        "policy_expr.ordered.args": {"op": "EQ"},
+        "policy_expr.string_set.value": {"kind": "LITERAL", "type": "STRING_SET"},
+    }
+    chosen = selectors.get(rule["path_id"], {}) if parent is None else parent
+    return Observation(rule["semantic_owner"], rule["json_path"], chosen)
+
+
+def _generated_node(document: dict[str, Any], pointer: str) -> dict[str, Any]:
+    node: Any = document
+    for part in pointer.strip("/").split("/"):
+        node = node[int(part)] if isinstance(node, list) else node[part]
+    return node
+
+
+def test_and_or_operands_require_canonical_order_and_are_returned_unchanged() -> None:
+    manifest = load_json(MANIFEST_PATH)
+    rule = _rule_of(manifest, "policy_expr.and_or.args")
+
+    def comparison(right: str) -> dict[str, Any]:
+        return {
+            "op": "EQ",
+            "args": [
+                {"kind": "LITERAL", "type": "STRING", "value": "left"},
+                {"kind": "LITERAL", "type": "STRING", "value": right},
+            ],
+        }
+
+    operands = sorted([comparison("b"), comparison("c")], key=canonical_bytes)
+    assert operands == [comparison("b"), comparison("c")]
+    for operator in ("AND", "OR"):
+        observation = Observation(rule["semantic_owner"], rule["json_path"], {"op": operator})
+        declared = deepcopy(operands)
+        normalized = normalize_array(manifest, observation, declared)
+        # Same elements in the same positions: nothing is sorted, copied or rewritten.
+        assert normalized == operands
+        assert all(got is source for got, source in zip(normalized, declared))
+        assert declared == operands
+        with pytest.raises(ContractFailure) as unsorted:
+            normalize_array(manifest, observation, [comparison("c"), comparison("b")])
+        assert unsorted.value.code == "array_not_canonically_sorted"
+        with pytest.raises(ContractFailure) as duplicated:
+            normalize_array(manifest, observation, [operands[0], deepcopy(operands[0])])
+        assert duplicated.value.code == "duplicate_array_value"
+
+
+def test_and_or_rule_pins_the_verify_only_canonical_action() -> None:
+    manifest = load_json(MANIFEST_PATH)
+    rule = _rule_of(manifest, "policy_expr.and_or.args")
+    assert rule["canonical_action"] == VERIFY_ONLY_ACTION
+    assert rule["classification"] == UNORDERED
+    assert rule["sort_key"] == "RFC8785_UTF8_BYTES"
+    assert rule["constraints"] == {
+        "min_items": 2,
+        "max_items": 64,
+        "unique": True,
+        "unique_by": None,
+    }
+    assert rule["selector"] == {
+        "kind": "PROPERTY_IN",
+        "property": "op",
+        "values": ["AND", "OR"],
+    }
+    assert rule["guard"] == "ORDER_INSENSITIVE_BOOLEAN_OPERANDS"
+    assert "must already be sorted" in rule["validation"]
+    assert "never sort, deduplicate, or rewrite" in rule["validation"]
+    assert CANONICAL_ACTION_SORT_KEYS[VERIFY_ONLY_ACTION] == "RFC8785_UTF8_BYTES"
+    assert VERIFY_ONLY_ACTION in VALUE_UNIQUE_ACTIONS
+    validate_canonical_action_sort_key(rule)
+    validate_duplicate_action_constraint(rule)
+    schema = load_json(SCHEMA_PATH)
+    actions = schema["$defs"]["arrayRule"]["properties"]["canonical_action"]["enum"]
+    assert actions.count(VERIFY_ONLY_ACTION) == 1
+
+
+@pytest.mark.parametrize("path_id", VALUE_SET_PATHS)
+def test_value_set_paths_reject_duplicates_and_keep_digests_order_independent(
+    path_id: str,
+) -> None:
+    manifest = load_json(MANIFEST_PATH)
+    rule = _rule_of(manifest, path_id)
+    assert rule["canonical_action"] == REJECT_VALUES_ACTION
+    assert rule["classification"] == UNORDERED
+    assert rule["sort_key"] == "RFC8785_UTF8_BYTES"
+    assert rule["constraints"]["unique"] is True
+    assert rule["constraints"]["unique_by"] is None
+    assert "reject duplicate" in rule["validation"]
+    assert "deduplicat" not in rule["validation"].lower()
+    observation = _observe(rule)
+    declared = ["zeta", "alpha"]
+    assert declared != sorted(declared, key=canonical_bytes)
+    normalized = normalize_array(manifest, observation, declared)
+    assert normalized == ["alpha", "zeta"]
+    reversed_digests = {
+        domain: domain_digest(
+            domain,
+            normalize_array(manifest, observation, list(reversed(declared))),
+        )
+        for domain in rule["digest_domains"]
+    }
+    assert reversed_digests == {
+        domain: domain_digest(domain, normalized) for domain in rule["digest_domains"]
+    }
+    assert rule["digest_domains"]
+    with pytest.raises(ContractFailure) as error:
+        normalize_array(manifest, observation, ["alpha", "zeta", "alpha"])
+    assert error.value.code == "duplicate_array_value"
+
+
+def test_manifest_constraints_match_generated_schema_arrays() -> None:
+    manifest = load_json(MANIFEST_PATH)
+    assert set(ALIGNED_GENERATED_ARRAYS) == {
+        path_id for path_id, _, _ in ALIGNED_MAXIMUMS
+    } | {"effective_action.approval_request_field_projection.fields"}
+    for path_id, (file_name, pointer) in ALIGNED_GENERATED_ARRAYS.items():
+        constraints = _rule_of(manifest, path_id)["constraints"]
+        node = _generated_node(load_json(GENERATED_SCHEMA_DIR / file_name), pointer)
+        assert node["type"] == "array", path_id
+        assert constraints["min_items"] == node.get("minItems", 0), path_id
+        assert constraints["max_items"] == node.get("maxItems"), path_id
+        if constraints["unique_by"] is None:
+            # Complete-element uniqueness. Identity uniqueness (non-null unique_by) is a
+            # relation rule that the generated schema expresses outside uniqueItems.
+            assert constraints["unique"] == node.get("uniqueItems", False), path_id
+
+
+@pytest.mark.parametrize(("path_id", "limit", "identity"), ALIGNED_MAXIMUMS)
+def test_aligned_array_boundaries_accept_limit_and_reject_limit_plus_one(
+    path_id: str,
+    limit: int,
+    identity: str | None,
+) -> None:
+    manifest = load_json(MANIFEST_PATH)
+    rule = _rule_of(manifest, path_id)
+    assert rule["constraints"]["max_items"] == limit
+    observation = _observe(rule)
+
+    def values(count: int) -> list[Any]:
+        if identity is None:
+            return [f"item-{index:05d}" for index in range(count)]
+        return [{identity: f"item-{index:05d}"} for index in range(count)]
+
+    assert len(normalize_array(manifest, observation, values(limit))) == limit
+    with pytest.raises(ContractFailure) as error:
+        normalize_array(manifest, observation, values(limit + 1))
+    assert error.value.code == "array_above_maximum"
+
+
+def test_approval_request_fields_have_no_maximum_in_manifest_or_generated_schema() -> None:
+    path_id = "effective_action.approval_request_field_projection.fields"
+    manifest = load_json(MANIFEST_PATH)
+    rule = _rule_of(manifest, path_id)
+    assert rule["constraints"]["max_items"] is None
+    fields = [f"field_{index:04d}" for index in range(300)]
+    assert len(normalize_array(manifest, _observe(rule), fields)) == 300
+    file_name, pointer = ALIGNED_GENERATED_ARRAYS[path_id]
+    node = _generated_node(load_json(GENERATED_SCHEMA_DIR / file_name), pointer)
+    assert "maxItems" not in node
+
+
+def test_content_signatures_preserve_order_reject_duplicates_and_cap_at_sixteen() -> None:
+    manifest = load_json(MANIFEST_PATH)
+    rule = _rule_of(manifest, "policy_bundle.content_signatures")
+    assert rule["classification"] == ORDERED
+    assert rule["canonical_action"] == "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES"
+    assert rule["sort_key"] is None
+    assert rule["constraints"] == {
+        "min_items": 1,
+        "max_items": 16,
+        "unique": True,
+        "unique_by": None,
+    }
+    assert rule["guard"] == "REJECT_DUPLICATE_SIGNATURE"
+    assert "multiplicity" not in rule["validation"].lower()
+    observation = _observe(rule)
+    declared = [f"header-{index}.payload.signature-{index}" for index in (3, 1, 2)]
+    assert declared != sorted(declared)
+    normalized = normalize_array(manifest, observation, declared)
+    assert normalized == declared
+    assert all(got is source for got, source in zip(normalized, declared))
+    with pytest.raises(ContractFailure) as duplicated:
+        normalize_array(manifest, observation, declared + [declared[0]])
+    assert duplicated.value.code == "duplicate_array_value"
+    with pytest.raises(ContractFailure) as empty:
+        normalize_array(manifest, observation, [])
+    assert empty.value.code == "array_below_minimum"
+
+
+def test_rbac_compile_owners_align_with_generated_request_schema() -> None:
+    manifest = load_json(MANIFEST_PATH)
+    schema = load_json(SCHEMA_PATH)
+    owners = {rule["semantic_owner"] for rule in manifest["arrays"]}
+    rbac_compile_paths = ("rbac_compile.role_definitions", "rbac_compile.role_bindings")
+    assert {_rule_of(manifest, path_id)["semantic_owner"] for path_id in rbac_compile_paths} == {
+        "PolicyRbacCompileInput"
+    }
+    assert "RbacCompileInput" not in owners
+    owner_enum = schema["$defs"]["arrayRule"]["properties"]["semantic_owner"]["enum"]
+    assert len(owner_enum) == len(set(owner_enum))
+    assert set(owner_enum) == owners
+    request_schema = load_json(GENERATED_SCHEMA_DIR / "policy-operation-request.json")
+    assert "PolicyRbacCompileInput" in request_schema["$defs"]
+    assert "RbacCompileInput" not in request_schema["$defs"]
+    # Aligning the owner name must not rewrite paths, projection roots or the boundary.
+    assert {_rule_of(manifest, path_id)["json_path"] for path_id in rbac_compile_paths} == {
+        "$.RbacCompileInput.role_definitions",
+        "$.RbacCompileInput.role_bindings",
+    }
+    assert "RbacCompileInput" in manifest["source"]["coverage_boundary"]
+    rbac_input_projection = next(
+        projection
+        for projection in manifest["digest_projections"]
+        if projection["projection_id"] == "rbac_input"
+    )
+    assert rbac_input_projection["root_path"] == "$.RbacCompileInput"
+    assert {rule["semantic_owner"] for rule in REVIEWED_CONTRACT["arrays"]} == owners
+    # The generic selector resolves through the aligned owner and rejects the old name.
+    role_rule = _rule_of(manifest, "rbac_compile.role_definitions")
+    assert (
+        select_rule(
+            manifest,
+            Observation("PolicyRbacCompileInput", role_rule["json_path"], {}),
+        )
+        == role_rule
+    )
+    with pytest.raises(ContractFailure, match="unknown_array_path"):
+        select_rule(manifest, Observation("RbacCompileInput", role_rule["json_path"], {}))
+
+
+def test_scope_precedence_entries_are_not_a_generic_unordered_declaration() -> None:
+    manifest = load_json(MANIFEST_PATH)
+    rule = _rule_of(manifest, "policy_rbac_inputs.entries")
+    assert rule["canonical_action"] == "SORT_BY_SCOPE_PRECEDENCE_REJECT_DUPLICATE_SCOPE"
+    assert rule["sort_key"] == "SCOPE_PRECEDENCE"
+    assert rule["classification"] == UNORDERED
+    assert rule["guard"] == "SCOPE_ENTRY_UNIQUENESS"
+    assert "semantic precedence" in rule["validation"]
+    assert "not a generic x-unordered declaration" in rule["validation"]
+    inputs_schema = load_json(GENERATED_SCHEMA_DIR / "policy-rbac-inputs.json")
+    assert "x-unordered" not in inputs_schema["properties"]["inputs"]
+
+
+def test_schema_guard_enum_equals_manifest_guard_set() -> None:
+    manifest = load_json(MANIFEST_PATH)
+    schema = load_json(SCHEMA_PATH)
+    used = {rule["guard"] for rule in manifest["arrays"]}
+
+    def drift(document: dict[str, Any]) -> tuple[set[str], set[str]]:
+        enum = document["$defs"]["arrayRule"]["properties"]["guard"]["enum"]
+        assert len(enum) == len(set(enum))
+        return set(enum) - used, used - set(enum)
+
+    unused, missing = drift(schema)
+    assert (unused, missing) == (set(), set())
+    injected = deepcopy(schema)
+    injected["$defs"]["arrayRule"]["properties"]["guard"]["enum"].append(
+        "PRESERVE_MODULE_LIST"
+    )
+    assert drift(injected) == ({"PRESERVE_MODULE_LIST"}, set())

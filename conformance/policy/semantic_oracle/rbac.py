@@ -89,6 +89,7 @@ _ACTION_SORT_KEYS = {
     "PRESERVE_ORDER": None,
     "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES": None,
     "PRESERVE_ORDER_REJECT_DUPLICATE_IDENTITY": None,
+    "REQUIRE_CANONICAL_ORDER_REJECT_DUPLICATE_VALUES": "RFC8785_UTF8_BYTES",
     "SORT_AND_DEDUPE": "RFC8785_UTF8_BYTES",
     "SORT_AND_REJECT_DUPLICATE_VALUES": "RFC8785_UTF8_BYTES",
     "SORT_AND_REJECT_DUPLICATE_IDENTITY": "RFC8785_UTF8_BYTES",
@@ -96,6 +97,7 @@ _ACTION_SORT_KEYS = {
 }
 _VALUE_UNIQUE_ACTIONS = {
     "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES",
+    "REQUIRE_CANONICAL_ORDER_REJECT_DUPLICATE_VALUES",
     "SORT_AND_REJECT_DUPLICATE_VALUES",
 }
 _IDENTITY_UNIQUE_ACTIONS = {
@@ -401,6 +403,17 @@ def _normalize_selected_array(
         }:
             _reject_duplicates(normalized, constraints["unique_by"])
         _check_ordered_guard(rule, normalized)
+        return _check_length(rule, normalized)
+
+    if action == "REQUIRE_CANONICAL_ORDER_REJECT_DUPLICATE_VALUES":
+        # The publisher must already have canonicalized this array. Verify the declared
+        # bytes and return them as-is; sorting or deduplicating here would accept input
+        # that the Contract implementations reject.
+        keys = [canonical_bytes(value) for value in normalized]
+        if keys != sorted(keys):
+            raise _fail(f"array_not_canonically_sorted: {rule['path_id']}")
+        if len(keys) != len(set(keys)):
+            raise _fail("duplicate_array_value: complete element")
         return _check_length(rule, normalized)
 
     if rule["sort_key"] == "RFC8785_UTF8_BYTES":

@@ -27,14 +27,14 @@
     "total": 26,
     "ordered": 4,
     "unordered": 22,
-    "inventory_sha256": "3f3d4e57ef473d7b27e95884c0ae9ad4d794945b69cc504a3d4dbfca7e37a2fd",
+    "inventory_sha256": "ccfe2817af81dd0f37862412a7e7cb4a96facdfc41a687d2be7b394c5db45f30",
     "digest_projections": 9
   },
   "arrays": [
     {
       "path_id": "rbac_compile.role_definitions",
       "json_path": "$.RbacCompileInput.role_definitions",
-      "semantic_owner": "RbacCompileInput",
+      "semantic_owner": "PolicyRbacCompileInput",
       "classification": "UNORDERED_SORT",
       "canonical_action": "SORT_AND_REJECT_DUPLICATE_IDENTITY",
       "sort_key": "RFC8785_UTF8_BYTES",
@@ -60,7 +60,7 @@
       },
       "constraints": {
         "min_items": 0,
-        "max_items": null,
+        "max_items": 4096,
         "unique": true,
         "unique_by": "role_id"
       },
@@ -71,7 +71,7 @@
     {
       "path_id": "rbac_compile.role_bindings",
       "json_path": "$.RbacCompileInput.role_bindings",
-      "semantic_owner": "RbacCompileInput",
+      "semantic_owner": "PolicyRbacCompileInput",
       "classification": "UNORDERED_SORT",
       "canonical_action": "SORT_AND_REJECT_DUPLICATE_IDENTITY",
       "sort_key": "RFC8785_UTF8_BYTES",
@@ -97,7 +97,7 @@
       },
       "constraints": {
         "min_items": 0,
-        "max_items": null,
+        "max_items": 4096,
         "unique": true,
         "unique_by": "role_binding_id"
       },
@@ -179,7 +179,7 @@
       },
       "constraints": {
         "min_items": 1,
-        "max_items": null,
+        "max_items": 256,
         "unique": true,
         "unique_by": null
       },
@@ -223,7 +223,7 @@
       },
       "constraints": {
         "min_items": 1,
-        "max_items": null,
+        "max_items": 256,
         "unique": true,
         "unique_by": null
       },
@@ -236,7 +236,7 @@
       "json_path": "$.RoleDefinition.permissions[*].field_projection.fields",
       "semantic_owner": "RolePermission",
       "classification": "UNORDERED_SORT",
-      "canonical_action": "SORT_AND_DEDUPE",
+      "canonical_action": "SORT_AND_REJECT_DUPLICATE_VALUES",
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.field-projection.v1",
@@ -266,7 +266,7 @@
         "unique": true,
         "unique_by": null
       },
-      "validation": "Normalize the semantic field set by RFC 8785 bytes and deduplicate before signing or digesting.",
+      "validation": "Sort the semantic field set by RFC 8785 bytes and reject duplicate values before signing or digesting.",
       "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
       "guard": "UNORDERED_FIELD_SET"
     },
@@ -275,7 +275,7 @@
       "json_path": "$.PolicyExpr[op=AND|OR].args",
       "semantic_owner": "PolicyExpr",
       "classification": "UNORDERED_SORT",
-      "canonical_action": "SORT_AND_DEDUPE",
+      "canonical_action": "REQUIRE_CANONICAL_ORDER_REJECT_DUPLICATE_VALUES",
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.data-scope.v1",
@@ -308,7 +308,7 @@
         "unique": true,
         "unique_by": null
       },
-      "validation": "AND and OR operands are sets: sort complete operand JCS bytes and deduplicate before the signed canonical object exists.",
+      "validation": "AND and OR operands must already be sorted by complete operand JCS bytes and unique; reject unsorted or duplicate operands and never sort, deduplicate, or rewrite them.",
       "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
       "guard": "ORDER_INSENSITIVE_BOOLEAN_OPERANDS"
     },
@@ -365,7 +365,7 @@
       },
       "constraints": {
         "min_items": 1,
-        "max_items": 2,
+        "max_items": 64,
         "unique": false,
         "unique_by": null
       },
@@ -378,7 +378,7 @@
       "json_path": "$.PolicyExpr.Operand[kind=LITERAL,type=STRING_SET].value",
       "semantic_owner": "PolicyExpr",
       "classification": "UNORDERED_SORT",
-      "canonical_action": "SORT_AND_DEDUPE",
+      "canonical_action": "SORT_AND_REJECT_DUPLICATE_VALUES",
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.data-scope.v1",
@@ -410,7 +410,7 @@
         "unique": true,
         "unique_by": null
       },
-      "validation": "Normalize only the STRING_SET literal value by RFC 8785 bytes and deduplicate strings; preserve all other literal types.",
+      "validation": "Sort only the STRING_SET literal value by RFC 8785 bytes and reject duplicate strings; preserve all other literal types.",
       "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
       "guard": "ORDER_INSENSITIVE_STRING_SET"
     },
@@ -419,7 +419,7 @@
       "json_path": "$.DataScope.required_features",
       "semantic_owner": "DataScope",
       "classification": "UNORDERED_SORT",
-      "canonical_action": "SORT_AND_DEDUPE",
+      "canonical_action": "SORT_AND_REJECT_DUPLICATE_VALUES",
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.data-scope.v1",
@@ -449,7 +449,7 @@
         "unique": true,
         "unique_by": null
       },
-      "validation": "Sort feature names by RFC 8785 bytes and deduplicate before validating catalog availability or computing scope_digest.",
+      "validation": "Sort feature names by RFC 8785 bytes and reject duplicate values before validating catalog availability or computing scope_digest.",
       "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
       "guard": "UNORDERED_FEATURE_SET"
     },
@@ -481,7 +481,7 @@
       },
       "constraints": {
         "min_items": 0,
-        "max_items": null,
+        "max_items": 64,
         "unique": true,
         "unique_by": null
       },
@@ -523,7 +523,7 @@
       },
       "constraints": {
         "min_items": 1,
-        "max_items": null,
+        "max_items": 256,
         "unique": true,
         "unique_by": null
       },
@@ -565,7 +565,7 @@
       },
       "constraints": {
         "min_items": 1,
-        "max_items": null,
+        "max_items": 256,
         "unique": true,
         "unique_by": null
       },
@@ -578,7 +578,7 @@
       "json_path": "$.PolicyRule.field_projection.fields",
       "semantic_owner": "PolicyRule",
       "classification": "UNORDERED_SORT",
-      "canonical_action": "SORT_AND_DEDUPE",
+      "canonical_action": "SORT_AND_REJECT_DUPLICATE_VALUES",
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.field-projection.v1",
@@ -612,7 +612,7 @@
         "unique": true,
         "unique_by": null
       },
-      "validation": "Normalize the projected field set by RFC 8785 bytes and deduplicate; never apply the permission or rule container sort here.",
+      "validation": "Sort the projected field set by RFC 8785 bytes and reject duplicate values; never apply the permission or rule container sort here.",
       "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
       "guard": "UNORDERED_FIELD_SET"
     },
@@ -727,7 +727,7 @@
       "json_path": "$.EffectiveActionDescriptor.approval_request_field_projection.fields",
       "semantic_owner": "EffectiveActionDescriptor",
       "classification": "UNORDERED_SORT",
-      "canonical_action": "SORT_AND_DEDUPE",
+      "canonical_action": "SORT_AND_REJECT_DUPLICATE_VALUES",
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.field-projection.v1",
@@ -751,11 +751,11 @@
       },
       "constraints": {
         "min_items": 0,
-        "max_items": 256,
+        "max_items": null,
         "unique": true,
         "unique_by": null
       },
-      "validation": "Normalize the approval request field projection as a set; preserve all descriptor scalar and provenance fields unchanged.",
+      "validation": "Sort the approval request field projection by RFC 8785 bytes and reject duplicate values; preserve all descriptor scalar and provenance fields unchanged.",
       "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
       "guard": "UNORDERED_FIELD_SET"
     },
@@ -903,7 +903,7 @@
       "json_path": "$.PolicyBundle.content_signatures",
       "semantic_owner": "PolicyBundle",
       "classification": "ORDERED_PRESERVE",
-      "canonical_action": "PRESERVE_ORDER",
+      "canonical_action": "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES",
       "sort_key": null,
       "digest_domains": [],
       "source_refs": [
@@ -921,13 +921,13 @@
       },
       "constraints": {
         "min_items": 1,
-        "max_items": null,
-        "unique": false,
+        "max_items": 16,
+        "unique": true,
         "unique_by": null
       },
-      "validation": "The Contract declares a non-empty signature array without unordered semantics; preserve its order and multiplicity exactly.",
+      "validation": "Preserve declaration order, reject duplicate signatures, and allow at most 16 signatures.",
       "output_rule": "COPY_SOURCE_ORDER",
-      "guard": "PRESERVE_SIGNATURE_MULTIPLICITY"
+      "guard": "REJECT_DUPLICATE_SIGNATURE"
     },
     {
       "path_id": "policy_rbac_inputs.entries",
@@ -959,7 +959,7 @@
         "unique": true,
         "unique_by": "scope.scope_key"
       },
-      "validation": "Order entries by GLOBAL→TENANT→CALLER semantic precedence, then reject more than one entry for the same scope; do not use lexical scope_key ordering.",
+      "validation": "Order entries by GLOBAL→TENANT→CALLER semantic precedence, then reject more than one entry for the same scope; do not use lexical scope_key ordering. SCOPE_PRECEDENCE is a semantic precedence sort, not a generic x-unordered declaration, so the machine block carries no x-unordered marker.",
       "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
       "guard": "SCOPE_ENTRY_UNIQUENESS"
     },
@@ -992,7 +992,7 @@
       },
       "constraints": {
         "min_items": 0,
-        "max_items": null,
+        "max_items": 4096,
         "unique": true,
         "unique_by": "role_id"
       },
@@ -1029,7 +1029,7 @@
       },
       "constraints": {
         "min_items": 0,
-        "max_items": null,
+        "max_items": 4096,
         "unique": true,
         "unique_by": "role_binding_id"
       },

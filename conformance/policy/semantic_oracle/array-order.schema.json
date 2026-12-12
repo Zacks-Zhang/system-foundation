@@ -301,7 +301,7 @@
         },
         "semantic_owner": {
           "enum": [
-            "RbacCompileInput",
+            "PolicyRbacCompileInput",
             "PolicyRbacInput",
             "PolicyRbacInputs",
             "RoleDefinition",
@@ -325,6 +325,7 @@
             "PRESERVE_ORDER",
             "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES",
             "PRESERVE_ORDER_REJECT_DUPLICATE_IDENTITY",
+            "REQUIRE_CANONICAL_ORDER_REJECT_DUPLICATE_VALUES",
             "SORT_AND_DEDUPE",
             "SORT_AND_REJECT_DUPLICATE_VALUES",
             "SORT_AND_REJECT_DUPLICATE_IDENTITY",
@@ -381,15 +382,11 @@
             "POSITIONAL_EXPRESSION_ARGS",
             "ORDER_INSENSITIVE_STRING_SET",
             "UNORDERED_FEATURE_SET",
-            "PRESERVE_MODULE_LIST",
             "UNORDERED_MODULE_SET",
-            "PRESERVE_SOURCE_ACTION_ORDER",
-            "PRESERVE_SOURCE_RESOURCE_ORDER",
-            "PRESERVE_RULE_FEATURE_ORDER",
             "UNIQUE_POLICY_RULE_IDENTITY",
             "UNIQUE_EFFECTIVE_ACTION",
             "SCOPE_PRECEDENCE",
-            "PRESERVE_SIGNATURE_MULTIPLICITY",
+            "REJECT_DUPLICATE_SIGNATURE",
             "SCOPE_ENTRY_UNIQUENESS"
           ]
         }
@@ -427,6 +424,7 @@
               },
               "canonical_action": {
                 "enum": [
+                  "REQUIRE_CANONICAL_ORDER_REJECT_DUPLICATE_VALUES",
                   "SORT_AND_DEDUPE",
                   "SORT_AND_REJECT_DUPLICATE_VALUES",
                   "SORT_AND_REJECT_DUPLICATE_IDENTITY",
@@ -459,7 +457,8 @@
                 "enum": [
                   "SORT_AND_DEDUPE",
                   "SORT_AND_REJECT_DUPLICATE_VALUES",
-                  "SORT_AND_REJECT_DUPLICATE_IDENTITY"
+                  "SORT_AND_REJECT_DUPLICATE_IDENTITY",
+                  "REQUIRE_CANONICAL_ORDER_REJECT_DUPLICATE_VALUES"
                 ]
               }
             }
@@ -498,7 +497,8 @@
               "canonical_action": {
                 "enum": [
                   "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES",
-                  "SORT_AND_REJECT_DUPLICATE_VALUES"
+                  "SORT_AND_REJECT_DUPLICATE_VALUES",
+                  "REQUIRE_CANONICAL_ORDER_REJECT_DUPLICATE_VALUES"
                 ]
               }
             }
