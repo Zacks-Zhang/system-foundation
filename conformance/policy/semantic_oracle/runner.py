@@ -14,7 +14,7 @@ from .reference import FeatureCatalog, ReferenceResult, evaluate, load_feature_c
 
 HERE = Path(__file__).resolve().parent
 FROZEN_MATRIX_SHA256 = (
-    "sha256:6b1ced1946e92aa6e861922a29319ba652dcc8b4c8c4c9251b7c5788269bde2b"
+    "sha256:87a06b0dd536d786dd150e985fb5da43608f46516235bf440ddf59e40a0c47ed"
 )
 
 

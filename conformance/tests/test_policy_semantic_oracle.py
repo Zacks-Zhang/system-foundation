@@ -897,7 +897,7 @@ def _rbac_permission(permission_id: str = "read-orders") -> dict:
         ],
         "conditions": None,
         "data_scope": None,
-        "field_projection": {"fields": ["zeta", "alpha", "zeta"]},
+        "field_projection": {"fields": ["zeta", "alpha"]},
     }
 
 
@@ -986,11 +986,12 @@ def _rbac_nested_payload() -> dict:
         "op": "AND",
         "args": sorted([equality, membership], key=rfc8785.dumps),
     }
+    # AND/OR operands must already be canonical, so the raw input keeps their order and
+    # only declares the nested unordered sets out of order.
     raw_condition = deepcopy(canonical_condition)
-    raw_condition["args"].reverse()
     for operand in raw_condition["args"]:
         if operand["op"] == "IN":
-            operand["args"][1]["value"] = ["tenant-z", "tenant-a", "tenant-z"]
+            operand["args"][1]["value"] = ["tenant-z", "tenant-a"]
 
     data_scope_body = {
         "scope_id": "orders-reader",
@@ -1004,10 +1005,7 @@ def _rbac_nested_payload() -> dict:
     permission["data_scope"] = {
         **deepcopy(data_scope_body),
         "expression": deepcopy(raw_condition),
-        "required_features": [
-            "resource-instance-digest-v1",
-            "resource-instance-digest-v1",
-        ],
+        "required_features": ["resource-instance-digest-v1"],
         "scope_digest": domain_digest(DATA_SCOPE_DOMAIN, data_scope_body),
     }
     return payload
@@ -1036,7 +1034,7 @@ def _effective_action_descriptor(
     }
     return {
         **body,
-        "approval_request_field_projection": {"fields": ["zeta", "alpha", "zeta"]},
+        "approval_request_field_projection": {"fields": ["zeta", "alpha"]},
         "action_descriptor_digest": domain_digest(
             EFFECTIVE_ACTION_DESCRIPTOR_DOMAIN, body
         ),
@@ -1139,27 +1137,15 @@ def _direct_rule(
 def _raw_nested_rule(rule: dict) -> dict:
     raw = deepcopy(rule)
     if raw["conditions"] is not None:
-        raw["conditions"]["args"].reverse()
         for operand in raw["conditions"]["args"]:
             if operand["op"] == "IN":
                 operand["args"][1]["value"].reverse()
-                operand["args"][1]["value"].append(operand["args"][1]["value"][0])
     if raw["data_scope"] is not None:
-        raw["data_scope"]["expression"]["args"].reverse()
         for operand in raw["data_scope"]["expression"]["args"]:
             if operand["op"] == "IN":
                 operand["args"][1]["value"].reverse()
-                operand["args"][1]["value"].append(operand["args"][1]["value"][0])
-        raw["data_scope"]["required_features"] = [
-            "resource-instance-digest-v1",
-            "resource-instance-digest-v1",
-        ]
     if raw["field_projection"] is not None:
-        raw["field_projection"]["fields"] = [
-            "zeta",
-            "alpha",
-            "zeta",
-        ]
+        raw["field_projection"]["fields"] = ["zeta", "alpha"]
     return raw
 
 
@@ -1286,28 +1272,30 @@ def test_rbac_manifest_preserves_ordered_members_and_normalizes_sets() -> None:
     permission = payload["role_definitions"][0]["permissions"][0]
     declared_actions = list(permission["actions"])
     declared_resource_types = list(permission["resource_types"])
+    declared_operands = [
+        {
+            "op": "EQ",
+            "args": [
+                {"kind": "LITERAL", "type": "STRING", "value": "right"},
+                {"kind": "LITERAL", "type": "STRING", "value": "left"},
+            ],
+        },
+        {
+            "op": "EXISTS",
+            "args": [{"kind": "ATTR", "source": "TENANT", "name": "tenant_id"}],
+        },
+    ]
+    declared_conditions = {
+        "op": "AND",
+        "args": sorted(declared_operands, key=rfc8785.dumps),
+    }
+    assert declared_conditions["args"] == [
+        declared_operands[1],
+        declared_operands[0],
+    ]
     permission["conditions"] = {
         "op": "AND",
-        "args": [
-            {
-                "op": "EQ",
-                "args": [
-                    {"kind": "LITERAL", "type": "STRING", "value": "right"},
-                    {"kind": "LITERAL", "type": "STRING", "value": "left"},
-                ],
-            },
-            {
-                "op": "EXISTS",
-                "args": [{"kind": "ATTR", "source": "TENANT", "name": "tenant_id"}],
-            },
-            {
-                "op": "EQ",
-                "args": [
-                    {"kind": "LITERAL", "type": "STRING", "value": "right"},
-                    {"kind": "LITERAL", "type": "STRING", "value": "left"},
-                ],
-            },
-        ],
+        "args": deepcopy(declared_conditions["args"]),
     }
     compilation = compile_rbac(payload)
     role = next(
@@ -1334,11 +1322,16 @@ def test_rbac_manifest_preserves_ordered_members_and_normalizes_sets() -> None:
     assert rule["actions"] == sorted_actions
     assert rule["resource_types"] == sorted_resource_types
     assert rule["field_projection"] == {"fields": ["alpha", "zeta"]}
-    assert len(rule["conditions"]["args"]) == 2
+    # Canonical AND/OR operands are returned exactly as declared, including positions.
+    assert rule["conditions"] == declared_conditions
     normalized_eq = next(
         item for item in rule["conditions"]["args"] if item["op"] == "EQ"
     )
-    assert normalized_eq["args"] == permission["conditions"]["args"][0]["args"]
+    assert normalized_eq["args"] == [
+        {"kind": "LITERAL", "type": "STRING", "value": "right"},
+        {"kind": "LITERAL", "type": "STRING", "value": "left"},
+    ]
+    assert permission["conditions"] == declared_conditions
     assert compilation.fragment["rules"] == sorted(
         compilation.fragment["rules"], key=rfc8785.dumps
     )
@@ -2169,6 +2162,7 @@ def test_rbac_raw_container_digest_drift_is_structured_integrity_failure() -> No
 
 def test_rbac_raw_ordered_nested_members_change_fragment_digest() -> None:
     contract = load_array_order_contract()
+    catalog = load_feature_catalog()
     compilation = compile_rbac(_rbac_nested_payload())
     fragment = deepcopy(compilation.fragment)
     unordered_changed = deepcopy(fragment)
@@ -2176,16 +2170,6 @@ def test_rbac_raw_ordered_nested_members_change_fragment_digest() -> None:
         rule for rule in unordered_changed["rules"] if rule["conditions"] is not None
     )
     unordered_rule["actions"].reverse()
-    ordered_changed = deepcopy(fragment)
-    ordered_rule = next(
-        rule for rule in ordered_changed["rules"] if rule["conditions"] is not None
-    )
-    equality = next(
-        operand
-        for operand in ordered_rule["conditions"]["args"]
-        if operand["op"] == "EQ"
-    )
-    equality["args"].reverse()
     duplicated = deepcopy(fragment)
     duplicated_rule = next(
         rule for rule in duplicated["rules"] if rule["conditions"] is not None
@@ -2193,25 +2177,76 @@ def test_rbac_raw_ordered_nested_members_change_fragment_digest() -> None:
     duplicated_rule["module_ids"] = ["module-a", "module-a"]
     duplicated_rule["required_features"] = ["feature-a", "feature-a"]
     normalized = normalize_policy_fragment(fragment, contract)
-    normalized_unordered = normalize_policy_fragment(unordered_changed, contract)
-    normalized_ordered = normalize_policy_fragment(ordered_changed, contract)
-    changed_rule_id = ordered_rule["rule_id"]
 
     def rule_of(document: dict, rule_id: str) -> dict:
         return next(rule for rule in document["rules"] if rule["rule_id"] == rule_id)
 
-    assert rule_of(normalized_unordered, changed_rule_id)["actions"] == rule_of(
-        normalized, changed_rule_id
+    unordered_rule_id = unordered_rule["rule_id"]
+    normalized_unordered = normalize_policy_fragment(unordered_changed, contract)
+    assert rule_of(normalized_unordered, unordered_rule_id)["actions"] == rule_of(
+        normalized, unordered_rule_id
     )["actions"]
     assert domain_digest(
         POLICY_FRAGMENT_DOMAIN, normalized_unordered
     ) == domain_digest(POLICY_FRAGMENT_DOMAIN, normalized)
-    assert rule_of(normalized_ordered, changed_rule_id)["conditions"] != rule_of(
-        normalized, changed_rule_id
-    )["conditions"]
-    assert domain_digest(POLICY_FRAGMENT_DOMAIN, normalized_ordered) != domain_digest(
-        POLICY_FRAGMENT_DOMAIN, normalized
+
+    # Positional operands stay order-significant. The probe keeps the AND operands in
+    # canonical order and only reverses the positional args of a same-type comparison.
+    left_right = [
+        {"kind": "LITERAL", "type": "STRING", "value": "right"},
+        {"kind": "LITERAL", "type": "STRING", "value": "left"},
+    ]
+
+    def with_positional_comparison(operands: list[dict]) -> dict:
+        changed = deepcopy(fragment)
+        target = next(
+            rule for rule in changed["rules"] if rule["conditions"] is not None
+        )
+        membership = next(
+            operand
+            for operand in target["conditions"]["args"]
+            if operand["op"] == "IN"
+        )
+        target["conditions"] = {
+            "op": "AND",
+            "args": sorted(
+                [deepcopy(membership), {"op": "EQ", "args": deepcopy(operands)}],
+                key=rfc8785.dumps,
+            ),
+        }
+        target["required_features"] = sorted(
+            set(derive_policy_expr_feature_trace(target["conditions"], catalog).required)
+            | set(target["data_scope"]["required_features"]),
+            key=rfc8785.dumps,
+        )
+        return changed
+
+    positional_id = unordered_rule_id
+    positional = normalize_policy_fragment(
+        with_positional_comparison(left_right), contract
     )
+    reordered = normalize_policy_fragment(
+        with_positional_comparison(list(reversed(left_right))), contract
+    )
+    assert rule_of(reordered, positional_id)["conditions"] != rule_of(
+        positional, positional_id
+    )["conditions"]
+    assert domain_digest(POLICY_FRAGMENT_DOMAIN, reordered) != domain_digest(
+        POLICY_FRAGMENT_DOMAIN, positional
+    )
+
+    # A positional reversal that changes an AND operand's canonical rank is rejected;
+    # the fragment is never re-sorted to hide it.
+    rank_breaking = deepcopy(fragment)
+    rank_rule = next(
+        rule for rule in rank_breaking["rules"] if rule["conditions"] is not None
+    )
+    equality = next(
+        operand for operand in rank_rule["conditions"]["args"] if operand["op"] == "EQ"
+    )
+    equality["args"].reverse()
+    with pytest.raises(OracleError, match="array_not_canonically_sorted"):
+        normalize_policy_fragment(rank_breaking, contract)
     with pytest.raises(OracleError, match="duplicate_array_value"):
         normalize_policy_fragment(duplicated, contract)
 
@@ -2311,3 +2346,392 @@ def test_oracle_is_outside_both_python_and_npm_distribution_roots() -> None:
     assert "semantic_oracle" not in "\n".join(
         wheel_packages + sdist_include + package["files"]
     )
+
+
+# ---------------------------------------------------------------------------
+# The runtime enforces the reviewed array-order contract.
+# ---------------------------------------------------------------------------
+
+RUNTIME_VALUE_SET_PATHS = (
+    "policy_expr.string_set.value",
+    "role_permission.field_projection.fields",
+    "policy_rule.field_projection.fields",
+    "data_scope.required_features",
+    "effective_action.approval_request_field_projection.fields",
+)
+RUNTIME_ALIGNED_MAXIMUMS = (
+    ("policy_bundle.content_signatures", 16, None),
+    ("role_permission.actions", 256, None),
+    ("role_permission.resource_types", 256, None),
+    ("policy_rule.actions", 256, None),
+    ("policy_rule.resource_types", 256, None),
+    ("policy_rule.module_ids", 64, None),
+    ("rbac_compile.role_definitions", 4096, "role_id"),
+    ("rbac_compile.role_bindings", 4096, "role_binding_id"),
+    ("policy_rbac_input.role_definitions", 4096, "role_id"),
+    ("policy_rbac_input.role_bindings", 4096, "role_binding_id"),
+    ("policy_expr.ordered.args", 64, None),
+)
+
+
+def _comparison(right: str) -> dict:
+    return {
+        "op": "EQ",
+        "args": [
+            {"kind": "LITERAL", "type": "STRING", "value": "left"},
+            {"kind": "LITERAL", "type": "STRING", "value": right},
+        ],
+    }
+
+
+def _signature(index: int) -> str:
+    return f"header-{index}.payload.signature-{index:02d}"
+
+
+def test_and_or_canonical_order_is_enforced_through_rbac_entrypoints_without_repair() -> (
+    None
+):
+    contract = load_array_order_contract()
+    payload = _rbac_payload()
+    permission = payload["role_definitions"][0]["permissions"][0]
+    canonical = sorted([_comparison("b"), _comparison("c")], key=rfc8785.dumps)
+    assert canonical == [_comparison("b"), _comparison("c")]
+    permission["conditions"] = {"op": "AND", "args": deepcopy(canonical)}
+    declared = deepcopy(payload)
+    compilation = compile_rbac(payload)
+    rule = next(
+        item
+        for item in compilation.fragment["rules"]
+        if item["source_permission_id"] == "second"
+    )
+    # A canonical AND is returned exactly as declared and the input is left untouched.
+    assert rule["conditions"] == {"op": "AND", "args": canonical}
+    assert payload == declared
+
+    def with_conditions(operands: list[dict]) -> dict:
+        changed = deepcopy(declared)
+        changed["role_definitions"][0]["permissions"][0]["conditions"][
+            "args"
+        ] = operands
+        return changed
+
+    def fragment_with(operands: list[dict]) -> dict:
+        fragment = deepcopy(compilation.fragment)
+        target = next(
+            item
+            for item in fragment["rules"]
+            if item["source_permission_id"] == "second"
+        )
+        target["conditions"]["args"] = deepcopy(operands)
+        return fragment
+
+    def bundle_with(operands: list[dict]) -> dict:
+        bundle = _raw_policy_bundle(compilation)
+        target = next(
+            item
+            for item in bundle["rules"]
+            if item["source_permission_id"] == "second"
+        )
+        target["conditions"]["args"] = deepcopy(operands)
+        return bundle
+
+    for operands, code in (
+        (list(reversed(canonical)), "array_not_canonically_sorted"),
+        ([canonical[0], deepcopy(canonical[0])], "duplicate_array_value"),
+    ):
+        changed = with_conditions(operands)
+        rbac_input = {
+            key: deepcopy(changed[key])
+            for key in ("scope", "role_definitions", "role_bindings")
+        }
+        for call in (
+            lambda: compile_rbac(deepcopy(changed)),
+            lambda: normalize_policy_rbac_input(deepcopy(rbac_input), contract),
+            lambda: normalize_policy_fragment(fragment_with(operands), contract),
+            lambda: normalize_policy_bundle(bundle_with(operands), contract),
+        ):
+            with pytest.raises(OracleError) as error:
+                call()
+            assert error.value.code == "invalid_request"
+            assert str(error.value).startswith(code)
+        result = evaluate("rbac_compile", deepcopy(changed))
+        assert result.accepted is False
+        assert result.error_code == "invalid_request"
+        assert result.canonical is None and result.digest is None
+
+    # Both order interpretations accept this probe. The rank is decided by the ATTR/LITERAL
+    # kind prefix of each operand's first argument, so sorting the nested STRING_SET changes
+    # the membership operand's bytes without changing its rank here. Whether STRING_SET
+    # normalization may change a rank is a pre-existing production divergence between the
+    # Python implementations and TypeScript; see the semantic oracle README (UNCOVERED).
+    def operand_key(operand: dict) -> bytes:
+        normalized = deepcopy(operand)
+        if normalized.get("type") == "STRING_SET":
+            normalized["value"] = sorted(normalized["value"], key=rfc8785.dumps)
+        return rfc8785.dumps(normalized)
+
+    membership = {
+        "op": "IN",
+        "args": [
+            {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+            {"kind": "LITERAL", "type": "STRING_SET", "value": ["z", "a"]},
+        ],
+    }
+    nested = sorted([_comparison("b"), membership], key=operand_key)
+    assert nested == [membership, _comparison("b")]
+    nested_rule = next(
+        item
+        for item in compile_rbac(with_conditions(deepcopy(nested))).fragment["rules"]
+        if item["source_permission_id"] == "second"
+    )
+    assert nested_rule["conditions"]["args"][0]["args"][1]["value"] == ["a", "z"]
+    with pytest.raises(OracleError, match="array_not_canonically_sorted"):
+        compile_rbac(with_conditions(list(reversed(nested))))
+
+
+@pytest.mark.parametrize("path_id", RUNTIME_VALUE_SET_PATHS)
+def test_duplicate_values_in_value_set_paths_are_rejected_through_entry_points(
+    path_id: str,
+) -> None:
+    contract = load_array_order_contract()
+    rule = contract.by_id(path_id)
+    assert rule["canonical_action"] == "SORT_AND_REJECT_DUPLICATE_VALUES"
+    parent = (
+        {"kind": "LITERAL", "type": "STRING_SET"}
+        if path_id == "policy_expr.string_set.value"
+        else None
+    )
+    forward = normalize_array_path(contract, path_id, ["zeta", "alpha"], parent=parent)
+    assert forward == ["alpha", "zeta"]
+    assert forward == normalize_array_path(
+        contract, path_id, ["alpha", "zeta"], parent=parent
+    )
+    for domain in rule["digest_domains"]:
+        assert domain_digest(domain, forward) == domain_digest(
+            domain,
+            normalize_array_path(contract, path_id, ["alpha", "zeta"], parent=parent),
+        )
+    with pytest.raises(OracleError) as error:
+        normalize_array_path(
+            contract, path_id, ["alpha", "zeta", "alpha"], parent=parent
+        )
+    assert error.value.code == "invalid_request"
+    assert str(error.value) == "duplicate_array_value: complete element"
+
+    string_set = _rbac_payload()
+    string_set["role_definitions"][0]["permissions"][0]["conditions"] = {
+        "op": "IN",
+        "args": [
+            {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+            {"kind": "LITERAL", "type": "STRING_SET", "value": ["tenant-a", "tenant-a"]},
+        ],
+    }
+    projection = _rbac_payload()
+    projection["role_definitions"][0]["permissions"][0]["field_projection"][
+        "fields"
+    ].append("zeta")
+    scope = _rbac_nested_payload()
+    scope["role_definitions"][0]["permissions"][0]["data_scope"][
+        "required_features"
+    ].append("resource-instance-digest-v1")
+    fragment = deepcopy(compile_rbac(_rbac_nested_payload()).fragment)
+    fragment_rule = next(
+        item for item in fragment["rules"] if item["field_projection"] is not None
+    )
+    fragment_rule["field_projection"]["fields"].append("zeta")
+    descriptor = _effective_action_descriptor()
+    descriptor["approval_request_field_projection"]["fields"] = [
+        "alpha",
+        "zeta",
+        "alpha",
+    ]
+    requests = {
+        "policy_expr.string_set.value": lambda: compile_rbac(string_set),
+        "role_permission.field_projection.fields": lambda: compile_rbac(projection),
+        "data_scope.required_features": lambda: compile_rbac(scope),
+        "policy_rule.field_projection.fields": lambda: normalize_policy_fragment(
+            fragment, contract
+        ),
+        "effective_action.approval_request_field_projection.fields": (
+            lambda: normalize_effective_action_descriptor(descriptor, contract)
+        ),
+    }
+    with pytest.raises(OracleError) as error:
+        requests[path_id]()
+    assert error.value.code == "invalid_request"
+    assert str(error.value) == "duplicate_array_value: complete element"
+
+
+@pytest.mark.parametrize(("path_id", "limit", "identity"), RUNTIME_ALIGNED_MAXIMUMS)
+def test_runtime_enforces_the_generated_schema_array_maximums(
+    path_id: str,
+    limit: int,
+    identity: str | None,
+) -> None:
+    contract = load_array_order_contract()
+    assert contract.by_id(path_id)["constraints"]["max_items"] == limit
+    parent = {"op": "EQ"} if path_id == "policy_expr.ordered.args" else None
+
+    def values(count: int) -> list:
+        if identity is None:
+            return [f"item-{index:05d}" for index in range(count)]
+        return [{identity: f"item-{index:05d}"} for index in range(count)]
+
+    assert (
+        len(normalize_array_path(contract, path_id, values(limit), parent=parent))
+        == limit
+    )
+    with pytest.raises(OracleError) as error:
+        normalize_array_path(contract, path_id, values(limit + 1), parent=parent)
+    assert error.value.code == "invalid_request"
+    assert str(error.value) == f"array_above_maximum: {path_id}"
+
+
+def test_runtime_content_signatures_keep_order_reject_duplicates_and_cap_at_sixteen() -> (
+    None
+):
+    contract = load_array_order_contract()
+    raw = _raw_policy_bundle(compile_rbac(_rbac_payload()))
+    signatures = [_signature(index) for index in range(15, -1, -1)]
+    assert len(signatures) == 16 and signatures != sorted(signatures)
+    raw["content_signatures"] = signatures
+    assert normalize_policy_bundle(raw, contract)["content_signatures"] == signatures
+    for invalid, message in (
+        (signatures + [_signature(16)], "array_above_maximum"),
+        (signatures + [signatures[0]], "duplicate_array_value"),
+        ([], "array_below_minimum"),
+    ):
+        raw["content_signatures"] = invalid
+        with pytest.raises(OracleError) as error:
+            normalize_policy_bundle(raw, contract)
+        assert error.value.code == "invalid_request"
+        assert str(error.value).startswith(message)
+
+
+def test_runtime_normalizer_matches_the_focused_independent_normalizer() -> None:
+    import importlib.util
+
+    specification = importlib.util.spec_from_file_location(
+        "focused_rbac_array_order_contract",
+        CONFORMANCE / "tests" / "test_rbac_array_order_contract.py",
+    )
+    assert specification is not None and specification.loader is not None
+    focused = importlib.util.module_from_spec(specification)
+    sys.modules[specification.name] = focused
+    specification.loader.exec_module(focused)
+    contract = load_array_order_contract()
+    probes = [
+        ("policy_expr.and_or.args", {"op": "AND"}, [_comparison("b"), _comparison("c")]),
+        ("policy_expr.and_or.args", {"op": "OR"}, [_comparison("c"), _comparison("b")]),
+        (
+            "policy_expr.and_or.args",
+            {"op": "AND"},
+            [_comparison("b"), _comparison("b")],
+        ),
+    ]
+    for path_id in RUNTIME_VALUE_SET_PATHS:
+        parent = (
+            {"kind": "LITERAL", "type": "STRING_SET"}
+            if path_id == "policy_expr.string_set.value"
+            else {}
+        )
+        probes.extend(
+            (path_id, parent, values)
+            for values in (["zeta", "alpha"], ["alpha", "zeta", "alpha"])
+        )
+    signatures = [_signature(index) for index in (3, 1, 2)]
+    probes.extend(
+        ("policy_bundle.content_signatures", {}, values)
+        for values in (
+            signatures,
+            [_signature(index) for index in range(16)],
+            [_signature(index) for index in range(17)],
+            signatures + [signatures[0]],
+        )
+    )
+    string_set_parent = {"kind": "LITERAL", "type": "STRING_SET"}
+
+    def runtime_outcome(path_id: str, parent: dict, values: list) -> tuple:
+        try:
+            normalized = normalize_array_path(
+                contract, path_id, deepcopy(values), parent=parent
+            )
+        except OracleError as error:
+            # The runtime closes every failure as invalid_request and reports
+            # "<reason>: <detail>", which is also the focused contract's message.
+            assert error.code == "invalid_request"
+            return ("error", str(error))
+        return ("ok", normalized)
+
+    def focused_outcome(path_id: str, parent: dict, values: list) -> tuple:
+        rule = contract.by_id(path_id)
+        observation = focused.Observation(
+            rule["semantic_owner"], rule["json_path"], parent
+        )
+        try:
+            normalized = focused.normalize_array(
+                focused.load_json(focused.MANIFEST_PATH),
+                observation,
+                deepcopy(values),
+            )
+        except focused.ContractFailure as error:
+            return ("error", str(error))
+        return ("ok", normalized)
+
+    outcomes: list[str] = []
+    for path_id, parent, values in probes:
+        runtime_result = runtime_outcome(path_id, parent, values)
+        assert runtime_result == focused_outcome(path_id, parent, values), (
+            path_id,
+            values,
+        )
+        outcomes.append(runtime_result[0])
+    assert set(outcomes) == {"ok", "error"}
+    # Agreement alone is not enough: both must implement the aligned semantics.
+    assert runtime_outcome(
+        "policy_expr.and_or.args", {"op": "OR"}, [_comparison("c"), _comparison("b")]
+    ) == ("error", "array_not_canonically_sorted: policy_expr.and_or.args")
+    assert runtime_outcome(
+        "policy_expr.string_set.value", string_set_parent, ["alpha", "alpha"]
+    ) == ("error", "duplicate_array_value: complete element")
+    assert runtime_outcome(
+        "policy_bundle.content_signatures", {}, [_signature(index) for index in range(17)]
+    ) == ("error", "array_above_maximum: policy_bundle.content_signatures")
+
+
+def test_rbac_compile_role_arrays_keep_the_policy_rbac_compile_input_owner() -> None:
+    contract = load_array_order_contract()
+    for path_id in ("rbac_compile.role_definitions", "rbac_compile.role_bindings"):
+        rule = contract.by_id(path_id)
+        assert rule["semantic_owner"] == "PolicyRbacCompileInput"
+        selected = contract.select(
+            ArrayObservation("PolicyRbacCompileInput", rule["json_path"], {})
+        )
+        assert selected["path_id"] == path_id
+        with pytest.raises(OracleError, match="unknown_array_path"):
+            contract.select(ArrayObservation("RbacCompileInput", rule["json_path"], {}))
+
+    # SCOPE_PRECEDENCE stays a semantic GLOBAL -> TENANT -> CALLER sort.
+    entries_rule = contract.by_id("policy_rbac_inputs.entries")
+    assert entries_rule["canonical_action"] == "SORT_BY_SCOPE_PRECEDENCE_REJECT_DUPLICATE_SCOPE"
+    assert entries_rule["sort_key"] == "SCOPE_PRECEDENCE"
+    scopes = [
+        {
+            "scope_type": "CALLER",
+            "tenant_id": "acme",
+            "caller_id": "user-1",
+            "scope_key": "caller:acme:user-1",
+        },
+        _rbac_scope(),
+        {"scope_type": "GLOBAL", "tenant_id": None, "caller_id": None, "scope_key": "global"},
+    ]
+    inputs = [
+        {"scope": scope, "role_definitions": [], "role_bindings": []}
+        for scope in scopes
+    ]
+    normalized = normalize_policy_rbac_inputs(inputs, contract)
+    assert [item["scope"]["scope_type"] for item in normalized] == [
+        "GLOBAL",
+        "TENANT",
+        "CALLER",
+    ]
