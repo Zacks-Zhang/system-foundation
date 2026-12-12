@@ -312,6 +312,189 @@ test("policy_expr_validate enforces types, caller ordering and local limits", (c
   assert.equal(execute({ operation: "hook_expression_validate", value: unboundOwner }).accepted, true);
 });
 
+// OP498: AND/OR operand order is decided on the normalized operand copies, so a
+// nested unordered member can never change an operand's rank.
+function op498Membership(values) {
+  return {
+    op: "IN",
+    args: [
+      { kind: "ATTR", source: "TENANT", name: "tenant_id" },
+      { kind: "LITERAL", type: "STRING_SET", value: values },
+    ],
+  };
+}
+
+test("AND and OR operand order is decided on normalized operand copies", (context) => {
+  // Static limits only: the 10 ms local deadline has its own controlled-clock tests.
+  context.mock.method(performance, "now", () => 0);
+  const declared = op498Membership(["z", "a"]);
+  const other = op498Membership(["m"]);
+  for (const op of ["AND", "OR"]) {
+    const accepted = execute({ operation: "policy_expr_validate", value: { op, args: [declared, other] } });
+    assert.equal(accepted.accepted, true, op);
+    assert.equal(accepted.error_code, null, op);
+    assert.equal(validateResult(accepted), true, JSON.stringify(validateResult.errors));
+    // Only the nested STRING_SET is canonicalized; the outer args keep the declared order.
+    assert.equal(
+      accepted.canonical_hex,
+      Buffer.from(canonicalize({ op, args: [op498Membership(["a", "z"]), other] })).toString("hex"),
+      op,
+    );
+    assertRejected(
+      execute({ operation: "policy_expr_validate", value: { op, args: [other, declared] } }),
+      "policy_expr_validate",
+      "invalid_request",
+    );
+  }
+});
+
+test("nested AND/OR operands are ranked by their own normalized bytes", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const ranked = { op: "OR", args: [op498Membership(["z", "a"]), op498Membership(["m"])] };
+  const later = { op: "OR", args: [op498Membership(["m"]), op498Membership(["n"])] };
+  const accepted = execute({ operation: "policy_expr_validate", value: { op: "AND", args: [ranked, later] } });
+  assert.equal(accepted.accepted, true);
+  assert.equal(
+    accepted.canonical_hex,
+    Buffer.from(canonicalize({
+      op: "AND",
+      args: [{ op: "OR", args: [op498Membership(["a", "z"]), op498Membership(["m"])] }, later],
+    })).toString("hex"),
+  );
+  assertRejected(
+    execute({ operation: "policy_expr_validate", value: { op: "AND", args: [later, ranked] } }),
+    "policy_expr_validate",
+    "invalid_request",
+  );
+  // A nested AND/OR still completes its own canonical-order check on normalized copies.
+  const unsortedNested = { op: "OR", args: [op498Membership(["m"]), op498Membership(["z", "a"])] };
+  const outerPartner = { op: "OR", args: [op498Membership(["m"]), op498Membership(["zz"])] };
+  assertRejected(
+    execute({ operation: "policy_expr_validate", value: { op: "AND", args: [unsortedNested, outerPartner] } }),
+    "policy_expr_validate",
+    "invalid_request",
+  );
+});
+
+test("operands that normalize to identical bytes are rejected as duplicates", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const canonical = op498Membership(["a", "z"]);
+  const permuted = op498Membership(["z", "a"]);
+  for (const op of ["AND", "OR"]) {
+    for (const args of [[canonical, permuted], [permuted, canonical]]) {
+      assertRejected(
+        execute({ operation: "policy_expr_validate", value: { op, args } }),
+        "policy_expr_validate",
+        "invalid_request",
+      );
+    }
+  }
+});
+
+test("data_scope_validate and policy_rbac_compile share the normalized operand order", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const declared = op498Membership(["z", "a"]);
+  const other = op498Membership(["m"]);
+  const scope = sealedDataScope({
+    attribute_schema_digest: `sha256:${"0".repeat(64)}`,
+    expression: { op: "AND", args: [op498Membership(["a", "z"]), other] },
+    policy_revision: "1",
+    required_features: [],
+    resource_type: "urn:omni:resource:acme.report:report",
+    scope_id: "and-or-operand-order",
+  });
+  scope.expression = { op: "AND", args: [declared, other] };
+  const acceptedRequest = dataScopeValidate(scope);
+  assert.equal(validateRequest(acceptedRequest), true);
+  const accepted = execute(acceptedRequest);
+  assert.equal(accepted.accepted, true);
+  assert.equal(accepted.digest, scope.scope_digest);
+  const canonicalScope = JSON.parse(Buffer.from(accepted.canonical_hex, "hex").toString());
+  assert.deepEqual(canonicalScope.expression.args.map((operand) => operand.args[1].value), [["a", "z"], ["m"]]);
+  const reversed = structuredClone(scope);
+  reversed.expression = { op: "AND", args: [other, declared] };
+  assertRejected(execute(dataScopeValidate(reversed)), "data_scope_validate", "invalid_request");
+
+  const compile = (args) => compileRequestRbac({
+    role_definitions: [roleDefinition({ permissions: [permission({ conditions: { op: "AND", args } })] })],
+  });
+  const compiled = execute(compile([declared, other]));
+  assert.equal(compiled.accepted, true);
+  const [rule] = JSON.parse(Buffer.from(compiled.canonical_hex, "hex")).rules;
+  assert.deepEqual(rule.conditions.args.map((operand) => operand.args[1].value), [["a", "z"], ["m"]]);
+  assertRejected(execute(compile([other, declared])), "policy_rbac_compile", "invalid_request");
+});
+
+// OP503 (OP502-F01): the deadline regression is a real-workload property. A statically
+// legal caller-sorted AND chain used to be normalized and re-serialized once per AND/OR
+// ancestor, which pushed the real 10 ms local and 50 ms aggregate deadlines over the
+// limit. The frozen-clock test proves both requests stay inside every static budget; the
+// real-clock test proves the deadlines are met without relaxing any budget.
+function op503Comparison(id, setSize, elemLen) {
+  return {
+    op: "IN",
+    args: [
+      { kind: "LITERAL", type: "STRING", value: `s${String(id).padStart(4, "0")}` },
+      {
+        kind: "LITERAL",
+        type: "STRING_SET",
+        value: Array.from({ length: setSize }, (_, index) =>
+          `e${String(index).padStart(elemLen - 1, "0")}`.slice(0, elemLen),
+        ),
+      },
+    ],
+  };
+}
+
+// Every comparison canonicalizes to the same prefix up to its unique STRING literal, and a
+// nested expression canonicalizes to {"args":[{"args":... which ranks before {"kind":, so
+// [nested, ...comparisons sorted by that literal] is already caller-sorted and unique.
+function op503AndChain(levels, perLevel, setSize, elemLen) {
+  let next = 0;
+  let node = null;
+  for (let level = levels; level >= 1; level -= 1) {
+    const comparisons = Array.from({ length: perLevel }, () => op503Comparison(next++, setSize, elemLen));
+    comparisons.sort((left, right) => (left.args[0].value < right.args[0].value ? -1 : 1));
+    for (const comparison of comparisons) comparison.args[1].value.reverse();
+    node = node === null ? { op: "AND", args: comparisons } : { op: "AND", args: [node, ...comparisons] };
+  }
+  return node;
+}
+
+const op503LocalRequest = () => ({
+  operation: "policy_expr_validate",
+  value: op503AndChain(15, 3, 3, 5),
+});
+
+const op503AggregateRequest = () => compileRequestRbac({
+  role_definitions: [roleDefinition({
+    permissions: Array.from({ length: 6 }, (_, index) => permission({
+      permission_id: `read-${String(index).padStart(3, "0")}`,
+      conditions: op503AndChain(13, 2, 2, 5),
+    })),
+  })],
+});
+
+test("OP503 deadline regression requests are inside every static budget", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  for (const [label, request] of [["local", op503LocalRequest()], ["aggregate", op503AggregateRequest()]]) {
+    const result = execute(request);
+    assert.equal(result.accepted, true, `${label}: ${result.error_code}`);
+    assert.equal(result.error_code, null, label);
+    assert.equal(validateResult(result), true, JSON.stringify(validateResult.errors));
+  }
+});
+
+// The real-clock gate covers the local 10 ms deadline. The aggregate request stays in the
+// frozen-clock test above: its old/new ratio is only about 3.3x, so a real-clock 50 ms
+// assertion cannot be both safe for the new head under parallel test-file load and a
+// reliable failure on the old head. The aggregate deadline itself is unchanged.
+test("OP503 deadline regression request stays inside the real local deadline", () => {
+  const result = execute(op503LocalRequest());
+  assert.equal(result.accepted, true, `local: ${result.error_code}`);
+  assert.equal(result.error_code, null, "local");
+});
+
 test("hook_expression_validate accepts the closed boolean true form", (context) => {
   context.mock.method(performance, "now", () => 0);
   const accepted = execute({ operation: "hook_expression_validate", value: true });

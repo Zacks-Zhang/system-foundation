@@ -567,44 +567,104 @@ function expressionType(
   throw invalidRequest(`Policy operator is not whitelisted: ${op}`);
 }
 
+// One memo per validation pass. An operand's normalized copy and its canonical key are
+// pure functions of its raw subtree, so both are built the first time they are needed and
+// reused by every AND/OR ancestor that ranks the operand and by the final normalized tree.
+// Without the reuse a nested unordered member is cloned and sorted once per ancestor level
+// and every ancestor re-serializes its whole subtree, which pushes a statically legal
+// expression past the local and aggregate deadlines.
+interface NormalizedOperand {
+  value: RecordValue;
+  // Set only for an expression operand: its already normalized operands.
+  operands: NormalizedOperand[] | null;
+  key: string | null;
+}
+
+type NormalizedOperandMemo = WeakMap<RecordValue, NormalizedOperand>;
+
+// The canonical bytes of a normalized expression node are its normalized operands'
+// canonical bytes inside a fixed wrapper, so a key is assembled from the operand keys
+// instead of re-serializing the subtree. Canonical hex preserves byte order, so
+// concatenating hex fragments is the same ranking as concatenating the bytes.
+const CANONICAL_ARGS_OPEN = bytesToHex(utf8ToBytes('{"args":['));
+const CANONICAL_OPERAND_SEPARATOR = bytesToHex(utf8ToBytes(","));
+
+function normalizedOperandKey(operand: NormalizedOperand): string {
+  if (operand.key !== null) return operand.key;
+  const key = operand.operands === null
+    ? canonicalHex(operand.value)
+    : CANONICAL_ARGS_OPEN
+      + operand.operands.map((child) => normalizedOperandKey(child)).join(CANONICAL_OPERAND_SEPARATOR)
+      + bytesToHex(utf8ToBytes(`],"op":${JSON.stringify(operand.value.op as string)}}`));
+  operand.key = key;
+  return key;
+}
+
+function normalizeOperand(
+  argument: unknown,
+  resourceAttributes: Readonly<Record<string, PolicyValueType>>,
+  scopeMode: boolean,
+  allowUnboundResourceAttribute: boolean,
+  memo: NormalizedOperandMemo,
+): NormalizedOperand {
+  if (!isRecord(argument)) throw invalidRequest("expression operand must be an object");
+  const cached = memo.get(argument);
+  if (cached !== undefined) return cached;
+  let normalized: NormalizedOperand;
+  if (typeof argument.op === "string") {
+    normalized = normalizeExpression(
+      argument,
+      resourceAttributes,
+      scopeMode,
+      allowUnboundResourceAttribute,
+      memo,
+    );
+  } else if (argument.kind === "ATTR") {
+    attributeType(
+      argument.source,
+      argument.name,
+      resourceAttributes,
+      scopeMode,
+      allowUnboundResourceAttribute,
+    );
+    normalized = { value: structuredClone(argument), operands: null, key: null };
+  } else if (argument.kind === "LITERAL") {
+    literalType(argument);
+    const literal = structuredClone(argument);
+    if (literal.type === "STRING_SET" && Array.isArray(literal.value)) {
+      literal.value = sortCanonical(literal.value as string[]);
+    }
+    normalized = { value: literal, operands: null, key: null };
+  } else {
+    throw invalidRequest("expression operand is not one of the closed forms");
+  }
+  memo.set(argument, normalized);
+  return normalized;
+}
+
 function normalizeExpression(
   value: unknown,
   resourceAttributes: Readonly<Record<string, PolicyValueType>>,
   scopeMode: boolean,
   allowUnboundResourceAttribute: boolean,
-): RecordValue {
+  memo: NormalizedOperandMemo,
+): NormalizedOperand {
   if (!isRecord(value)) throw invalidRequest("PolicyExpr must be an object");
   const op = value.op;
   const args = value.args;
   if (typeof op !== "string" || !Array.isArray(args)) throw invalidRequest("PolicyExpr shape is invalid");
   if (scopeMode && !DATA_SCOPE_OPERATORS.has(op)) throw invalidRequest(`DataScope operator is not whitelisted: ${op}`);
+  const operands = args.map((argument) => normalizeOperand(
+    argument,
+    resourceAttributes,
+    scopeMode,
+    allowUnboundResourceAttribute,
+    memo,
+  ));
   return {
-    op,
-    args: args.map((argument) => {
-      if (!isRecord(argument)) throw invalidRequest("expression operand must be an object");
-      if (typeof argument.op === "string") {
-        return normalizeExpression(argument, resourceAttributes, scopeMode, allowUnboundResourceAttribute);
-      }
-      if (argument.kind === "ATTR") {
-        attributeType(
-          argument.source,
-          argument.name,
-          resourceAttributes,
-          scopeMode,
-          allowUnboundResourceAttribute,
-        );
-        return structuredClone(argument);
-      }
-      if (argument.kind === "LITERAL") {
-        literalType(argument);
-        const literal = structuredClone(argument);
-        if (literal.type === "STRING_SET" && Array.isArray(literal.value)) {
-          literal.value = sortCanonical(literal.value as string[]);
-        }
-        return literal;
-      }
-      throw invalidRequest("expression operand is not one of the closed forms");
-    }),
+    value: { op, args: operands.map((operand) => operand.value) },
+    operands,
+    key: null,
   };
 }
 
@@ -614,6 +674,7 @@ function walkExpression(
   scopeMode: boolean,
   enforceCanonicalArguments: boolean,
   allowUnboundResourceAttribute: boolean,
+  memo: NormalizedOperandMemo,
 ): number {
   const budget = scopeMode ? EXPR_BUDGETS.dataScope : EXPR_BUDGETS.policy;
   let nodes = 0;
@@ -634,8 +695,25 @@ function walkExpression(
     const minimum = op === "NOT" || op === "EXISTS" ? 1 : 2;
     if (args.length < minimum || args.length > maximum) throw invalidRequest(`${op} has an invalid argument count`);
     if ((op === "AND" || op === "OR") && enforceCanonicalArguments) {
-      const keys = args.map((item) => canonicalHex(item));
-      if (keys.some((key, index) => key !== sortCanonical(keys)[index]) || new Set(keys).size !== keys.length) {
+      // The rank of an operand is its complete canonical bytes after its own unordered
+      // members are normalized, so a nested STRING_SET can never change a rank. The
+      // declared order itself is never sorted, deduplicated or rewritten. Each operand is
+      // normalized once and its key is assembled from its operands' keys, so an ancestor
+      // never re-normalizes or re-serializes a descendant.
+      const keys = args.map((item) => normalizedOperandKey(
+        normalizeOperand(
+          item,
+          resourceAttributes,
+          scopeMode,
+          allowUnboundResourceAttribute,
+          memo,
+        ),
+      ));
+      // The keys are already canonical hex, and hex order is byte order, so the declared
+      // order is compared against a plain sort instead of re-canonicalizing every key once
+      // per comparison.
+      const sortedKeys = [...keys].sort();
+      if (keys.some((key, index) => key !== sortedKeys[index]) || new Set(keys).size !== keys.length) {
         throw invalidRequest(`${op} arguments must be caller-sorted and unique`);
       }
     }
@@ -683,20 +761,29 @@ function validateExpression(
 ): RecordValue {
   if (!isRecord(value)) throw invalidRequest("PolicyExpr must be an object");
   const startedAt = performance.now();
+  const memo: NormalizedOperandMemo = new WeakMap();
   const strictInstructions = walkExpression(
     value,
     resourceAttributes,
     scopeMode,
     true,
     allowUnboundResourceAttribute,
+    memo,
   );
-  const normalized = normalizeExpression(value, resourceAttributes, scopeMode, allowUnboundResourceAttribute);
+  const normalized = normalizeExpression(
+    value,
+    resourceAttributes,
+    scopeMode,
+    allowUnboundResourceAttribute,
+    memo,
+  ).value;
   const normalizedInstructions = walkExpression(
     normalized,
     resourceAttributes,
     scopeMode,
     false,
     allowUnboundResourceAttribute,
+    memo,
   );
   const budget = scopeMode ? EXPR_BUDGETS.dataScope : EXPR_BUDGETS.policy;
   if (
