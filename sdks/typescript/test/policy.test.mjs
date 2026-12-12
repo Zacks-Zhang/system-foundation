@@ -761,6 +761,8 @@ test("R2-5 instruction budgets count STRING_SET elements on strict and normalize
 test("R2-6 unknown features fail before type-map and digest relation work", () => {
   assert.deepEqual([...generatedCatalog.features], [
     "approval-grant-v1",
+    "policy-ast-v1",
+    "policy-rbac-v1",
     "resource-attributes-v1",
     "resource-instance-digest-v1",
   ]);
@@ -1616,8 +1618,13 @@ function dependency(scope, fragmentValue, input) {
   };
 }
 
-// The CALLER rule follows the S05-03 ROLE_BINDING formulas with catalog-closed
-// features, so the same fixture serves compile and provenance validation.
+// The S05-03 compiler markers of the fixture's ROLE_BINDING rule and the
+// features the whole compiled fixture bundle requires.
+const RBAC_RULE_FEATURES = ["policy-ast-v1", "policy-rbac-v1"];
+const FIXTURE_FEATURES = ["approval-grant-v1", ...RBAC_RULE_FEATURES];
+
+// The CALLER rule follows the S05-03 ROLE_BINDING formulas, including the
+// compiler markers, so the same fixture serves compile and provenance validation.
 function rbacRule(binding, role, permissionValue) {
   const scope = binding.scope;
   const identity = {
@@ -1628,6 +1635,11 @@ function rbacRule(binding, role, permissionValue) {
     role_definition_revision: binding.role_definition_revision,
     permission_id: permissionValue.permission_id,
   };
+  const requiredFeatures = new Set(["policy-rbac-v1"]);
+  if (permissionValue.conditions !== null || permissionValue.data_scope !== null) requiredFeatures.add("policy-ast-v1");
+  if (permissionValue.data_scope !== null) {
+    for (const feature of permissionValue.data_scope.required_features) requiredFeatures.add(feature);
+  }
   return {
     actions: permissionValue.actions,
     approval_template_id: null,
@@ -1640,7 +1652,7 @@ function rbacRule(binding, role, permissionValue) {
     module_ids: [],
     not_before: null,
     principal_selector: structuredClone(binding.principal_selector),
-    required_features: [],
+    required_features: canonicalSort([...requiredFeatures]),
     resource_types: permissionValue.resource_types,
     rule_id: `rb-${domainDigest(RULE_ID_DOMAIN, identity).slice("sha256:".length)}`,
     rule_origin: "ROLE_BINDING",
@@ -1730,7 +1742,7 @@ function expectedBundle(fixture) {
     }),
     rules,
     effective_actions: [merged],
-    required_features: ["approval-grant-v1"],
+    required_features: [...FIXTURE_FEATURES],
     manifest_set_digest: domainDigest(MANIFEST_SET_DOMAIN, [{ manifest_digest: MANIFEST_DIGEST, action: ACTION_READ }]),
     content_signatures: value.content_signatures,
   };
@@ -1746,7 +1758,7 @@ function provenanceFixture(fixture, bundle, overrides = {}) {
     value: {
       schema: "omni.foundation.policy-bundle-validation-context.v1",
       contract_version: "1.0",
-      available_features: ["approval-grant-v1"],
+      available_features: [...FIXTURE_FEATURES],
       bundle: structuredClone(bundle),
       fragments: structuredClone(value.fragments),
       rbac_inputs: structuredClone(value.rbac_inputs),
@@ -1794,6 +1806,121 @@ test("S05-04 policy_fragment_digest accepts catalog-closed fragments with an exa
   assertRejected(execute(fragmentRequest(unsortedOwner)), "policy_fragment_digest", "integrity_error");
 });
 
+test("S05-04 rule feature closure mirrors the S05-03 compiler markers per rule origin", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  // The compiler marks every ROLE_BINDING rule with policy-rbac-v1 and adds
+  // policy-ast-v1 (plus the DataScope features) when the permission carries an
+  // AST. A compiled rule from these permission shapes passes closure exactly
+  // as produced (the condition-source gap is pinned separately below), a
+  // DIRECT rule still derives neither marker, and an unknown name stays
+  // invalid_request.
+  const compiledRule = (mutate) => {
+    const request = compileRequestRbac();
+    mutate(request, request.role_definitions[0].permissions[0]);
+    const result = execute(request);
+    assert.equal(result.accepted, true, JSON.stringify(result));
+    return JSON.parse(Buffer.from(result.canonical_hex, "hex")).rules[0];
+  };
+  const fragmentDigest = (rule) => execute(fragmentRequest(fragment(rule.source_scope, [rule], [descriptor()])));
+  const plain = compiledRule((request, permissionValue) => { permissionValue.conditions = null; });
+  const conditioned = compiledRule(() => {});
+  const withScope = compiledRule((request, permissionValue) => {
+    permissionValue.conditions = null;
+    permissionValue.data_scope = ownerScope();
+    request.resource_attribute_type_map = { owner_id: "STRING" };
+  });
+  assert.deepEqual(plain.required_features, ["policy-rbac-v1"]);
+  assert.deepEqual(conditioned.required_features, ["policy-ast-v1", "policy-rbac-v1"]);
+  assert.deepEqual(withScope.required_features, ["policy-ast-v1", "policy-rbac-v1", "resource-attributes-v1"]);
+  for (const rule of [plain, conditioned, withScope]) {
+    assert.equal(fragmentDigest(rule).accepted, true, JSON.stringify(rule.required_features));
+  }
+  // Dropping any marker the compiler wrote is an integrity error.
+  for (const incomplete of [["policy-ast-v1"], ["policy-rbac-v1"], []]) {
+    assertRejected(fragmentDigest({ ...structuredClone(conditioned), required_features: incomplete }), "policy_fragment_digest", "integrity_error");
+  }
+  assertRejected(fragmentDigest({ ...structuredClone(withScope), required_features: ["policy-ast-v1", "policy-rbac-v1"] }), "policy_fragment_digest", "integrity_error");
+  // DIRECT rules keep their semantics: neither marker is derived for them.
+  assert.equal(execute(fragmentRequest(fragment(callerScope(), [fragmentRule()]))).accepted, true);
+  for (const declared of [["policy-rbac-v1"], ["policy-ast-v1"], ["policy-ast-v1", "policy-rbac-v1"]]) {
+    assertRejected(execute(fragmentRequest(fragment(callerScope(), [fragmentRule({ required_features: declared })]))), "policy_fragment_digest", "integrity_error");
+  }
+  // An unknown name is invalid_request even when the markers are missing too.
+  assertRejected(fragmentDigest({ ...structuredClone(conditioned), required_features: ["future-unsafe-v1"] }), "policy_fragment_digest", "invalid_request");
+});
+
+test("S05-04 known gap (OP451): a compiled rule without its condition source feature is rejected by fragment closure", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  // Pins the current result of a known compiler gap; it is not an endorsement
+  // of that behaviour. compileRule writes the two markers and the DataScope
+  // required_features, but no source feature derived from conditions. A
+  // ROLE_BINDING permission whose conditions reference RESOURCE_ATTRIBUTE while
+  // data_scope is null therefore compiles with only the two markers, and S05-04
+  // closure then rejects the compiled rule. The compiler fix is tracked by
+  // OP451 and is deliberately out of scope here.
+  const request = compileRequestRbac({ resource_attribute_type_map: { owner_id: "STRING" } });
+  const permissionValue = request.role_definitions[0].permissions[0];
+  permissionValue.conditions = {
+    op: "EQ",
+    args: [
+      { kind: "ATTR", name: "owner_id", source: "RESOURCE_ATTRIBUTE" },
+      { kind: "LITERAL", type: "STRING", value: "u1" },
+    ],
+  };
+  permissionValue.data_scope = null;
+  const compiled = execute(request);
+  assert.equal(compiled.accepted, true, JSON.stringify(compiled));
+  const rule = JSON.parse(Buffer.from(compiled.canonical_hex, "hex")).rules[0];
+  assert.deepEqual(rule.required_features, ["policy-ast-v1", "policy-rbac-v1"]);
+  const rejected = execute(fragmentRequest(fragment(rule.source_scope, [rule], [descriptor()])));
+  assertRejected(rejected, "policy_fragment_digest", "integrity_error");
+});
+
+test("S05-04 frozen fragment and compile vectors stay golden through the public entry", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  // The frozen vectors carry S05-03 ROLE_BINDING rules whose compiler markers
+  // are catalog features, so every golden outcome is reachable.
+  // policy.bundle.reject-resource-types-unknown keeps its frozen request; its
+  // golden was changed from integrity_error to invalid_request by the user
+  // decision of 2026-12-06, matching the S05-04 classification of a
+  // resource_attribute_types list that omits a used type (pinned by the
+  // type-map test below).
+  const vectorIds = [
+    "policy.fragment.accept.digest",
+    "policy.fragment.reject-duplicate-identical",
+    "policy.fragment.reject-duplicate-conflict",
+    "policy.bundle.accept.compile",
+    "policy.bundle.reject-window",
+    "policy.bundle.reject-dependency-digest",
+    "policy.bundle.reject-rbac-digest",
+    "policy.bundle.reject-cross-scope",
+    "policy.bundle.reject-missing-resource-types",
+    "policy.bundle.reject-resource-types-unknown",
+    "policy.bundle.reject-resource-types-null",
+    "policy.bundle.reject-resource-types-object",
+    "policy.bundle.reject-resource-types-string",
+    "policy.bundle.reject-resource-types-duplicate",
+  ];
+  for (const vectorId of vectorIds) {
+    const vector = vectorById(vectorId);
+    const { value_ref: valueRef, mutations } = vector.input;
+    const value = applyMutations(valueRef ? policyVectors.values[valueRef] : vector.input.value, mutations);
+    if (vector.operation !== "policy_fragment_digest") {
+      value.effective_now ??= EFFECTIVE_NOW;
+      value.resource_attribute_type_map ??= {};
+    }
+    const result = execute({ operation: vector.operation, value });
+    assert.equal(result.accepted, vector.expected.accepted, vectorId);
+    assert.equal(result.error_code, vector.expected.error_code, vectorId);
+    if (vector.expected.accepted) {
+      assert.equal(result.digest, vector.expected.digest, vectorId);
+      assert.equal(result.canonical_hex, vector.expected.canonical_hex, vectorId);
+    } else {
+      assertRejected(result, vector.operation, vector.expected.error_code);
+    }
+  }
+});
+
 test("S05-04 policy_fragment_digest rejects duplicate and conflicting identities before rule closure", (context) => {
   context.mock.method(performance, "now", () => 0);
   const rule = fragmentRule();
@@ -1806,12 +1933,20 @@ test("S05-04 policy_fragment_digest rejects duplicate and conflicting identities
   const unsoundDuplicate = fragment(callerScope(), [rule, { ...structuredClone(rule), required_features: ["approval-grant-v1"] }]);
   assertRejected(execute(fragmentRequest(unsoundDuplicate)), "policy_fragment_digest", "invalid_request");
   // An unknown rule feature is invalid_request; a catalog feature that the rule
-  // semantics do not derive is integrity_error.
+  // semantics do not derive (including the S05-03 compiler markers, which a
+  // DIRECT rule never derives) is integrity_error.
   assertRejected(
-    execute(fragmentRequest(fragment(callerScope(), [fragmentRule({ required_features: ["policy-rbac-v1"] })]))),
+    execute(fragmentRequest(fragment(callerScope(), [fragmentRule({ required_features: ["future-unsafe-v1"] })]))),
     "policy_fragment_digest",
     "invalid_request",
   );
+  for (const declared of [["policy-rbac-v1"], ["policy-ast-v1"]]) {
+    assertRejected(
+      execute(fragmentRequest(fragment(callerScope(), [fragmentRule({ required_features: declared })]))),
+      "policy_fragment_digest",
+      "integrity_error",
+    );
+  }
   assertRejected(
     execute(fragmentRequest(fragment(callerScope(), [fragmentRule({ required_features: ["approval-grant-v1"] })]))),
     "policy_fragment_digest",
@@ -1918,12 +2053,12 @@ test("S05-04 policy_bundle_compile enforces rule identity, source scopes, type m
   foreignScope.value.fragments[0].rules = [fragmentRule({ rule_id: "direct-foreign", source_scope: { ...callerScope(), tenant_id: "other", scope_key: "caller:other:portal" } })];
   foreignScope.value.policy_dependencies[0].digest = fragmentDigestOf(foreignScope.value.fragments[0]);
   assertRejected(execute(foreignScope), "policy_bundle_compile", "integrity_error");
-  // S05-03 private markers are not catalog features: invalid_request before any digest work.
-  const privateMarker = compileFixture();
-  privateMarker.value.fragments[0].rules = [fragmentRule({ rule_id: "direct-0", source_scope: globalScope(), required_features: ["policy-rbac-v1"] })];
-  privateMarker.value.policy_dependencies[0].digest = `sha256:${"0".repeat(64)}`;
-  privateMarker.value.effective_now = "2026-12-01T00:00:00.000Z";
-  assertRejected(execute(privateMarker), "policy_bundle_compile", "invalid_request");
+  // An unknown rule feature is invalid_request before any digest work.
+  const unknownFeature = compileFixture();
+  unknownFeature.value.fragments[0].rules = [fragmentRule({ rule_id: "direct-0", source_scope: globalScope(), required_features: ["future-unsafe-v1"] })];
+  unknownFeature.value.policy_dependencies[0].digest = `sha256:${"0".repeat(64)}`;
+  unknownFeature.value.effective_now = "2026-12-01T00:00:00.000Z";
+  assertRejected(execute(unknownFeature), "policy_bundle_compile", "invalid_request");
   // Missing resource types and attribute names are invalid_request; unused
   // declarations are integrity_error, and both outrank a stale effective_now.
   const missingType = compileFixture();
@@ -2077,7 +2212,7 @@ test("S05-04 policy_bundle_provenance_validate returns the full PROVENANCE proof
     rbac_inputs_digest: bundle.rbac_input_digest,
     manifest_set_digest: bundle.manifest_set_digest,
     source_digests: fixture.value.policy_dependencies.map((item) => item.digest),
-    available_features: ["approval-grant-v1"],
+    available_features: [...FIXTURE_FEATURES],
     effective_now: EFFECTIVE_NOW,
   };
   const proofDigest = domainDigest(PROOF_DOMAIN, proof);
@@ -2094,10 +2229,11 @@ test("S05-04 policy_bundle_provenance_validate returns the full PROVENANCE proof
   assert.equal(validateResult(result), true);
   // source_digests keep dependency order, deduplicated.
   assert.deepEqual(result.provenance_proof.source_digests, [bundle.policy_dependencies[0].digest, bundle.policy_dependencies[1].digest, bundle.policy_dependencies[2].digest]);
-  const reversedAvailable = provenanceFixture(fixture, bundle, { available_features: ["approval-grant-v1", "resource-attributes-v1"] });
+  const reversedAvailable = provenanceFixture(fixture, bundle, { available_features: ["resource-attributes-v1", "policy-rbac-v1", "approval-grant-v1", "policy-ast-v1"] });
   const reversed = execute(reversedAvailable);
   assert.equal(reversed.accepted, true);
-  assert.deepEqual(reversed.provenance_proof.available_features, ["approval-grant-v1", "resource-attributes-v1"]);
+  // A feature superset in any order is accepted and normalized canonically.
+  assert.deepEqual(reversed.provenance_proof.available_features, [...FIXTURE_FEATURES, "resource-attributes-v1"]);
 });
 
 test("S05-04 policy_bundle_provenance_validate rejects unavailable features, stale time and integrity drift in priority order", (context) => {

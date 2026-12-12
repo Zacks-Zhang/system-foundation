@@ -176,9 +176,11 @@ def test_semantic_oracle_runner_executes_every_case_without_side_effects() -> No
         "side_effect_count": 0,
         "feature_catalog": {
             "contract_version": "1.0",
-            "sha256": "sha256:f9df37e6011fce08125f8e17a0aac0fb52144817fea9d45e974bfa86f60ee9c9",
+            "sha256": "sha256:f0003099c3782c3761ccd953e0af79cb7ce3c0fdf644f80ee20e51aa97dede07",
             "supported_features": [
                 "approval-grant-v1",
+                "policy-ast-v1",
+                "policy-rbac-v1",
                 "resource-attributes-v1",
                 "resource-instance-digest-v1",
             ],
@@ -611,7 +613,13 @@ def test_feature_catalog_is_dynamic_and_derivation_tracks_sources_and_operators(
     assert current.path == str(DEFAULT_CATALOG.resolve())
     assert current.sha256 == sha256_bytes(DEFAULT_CATALOG.read_bytes())
     assert current.supported_features == frozenset(
-        {"approval-grant-v1", "resource-attributes-v1", "resource-instance-digest-v1"}
+        {
+            "approval-grant-v1",
+            "policy-ast-v1",
+            "policy-rbac-v1",
+            "resource-attributes-v1",
+            "resource-instance-digest-v1",
+        }
     )
     assert set(DATA_SCOPE_OPERATOR_FEATURES) == DATA_SCOPE_OPERATORS
 
@@ -1276,6 +1284,8 @@ def _raw_policy_bundle(
 def test_rbac_manifest_preserves_ordered_members_and_normalizes_sets() -> None:
     payload = _rbac_payload()
     permission = payload["role_definitions"][0]["permissions"][0]
+    declared_actions = list(permission["actions"])
+    declared_resource_types = list(permission["resource_types"])
     permission["conditions"] = {
         "op": "AND",
         "args": [
@@ -1309,16 +1319,20 @@ def test_rbac_manifest_preserves_ordered_members_and_normalizes_sets() -> None:
         "second",
         "first",
     ]
-    assert role["permissions"][0]["actions"] == permission["actions"]
-    assert role["permissions"][0]["resource_types"] == permission["resource_types"]
+    sorted_actions = sorted(declared_actions, key=rfc8785.dumps)
+    sorted_resource_types = sorted(declared_resource_types, key=rfc8785.dumps)
+    assert sorted_actions != declared_actions
+    assert sorted_resource_types != declared_resource_types
+    assert role["permissions"][0]["actions"] == sorted_actions
+    assert role["permissions"][0]["resource_types"] == sorted_resource_types
     assert role["permissions"][0]["field_projection"] == {"fields": ["alpha", "zeta"]}
     rule = next(
         item
         for item in compilation.fragment["rules"]
         if item["source_permission_id"] == "second"
     )
-    assert rule["actions"] == permission["actions"]
-    assert rule["resource_types"] == permission["resource_types"]
+    assert rule["actions"] == sorted_actions
+    assert rule["resource_types"] == sorted_resource_types
     assert rule["field_projection"] == {"fields": ["alpha", "zeta"]}
     assert len(rule["conditions"]["args"]) == 2
     normalized_eq = next(
@@ -1342,7 +1356,7 @@ def test_rbac_container_and_binding_permutations_are_order_invariant() -> None:
     assert first.rbac_input_digest == second.rbac_input_digest
 
 
-def test_rbac_ordered_action_digest_sensitivity_and_source_provenance() -> None:
+def test_rbac_unordered_action_digest_invariance_and_source_provenance() -> None:
     original = _rbac_payload()
     reversed_actions = deepcopy(original)
     reversed_actions["role_definitions"][0]["permissions"][0]["actions"].reverse()
@@ -1350,16 +1364,36 @@ def test_rbac_ordered_action_digest_sensitivity_and_source_provenance() -> None:
     reversed_resources["role_definitions"][0]["permissions"][0][
         "resource_types"
     ].reverse()
+    mutated_actions = deepcopy(original)
+    mutated_actions["role_definitions"][0]["permissions"][0]["actions"][0] = (
+        "urn:omni:action:foundation:delete"
+    )
+    duplicated_actions = deepcopy(original)
+    duplicated_actions["role_definitions"][0]["permissions"][0]["actions"].append(
+        duplicated_actions["role_definitions"][0]["permissions"][0]["actions"][0]
+    )
     baseline = compile_rbac(original)
-    action_changed = compile_rbac(reversed_actions)
-    resource_changed = compile_rbac(reversed_resources)
+    action_reordered = compile_rbac(reversed_actions)
+    resource_reordered = compile_rbac(reversed_resources)
+    action_changed = compile_rbac(mutated_actions)
+    # Declaration order of an explicitly unordered array never affects a digest.
+    assert baseline.projection == action_reordered.projection
+    assert baseline.projection == resource_reordered.projection
+    assert baseline.rbac_input_digest == action_reordered.rbac_input_digest
+    assert baseline.rbac_input_digest == resource_reordered.rbac_input_digest
+    assert baseline.fragment_digest == action_reordered.fragment_digest
+    assert baseline.fragment_digest == resource_reordered.fragment_digest
+    # A different action value stays digest sensitive and keeps rule provenance.
     assert baseline.rbac_input_digest != action_changed.rbac_input_digest
-    assert baseline.rbac_input_digest != resource_changed.rbac_input_digest
     assert baseline.fragment_digest != action_changed.fragment_digest
-    assert baseline.fragment_digest != resource_changed.fragment_digest
     base_rule = next(
         rule
         for rule in baseline.fragment["rules"]
+        if rule["source_permission_id"] == "second"
+    )
+    reordered_rule = next(
+        rule
+        for rule in action_reordered.fragment["rules"]
         if rule["source_permission_id"] == "second"
     )
     action_rule = next(
@@ -1367,8 +1401,15 @@ def test_rbac_ordered_action_digest_sensitivity_and_source_provenance() -> None:
         for rule in action_changed.fragment["rules"]
         if rule["source_permission_id"] == "second"
     )
+    assert base_rule["rule_id"] == reordered_rule["rule_id"]
     assert base_rule["rule_id"] == action_rule["rule_id"]
+    assert base_rule["source_digest"] == reordered_rule["source_digest"]
     assert base_rule["source_digest"] != action_rule["source_digest"]
+    # Duplicate unordered values are rejected instead of being deduplicated.
+    rejected = evaluate("rbac_compile", duplicated_actions)
+    assert rejected.accepted is False
+    assert rejected.error_code == "invalid_request"
+    assert rejected.canonical is None and rejected.digest is None
 
 
 def test_rbac_state_and_time_filters_do_not_mutate_input_digest_evidence() -> None:
@@ -1461,11 +1502,11 @@ def test_array_normalizer_consumes_every_manifest_path_without_parallel_taxonomy
     assert len(contract.arrays) == 26
     assert (
         sum(rule["classification"] == "ORDERED_PRESERVE" for rule in contract.arrays)
-        == 10
+        == 4
     )
     assert (
         sum(rule["classification"] == "UNORDERED_SORT" for rule in contract.arrays)
-        == 16
+        == 22
     )
 
     def identity_value(paths: list[str], index: int) -> dict:
@@ -2130,36 +2171,49 @@ def test_rbac_raw_ordered_nested_members_change_fragment_digest() -> None:
     contract = load_array_order_contract()
     compilation = compile_rbac(_rbac_nested_payload())
     fragment = deepcopy(compilation.fragment)
-    changed = deepcopy(fragment)
-    changed_rule = next(
-        rule for rule in changed["rules"] if rule["conditions"] is not None
+    unordered_changed = deepcopy(fragment)
+    unordered_rule = next(
+        rule for rule in unordered_changed["rules"] if rule["conditions"] is not None
     )
-    changed_rule["actions"].reverse()
+    unordered_rule["actions"].reverse()
+    ordered_changed = deepcopy(fragment)
+    ordered_rule = next(
+        rule for rule in ordered_changed["rules"] if rule["conditions"] is not None
+    )
     equality = next(
         operand
-        for operand in changed_rule["conditions"]["args"]
+        for operand in ordered_rule["conditions"]["args"]
         if operand["op"] == "EQ"
     )
     equality["args"].reverse()
-    normalized = normalize_policy_fragment(fragment, contract)
-    normalized_changed = normalize_policy_fragment(changed, contract)
-    changed_rule_id = changed_rule["rule_id"]
-    assert next(
-        rule
-        for rule in normalized_changed["rules"]
-        if rule["rule_id"] == changed_rule_id
-    )["actions"] == list(
-        reversed(
-            next(
-                rule
-                for rule in normalized["rules"]
-                if rule["rule_id"] == changed_rule_id
-            )["actions"]
-        )
+    duplicated = deepcopy(fragment)
+    duplicated_rule = next(
+        rule for rule in duplicated["rules"] if rule["conditions"] is not None
     )
-    assert domain_digest(POLICY_FRAGMENT_DOMAIN, normalized_changed) != domain_digest(
+    duplicated_rule["module_ids"] = ["module-a", "module-a"]
+    duplicated_rule["required_features"] = ["feature-a", "feature-a"]
+    normalized = normalize_policy_fragment(fragment, contract)
+    normalized_unordered = normalize_policy_fragment(unordered_changed, contract)
+    normalized_ordered = normalize_policy_fragment(ordered_changed, contract)
+    changed_rule_id = ordered_rule["rule_id"]
+
+    def rule_of(document: dict, rule_id: str) -> dict:
+        return next(rule for rule in document["rules"] if rule["rule_id"] == rule_id)
+
+    assert rule_of(normalized_unordered, changed_rule_id)["actions"] == rule_of(
+        normalized, changed_rule_id
+    )["actions"]
+    assert domain_digest(
+        POLICY_FRAGMENT_DOMAIN, normalized_unordered
+    ) == domain_digest(POLICY_FRAGMENT_DOMAIN, normalized)
+    assert rule_of(normalized_ordered, changed_rule_id)["conditions"] != rule_of(
+        normalized, changed_rule_id
+    )["conditions"]
+    assert domain_digest(POLICY_FRAGMENT_DOMAIN, normalized_ordered) != domain_digest(
         POLICY_FRAGMENT_DOMAIN, normalized
     )
+    with pytest.raises(OracleError, match="duplicate_array_value"):
+        normalize_policy_fragment(duplicated, contract)
 
 
 def test_rbac_budgets_are_frozen_and_structured() -> None:

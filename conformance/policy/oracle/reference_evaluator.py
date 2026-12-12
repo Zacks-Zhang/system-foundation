@@ -288,6 +288,10 @@ def _source_features(expression: Any) -> set[str]:
 
 def _rule_features(rule: dict[str, Any]) -> set[str]:
     features: set[str] = set()
+    if rule["rule_origin"] == "ROLE_BINDING":
+        features.add("policy-rbac-v1")
+        if rule["conditions"] is not None or rule["data_scope"] is not None:
+            features.add("policy-ast-v1")
     for expression in (rule["conditions"], rule["data_scope"]["expression"] if rule["data_scope"] is not None else None):
         features.update(_source_features(expression))
     if rule["data_scope"] is not None:

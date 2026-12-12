@@ -1313,9 +1313,28 @@ def _reject_unknown_features(features: Iterable[str], label: str) -> None:
 
 
 def _derived_rule_features(rule: Mapping[str, Any]) -> set[str]:
-    """Features a rule actually needs; S05-03 compiler markers are not catalog features."""
+    """Features a rule must declare under the S05-04 closure check.
+
+    The marker part matches what the S05-03 compiler writes: every
+    ROLE_BINDING rule carries the RBAC marker, a permission with an AST
+    (conditions or data_scope) adds the AST marker, and a DIRECT rule derives
+    neither marker, so declaring one breaks its closure. The DataScope
+    features and the source features referenced by conditions or the DataScope
+    expression are derived from the rule itself.
+
+    Known gap, intentionally left as is (OP451): the compiler writes only the
+    two markers and the DataScope required_features, never a source feature
+    derived from conditions. A ROLE_BINDING permission whose conditions
+    reference RESOURCE_ATTRIBUTE or RESOURCE_INSTANCE without a data_scope
+    carrying the same source therefore compiles, and the compiled rule is
+    rejected by this closure with integrity_error.
+    """
 
     features: set[str] = set()
+    if rule["rule_origin"] == "ROLE_BINDING":
+        features.add("policy-rbac-v1")
+        if rule["conditions"] is not None or rule["data_scope"] is not None:
+            features.add("policy-ast-v1")
     for expression in (
         rule["conditions"],
         rule["data_scope"]["expression"] if rule["data_scope"] is not None else None,

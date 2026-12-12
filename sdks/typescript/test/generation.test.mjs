@@ -57,6 +57,8 @@ test("generated schemas cover the complete catalog and preserve RegistrationFact
   assert.equal(generatedCatalog.reader_minor, 0);
   assert.deepEqual(generatedCatalog.features, [
     "approval-grant-v1",
+    "policy-ast-v1",
+    "policy-rbac-v1",
     "resource-attributes-v1",
     "resource-instance-digest-v1",
   ]);

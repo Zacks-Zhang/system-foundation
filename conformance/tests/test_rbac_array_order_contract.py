@@ -24,10 +24,10 @@ WIRE_PATH = REPOSITORY / "docs/design/foundation/wire-contract.md"
 WIRE_LINES = tuple(WIRE_PATH.read_text(encoding="utf-8").splitlines())
 
 BASELINE_COMMIT = "20a6cd4fd96d4f69ae731358bdf2115dd7c6ba14"
-WIRE_SHA256 = "3b660c7a151e4eb5452422e019c559499b62d4ecbe6a9213be192a852fee3892"
-MANIFEST_SHA256 = "858fd61007c0392fbb5bc8c03eb3ed0e907b48673a0a9a095faa7ffc22d2d6b8"
-SCHEMA_SHA256 = "6fa02148c97b94738143694c07a91320dd11be322244cc223b4ed482f8fe3c59"
-INVENTORY_SHA256 = "146acce28cd1266d74150f96ee71823149ba927b7f2449b269a1dca6a6e5da33"
+WIRE_SHA256 = "cf308a03461eed97891f97f4adc4d969cc1ffdc28af5a10bdabf562572b113a2"
+MANIFEST_SHA256 = "88a06654868bc629491a21c40eb7e6cc5a223f37ba9e9a2959518ff11007406f"
+SCHEMA_SHA256 = "f585ed24354b66ad2e1045cb52742896473bc141adb5e91d5f546253ccc55e66"
+INVENTORY_SHA256 = "3f3d4e57ef473d7b27e95884c0ae9ad4d794945b69cc504a3d4dbfca7e37a2fd"
 
 ORDERED = "ORDERED_PRESERVE"
 UNORDERED = "UNORDERED_SORT"
@@ -150,9 +150,9 @@ REVIEWED_CONTRACT_JSON = """{
       "path_id": "role_permission.actions",
       "json_path": "$.RoleDefinition.permissions[*].actions",
       "semantic_owner": "RolePermission",
-      "classification": "ORDERED_PRESERVE",
-      "canonical_action": "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES",
-      "sort_key": null,
+      "classification": "UNORDERED_SORT",
+      "canonical_action": "SORT_AND_REJECT_DUPLICATE_VALUES",
+      "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.policy-source.v1",
         "omni.foundation.rbac-input.v1",
@@ -165,8 +165,8 @@ REVIEWED_CONTRACT_JSON = """{
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "951",
-          "quote": "非空唯一",
-          "quote_sha256": "dc307e2aaaf10490884ecf43a025f054a45d682a9a003846aceccdf368182a16"
+          "quote": "`actions` | action URN[] | 非空、无序且唯一，重复值拒绝",
+          "quote_sha256": "5f2c471974c5ebdd3695a0fafc45de3f9667729e8f34dfd72369c224e068191d"
         },
         {
           "file": "docs/design/foundation/wire-contract.md",
@@ -186,17 +186,17 @@ REVIEWED_CONTRACT_JSON = """{
         "unique": true,
         "unique_by": null
       },
-      "validation": "Preserve declaration order, validate every action URN, and reject duplicate values; never sort.",
-      "output_rule": "COPY_SOURCE_ORDER",
+      "validation": "Sort action URNs by RFC 8785 bytes before any digest, validate every URN, and reject duplicate values; declaration order never affects a digest.",
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
       "guard": "REJECT_DUPLICATE_ACTION"
     },
     {
       "path_id": "role_permission.resource_types",
       "json_path": "$.RoleDefinition.permissions[*].resource_types",
       "semantic_owner": "RolePermission",
-      "classification": "ORDERED_PRESERVE",
-      "canonical_action": "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES",
-      "sort_key": null,
+      "classification": "UNORDERED_SORT",
+      "canonical_action": "SORT_AND_REJECT_DUPLICATE_VALUES",
+      "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.policy-source.v1",
         "omni.foundation.rbac-input.v1",
@@ -209,8 +209,8 @@ REVIEWED_CONTRACT_JSON = """{
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "952",
-          "quote": "非空唯一",
-          "quote_sha256": "dc307e2aaaf10490884ecf43a025f054a45d682a9a003846aceccdf368182a16"
+          "quote": "`resource_types` | resource type URN[] | 非空、无序且唯一，重复值拒绝",
+          "quote_sha256": "737275e033a2c6c73b72ad634087946b72bc5bd179c45b43662933c6c82a6919"
         },
         {
           "file": "docs/design/foundation/wire-contract.md",
@@ -230,8 +230,8 @@ REVIEWED_CONTRACT_JSON = """{
         "unique": true,
         "unique_by": null
       },
-      "validation": "Preserve declaration order, validate every resource type URN, and reject duplicate values; never sort.",
-      "output_rule": "COPY_SOURCE_ORDER",
+      "validation": "Sort resource type URNs by RFC 8785 bytes before any digest, validate every URN, and reject duplicate values; declaration order never affects a digest.",
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
       "guard": "REJECT_DUPLICATE_RESOURCE_TYPE"
     },
     {
@@ -460,9 +460,9 @@ REVIEWED_CONTRACT_JSON = """{
       "path_id": "policy_rule.module_ids",
       "json_path": "$.PolicyRule.module_ids",
       "semantic_owner": "PolicyRule",
-      "classification": "ORDERED_PRESERVE",
-      "canonical_action": "PRESERVE_ORDER",
-      "sort_key": null,
+      "classification": "UNORDERED_SORT",
+      "canonical_action": "SORT_AND_REJECT_DUPLICATE_VALUES",
+      "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.policy-source.v1",
         "omni.foundation.policy-fragment.v1",
@@ -473,8 +473,8 @@ REVIEWED_CONTRACT_JSON = """{
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "916",
-          "quote": "`module_ids`",
-          "quote_sha256": "989d2e274fdea01c80efc56052b6b84fa4d1b560544566e55c211313839f0c33"
+          "quote": "`module_ids` | `id`[] | 可选；无序且唯一，重复值拒绝",
+          "quote_sha256": "73965881dc489d1440cdbef133b9ab84814940ab4c8bd4bcfaafc542e920dfe6"
         }
       ],
       "selector": {
@@ -485,20 +485,20 @@ REVIEWED_CONTRACT_JSON = """{
       "constraints": {
         "min_items": 0,
         "max_items": null,
-        "unique": false,
+        "unique": true,
         "unique_by": null
       },
-      "validation": "The Wire Contract does not mark module_ids unordered, so preserve every declared position and never infer set semantics.",
-      "output_rule": "COPY_SOURCE_ORDER",
-      "guard": "PRESERVE_MODULE_LIST"
+      "validation": "Sort module ids by RFC 8785 bytes and reject duplicate complete values before any digest; declaration order never affects a digest.",
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+      "guard": "UNORDERED_MODULE_SET"
     },
     {
       "path_id": "policy_rule.actions",
       "json_path": "$.PolicyRule.actions",
       "semantic_owner": "PolicyRule",
-      "classification": "ORDERED_PRESERVE",
-      "canonical_action": "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES",
-      "sort_key": null,
+      "classification": "UNORDERED_SORT",
+      "canonical_action": "SORT_AND_REJECT_DUPLICATE_VALUES",
+      "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.policy-source.v1",
         "omni.foundation.policy-fragment.v1",
@@ -509,8 +509,8 @@ REVIEWED_CONTRACT_JSON = """{
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "917",
-          "quote": "非空唯一",
-          "quote_sha256": "dc307e2aaaf10490884ecf43a025f054a45d682a9a003846aceccdf368182a16"
+          "quote": "`actions` | action URN[] | 非空、无序且唯一，重复值拒绝",
+          "quote_sha256": "5f2c471974c5ebdd3695a0fafc45de3f9667729e8f34dfd72369c224e068191d"
         },
         {
           "file": "docs/design/foundation/wire-contract.md",
@@ -530,17 +530,17 @@ REVIEWED_CONTRACT_JSON = """{
         "unique": true,
         "unique_by": null
       },
-      "validation": "Preserve the source permission action order and reject duplicate values; do not sort when projecting a rule.",
-      "output_rule": "COPY_SOURCE_ORDER",
-      "guard": "PRESERVE_SOURCE_ACTION_ORDER"
+      "validation": "Sort the rule action URNs copied from the permission by RFC 8785 bytes, validate every URN, and reject duplicate values; declaration order never affects a digest.",
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+      "guard": "REJECT_DUPLICATE_ACTION"
     },
     {
       "path_id": "policy_rule.resource_types",
       "json_path": "$.PolicyRule.resource_types",
       "semantic_owner": "PolicyRule",
-      "classification": "ORDERED_PRESERVE",
-      "canonical_action": "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES",
-      "sort_key": null,
+      "classification": "UNORDERED_SORT",
+      "canonical_action": "SORT_AND_REJECT_DUPLICATE_VALUES",
+      "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.policy-source.v1",
         "omni.foundation.policy-fragment.v1",
@@ -551,8 +551,8 @@ REVIEWED_CONTRACT_JSON = """{
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "918",
-          "quote": "非空唯一；实例 ACL 仍由业务检查",
-          "quote_sha256": "e57c0564aebb71658db4b77909fd2270e42d2cadd481a2f8366faaed33935179"
+          "quote": "`resource_types` | resource type URN[] | 非空、无序且唯一，重复值拒绝",
+          "quote_sha256": "737275e033a2c6c73b72ad634087946b72bc5bd179c45b43662933c6c82a6919"
         },
         {
           "file": "docs/design/foundation/wire-contract.md",
@@ -572,9 +572,9 @@ REVIEWED_CONTRACT_JSON = """{
         "unique": true,
         "unique_by": null
       },
-      "validation": "Preserve the source permission resource-type order and reject duplicate values; do not sort when projecting a rule.",
-      "output_rule": "COPY_SOURCE_ORDER",
-      "guard": "PRESERVE_SOURCE_RESOURCE_ORDER"
+      "validation": "Sort the rule resource type URNs copied from the permission by RFC 8785 bytes, validate every URN, and reject duplicate values; declaration order never affects a digest.",
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+      "guard": "REJECT_DUPLICATE_RESOURCE_TYPE"
     },
     {
       "path_id": "policy_rule.field_projection.fields",
@@ -623,9 +623,9 @@ REVIEWED_CONTRACT_JSON = """{
       "path_id": "policy_rule.required_features",
       "json_path": "$.PolicyRule.required_features",
       "semantic_owner": "PolicyRule",
-      "classification": "ORDERED_PRESERVE",
-      "canonical_action": "PRESERVE_ORDER",
-      "sort_key": null,
+      "classification": "UNORDERED_SORT",
+      "canonical_action": "SORT_AND_REJECT_DUPLICATE_VALUES",
+      "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.policy-source.v1",
         "omni.foundation.policy-fragment.v1",
@@ -636,8 +636,8 @@ REVIEWED_CONTRACT_JSON = """{
         {
           "file": "docs/design/foundation/wire-contract.md",
           "lines": "933",
-          "quote": "规则使用的新 feature",
-          "quote_sha256": "fa6a11859d2a95ff41a5b178ed68eeb9a6098e2cb91b806ac0c722d0990cff72"
+          "quote": "`required_features` | string[] | 无序且唯一，重复值拒绝",
+          "quote_sha256": "90b2cec5e6fcaecb28ce84bf00fa94e0f8afd19d4e0227bd3fb4ad16a7397d8d"
         }
       ],
       "selector": {
@@ -648,12 +648,12 @@ REVIEWED_CONTRACT_JSON = """{
       "constraints": {
         "min_items": 0,
         "max_items": null,
-        "unique": false,
+        "unique": true,
         "unique_by": null
       },
-      "validation": "The Contract does not mark rule-level required_features unordered; preserve declaration order until an explicit Wire change says otherwise.",
-      "output_rule": "COPY_SOURCE_ORDER",
-      "guard": "PRESERVE_RULE_FEATURE_ORDER"
+      "validation": "Sort rule-level required features by RFC 8785 bytes and reject duplicate complete values before any digest; declaration order never affects a digest.",
+      "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+      "guard": "UNORDERED_FEATURE_SET"
     },
     {
       "path_id": "policy_fragment.rules",
@@ -1248,7 +1248,7 @@ REVIEWED_CONTRACT_JSON = """{
 }"""
 REVIEWED_CONTRACT = json.loads(REVIEWED_CONTRACT_JSON)
 REVIEWED_CONTRACT_SHA256 = (
-    "73fecc4bfbca4c94b8d278cd4445df31b8e18a8409cf37a277885c9a4e4652cb"
+    "c7ffc2f22840920b2915d7c637b0dfac1e76cc3cff8948a9d856022b6f7b854d"
 )
 EXPECTED_CLASSIFICATIONS = {
     rule["path_id"]: rule["classification"] for rule in REVIEWED_CONTRACT["arrays"]
@@ -1803,8 +1803,8 @@ def test_manifest_schema_coverage_and_source_anchors_are_closed() -> None:
     )
     assert manifest["coverage"] == {
         "total": 26,
-        "ordered": 10,
-        "unordered": 16,
+        "ordered": 4,
+        "unordered": 22,
         "digest_projections": 9,
         "inventory_sha256": INVENTORY_SHA256,
     }
@@ -1844,14 +1844,9 @@ def test_exact_rbac_inventory_has_one_clear_classification_per_array() -> None:
     assert projection_rows == manifest["digest_projections"]
 
 
-def test_actions_resource_types_and_permissions_preserve_source_order() -> None:
+def test_actions_and_resource_types_sort_while_permissions_preserve_order() -> None:
     manifest = load_json(MANIFEST_PATH)
     probes = {
-        "role_definition.permissions": {
-            "semantic_owner": "RoleDefinition",
-            "json_path": "$.RoleDefinition.permissions",
-            "parent": {},
-        },
         "role_permission.actions": {
             "semantic_owner": "RolePermission",
             "json_path": "$.RoleDefinition.permissions[*].actions",
@@ -1873,12 +1868,40 @@ def test_actions_resource_types_and_permissions_preserve_source_order() -> None:
             "parent": {},
         },
     }
+    declared = [
+        "urn:omni:action:foundation:update",
+        "urn:omni:action:foundation:read",
+    ]
+    sorted_values = sorted(declared, key=canonical_bytes)
+    assert sorted_values != declared
+    reversed_input = list(reversed(declared))
     for path_id, probe in probes.items():
         rule = next(rule for rule in manifest["arrays"] if rule["path_id"] == path_id)
-        assert rule["classification"] == ORDERED
+        assert rule["classification"] == UNORDERED
+        assert rule["sort_key"] == "RFC8785_UTF8_BYTES"
         observation = Observation(**probe)
-        values = [{"permission_id": "z"}, {"permission_id": "a"}]
-        assert normalize_array(manifest, observation, values) == values
+        assert normalize_array(manifest, observation, declared) == sorted_values
+        assert normalize_array(manifest, observation, reversed_input) == sorted_values
+        with pytest.raises(ContractFailure, match="duplicate_array_value"):
+            normalize_array(manifest, observation, [declared[0], declared[0]])
+
+    permissions = next(
+        rule
+        for rule in manifest["arrays"]
+        if rule["path_id"] == "role_definition.permissions"
+    )
+    assert permissions["classification"] == ORDERED
+    permission_observation = Observation(
+        permissions["semantic_owner"], permissions["json_path"], {}
+    )
+    values = [{"permission_id": "z"}, {"permission_id": "a"}]
+    reversed_values = list(reversed(values))
+    assert normalize_array(manifest, permission_observation, values) == values
+    assert (
+        normalize_array(manifest, permission_observation, reversed_values)
+        == reversed_values
+    )
+    assert normalize_array(manifest, permission_observation, values) != reversed_values
 
 
 def test_canonical_action_sort_key_pair_fails_with_structured_error() -> None:
@@ -2063,7 +2086,13 @@ def test_unknown_missing_duplicate_unknown_classification_and_bad_source_fail() 
         validate_manifest(empty_quote, schema)
 
     contradictory = json.loads(json.dumps(manifest))
-    contradictory["arrays"][3]["sort_key"] = "RFC8785_UTF8_BYTES"
+    contradictory_ordered = next(
+        rule
+        for rule in contradictory["arrays"]
+        if rule["path_id"] == "role_definition.permissions"
+    )
+    assert contradictory_ordered["classification"] == ORDERED
+    contradictory_ordered["sort_key"] = "RFC8785_UTF8_BYTES"
     with pytest.raises(ValidationError):
         validate_manifest(contradictory, schema)
 
@@ -2089,7 +2118,7 @@ def test_reviewer_16_mutation_matrix_rejects_every_case() -> None:
         manifest["arrays"].append(deepcopy(manifest["arrays"][0]))
 
     def classification_swap(manifest: dict[str, Any]) -> None:
-        ordered = rule(manifest, "policy_rule.module_ids")
+        ordered = rule(manifest, "role_definition.permissions")
         unordered = rule(manifest, "policy_fragment.rules")
         for key in ("classification", "canonical_action", "sort_key"):
             ordered[key], unordered[key] = unordered[key], ordered[key]
@@ -2191,17 +2220,20 @@ def test_every_manifest_field_and_digest_membership_mutation_rejects() -> None:
         mutate_rule("policy_rule.module_ids", "path_id", "policy_rule.renamed"),
         mutate_rule("policy_rule.module_ids", "semantic_owner", "RoleDefinition"),
         mutate_rule("policy_rule.module_ids", "json_path", "$.PolicyRule.invented"),
-        mutate_rule("policy_rule.module_ids", "classification", UNORDERED),
-        mutate_rule("policy_rule.module_ids", "canonical_action", "SORT_AND_DEDUPE"),
-        mutate_rule("policy_rule.module_ids", "sort_key", "RFC8785_UTF8_BYTES"),
+        mutate_rule("policy_rule.module_ids", "classification", ORDERED),
+        mutate_rule("policy_rule.module_ids", "canonical_action", "PRESERVE_ORDER"),
+        mutate_rule("policy_rule.module_ids", "sort_key", None),
         mutate_rule("policy_rule.module_ids", "guard", "UNORDERED_FIELD_SET"),
         mutate_rule(
             "policy_rule.module_ids",
             "output_rule",
-            "CANONICALIZE_CONTAINER_NOT_MEMBERS",
+            "COPY_SOURCE_ORDER",
         ),
     ]
     for mutator in structural_mutations:
+        mutated = json.loads(json.dumps(manifest))
+        mutator(mutated)
+        assert mutated != manifest
         expect_manifest_rejection(mutator)
 
     def constraint_mutation(field_name: str, value: Any):
@@ -2418,6 +2450,20 @@ def test_duplicate_policy_separates_dedupe_from_identity_rejection() -> None:
 
 
 def test_source_provenance_does_not_collapse_after_sorting_rule_container() -> None:
+    manifest = load_json(MANIFEST_PATH)
+
+    def normalize_permission(permission: dict[str, Any]) -> dict[str, Any]:
+        normalized = deepcopy(permission)
+        for path_id in ("role_permission.actions", "role_permission.resource_types"):
+            rule = next(
+                item for item in manifest["arrays"] if item["path_id"] == path_id
+            )
+            observation = Observation(rule["semantic_owner"], rule["json_path"], {})
+            normalized[path_id.rsplit(".", 1)[-1]] = normalize_array(
+                manifest, observation, permission[path_id.rsplit(".", 1)[-1]]
+            )
+        return normalized
+
     permission_a = {
         "permission_id": "reader",
         "actions": [
@@ -2431,18 +2477,43 @@ def test_source_provenance_does_not_collapse_after_sorting_rule_container() -> N
     }
     permission_b = {
         "permission_id": "reader",
+        "actions": [
+            "urn:omni:action:foundation:delete",
+            "urn:omni:action:foundation:read",
+        ],
+        "resource_types": list(permission_a["resource_types"]),
+    }
+    domain = "omni.foundation.policy-source.v1"
+    permission_reordered = {
+        "permission_id": "reader",
         "actions": list(reversed(permission_a["actions"])),
         "resource_types": list(reversed(permission_a["resource_types"])),
     }
-    source_a = {"permission": permission_a}
-    source_b = {"permission": permission_b}
-    domain = "omni.foundation.policy-source.v1"
-    assert domain_digest(domain, source_a) != domain_digest(domain, source_b)
+    assert permission_reordered != permission_a
+    source_digest = domain_digest(
+        domain, {"permission": normalize_permission(permission_a)}
+    )
+    assert domain_digest(
+        domain, {"permission": normalize_permission(permission_reordered)}
+    ) == source_digest
+    other_source_digest = domain_digest(
+        domain, {"permission": normalize_permission(permission_b)}
+    )
+    assert other_source_digest != source_digest
 
     source_scope = {"scope_key": "global"}
-    rule_a = {"rule_id": "rb-b", "source_scope": source_scope, **permission_a}
-    rule_b = {"rule_id": "rb-a", "source_scope": source_scope, **permission_b}
-    manifest = load_json(MANIFEST_PATH)
+    rule_a = {
+        "rule_id": "rb-b",
+        "source_scope": source_scope,
+        "source_digest": source_digest,
+        **normalize_permission(permission_a),
+    }
+    rule_b = {
+        "rule_id": "rb-a",
+        "source_scope": source_scope,
+        "source_digest": other_source_digest,
+        **normalize_permission(permission_b),
+    }
     fragment_rule = next(
         rule
         for rule in manifest["arrays"]
@@ -2454,9 +2525,14 @@ def test_source_provenance_does_not_collapse_after_sorting_rule_container() -> N
     normalized_a = normalize_array(manifest, fragment_observation, [rule_a, rule_b])
     normalized_b = normalize_array(manifest, fragment_observation, [rule_b, rule_a])
     assert normalized_a == normalized_b
-    domain = "omni.foundation.policy-fragment.v1"
-    assert domain_digest(domain, {"rules": normalized_a}) == domain_digest(
-        domain, {"rules": normalized_b}
+    assert [rule["rule_id"] for rule in normalized_a] == ["rb-a", "rb-b"]
+    assert {rule["source_digest"] for rule in normalized_a} == {
+        source_digest,
+        other_source_digest,
+    }
+    fragment_domain = "omni.foundation.policy-fragment.v1"
+    assert domain_digest(fragment_domain, {"rules": normalized_a}) == domain_digest(
+        fragment_domain, {"rules": normalized_b}
     )
 
 
@@ -2742,6 +2818,12 @@ def test_nested_array_reordering_affects_exact_digest_projection_closure() -> No
     expect_manifest_rejection(replace_composition_member)
 
     unordered_mutations = {
+        "role_permission.actions": lambda material: material["role_definitions"][0][
+            "permissions"
+        ][0]["actions"].reverse(),
+        "role_permission.resource_types": lambda material: material["role_definitions"][
+            0
+        ]["permissions"][0]["resource_types"].reverse(),
         "role_permission.field_projection.fields": lambda material: material[
             "role_definitions"
         ][0]["permissions"][0]["field_projection"]["fields"].reverse(),
@@ -2769,12 +2851,6 @@ def test_nested_array_reordering_affects_exact_digest_projection_closure() -> No
         "role_definition.permissions": lambda material: material["role_definitions"][0][
             "permissions"
         ].reverse(),
-        "role_permission.actions": lambda material: material["role_definitions"][0][
-            "permissions"
-        ][0]["actions"].reverse(),
-        "role_permission.resource_types": lambda material: material["role_definitions"][
-            0
-        ]["permissions"][0]["resource_types"].reverse(),
         "policy_expr.ordered.args": lambda material: material["role_definitions"][0][
             "permissions"
         ][0]["conditions"]["args"][0]["args"].reverse(),
@@ -2788,6 +2864,70 @@ def test_nested_array_reordering_affects_exact_digest_projection_closure() -> No
         assert {domain: changed_digests[domain] for domain in affected_domains} != {
             domain: base_digests[domain] for domain in affected_domains
         }
+
+    rule_body = {
+        "rule_id": "rule-0",
+        "module_ids": ["module-z", "module-a"],
+        "actions": ["action-z", "action-a"],
+        "resource_types": ["resource-z", "resource-a"],
+        "required_features": ["feature-z", "feature-a"],
+    }
+    rule_members = (
+        ("policy_rule.module_ids", "module_ids"),
+        ("policy_rule.actions", "actions"),
+        ("policy_rule.resource_types", "resource_types"),
+        ("policy_rule.required_features", "required_features"),
+    )
+
+    def normalized_rule(body: dict[str, Any]) -> dict[str, Any]:
+        normalized = deepcopy(body)
+        for path_id, field in rule_members:
+            rule = next(
+                item for item in manifest["arrays"] if item["path_id"] == path_id
+            )
+            assert rule["classification"] == UNORDERED
+            observation = Observation(rule["semantic_owner"], rule["json_path"], {})
+            normalized[field] = normalize_array(manifest, observation, body[field])
+        return normalized
+
+    reordered_rule = deepcopy(rule_body)
+    for _, field in rule_members:
+        reordered_rule[field].reverse()
+    canonical_rule = normalized_rule(rule_body)
+    assert canonical_rule != rule_body
+    assert canonical_rule["module_ids"] == ["module-a", "module-z"]
+    assert canonical_rule["required_features"] == ["feature-a", "feature-z"]
+    assert normalized_rule(reordered_rule) == canonical_rule
+    with pytest.raises(ContractFailure, match="duplicate_array_value"):
+        normalized_rule({**rule_body, "actions": ["action-a", "action-a"]})
+    with pytest.raises(ContractFailure, match="duplicate_array_value"):
+        normalized_rule(
+            {**rule_body, "module_ids": ["module-a", "module-z", "module-a"]}
+        )
+    with pytest.raises(ContractFailure, match="duplicate_array_value"):
+        normalized_rule(
+            {
+                **rule_body,
+                "required_features": ["feature-a", "feature-z", "feature-a"],
+            }
+        )
+    for path_id, _ in rule_members:
+        rule = next(
+            item for item in manifest["arrays"] if item["path_id"] == path_id
+        )
+        assert set(rule["digest_domains"]) >= {
+            "omni.foundation.policy-source.v1",
+            "omni.foundation.policy-fragment.v1",
+            "omni.foundation.policy-bundle.v1",
+        }
+    for domain in (
+        "omni.foundation.policy-source.v1",
+        "omni.foundation.policy-fragment.v1",
+        "omni.foundation.policy-bundle.v1",
+    ):
+        assert domain_digest(domain, canonical_rule) == domain_digest(
+            domain, normalized_rule(reordered_rule)
+        )
 
     approval_rule = next(
         item
@@ -2868,8 +3008,8 @@ def test_design_and_readmes_explain_the_same_manifest_and_boundaries() -> None:
         assert rule["path_id"] in design
     for text in (design, conformance_readme, oracle_readme):
         assert "26" in text
-        assert "10" in text
-        assert "16" in text
+        assert "4" in text
+        assert "22" in text
     assert "array-order.json" in design
     assert "array-order.schema.json" in design
     assert "test_rbac_array_order_contract.py" in conformance_readme

@@ -1287,12 +1287,24 @@ function normalizePolicyRule(rule: RecordValue, types: TypeMap | null): RecordVa
   };
 }
 
-// derived(rule) = data_scope features ∪ attribute/instance source features ∪
-// approval-grant-v1 for APPROVAL_REQUIRED; the S05-03 private markers are not
-// catalog features and therefore never appear in a derived set.
+// derived(rule) = the S05-03 compiler markers of a ROLE_BINDING rule ∪ data_scope
+// features ∪ attribute/instance source features ∪ approval-grant-v1 for
+// APPROVAL_REQUIRED. The marker part matches compileRule: every ROLE_BINDING
+// rule carries policy-rbac-v1 and adds policy-ast-v1 with an AST (conditions
+// or data_scope); a DIRECT rule derives neither marker.
+// Known gap, intentionally left as is (OP451): compileRule writes only the two
+// markers and the DataScope required_features, never a source feature derived
+// from conditions. A ROLE_BINDING permission whose conditions reference
+// RESOURCE_ATTRIBUTE or RESOURCE_INSTANCE without a data_scope carrying the
+// same source therefore compiles, and the compiled rule fails this closure
+// with integrity_error.
 function ruleDerivedFeatures(rule: RecordValue): Set<string> {
   const derived = new Set<string>();
   const dataScope = rule.data_scope as RecordValue | null;
+  if (rule.rule_origin === "ROLE_BINDING") {
+    derived.add("policy-rbac-v1");
+    if (rule.conditions !== null || dataScope !== null) derived.add("policy-ast-v1");
+  }
   if (dataScope !== null) {
     for (const feature of dataScope.required_features as string[]) derived.add(feature);
     for (const feature of featureSet(dataScope.expression as RecordValue)) derived.add(feature);

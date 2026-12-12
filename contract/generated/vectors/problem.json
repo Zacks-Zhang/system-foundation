@@ -1,9 +1,9 @@
 {
   "artifact_type": "foundation-contract-vectors",
-  "catalog_digest": "sha256:607e780cfc9771128d49034d2e01a00d09c9d34d91ffa1b31157ad993d08d329",
+  "catalog_digest": "sha256:31382a3d840af0601716260a087802512ea5e514787f3e3fe8427a243a0e3568",
   "contract_version": "1.0",
   "source_id": "vectors.problem.v1",
-  "vector_version": "0.6.0",
+  "vector_version": "0.7.0",
   "vectors": [
     {
       "expected": {

@@ -235,9 +235,12 @@ def test_current_policy_vectors_are_inventory_only_and_byte_preserved() -> None:
             }
         )
     ).hexdigest()
+    # Updated with the 2026-12-06 user decision that changed the frozen golden
+    # of policy.bundle.reject-resource-types-unknown from integrity_error to
+    # invalid_request.
     assert (
         inventory_digest
-        == "dbcb0356dfef6db2cb4d1e63fe75fae3ca26348a431af12e9738aa5bc4ff9031"
+        == "7169c5131b66993ed2cffe806c3484ad5c53a692b64c5894b24ac9dd49778d6d"
     )
     historical_operations = {vector["operation"] for vector in document["vectors"]}
     assert len(historical_operations) == 16
@@ -1120,6 +1123,8 @@ def test_unknown_feature_precedes_type_map_and_mapping_relations() -> None:
     catalog = _json(GENERATED / "catalog.json")
     assert policy_module._supported_features() == set(catalog["features"]) == {
         "approval-grant-v1",
+        "policy-ast-v1",
+        "policy-rbac-v1",
         "resource-attributes-v1",
         "resource-instance-digest-v1",
     }
@@ -2081,20 +2086,17 @@ def _s05_04_fragment_digest(fragment: dict) -> str:
 
 
 def _s05_04_compile_input(mutate_fragments=None) -> dict:
-    """Frozen S05-01 compile inputs with catalog-closed rule features.
+    """Frozen S05-01 compile inputs with the vector's ROLE_BINDING rules.
 
-    The frozen vector rules carry the S05-03 private feature markers, which are
-    not catalog features; S05-04 closes every rule feature against the catalog,
-    so the rules declare none and each dependency digest is re-derived through
-    the public fragment operation. RBAC inputs, compiler fields, windows, the
-    manifest map and the descriptors stay byte-identical to the vector.
+    The frozen vector rules carry the S05-03 compiler markers, which are
+    catalog features; each dependency digest is re-derived through the public
+    fragment operation. RBAC inputs, compiler fields, windows, the manifest map
+    and the descriptors stay byte-identical to the vector, so the compiled
+    bundle is the frozen policy.bundle.accept.compile golden.
     """
 
     body = copy.deepcopy(_POLICY_VECTORS["values"]["compile"])
     body["effective_now"] = _S05_04_NOW
-    for fragment in body["fragments"]:
-        for rule in fragment["rules"]:
-            rule["required_features"] = []
     if mutate_fragments is not None:
         mutate_fragments(body["fragments"])
     for dependency, fragment in zip(body["policy_dependencies"], body["fragments"]):
@@ -2151,7 +2153,8 @@ def _s05_04_context(bundle: dict, body: dict, fragments: list[dict] | None = Non
         "manifest_actions": copy.deepcopy(body["manifest_actions"]),
         "resource_attribute_types": copy.deepcopy(body["resource_attribute_types"]),
         "resource_attribute_type_map": copy.deepcopy(body["resource_attribute_type_map"]),
-        "available_features": [],
+        # Exactly the features the compiled bundle requires.
+        "available_features": copy.deepcopy(bundle["required_features"]),
         "input_windows": copy.deepcopy(body["input_windows"]),
         "effective_now": _S05_04_NOW,
     }
@@ -2213,8 +2216,13 @@ def test_s05_04_fragment_digest_closes_rule_features_and_action_identities() -> 
     def run_rule(rule: dict) -> dict:
         return _run({"operation": operation, "value": _s05_04_fragment(_S05_04_TENANT, [rule])})
 
-    unknown = _s05_04_direct_rule(_S05_04_TENANT, required_features=["policy-rbac-v1"])
+    unknown = _s05_04_direct_rule(_S05_04_TENANT, required_features=["future-unsafe-v1"])
     assert run_rule(unknown) == _rejected_result(operation)
+    # The S05-03 compiler markers are catalog features that a DIRECT rule
+    # never derives, so declaring one is an integrity error.
+    for marker in (["policy-rbac-v1"], ["policy-ast-v1"]):
+        overdeclared_marker = _s05_04_direct_rule(_S05_04_TENANT, required_features=marker)
+        assert run_rule(overdeclared_marker) == _rejected_result(operation, "integrity_error")
     overdeclared = _s05_04_direct_rule(_S05_04_TENANT, required_features=["approval-grant-v1"])
     assert run_rule(overdeclared) == _rejected_result(operation, "integrity_error")
     approval = _s05_04_direct_rule(
@@ -2283,12 +2291,132 @@ def test_s05_04_rule_data_scope_is_closed_without_a_type_map() -> None:
 
 
 @pytest.mark.usefixtures("frozen_policy_clock")
+def test_s05_04_role_binding_rules_close_with_the_compiler_markers() -> None:
+    """Rule feature closure mirrors the S05-03 compiler markers per origin.
+
+    The compiler marks every ROLE_BINDING rule with policy-rbac-v1 and adds
+    policy-ast-v1 (plus the DataScope features) when the permission carries an
+    AST. A compiled rule from these permission shapes passes closure exactly
+    as produced (the condition-source gap is pinned separately below), a
+    DIRECT rule still derives neither marker, and an unknown name stays
+    invalid_request.
+    """
+
+    operation = "policy_fragment_digest"
+    owner_expression = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "name": "owner_id", "source": "RESOURCE_ATTRIBUTE"},
+            {"kind": "LITERAL", "type": "STRING", "value": "u1"},
+        ],
+    }
+
+    def compiled_rule(mutate) -> dict:
+        body = _vector_request("policy.rbac.compile.accept")
+        mutate(body, body["role_definitions"][0]["permissions"][0])
+        result = _run(body)
+        assert result["accepted"] is True, result
+        (rule,) = json.loads(bytes.fromhex(result["canonical_hex"]))["rules"]
+        return rule
+
+    def fragment_digest(rule: dict) -> dict:
+        fragment = {
+            "effective_actions": [_s05_04_effective_action()],
+            "policy_revision": "1",
+            "rules": [rule],
+            "scope": copy.deepcopy(rule["source_scope"]),
+        }
+        return _run({"operation": operation, "value": fragment})
+
+    def scoped(body: dict, permission: dict) -> None:
+        permission["conditions"] = None
+        permission["data_scope"] = _data_scope(
+            expression=owner_expression, features=["resource-attributes-v1"]
+        )
+        body["resource_attribute_type_map"] = {"owner_id": "STRING"}
+
+    plain = compiled_rule(lambda body, permission: permission.update(conditions=None))
+    conditioned = compiled_rule(lambda body, permission: None)
+    with_scope = compiled_rule(scoped)
+    assert plain["required_features"] == ["policy-rbac-v1"]
+    assert conditioned["required_features"] == ["policy-ast-v1", "policy-rbac-v1"]
+    assert with_scope["required_features"] == [
+        "policy-ast-v1",
+        "policy-rbac-v1",
+        "resource-attributes-v1",
+    ]
+    for rule in (plain, conditioned, with_scope):
+        assert fragment_digest(rule)["accepted"] is True, rule["required_features"]
+
+    # Dropping any marker the compiler wrote is an integrity error.
+    for incomplete in (["policy-ast-v1"], ["policy-rbac-v1"], []):
+        damaged = {**copy.deepcopy(conditioned), "required_features": incomplete}
+        assert fragment_digest(damaged) == _rejected_result(operation, "integrity_error")
+    missing_scope_feature = {**copy.deepcopy(with_scope), "required_features": ["policy-ast-v1", "policy-rbac-v1"]}
+    assert fragment_digest(missing_scope_feature) == _rejected_result(operation, "integrity_error")
+
+    # DIRECT rules keep their semantics: neither marker is derived for them.
+    def direct(rule: dict, required: list[str]) -> dict:
+        return {
+            **copy.deepcopy(rule),
+            "rule_origin": "DIRECT",
+            "required_features": required,
+            "source_permission_id": None,
+            "source_role_binding_id": None,
+            "source_role_binding_revision": None,
+            "source_role_definition_revision": None,
+        }
+
+    assert fragment_digest(direct(plain, []))["accepted"] is True
+    for declared in (["policy-rbac-v1"], ["policy-ast-v1"], ["policy-ast-v1", "policy-rbac-v1"]):
+        assert fragment_digest(direct(plain, declared)) == _rejected_result(operation, "integrity_error")
+
+    # An unknown name is invalid_request even when the markers are missing too.
+    unknown = {**copy.deepcopy(conditioned), "required_features": ["future-unsafe-v1"]}
+    assert fragment_digest(unknown) == _rejected_result(operation)
+
+
+@pytest.mark.usefixtures("frozen_policy_clock")
+def test_s05_04_known_gap_compiled_rule_without_its_condition_source_feature_is_rejected() -> None:
+    """Pin the current result of a known compiler gap (OP451), not an endorsement.
+
+    The compiler writes the two markers and the DataScope required_features,
+    but no source feature derived from conditions. A ROLE_BINDING permission
+    whose conditions reference RESOURCE_ATTRIBUTE while data_scope is null
+    therefore compiles with only the two markers, and S05-04 closure then
+    rejects the compiled rule. The compiler fix is tracked by OP451 and is
+    deliberately out of scope here; this test fixes the observable status quo.
+    """
+
+    body = _vector_request("policy.rbac.compile.accept")
+    permission = body["role_definitions"][0]["permissions"][0]
+    permission["conditions"] = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "name": "owner_id", "source": "RESOURCE_ATTRIBUTE"},
+            {"kind": "LITERAL", "type": "STRING", "value": "u1"},
+        ],
+    }
+    permission["data_scope"] = None
+    body["resource_attribute_type_map"] = {"owner_id": "STRING"}
+    compiled = _run(body)
+    assert compiled["accepted"] is True, compiled
+    (rule,) = _s05_04_decoded(compiled)["rules"]
+    assert rule["required_features"] == ["policy-ast-v1", "policy-rbac-v1"]
+
+    rejected = _run(
+        {"operation": "policy_fragment_digest", "value": _s05_04_fragment(rule["source_scope"], [rule])}
+    )
+    assert rejected == _rejected_result("policy_fragment_digest", "integrity_error")
+
+
+@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_compile_emits_a_self_validating_bundle_with_frozen_sub_digests() -> None:
     body = _s05_04_compile_input()
     result = _run({"operation": "policy_bundle_compile", "value": body})
     assert result["accepted"] is True and result["error_code"] is None
     assert result["proof_kind"] is None and result["provenance_proof"] is None
-    assert result["digest"] == "sha256:20bff5c66b3da6c6ad1dde3927da30d2062346f6d981c2247bc93c4e755d5269"
+    assert result["digest"] == _golden("policy.bundle.accept.compile")["digest"]
     bundle = _s05_04_decoded(result)
     frozen = _POLICY_VECTORS["values"]["bundle"]
     assert bundle["composition_digest"] == _domain_digest(
@@ -2305,7 +2433,8 @@ def test_s05_04_compile_emits_a_self_validating_bundle_with_frozen_sub_digests()
     # frozen vector, so both digests must equal the frozen golden values.
     assert bundle["rbac_input_digest"] == frozen["rbac_input_digest"]
     assert bundle["manifest_set_digest"] == frozen["manifest_set_digest"]
-    assert bundle["required_features"] == [] and bundle["default_effect"] == "DENY"
+    assert bundle["required_features"] == ["policy-ast-v1", "policy-rbac-v1"]
+    assert bundle["default_effect"] == "DENY"
     assert bundle["not_before"] == _S05_04_NOW and bundle["valid_until"] == "2026-11-26T00:00:00.000Z"
     assert bundle["policy_dependencies"] == body["policy_dependencies"]
     assert bundle["content_signatures"] == body["content_signatures"]
@@ -2320,25 +2449,50 @@ def test_s05_04_compile_emits_a_self_validating_bundle_with_frozen_sub_digests()
     assert self_validated["canonical_hex"] == result["canonical_hex"]
 
 
-# The frozen compile vectors carry S05-03 private rule features, so under the
-# S05-04 feature pre-check only the vectors whose golden outcome is already
-# invalid_request keep their outcome; the integrity_error vectors are covered
-# by the catalog-closed requests below.
-_S05_04_FROZEN_COMPILE_REJECTS = (
+# The frozen fragment and compile vectors carry S05-03 ROLE_BINDING rules whose
+# compiler markers are catalog features, so every golden outcome is reachable.
+# policy.bundle.reject-resource-types-unknown keeps its frozen request; its
+# golden was changed from integrity_error to invalid_request by the user
+# decision of 2026-12-06, matching the S05-04 classification of a
+# resource_attribute_types list that omits a used type (pinned by
+# test_s05_04_compile_rejects_window_dependency_rbac_scope_and_type_map_defects).
+_S05_04_FROZEN_VECTOR_IDS = (
+    "policy.fragment.accept.digest",
+    "policy.fragment.reject-duplicate-identical",
+    "policy.fragment.reject-duplicate-conflict",
+    "policy.bundle.accept.compile",
     "policy.bundle.reject-window",
+    "policy.bundle.reject-dependency-digest",
+    "policy.bundle.reject-rbac-digest",
+    "policy.bundle.reject-cross-scope",
+    "policy.bundle.reject-missing-resource-types",
+    "policy.bundle.reject-resource-types-unknown",
+    "policy.bundle.reject-resource-types-null",
+    "policy.bundle.reject-resource-types-object",
+    "policy.bundle.reject-resource-types-string",
     "policy.bundle.reject-resource-types-duplicate",
 )
 
 
-@pytest.mark.parametrize("vector_id", _S05_04_FROZEN_COMPILE_REJECTS)
+@pytest.mark.parametrize("vector_id", _S05_04_FROZEN_VECTOR_IDS)
 @pytest.mark.usefixtures("frozen_policy_clock")
-def test_s05_04_frozen_compile_reject_vectors_stay_golden(vector_id: str) -> None:
+def test_s05_04_frozen_fragment_and_compile_vectors_stay_golden(vector_id: str) -> None:
     vector = _vector(vector_id)
     value = _vector_request(vector_id)
     value.pop("operation")
-    value.setdefault("effective_now", _S05_04_NOW)
+    if vector["operation"] == "policy_fragment_digest":
+        value.pop("resource_attribute_type_map")
+    else:
+        value.setdefault("effective_now", _S05_04_NOW)
     result = _run({"operation": vector["operation"], "value": value})
-    assert result == _rejected_result(vector["operation"], vector["expected"]["error_code"])
+    expected = vector["expected"]
+    assert result["accepted"] is expected["accepted"], result
+    assert result["error_code"] == expected["error_code"]
+    if expected["accepted"]:
+        assert result["digest"] == expected["digest"]
+        assert result["canonical_hex"] == expected["canonical_hex"]
+    else:
+        assert result == _rejected_result(vector["operation"], expected["error_code"])
 
 
 @pytest.mark.parametrize(
@@ -2394,7 +2548,11 @@ def test_s05_04_compile_closes_type_maps_manifests_and_rule_features() -> None:
 
     def use_owner(fragments: list[dict]) -> None:
         fragments[0]["rules"][0]["conditions"] = copy.deepcopy(owner_condition)
-        fragments[0]["rules"][0]["required_features"] = ["resource-attributes-v1"]
+        fragments[0]["rules"][0]["required_features"] = [
+            "policy-ast-v1",
+            "policy-rbac-v1",
+            "resource-attributes-v1",
+        ]
 
     missing = _s05_04_compile_input(use_owner)
     assert _run({"operation": "policy_bundle_compile", "value": missing}) == _rejected_result("policy_bundle_compile")
@@ -2405,7 +2563,7 @@ def test_s05_04_compile_closes_type_maps_manifests_and_rule_features() -> None:
     )
     # The unknown rule feature is checked before any scope or digest relation.
     unknown = _s05_04_compile_input()
-    unknown["fragments"][0]["rules"][0]["required_features"] = ["policy-rbac-v1"]
+    unknown["fragments"][0]["rules"][0]["required_features"] = ["future-unsafe-v1"]
     unknown["rbac_inputs"][1]["role_definitions"][0]["scope"] = _S05_04_CALLER
     unknown["policy_dependencies"][0]["digest"] = _S05_04_ZERO
     assert _run({"operation": "policy_bundle_compile", "value": unknown}) == _rejected_result("policy_bundle_compile")
@@ -2455,7 +2613,7 @@ def test_s05_04_compile_merges_effective_actions_and_requires_critical_material(
         "omni.foundation.effective-action-descriptor.v1",
         {key: item for key, item in merged.items() if key != "action_descriptor_digest"},
     )
-    assert _s05_04_decoded(result)["required_features"] == []
+    assert _s05_04_decoded(result)["required_features"] == ["policy-ast-v1", "policy-rbac-v1"]
 
     def critical_without_material(fragments: list[dict]) -> None:
         fragments[0]["effective_actions"][0] = _redigested(
@@ -2483,7 +2641,11 @@ def test_s05_04_compile_merges_effective_actions_and_requires_critical_material(
 
     promoted = _run({"operation": "policy_bundle_compile", "value": _s05_04_compile_input(critical_with_material)})
     assert promoted["accepted"] is True, promoted
-    assert _s05_04_decoded(promoted)["required_features"] == ["approval-grant-v1"]
+    assert _s05_04_decoded(promoted)["required_features"] == [
+        "approval-grant-v1",
+        "policy-ast-v1",
+        "policy-rbac-v1",
+    ]
 
 
 def _s05_04_direct_bundle(rules: list[dict], *, type_map: dict | None = None) -> tuple[dict, dict, dict]:
@@ -2603,7 +2765,8 @@ def test_s05_04_provenance_validate_accepts_with_the_complete_proof() -> None:
     assert proof["rbac_inputs_digest"] == bundle["rbac_input_digest"]
     assert proof["manifest_set_digest"] == bundle["manifest_set_digest"]
     assert proof["source_digests"] == [dependency["digest"] for dependency in bundle["policy_dependencies"]]
-    assert proof["available_features"] == [] and proof["effective_now"] == _S05_04_NOW
+    assert proof["available_features"] == ["policy-ast-v1", "policy-rbac-v1"]
+    assert proof["effective_now"] == _S05_04_NOW
     assert result["digest"] == _domain_digest("omni.foundation.policy-provenance-proof.v1", proof)
     assert result["provenance_proof"] == {**proof, "proof_digest": result["digest"]}
     # The proof types are mutually exclusive: self carries no proof, provenance

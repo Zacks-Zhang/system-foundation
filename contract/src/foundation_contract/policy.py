@@ -1294,8 +1294,29 @@ def _reject_identity_conflicts(
 
 
 def _rule_derived_features(rule: Mapping[str, Any]) -> set[str]:
+    """Features a rule must declare under the S05-04 closure check.
+
+    The marker part matches what the S05-03 compiler writes: every
+    ROLE_BINDING rule carries the RBAC marker, a permission with an AST
+    (conditions or data_scope) adds the AST marker, and a DIRECT rule derives
+    neither marker, so declaring one breaks its closure. The DataScope
+    features and the source features referenced by conditions or the DataScope
+    expression are derived from the rule itself.
+
+    Known gap, intentionally left as is (OP451): the compiler writes only the
+    two markers and the DataScope required_features, never a source feature
+    derived from conditions. A ROLE_BINDING permission whose conditions
+    reference RESOURCE_ATTRIBUTE or RESOURCE_INSTANCE without a data_scope
+    carrying the same source therefore compiles, and the compiled rule is
+    rejected by this closure with integrity_error.
+    """
+
     features: set[str] = set()
     expressions: list[Any] = []
+    if rule["rule_origin"] == "ROLE_BINDING":
+        features.add(RBAC_RULE_FEATURE)
+        if rule["conditions"] is not None or rule["data_scope"] is not None:
+            features.add(RBAC_AST_FEATURE)
     if rule["data_scope"] is not None:
         features.update(rule["data_scope"]["required_features"])
         expressions.append(rule["data_scope"]["expression"])

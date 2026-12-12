@@ -847,6 +847,8 @@ def test_unknown_feature_precedes_type_map_and_mapping_relations() -> None:
     catalog = _catalog()
     assert policy_module._supported_features() == set(catalog["features"]) == {
         "approval-grant-v1",
+        "policy-ast-v1",
+        "policy-rbac-v1",
         "resource-attributes-v1",
         "resource-instance-digest-v1",
     }
@@ -1954,7 +1956,11 @@ def test_s05_04_fragment_digest_rejects_identity_and_feature_defects() -> None:
     for mutate, error_code in (
         (lambda f: f["rules"].append(copy.deepcopy(f["rules"][0])), "invalid_request"),
         (lambda f: f["rules"].append(_s05_04_rule("direct-read", effect="DENY")), "invalid_request"),
-        (lambda f: f["rules"][0].__setitem__("required_features", ["policy-rbac-v1"]), "invalid_request"),
+        (lambda f: f["rules"][0].__setitem__("required_features", ["future-unsafe-v1"]), "invalid_request"),
+        # The S05-03 compiler markers are catalog features that a DIRECT rule
+        # never derives, so declaring one is an integrity error.
+        (lambda f: f["rules"][0].__setitem__("required_features", ["policy-rbac-v1"]), "integrity_error"),
+        (lambda f: f["rules"][0].__setitem__("required_features", ["policy-ast-v1"]), "integrity_error"),
         (lambda f: f["rules"][0].__setitem__("required_features", ["approval-grant-v1"]), "integrity_error"),
         (lambda f: f["rules"][1].__setitem__("required_features", []), "integrity_error"),
         (lambda f: f["rules"][0]["source_scope"].__setitem__("scope_key", "tenant:acme"), "invalid_request"),
@@ -2133,7 +2139,7 @@ def test_s05_04_compile_rejects_window_dependency_rbac_scope_and_type_map_defect
         "policy_bundle_compile"
     )
     feature = _s05_04_compile_request()
-    feature["value"]["fragments"][0]["rules"][0]["required_features"] = ["policy-ast-v1"]
+    feature["value"]["fragments"][0]["rules"][0]["required_features"] = ["future-unsafe-v1"]
     feature["value"]["policy_dependencies"][0]["digest"] = "sha256:" + "0" * 64
     feature["value"]["effective_now"] = "2026-11-26T00:00:00.000Z"
     assert foundation_sdk.execute_policy_operation(_raw(feature)) == _rejected_result(
@@ -2272,10 +2278,10 @@ def test_s05_04_self_validate_returns_self_only_and_rejects_internal_defects() -
         (lambda b: b["rules"][0].__setitem__("expires_at", "2026-11-27T00:00:00.000Z"), "integrity_error"),
         (lambda b: b["rules"][0].__setitem__("not_before", "2026-11-24T00:00:00.000Z"), "integrity_error"),
         (
-            lambda b: b.__setitem__("required_features", ["policy-rbac-v1", "approval-grant-v1"]),
+            lambda b: b.__setitem__("required_features", ["future-unsafe-v1", "approval-grant-v1"]),
             "invalid_request",
         ),
-        (lambda b: b["rules"][0].__setitem__("required_features", ["policy-ast-v1"]), "invalid_request"),
+        (lambda b: b["rules"][0].__setitem__("required_features", ["future-unsafe-v1"]), "invalid_request"),
         (lambda b: b["scope"].__setitem__("scope_key", "tenant:acme"), "invalid_request"),
     ):
         damaged = copy.deepcopy(bundle)
@@ -2316,7 +2322,7 @@ def test_s05_04_provenance_validate_rejects_context_and_priority_defects() -> No
     assert run(lambda r: available(r, [])) == _rejected_result(
         "policy_bundle_provenance_validate"
     )
-    assert run(lambda r: available(r, ["approval-grant-v1", "policy-rbac-v1"])) == _rejected_result(
+    assert run(lambda r: available(r, ["approval-grant-v1", "future-unsafe-v1"])) == _rejected_result(
         "policy_bundle_provenance_validate"
     )
     assert run(lambda r: r["value"].__setitem__("effective_now", stale)) == _rejected_result(
@@ -2381,16 +2387,190 @@ def test_s05_04_provenance_validate_rejects_context_and_priority_defects() -> No
     assert run(invalid_over_all) == _rejected_result("policy_bundle_provenance_validate")
 
 
+def test_s05_04_role_binding_rules_close_with_the_compiler_markers() -> None:
+    """Rule feature closure mirrors the S05-03 compiler markers per origin.
+
+    The compiler marks every ROLE_BINDING rule with policy-rbac-v1 and adds
+    policy-ast-v1 (plus the DataScope features) when the permission carries an
+    AST. A compiled rule from these permission shapes passes closure exactly
+    as produced (the condition-source gap is pinned separately below), a
+    DIRECT rule still derives neither marker, and an unknown name stays
+    invalid_request.
+    """
+
+    operation = "policy_fragment_digest"
+    owner_expression = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "name": "owner_id", "source": "RESOURCE_ATTRIBUTE"},
+            _literal("STRING", "u1"),
+        ],
+    }
+
+    def compiled_rule(mutate) -> dict:
+        request = _s05_request("policy_rbac_compile")
+        mutate(request, request["role_definitions"][0]["permissions"][0])
+        result = foundation_sdk.execute_policy_operation(_raw(request))
+        assert result["accepted"] is True, result
+        return _canonical_json(result)["rules"][0]
+
+    def fragment_digest(rule: dict) -> dict:
+        fragment = {
+            "effective_actions": [_s05_04_descriptor()],
+            "policy_revision": "1",
+            "rules": [rule],
+            "scope": copy.deepcopy(rule["source_scope"]),
+        }
+        return foundation_sdk.execute_policy_operation(
+            _raw({"operation": operation, "value": fragment})
+        )
+
+    def scoped(request: dict, permission: dict) -> None:
+        permission["conditions"] = None
+        permission["data_scope"] = _data_scope(
+            expression=owner_expression, features=["resource-attributes-v1"]
+        )
+        request["resource_attribute_type_map"] = {"owner_id": "STRING"}
+
+    plain = compiled_rule(lambda request, permission: permission.update(conditions=None))
+    conditioned = compiled_rule(lambda request, permission: None)
+    with_scope = compiled_rule(scoped)
+    assert plain["required_features"] == ["policy-rbac-v1"]
+    assert conditioned["required_features"] == ["policy-ast-v1", "policy-rbac-v1"]
+    assert with_scope["required_features"] == [
+        "policy-ast-v1",
+        "policy-rbac-v1",
+        "resource-attributes-v1",
+    ]
+    for rule in (plain, conditioned, with_scope):
+        assert fragment_digest(rule)["accepted"] is True, rule["required_features"]
+
+    # Dropping any marker the compiler wrote is an integrity error.
+    for incomplete in (["policy-ast-v1"], ["policy-rbac-v1"], []):
+        damaged = {**copy.deepcopy(conditioned), "required_features": incomplete}
+        assert fragment_digest(damaged) == _rejected_result(operation, "integrity_error")
+    missing_scope_feature = {
+        **copy.deepcopy(with_scope),
+        "required_features": ["policy-ast-v1", "policy-rbac-v1"],
+    }
+    assert fragment_digest(missing_scope_feature) == _rejected_result(
+        operation, "integrity_error"
+    )
+
+    # DIRECT rules keep their semantics: neither marker is derived for them.
+    assert fragment_digest(_s05_04_rule("direct-plain"))["accepted"] is True
+    for declared in (["policy-rbac-v1"], ["policy-ast-v1"], ["policy-ast-v1", "policy-rbac-v1"]):
+        direct = _s05_04_rule("direct-plain", features=declared)
+        assert fragment_digest(direct) == _rejected_result(operation, "integrity_error")
+
+    # An unknown name is invalid_request even when the markers are missing too.
+    unknown = {**copy.deepcopy(conditioned), "required_features": ["future-unsafe-v1"]}
+    assert fragment_digest(unknown) == _rejected_result(operation)
+
+
+def test_s05_04_known_gap_compiled_rule_without_its_condition_source_feature_is_rejected() -> None:
+    """Pin the current result of a known compiler gap (OP451), not an endorsement.
+
+    The compiler writes the two markers and the DataScope required_features,
+    but no source feature derived from conditions. A ROLE_BINDING permission
+    whose conditions reference RESOURCE_ATTRIBUTE while data_scope is null
+    therefore compiles with only the two markers, and S05-04 closure then
+    rejects the compiled rule. The compiler fix is tracked by OP451 and is
+    deliberately out of scope here; this test fixes the observable status quo.
+    """
+
+    request = _s05_request("policy_rbac_compile")
+    permission = request["role_definitions"][0]["permissions"][0]
+    permission["conditions"] = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "name": "owner_id", "source": "RESOURCE_ATTRIBUTE"},
+            _literal("STRING", "u1"),
+        ],
+    }
+    permission["data_scope"] = None
+    request["resource_attribute_type_map"] = {"owner_id": "STRING"}
+    compiled = foundation_sdk.execute_policy_operation(_raw(request))
+    assert compiled["accepted"] is True, compiled
+    (rule,) = _canonical_json(compiled)["rules"]
+    assert rule["required_features"] == ["policy-ast-v1", "policy-rbac-v1"]
+
+    fragment = {
+        "effective_actions": [_s05_04_descriptor()],
+        "policy_revision": "1",
+        "rules": [rule],
+        "scope": copy.deepcopy(rule["source_scope"]),
+    }
+    rejected = foundation_sdk.execute_policy_operation(
+        _raw({"operation": "policy_fragment_digest", "value": fragment})
+    )
+    assert rejected == _rejected_result("policy_fragment_digest", "integrity_error")
+
+
+# The frozen fragment and compile vectors carry S05-03 ROLE_BINDING rules whose
+# compiler markers are catalog features, so every golden outcome is reachable.
+# policy.bundle.reject-resource-types-unknown keeps its frozen request; its
+# golden was changed from integrity_error to invalid_request by the user
+# decision of 2026-12-06, matching the S05-04 classification of a
+# resource_attribute_types list that omits a used type (pinned by
+# test_s05_04_compile_rejects_window_dependency_rbac_scope_and_type_map_defects).
+_S05_04_FROZEN_VECTOR_IDS = (
+    "policy.fragment.accept.digest",
+    "policy.fragment.reject-duplicate-identical",
+    "policy.fragment.reject-duplicate-conflict",
+    "policy.bundle.accept.compile",
+    "policy.bundle.reject-window",
+    "policy.bundle.reject-dependency-digest",
+    "policy.bundle.reject-rbac-digest",
+    "policy.bundle.reject-cross-scope",
+    "policy.bundle.reject-missing-resource-types",
+    "policy.bundle.reject-resource-types-unknown",
+    "policy.bundle.reject-resource-types-null",
+    "policy.bundle.reject-resource-types-object",
+    "policy.bundle.reject-resource-types-string",
+    "policy.bundle.reject-resource-types-duplicate",
+)
+
+
+@pytest.mark.parametrize("vector_id", _S05_04_FROZEN_VECTOR_IDS)
+def test_s05_04_frozen_fragment_and_compile_vectors_stay_golden(vector_id: str) -> None:
+    document = _policy_vectors()
+    vector = next(item for item in document["vectors"] if item["vector_id"] == vector_id)
+    source = vector["input"]
+    value = (
+        copy.deepcopy(document["values"][source["value_ref"]])
+        if "value_ref" in source
+        else copy.deepcopy(source["value"])
+    )
+    for mutation in source.get("mutations", []):
+        _apply_mutation(value, mutation)
+    if vector["operation"] != "policy_fragment_digest":
+        value.setdefault("effective_now", S05_04_NOW)
+        value.setdefault("resource_attribute_type_map", {})
+    result = foundation_sdk.execute_policy_operation(
+        _raw({"operation": vector["operation"], "value": value})
+    )
+    expected = vector["expected"]
+    assert result["accepted"] is expected["accepted"], result
+    assert result["error_code"] == expected["error_code"]
+    if expected["accepted"]:
+        assert result["digest"] == expected["digest"]
+        assert result["canonical_hex"] == expected["canonical_hex"]
+    else:
+        assert result == _rejected_result(vector["operation"], expected["error_code"])
+
+
 def test_s05_04_provenance_verifies_role_binding_rule_sources() -> None:
-    # A compiled ROLE_BINDING rule from S05-03, with the compiler markers that
-    # are not catalog features removed, keeps its rule_id and source_digest.
-    # The vector compiles at CALLER scope, so the bundle carries the complete
-    # GLOBAL -> TENANT -> CALLER layer with empty outer fragments.
+    # A compiled ROLE_BINDING rule from S05-03 keeps its rule_id, source_digest
+    # and compiler markers. The vector compiles at CALLER scope, so the bundle
+    # carries the complete GLOBAL -> TENANT -> CALLER layer with empty outer
+    # fragments; its required features are exactly the compiler markers.
     source = _s05_request("policy_rbac_compile")
     compiled = foundation_sdk.execute_policy_operation(_raw(source))
     assert compiled["accepted"] is True, compiled
     rule = _canonical_json(compiled)["rules"][0]
-    rule["required_features"] = []
+    markers = ["policy-ast-v1", "policy-rbac-v1"]
+    assert rule["required_features"] == markers
     source_digest = foundation_sdk.execute_policy_operation(
         _raw(_s05_request("policy_source_digest"))
     )
@@ -2462,7 +2642,7 @@ def test_s05_04_provenance_verifies_role_binding_rule_sources() -> None:
     )
     assert compiled_bundle["accepted"] is True, compiled_bundle
     bundle = json.loads(bytes.fromhex(compiled_bundle["canonical_hex"]))
-    assert bundle["required_features"] == []
+    assert bundle["required_features"] == markers
     assert bundle["rbac_input_digest"] == _domain_digest(
         "omni.foundation.policy-rbac-inputs.v1",
         [
@@ -2484,7 +2664,7 @@ def test_s05_04_provenance_verifies_role_binding_rule_sources() -> None:
             "value": {
                 "schema": "omni.foundation.policy-bundle-validation-context.v1",
                 "contract_version": "1.0",
-                "available_features": [],
+                "available_features": list(markers),
                 "bundle": damaged,
                 "effective_now": S05_04_NOW,
                 "fragments": fragments,
@@ -2497,7 +2677,7 @@ def test_s05_04_provenance_verifies_role_binding_rule_sources() -> None:
         }
 
     accepted = foundation_sdk.execute_policy_operation(_raw(context(bundle)))
-    proof, _ = _s05_04_expected_proof(bundle, available=[])
+    proof, _ = _s05_04_expected_proof(bundle, available=list(markers))
     assert accepted["accepted"] is True, accepted
     assert accepted["proof_kind"] == "PROVENANCE"
     assert accepted["provenance_proof"] == proof
