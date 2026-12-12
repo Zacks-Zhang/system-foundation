@@ -131,7 +131,7 @@ PolicyComposition 的直接 preimage 只有 `policy_bundle.policy_dependencies`�
 
 `PolicyExpr.args` 不能只按字段名配置一个全局分类：
 
-- `AND`/`OR` 的 operands 是无序集合，输入必须已按完整元素 JCS 字节排序且唯一；normalizer 只验证，未排序或重复即拒绝，不做自动修复。
+- `AND`/`OR` 的 operands 是无序集合，排名按每个 operand 的递归规范化副本（嵌套 `STRING_SET` 先排序，嵌套表达式递归规范化）的完整 canonical bytes 计算，输入必须已按该排名排序且唯一；外层 `args` 不自动修复，normalizer 只验证，未排序或重复即拒绝，不做排序、去重或改写；嵌套 `AND`/`OR` 的顺序与唯一性由后续递归 walk 校验（TypeScript SDK）。
 - `NOT`/`EXISTS` 只有一个位置。
 - 比较与匹配算子有左侧、右侧等位置语义，必须保留顺序。
 - 嵌套子表达式递归应用同一规则。
@@ -193,7 +193,7 @@ manifest 的 `source_sha256` 固定当前 Wire 原文，`inventory_sha256` 固�
 | --- | --- |
 | ordered permutation | 分别交换 `permissions` 的元素与 PolicyExpr 位置参数；source/rule 字段/相关 digest 必须变化；rule 容器顺序仍规范 |
 | unordered permutation | 对 rules、effective_actions、field sets、features、STRING_SET、RBAC scope entries、RolePermission/PolicyRule 的 actions 与 resource_types、PolicyRule 的 module_ids 做排列；normalized bytes 与 digest 不变 |
-| canonical order enforcement | `AND`/`OR` operands 已按完整元素 JCS 字节排序且唯一时原样返回；打乱顺序的排列或重复 operand 均以 `invalid_request` 拒绝，不得排序、去重或改写 |
+| canonical order enforcement | `AND`/`OR` operands 已按每个 operand 的递归规范化副本（嵌套 `STRING_SET` 先排序，嵌套表达式递归规范化）的完整 canonical bytes 排名排序且唯一时原样返回；外层 `args` 不自动修复，打乱顺序的排列或重复 operand 均以 `invalid_request` 拒绝，不得排序、去重或改写；嵌套 `AND`/`OR` 的顺序与唯一性由后续递归 walk 校验（TypeScript SDK） |
 | duplicate | ordered unique 字段拒绝；`SORT_AND_DEDUPE` 容器去重；field projections、`STRING_SET`、`DataScope.required_features` 与 approval request fields 拒绝重复完整值；带 identity 的集合拒绝 identity 重复，不得 last-wins；`PolicyRule.module_ids` 与 `PolicyRule.required_features` 拒绝重复完整值，不得静默去重；`content_signatures` 拒绝重复签名 |
 | schema alignment | 已对齐路径的 `min_items`/`max_items`/`unique` 等于 generated schema 对应数组节点的 `minItems`/`maxItems`/`uniqueItems`；每个上界在边界值通过、边界 +1 以 `array_above_maximum` 拒绝 |
 | selector | 同一递归路径中 AND/OR 与比较算子得到不同分类；STRING_SET 与其它 literal 得到不同分类 |
