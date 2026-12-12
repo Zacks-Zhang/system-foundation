@@ -25,9 +25,9 @@ WIRE_LINES = tuple(WIRE_PATH.read_text(encoding="utf-8").splitlines())
 
 BASELINE_COMMIT = "20a6cd4fd96d4f69ae731358bdf2115dd7c6ba14"
 WIRE_SHA256 = "cf308a03461eed97891f97f4adc4d969cc1ffdc28af5a10bdabf562572b113a2"
-MANIFEST_SHA256 = "cb54eb9e5ee8cdc004314aaa9462cbb286e1a1d75adf86823065d5ab679f5584"
+MANIFEST_SHA256 = "06bbf6c20225469b7b0f8c80c68b5fcb04cb3c3966fb3d10856ca35fa209211a"
 SCHEMA_SHA256 = "9afec8f6980230366ea08e6e750bf13341901ba9549a978749a439f9d08a64fa"
-INVENTORY_SHA256 = "ccfe2817af81dd0f37862412a7e7cb4a96facdfc41a687d2be7b394c5db45f30"
+INVENTORY_SHA256 = "1c345569ec33980ce8c374f23c963f66cee0a04f406b542873f5b7ddd7a16ddd"
 
 ORDERED = "ORDERED_PRESERVE"
 UNORDERED = "UNORDERED_SORT"
@@ -873,7 +873,7 @@ REVIEWED_CONTRACT_JSON = """{
       "json_path": "$.PolicyBundle.required_features",
       "semantic_owner": "PolicyBundle",
       "classification": "UNORDERED_SORT",
-      "canonical_action": "SORT_AND_DEDUPE",
+      "canonical_action": "SORT_AND_REJECT_DUPLICATE_VALUES",
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.policy-bundle.v1"
@@ -897,7 +897,7 @@ REVIEWED_CONTRACT_JSON = """{
         "unique": true,
         "unique_by": null
       },
-      "validation": "Sort feature names by RFC 8785 bytes and deduplicate before policy-bundle digesting and feature availability checks.",
+      "validation": "Sort feature names by RFC 8785 bytes and reject duplicate values before policy-bundle digesting and feature availability checks.",
       "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
       "guard": "UNORDERED_FEATURE_SET"
     },
@@ -1248,7 +1248,7 @@ REVIEWED_CONTRACT_JSON = """{
 }"""
 REVIEWED_CONTRACT = json.loads(REVIEWED_CONTRACT_JSON)
 REVIEWED_CONTRACT_SHA256 = (
-    "528fa3ec9603e613612d136d8266f0816ca7f20bc2625e37e25c6273880f89dd"
+    "a5de1e6087dacdd5081bb4a57ca1564793091a6a44bcb6c678ae0fb08ff69edd"
 )
 EXPECTED_CLASSIFICATIONS = {
     rule["path_id"]: rule["classification"] for rule in REVIEWED_CONTRACT["arrays"]
@@ -2442,15 +2442,27 @@ def test_duplicate_policy_separates_dedupe_from_identity_rejection() -> None:
         for rule in manifest["arrays"]
         if rule["path_id"] == "policy_bundle.required_features"
     )
-    dedupe_observation = Observation(
+    bundle_observation = Observation(
         bundle_features["semantic_owner"], bundle_features["json_path"], {}
     )
+    # The generated schema declares uniqueItems=true: a duplicate is rejected and is
+    # never silently deduplicated into an accepted value set.
+    with pytest.raises(ContractFailure, match="duplicate_array_value"):
+        normalize_array(manifest, bundle_observation, ["beta", "alpha", "beta"])
+
+    bundle_actions = next(
+        rule
+        for rule in manifest["arrays"]
+        if rule["path_id"] == "policy_bundle.effective_actions"
+    )
+    dedupe_observation = Observation(
+        bundle_actions["semantic_owner"], bundle_actions["json_path"], {}
+    )
     assert normalize_array(
-        manifest, dedupe_observation, ["beta", "alpha", "beta"]
-    ) == [
-        "alpha",
-        "beta",
-    ]
+        manifest,
+        dedupe_observation,
+        [{"action": "beta"}, {"action": "alpha"}, {"action": "beta"}],
+    ) == [{"action": "alpha"}, {"action": "beta"}]
 
     roles = next(
         rule
@@ -3079,7 +3091,6 @@ def test_generated_implementation_matrix_covers_each_array_path() -> None:
         "policy_fragment.effective_actions",
         "policy_bundle.rules",
         "policy_bundle.effective_actions",
-        "policy_bundle.required_features",
     ]
 
 
@@ -3121,12 +3132,17 @@ VALUE_SET_PATHS = (
     "policy_rule.field_projection.fields",
     "data_scope.required_features",
     "effective_action.approval_request_field_projection.fields",
+    "policy_bundle.required_features",
 )
 # Explicit pointer per aligned path. This is deliberately not a repository-wide mapper.
 ALIGNED_GENERATED_ARRAYS = {
     "policy_bundle.content_signatures": (
         "policy-bundle.json",
         "/properties/content_signatures",
+    ),
+    "policy_bundle.required_features": (
+        "policy-bundle.json",
+        "/properties/required_features",
     ),
     "role_permission.actions": ("role-permission.json", "/properties/actions"),
     "role_permission.resource_types": (
@@ -3292,7 +3308,10 @@ def test_manifest_constraints_match_generated_schema_arrays() -> None:
     manifest = load_json(MANIFEST_PATH)
     assert set(ALIGNED_GENERATED_ARRAYS) == {
         path_id for path_id, _, _ in ALIGNED_MAXIMUMS
-    } | {"effective_action.approval_request_field_projection.fields"}
+    } | {
+        "effective_action.approval_request_field_projection.fields",
+        "policy_bundle.required_features",
+    }
     for path_id, (file_name, pointer) in ALIGNED_GENERATED_ARRAYS.items():
         constraints = _rule_of(manifest, path_id)["constraints"]
         node = _generated_node(load_json(GENERATED_SCHEMA_DIR / file_name), pointer)

@@ -27,7 +27,7 @@
     "total": 26,
     "ordered": 4,
     "unordered": 22,
-    "inventory_sha256": "ccfe2817af81dd0f37862412a7e7cb4a96facdfc41a687d2be7b394c5db45f30",
+    "inventory_sha256": "1c345569ec33980ce8c374f23c963f66cee0a04f406b542873f5b7ddd7a16ddd",
     "digest_projections": 9
   },
   "arrays": [
@@ -870,7 +870,7 @@
       "json_path": "$.PolicyBundle.required_features",
       "semantic_owner": "PolicyBundle",
       "classification": "UNORDERED_SORT",
-      "canonical_action": "SORT_AND_DEDUPE",
+      "canonical_action": "SORT_AND_REJECT_DUPLICATE_VALUES",
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.policy-bundle.v1"
@@ -894,7 +894,7 @@
         "unique": true,
         "unique_by": null
       },
-      "validation": "Sort feature names by RFC 8785 bytes and deduplicate before policy-bundle digesting and feature availability checks.",
+      "validation": "Sort feature names by RFC 8785 bytes and reject duplicate values before policy-bundle digesting and feature availability checks.",
       "output_rule": "CANONICALIZE_CONTAINER_NOT_MEMBERS",
       "guard": "UNORDERED_FEATURE_SET"
     },

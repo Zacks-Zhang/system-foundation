@@ -1260,7 +1260,9 @@ def _raw_policy_bundle(
         **deepcopy(body_with_composition),
         "rules": [_raw_nested_rule(rule) for rule in reversed(rule_inputs)],
         "effective_actions": deepcopy(descriptor_inputs),
-        "required_features": required_features + required_features,
+        # Unique features declared in reverse: the normalizer must sort them before
+        # the digest. A repeated feature is rejected, so it is not raw-bundle input.
+        "required_features": list(reversed(required_features)),
         "content_digest": content_digest,
         "content_signatures": ["a.b.c"],
     }
@@ -2358,6 +2360,7 @@ RUNTIME_VALUE_SET_PATHS = (
     "policy_rule.field_projection.fields",
     "data_scope.required_features",
     "effective_action.approval_request_field_projection.fields",
+    "policy_bundle.required_features",
 )
 RUNTIME_ALIGNED_MAXIMUMS = (
     ("policy_bundle.content_signatures", 16, None),
@@ -2545,6 +2548,8 @@ def test_duplicate_values_in_value_set_paths_are_rejected_through_entry_points(
         "zeta",
         "alpha",
     ]
+    bundle = _raw_policy_bundle(compile_rbac(_rbac_nested_payload()))
+    bundle["required_features"] = bundle["required_features"] * 2
     requests = {
         "policy_expr.string_set.value": lambda: compile_rbac(string_set),
         "role_permission.field_projection.fields": lambda: compile_rbac(projection),
@@ -2555,11 +2560,47 @@ def test_duplicate_values_in_value_set_paths_are_rejected_through_entry_points(
         "effective_action.approval_request_field_projection.fields": (
             lambda: normalize_effective_action_descriptor(descriptor, contract)
         ),
+        "policy_bundle.required_features": lambda: normalize_policy_bundle(
+            bundle, contract
+        ),
     }
     with pytest.raises(OracleError) as error:
         requests[path_id]()
     assert error.value.code == "invalid_request"
     assert str(error.value) == "duplicate_array_value: complete element"
+
+
+def test_policy_bundle_required_features_rejects_duplicates_and_sorts_unique_values() -> (
+    None
+):
+    contract = load_array_order_contract()
+    path_id = "policy_bundle.required_features"
+    compilation = compile_rbac(_rbac_nested_payload())
+    accepted = normalize_policy_bundle(_raw_policy_bundle(compilation), contract)
+    assert accepted["required_features"] == ["resource-instance-digest-v1"]
+
+    # A repeated feature used to be deduplicated into an accepted bundle. The repeated
+    # set still equals the rule-derived set, so only the duplicate can cause rejection.
+    duplicated = _raw_policy_bundle(compilation)
+    duplicated["required_features"] = accepted["required_features"] * 2
+    assert set(duplicated["required_features"]) == {
+        feature for rule in accepted["rules"] for feature in rule["required_features"]
+    }
+    with pytest.raises(OracleError) as error:
+        normalize_policy_bundle(duplicated, contract)
+    assert error.value.code == "invalid_request"
+    assert "duplicate_array_value" in str(error.value)
+
+    # The bundle entry delegates this array to the path normalizer. Unique values are
+    # still sorted before any digest, and already sorted input is returned unchanged.
+    declared = ["resource-instance-digest-v1", "approval-grant-v1"]
+    canonical = ["approval-grant-v1", "resource-instance-digest-v1"]
+    assert normalize_array_path(contract, path_id, declared) == canonical
+    assert normalize_array_path(contract, path_id, canonical) == canonical
+    assert domain_digest(POLICY_BUNDLE_DOMAIN, canonical) == domain_digest(
+        POLICY_BUNDLE_DOMAIN,
+        normalize_array_path(contract, path_id, list(reversed(canonical))),
+    )
 
 
 @pytest.mark.parametrize(("path_id", "limit", "identity"), RUNTIME_ALIGNED_MAXIMUMS)
