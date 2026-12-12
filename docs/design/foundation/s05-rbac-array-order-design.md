@@ -148,7 +148,7 @@ manifest 的 selector 因此允许同一 owner 内按父对象属性选择规则
 3. **Array classification**：以 `semantic_owner + 当前字段 + selector` 查找恰好一条 manifest rule。零条或多条均失败。
 4. **Ordered normalization**：保持原列表和元素位置；执行非空、长度、grammar、唯一性或 relation 校验。禁止用 sort 来“修复”输入。
 5. **Unordered normalization before digest**：按完整元素 JCS UTF-8 字节排序，并按该路径的 canonical action 去重或拒绝重复 identity。主键重复错误优先于摘要。
-   声明 `REQUIRE_CANONICAL_ORDER_REJECT_DUPLICATE_VALUES` 的路径是例外：它只验证输入已排序且唯一，不执行排序、去重或改写。RBAC 编译器先规范化各 operand 的副本（嵌套 `STRING_SET` 先排序，嵌套 `AND`/`OR` 先完成同样的顺序与唯一性校验），再按这些副本的完整 canonical 字节验证 `AND`/`OR` 顺序，与生产端 `contract/src/foundation_contract/policy.py`、`sdks/python/src/foundation_sdk/policy.py` 与 `sdks/typescript/src/policy.ts` 的 `AND`/`OR` 分支一致。
+   声明 `REQUIRE_CANONICAL_ORDER_REJECT_DUPLICATE_VALUES` 的路径是例外：它只验证输入已排序且唯一，不执行排序、去重或改写。RBAC 编译器先规范化各 operand 的副本（嵌套 `STRING_SET` 先排序，嵌套 `AND`/`OR` 先完成同样的顺序与唯一性校验），再按这些副本的完整 canonical 字节验证 `AND`/`OR` 顺序，与生产端 `contract/src/foundation_contract/policy.py`、`sdks/python/src/foundation_sdk/policy.py` 的 `AND`/`OR` 分支一致；`sdks/typescript/src/policy.ts` 采用同一排名规则，但外层 key 使用递归规范化副本，嵌套 `AND`/`OR` 的顺序与唯一性由后续递归 walk 校验。
 6. **Canonical boundary**：产生将进入签名、持久化或摘要的 canonical object。已签名 unordered 容器若未按上述规则排序，receiver 立即拒绝；不得在验证后静默修复。
 7. **Output projection**：容器级排序与成员级规范化分开执行。排序 `rules` 时只移动完整 rule 元素；rule 内的 `module_ids`、`actions`、`resource_types`、`required_features` 各自在成员规范化阶段按自身 manifest 条目排序。
 8. **Digest**：只对声明的 digest projection 以固定 domain 加 NUL 加 JCS 计算。
@@ -221,6 +221,6 @@ test-only 清单向 generated schema 与生产实现既有语义对齐的变更�
 
 本切片未实现或验证：生产 normalizer/compiler、dispatcher、PolicyBundle 发布/签名、PolicyHead/revision conflict、Decision 与 LocalPEP、多 scope 运行时合成、Manifest promotion、持久化、HTTP/真实服务、真实身份与租户、L2/L3、生产 RBAC 准入、性能和安全证明、FC-ALL/FS-00/FP-00/OP261 完成。通过只证明 manifest/schema/validator 对所列 26 条数组路径的 test-only 契约闭合。
 
-`AND`/`OR` operand 顺序判定上的既有生产分歧已由 OP498 关闭：Contract Python 实现、Python SDK、本 oracle 与 TypeScript SDK 现在都先递归规范化 operand 副本（嵌套 `STRING_SET` 先排序，嵌套 `AND`/`OR` 先完成同样的顺序与唯一性校验），再按完整 canonical operand 字节校验声明顺序与唯一性；外层 args 仍不排序、不去重、不改写。跨端回归覆盖 case0–case4 的 `AND` 与 `OR`、递归 subtree 与 normalized duplicate 边界。
+`AND`/`OR` operand 顺序判定上的既有生产分歧已由 OP498 关闭：Contract Python 实现、Python SDK、本 oracle 与 TypeScript SDK 现在都按每个 operand 的递归规范化副本（嵌套 `STRING_SET` 先排序，嵌套表达式递归规范化）的完整 canonical operand 字节校验声明顺序与唯一性；Contract Python 实现、Python SDK 与本 oracle 在递归规范化过程中先完成嵌套 `AND`/`OR` 的顺序与唯一性校验，TypeScript SDK 的外层 key 使用递归规范化副本，嵌套 `AND`/`OR` 的顺序与唯一性由后续递归 walk 校验；外层 args 仍不排序、不去重、不改写。跨端回归覆盖 case0–case4 的 `AND` 与 `OR`、递归 subtree 与 normalized duplicate 边界。
 
 `policy_bundle.required_features` 的 test-only 清单漂移已对齐：该条目曾声明 `SORT_AND_DEDUPE`，与 generated schema 的 `uniqueItems=true`、`x-unordered: true` 及 Wire 的「无序唯一」不一致，重复 feature 会被静默去重后接受。现改为 `SORT_AND_REJECT_DUPLICATE_VALUES`：重复值以 `OracleError(code="invalid_request")`（message 含 `duplicate_array_value`）拒绝，唯一值仍按完整元素 JCS 字节排序，声明顺序不影响摘要。本次对齐只修改 test-only 清单，不修改 Wire、generated schema 或生产实现。

@@ -425,6 +425,74 @@ test("data_scope_validate and policy_rbac_compile share the normalized operand o
   assertRejected(execute(compile([other, declared])), "policy_rbac_compile", "invalid_request");
 });
 
+// OP503 (OP502-F01): the deadline regression is a real-workload property. A statically
+// legal caller-sorted AND chain used to be normalized and re-serialized once per AND/OR
+// ancestor, which pushed the real 10 ms local and 50 ms aggregate deadlines over the
+// limit. The frozen-clock test proves both requests stay inside every static budget; the
+// real-clock test proves the deadlines are met without relaxing any budget.
+function op503Comparison(id, setSize, elemLen) {
+  return {
+    op: "IN",
+    args: [
+      { kind: "LITERAL", type: "STRING", value: `s${String(id).padStart(4, "0")}` },
+      {
+        kind: "LITERAL",
+        type: "STRING_SET",
+        value: Array.from({ length: setSize }, (_, index) =>
+          `e${String(index).padStart(elemLen - 1, "0")}`.slice(0, elemLen),
+        ),
+      },
+    ],
+  };
+}
+
+// Every comparison canonicalizes to the same prefix up to its unique STRING literal, and a
+// nested expression canonicalizes to {"args":[{"args":... which ranks before {"kind":, so
+// [nested, ...comparisons sorted by that literal] is already caller-sorted and unique.
+function op503AndChain(levels, perLevel, setSize, elemLen) {
+  let next = 0;
+  let node = null;
+  for (let level = levels; level >= 1; level -= 1) {
+    const comparisons = Array.from({ length: perLevel }, () => op503Comparison(next++, setSize, elemLen));
+    comparisons.sort((left, right) => (left.args[0].value < right.args[0].value ? -1 : 1));
+    for (const comparison of comparisons) comparison.args[1].value.reverse();
+    node = node === null ? { op: "AND", args: comparisons } : { op: "AND", args: [node, ...comparisons] };
+  }
+  return node;
+}
+
+const op503LocalRequest = () => ({
+  operation: "policy_expr_validate",
+  value: op503AndChain(15, 3, 3, 5),
+});
+
+const op503AggregateRequest = () => compileRequestRbac({
+  role_definitions: [roleDefinition({
+    permissions: Array.from({ length: 6 }, (_, index) => permission({
+      permission_id: `read-${String(index).padStart(3, "0")}`,
+      conditions: op503AndChain(13, 2, 2, 5),
+    })),
+  })],
+});
+
+test("OP503 deadline regression requests are inside every static budget", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  for (const [label, request] of [["local", op503LocalRequest()], ["aggregate", op503AggregateRequest()]]) {
+    const result = execute(request);
+    assert.equal(result.accepted, true, `${label}: ${result.error_code}`);
+    assert.equal(result.error_code, null, label);
+    assert.equal(validateResult(result), true, JSON.stringify(validateResult.errors));
+  }
+});
+
+test("OP503 deadline regression requests stay inside the real local and aggregate deadlines", () => {
+  for (const [label, request] of [["local", op503LocalRequest()], ["aggregate", op503AggregateRequest()]]) {
+    const result = execute(request);
+    assert.equal(result.accepted, true, `${label}: ${result.error_code}`);
+    assert.equal(result.error_code, null, label);
+  }
+});
+
 test("hook_expression_validate accepts the closed boolean true form", (context) => {
   context.mock.method(performance, "now", () => 0);
   const accepted = execute({ operation: "hook_expression_validate", value: true });

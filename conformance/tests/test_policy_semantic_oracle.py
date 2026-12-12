@@ -2465,10 +2465,13 @@ def test_and_or_canonical_order_is_enforced_through_rbac_entrypoints_without_rep
     # The rank is decided by the ATTR/LITERAL kind prefix of each operand's first argument,
     # so sorting the nested STRING_SET changes the membership operand's bytes without
     # changing its rank here. All four ends share one ranking rule: the Contract Python
-    # implementation, the Python SDK, the TypeScript SDK and this oracle normalize a copy of
-    # every operand first (nested STRING_SET values sorted, nested AND/OR verified) and then
-    # verify the complete canonical operand bytes, so a nested unordered member can never
-    # change a rank. No layer sorts, deduplicates or rewrites the declared operands.
+    # implementation, the Python SDK, the TypeScript SDK and this oracle rank an operand by
+    # the complete canonical bytes of its recursively normalized copy (nested STRING_SET
+    # values sorted, nested expressions normalized recursively), so a nested unordered
+    # member can never change a rank. That rank computation does not itself verify a nested
+    # AND/OR in the TypeScript SDK: its outer key uses the recursively normalized copy, and a
+    # nested AND/OR's order and uniqueness are checked by the subsequent recursive walk. No
+    # layer sorts, deduplicates or rewrites the declared operands.
     def operand_key(operand: dict) -> bytes:
         normalized = deepcopy(operand)
         if normalized.get("type") == "STRING_SET":
