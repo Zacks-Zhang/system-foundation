@@ -291,7 +291,7 @@
       ]
     },
     {
-      "case_id": "case.fnd-r1-p1-6",
+      "case_id": "case.fnd-r1-p1-6.bundle-self-validate",
       "stage": "S05-04",
       "operation": "policy_bundle_self_validate",
       "case_kind": "raw_bytes",

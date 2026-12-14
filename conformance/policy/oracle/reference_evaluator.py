@@ -785,3 +785,880 @@ def evaluate_s05_04_outcome(
         return evaluate_s05_04(raw_bytes, features)
     except EvaluationError as error:
         return {"accepted": False, "error_code": error.error_code, "canonical_hex": None, "digest": None, "proof_kind": None, "provenance_proof": None}
+
+
+# ---------------------------------------------------------------------------
+# S05-05 independent reference model (decision / head / delegation /
+# authorization). It re-derives the outcome from the raw request bytes and the
+# generated catalog feature namespace without importing Contract, Python SDK or
+# TypeScript code.
+# ---------------------------------------------------------------------------
+
+POLICY_DECISION_DOMAIN = "omni.foundation.policy-decision.v1"
+POLICY_HEAD_DOMAIN = "omni.foundation.policy-head.v1"
+AUTHORIZATION_SCOPE_DOMAIN = "omni.foundation.authorization-scope.v1"
+FIELD_PROJECTION_DOMAIN = "omni.foundation.field-projection.v1"
+S05_05_OPERATIONS = {
+    "authorization_data_scope_validate",
+    "delegation_constraints_validate",
+    "policy_decision",
+    "policy_head_validate",
+}
+
+
+def _revision(message: str) -> EvaluationError:
+    return EvaluationError("revision_conflict", message)
+
+
+def _forbidden(message: str) -> EvaluationError:
+    return EvaluationError("forbidden", message)
+
+
+class _RuntimeEvaluationError(Exception):
+    """A rank 12 evaluation failure: accepted DENY with a fixed error string."""
+
+
+def _s05_05_projection(value: Any) -> dict[str, Any] | None:
+    if value is None:
+        return None
+    return {"fields": _sorted(value["fields"])}
+
+
+def _s05_05_expression(expression: Any, type_map: dict[str, str] | None, *, data_scope: bool = False) -> Any:
+    value = copy.deepcopy(expression)
+    if not isinstance(value, dict) or "op" not in value:
+        return value
+    args: list[Any] = []
+    for operand in value.get("args", []):
+        if "op" in operand:
+            args.append(_s05_05_expression(operand, type_map, data_scope=data_scope))
+        elif operand.get("kind") == "ATTR":
+            if (
+                operand.get("source") == "RESOURCE_ATTRIBUTE"
+                and type_map is not None
+                and operand["name"] not in type_map
+            ):
+                raise _invalid("RESOURCE_ATTRIBUTE is not declared")
+            args.append(copy.deepcopy(operand))
+        elif operand.get("kind") == "LITERAL":
+            normalized = copy.deepcopy(operand)
+            if normalized.get("type") == "STRING_SET":
+                normalized["value"] = _sorted(normalized["value"])
+            args.append(normalized)
+        else:
+            raise _invalid("operand is not one of the closed forms")
+    if value["op"] in {"AND", "OR"}:
+        keys = [jcs(item) for item in args]
+        if keys != sorted(keys) or len(keys) != len(set(keys)):
+            raise _invalid(f"{value['op']} arguments must be sorted and unique")
+    return {"op": value["op"], "args": args}
+
+
+def _s05_05_instruction_count(value: Any) -> int:
+    """Mirror the dispatcher instruction accounting for one normalized expression."""
+
+    if not isinstance(value, dict):
+        return 1
+    if "op" in value:
+        return 2 + len(value.get("args", [])) + sum(
+            _s05_05_instruction_count(item) for item in value.get("args", [])
+        )
+    if value.get("kind") == "LITERAL" and value.get("type") == "STRING_SET":
+        return 1 + len(value.get("value", []))
+    return 1
+
+
+def _s05_05_attribute_sources(expression: Any) -> set[str]:
+    if not isinstance(expression, dict):
+        return set()
+    if expression.get("kind") == "ATTR":
+        return {expression["source"]}
+    sources: set[str] = set()
+    for operand in expression.get("args", []):
+        sources.update(_s05_05_attribute_sources(operand))
+    return sources
+
+
+def _s05_05_scope(value: Any, type_map: dict[str, str] | None, features: set[str]) -> dict[str, Any]:
+    scope = copy.deepcopy(value)
+    required = _sorted(scope["required_features"])
+    if len(required) != len(set(required)):
+        raise _invalid("required_features must be unique")
+    if any(item not in features for item in required):
+        raise _invalid("required_features contains an unsupported feature")
+    scope["expression"] = _s05_05_expression(scope["expression"], type_map, data_scope=True)
+    scope["required_features"] = required
+    return scope
+
+
+def _s05_05_scope_relations(scope: dict[str, Any]) -> None:
+    if set(scope["required_features"]) != _source_features(scope["expression"]):
+        raise _integrity("DataScope required_features do not match expression semantics")
+    body = {key: item for key, item in scope.items() if key != "scope_digest"}
+    if scope["scope_digest"] != domain_digest(DATA_SCOPE_DOMAIN, body):
+        raise _integrity("DataScope scope_digest does not match its body")
+
+
+def _s05_05_reject_identical(items: list[dict[str, Any]], label: str) -> None:
+    bodies: set[bytes] = set()
+    for item in items:
+        body = jcs(item)
+        if body in bodies:
+            raise _invalid(f"{label} contains duplicate elements")
+        bodies.add(body)
+
+
+def _s05_05_identity(items: list[dict[str, Any]], identity: Any, label: str) -> None:
+    bodies: dict[Any, bytes] = {}
+    for item in items:
+        key = identity(item)
+        body = jcs(item)
+        if key in bodies:
+            if bodies[key] == body:
+                raise _invalid(f"{label} contains duplicate elements")
+            raise _integrity(f"{label} contains conflicting elements for one identity")
+        bodies[key] = body
+
+
+def _s05_05_descriptors(actions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    bodies = []
+    for action in actions:
+        body = copy.deepcopy(action)
+        body["approval_request_field_projection"] = _s05_05_projection(action["approval_request_field_projection"])
+        bodies.append(body)
+    _s05_05_reject_identical(bodies, "effective_actions")
+    _s05_05_identity(bodies, lambda item: item["action"], "effective_actions")
+    normalized = []
+    for body in bodies:
+        preimage = {key: item for key, item in body.items() if key != "action_descriptor_digest"}
+        if body["action_descriptor_digest"] != domain_digest(DESCRIPTOR_DOMAIN, preimage):
+            raise _integrity("EffectiveActionDescriptor action_descriptor_digest does not match its body")
+        normalized.append(body)
+    return _sorted(normalized)
+
+
+def _s05_05_derived_features(rule: dict[str, Any]) -> set[str]:
+    features: set[str] = set()
+    expressions: list[Any] = []
+    if rule["data_scope"] is not None:
+        features.update(rule["data_scope"]["required_features"])
+        expressions.append(rule["data_scope"]["expression"])
+    if rule["conditions"] is not None:
+        expressions.append(rule["conditions"])
+    sources: set[str] = set()
+    for expression in expressions:
+        sources.update(_s05_05_attribute_sources(expression))
+    if "RESOURCE_ATTRIBUTE" in sources:
+        features.add(SOURCE_FEATURES["RESOURCE_ATTRIBUTE"])
+    if "RESOURCE_INSTANCE" in sources:
+        features.add(SOURCE_FEATURES["RESOURCE_INSTANCE"])
+    return features
+
+
+def _s05_05_time_valid(not_before: Any, expires_at: Any, effective_now: str) -> bool:
+    if not_before is not None and not_before > effective_now:
+        return False
+    return expires_at is None or effective_now < expires_at
+
+
+def _s05_05_scope_key_check(scope: dict[str, Any], *, integrity: bool) -> None:
+    try:
+        _check_scope(scope)
+    except EvaluationError as error:
+        raise _integrity(str(error)) if integrity else error
+
+
+def _s05_05_layers(scope: dict[str, Any], dependencies: list[dict[str, Any]], *, integrity: bool) -> None:
+    expected = SCOPE_RANK[scope["scope_type"]] + 1
+    if len(dependencies) != expected:
+        raise _integrity("policy_dependencies must list exactly the applicable scope layers")
+    keys = [(SCOPE_RANK[item["scope"]["scope_type"]], item["scope"]["scope_key"]) for item in dependencies]
+    if any(left >= right for left, right in zip(keys, keys[1:])):
+        raise _integrity("policy_dependencies must be strictly ordered by scope rank and scope_key")
+    for dependency in dependencies:
+        _s05_05_scope_key_check(dependency["scope"], integrity=integrity)
+        if not _applies(dependency["scope"], scope):
+            raise _integrity("policy dependency scope is not applicable to the target scope")
+
+
+def _s05_05_decision_bundle(bundle: dict[str, Any], features: set[str], type_map: dict[str, str], environment: dict[str, Any]):
+    _check_feature_names(
+        [bundle["required_features"]] + [rule["required_features"] for rule in bundle["rules"]],
+        features,
+    )
+    rules = []
+    for rule in bundle["rules"]:
+        normalized = copy.deepcopy(rule)
+        normalized["actions"] = _sorted(rule["actions"])
+        normalized["resource_types"] = _sorted(rule["resource_types"])
+        normalized["conditions"] = (
+            _s05_05_expression(rule["conditions"], type_map) if rule["conditions"] is not None else None
+        )
+        normalized["data_scope"] = (
+            _s05_05_scope(rule["data_scope"], type_map, features) if rule["data_scope"] is not None else None
+        )
+        normalized["field_projection"] = _s05_05_projection(rule["field_projection"])
+        normalized["module_ids"] = _sorted(rule.get("module_ids", []))
+        normalized["required_features"] = _sorted(rule["required_features"])
+        rules.append(normalized)
+    _s05_05_reject_identical(rules, "rules")
+
+    # rank 6 CROSS_SCOPE_SOURCE
+    scope = bundle["scope"]
+    _s05_05_scope_key_check(scope, integrity=True)
+    dependencies = bundle["policy_dependencies"]
+    _s05_05_layers(scope, dependencies, integrity=True)
+    dependency_scopes = [dependency["scope"] for dependency in dependencies]
+    for rule in rules:
+        if not any(_same_scope(rule["source_scope"], seen) for seen in dependency_scopes):
+            raise _integrity("rule source_scope is not a policy dependency of the bundle")
+
+    # rank 7 DIGEST_PREIMAGE
+    composition = {
+        "policy_dependencies": dependencies,
+        "rbac_compiler_owner": bundle["rbac_compiler_owner"],
+        "rbac_compiler_revision": bundle["rbac_compiler_revision"],
+        "rbac_compiler_version": bundle["rbac_compiler_version"],
+        "scope": scope,
+    }
+    if bundle["composition_digest"] != domain_digest(COMPOSITION_DOMAIN, composition):
+        raise _integrity("composition_digest does not match its preimage")
+    for rule in rules:
+        if rule["data_scope"] is not None:
+            _s05_05_scope_relations(rule["data_scope"])
+    descriptors = _s05_05_descriptors(bundle["effective_actions"])
+    if bundle["manifest_set_digest"] != _manifest_set(rules, descriptors, None):
+        raise _integrity("manifest_set_digest does not match its preimage")
+    normalized_bundle = copy.deepcopy(bundle)
+    normalized_bundle["rules"] = _sorted(rules)
+    normalized_bundle["effective_actions"] = descriptors
+    normalized_bundle["required_features"] = _sorted(bundle["required_features"])
+    preimage = {
+        key: item
+        for key, item in normalized_bundle.items()
+        if key not in {"content_digest", "content_signatures"}
+    }
+    if bundle["content_digest"] != domain_digest(BUNDLE_DOMAIN, preimage):
+        raise _integrity("content_digest does not match its preimage")
+
+    # rank 8 OBJECT_RELATION
+    _s05_05_identity(rules, lambda item: (item["source_scope"]["scope_key"], item["rule_id"]), "rules")
+    for rule in rules:
+        if not _s05_05_derived_features(rule) <= set(rule["required_features"]):
+            raise _integrity("rule required_features do not cover the derived features")
+    if _sorted(bundle["required_features"]) != _bundle_features(rules, descriptors):
+        raise _integrity("bundle required_features do not match the rule semantics")
+    if not bundle["not_before"] < bundle["valid_until"]:
+        raise _integrity("bundle validity window is empty")
+    for rule in rules:
+        if rule["not_before"] is not None and rule["not_before"] < bundle["not_before"]:
+            raise _integrity("rule not_before precedes the bundle window")
+        if rule["expires_at"] is not None and rule["expires_at"] > bundle["valid_until"]:
+            raise _integrity("rule expires_at exceeds the bundle window")
+    descriptor = next(
+        (action for action in descriptors if action["action"] == environment["request"]["action"]),
+        None,
+    )
+    if descriptor is None:
+        raise _integrity("request action has no effective action descriptor")
+
+    # rank 9 REVISION_MONOTONICITY: DataScope provenance of every rule.
+    for rule in rules:
+        data_scope = rule["data_scope"]
+        if data_scope is not None and data_scope["policy_revision"] != bundle["policy_revision"]:
+            raise _revision("rule DataScope policy_revision differs from the bundle policy_revision")
+
+    return normalized_bundle["rules"], descriptor
+
+
+def _s05_05_attribute_value(operand: dict[str, Any], environment: dict[str, Any], type_map: dict[str, str]) -> Any:
+    source = operand["source"]
+    name = operand["name"]
+    label = f"{source}.{name}"
+    if source == "RESOURCE_ATTRIBUTE":
+        attributes = environment.get("resource_attribute") or {}
+        if name not in attributes:
+            raise _RuntimeEvaluationError(f"attribute value is missing: {label}")
+        return attributes[name]
+    holders = {
+        "ACTOR": environment["actor"],
+        "CALLER": environment["caller"],
+        "REQUEST": environment["request"],
+    }
+    if source == "TENANT":
+        tenant = environment.get("tenant")
+        if tenant is None:
+            raise _RuntimeEvaluationError(f"attribute value is missing: {label}")
+        holder = tenant
+    elif source in holders:
+        holder = holders[source]
+    else:
+        raise _RuntimeEvaluationError(f"attribute value is missing: {label}")
+    if name not in holder:
+        raise _RuntimeEvaluationError(f"attribute value is missing: {label}")
+    return holder[name]
+
+
+def _s05_05_operand(operand: dict[str, Any], environment: dict[str, Any], type_map: dict[str, str]) -> tuple[Any, str | None]:
+    if operand.get("kind") == "ATTR":
+        return _s05_05_attribute_value(operand, environment, type_map), f"{operand['source']}.{operand['name']}"
+    return operand["value"], None
+
+
+def _s05_05_evaluate(expression: dict[str, Any], environment: dict[str, Any], type_map: dict[str, str]) -> bool:
+    op = expression["op"]
+    args = expression["args"]
+    if op in {"AND", "OR"}:
+        results = [_s05_05_evaluate(arg, environment, type_map) for arg in args]
+        return all(results) if op == "AND" else any(results)
+    if op == "NOT":
+        return not _s05_05_evaluate(args[0], environment, type_map)
+    if op == "EXISTS":
+        try:
+            value, _ = _s05_05_operand(args[0], environment, type_map)
+        except _RuntimeEvaluationError:
+            return False
+        return value is not None
+    values = [_s05_05_operand(arg, environment, type_map) for arg in args]
+    for value, label in values:
+        if value is None:
+            raise _RuntimeEvaluationError(f"null operand: {label}")
+    left = values[0][0]
+    right = values[1][0]
+    if op in {"EQ", "NE"}:
+        equal = set(left) == set(right) if isinstance(left, list) and isinstance(right, list) else left == right
+        return equal if op == "EQ" else not equal
+    if op == "IN":
+        return left in right
+    if op == "NOT_IN":
+        return left not in right
+    if op == "CONTAINS":
+        return right in left
+    if op in {"LT", "TIME_BEFORE"}:
+        return left < right
+    if op == "LE":
+        return left <= right
+    if op in {"GT", "TIME_AFTER"}:
+        return left > right
+    if op == "GE":
+        return left >= right
+    if op == "STARTS_WITH":
+        return left.startswith(right)
+    if op == "ENDS_WITH":
+        return left.endswith(right)
+    raise _RuntimeEvaluationError("operator is not evaluable")
+
+
+def _s05_05_selector_matches(selector: Any, environment: dict[str, Any], effective_now: str) -> bool:
+    if selector is None:
+        return True
+    kind = selector["kind"]
+    value = selector["value"]
+    actor = environment["actor"]
+    if kind == "USER_ID":
+        return actor["user_id"] == value
+    if kind != "ORG_UNIT_ID":
+        return False
+    if actor["membership_active"] is not True:
+        return False
+    if value not in (actor.get("org_unit_ids") or []):
+        return False
+    record = environment.get("org_unit")
+    tenant = environment.get("tenant")
+    if record is None or tenant is None:
+        return False
+    if record["org_unit_id"] != value or record["state"] != "ACTIVE":
+        return False
+    if record["tenant_id"] != tenant["tenant_id"]:
+        return False
+    return _s05_05_time_valid(record["not_before"], record["expires_at"], effective_now)
+
+
+def _s05_05_rule_applies(rule: dict[str, Any], environment: dict[str, Any], effective_now: str) -> bool:
+    request = environment["request"]
+    if request["action"] not in rule["actions"]:
+        return False
+    if request["resource_type"] not in rule["resource_types"]:
+        return False
+    if rule.get("module_ids"):
+        return False
+    if not _s05_05_time_valid(rule["not_before"], rule["expires_at"], effective_now):
+        return False
+    return _s05_05_selector_matches(rule["principal_selector"], environment, effective_now)
+
+
+def _s05_05_is_and_narrowing(child: dict[str, Any], parent: dict[str, Any]) -> bool:
+    if child["op"] != "AND":
+        return False
+    parent_bytes = jcs(parent)
+    members = child["args"]
+    if sum(1 for member in members if jcs(member) == parent_bytes) != 1:
+        return False
+    return not any(
+        member.get("op") == "NOT" and jcs(member["args"][0]) == parent_bytes for member in members
+    )
+
+
+def _s05_05_scope_narrowing(child: dict[str, Any], parent: dict[str, Any]) -> bool:
+    if not _s05_05_is_and_narrowing(child["expression"], parent["expression"]):
+        return False
+    return all(
+        child[field] == parent[field]
+        for field in ("resource_type", "required_features", "attribute_schema_digest", "policy_revision")
+    )
+
+
+def _s05_05_baseline_widened(rule, bundle, environment, baseline, baseline_scope, baseline_projection) -> bool:
+    if environment["request"]["action"] != baseline["action"]:
+        return True
+    if environment["request"]["resource_type"] != baseline["resource"]["resource_type"]:
+        return True
+    if baseline_scope is not None:
+        child_scope = rule["data_scope"]
+        if child_scope is None:
+            return True
+        if jcs(child_scope) != jcs(baseline_scope) and not _s05_05_scope_narrowing(child_scope, baseline_scope):
+            return True
+    if baseline_projection is not None:
+        child_projection = rule["field_projection"]
+        if child_projection is None or not set(child_projection["fields"]) <= set(baseline_projection["fields"]):
+            return True
+    expires_at = rule["expires_at"]
+    not_after = bundle["valid_until"] if expires_at is None else min(bundle["valid_until"], expires_at)
+    return not_after > baseline["not_after"]
+
+
+def _s05_05_decision(request: dict[str, Any], features: set[str]) -> dict[str, Any]:
+    bundle = request["value"]
+    environment = request["environment"]
+    effective_now = request["effective_now"]
+    type_map = request["resource_attribute_type_map"]
+    baseline = request.get("authorization_baseline")
+    baseline_scope = None
+    baseline_projection = None
+    if baseline is not None:
+        if baseline["data_scope"] is not None:
+            baseline_scope = _s05_05_scope(baseline["data_scope"], None, features)
+            _s05_05_scope_relations(baseline_scope)
+            if baseline["data_scope_digest"] != baseline_scope["scope_digest"]:
+                raise _integrity("baseline data_scope_digest does not match its DataScope")
+        baseline_projection = _s05_05_projection(baseline["field_projection"])
+        if baseline_projection is not None and baseline["field_projection_digest"] != domain_digest(
+            FIELD_PROJECTION_DOMAIN, baseline_projection
+        ):
+            raise _integrity("baseline field_projection_digest does not match its projection")
+        if (baseline["data_scope"] is None) != (baseline["data_scope_digest"] is None):
+            raise _integrity("baseline data_scope and data_scope_digest must be paired")
+        if (baseline["field_projection"] is None) != (baseline["field_projection_digest"] is None):
+            raise _integrity("baseline field_projection and field_projection_digest must be paired")
+
+    rules, descriptor = _s05_05_decision_bundle(bundle, features, type_map, environment)
+
+    # rank 10 MATERIAL_TIME_WINDOW
+    if not _s05_05_time_valid(bundle["not_before"], bundle["valid_until"], effective_now):
+        raise _stale("effective_now is outside the bundle validity window")
+
+    applicable = [rule for rule in rules if _s05_05_rule_applies(rule, environment, effective_now)]
+    error: str | None = None
+    matched: list[dict[str, Any]] = []
+    instructions = 0
+    for rule in applicable:
+        if rule["conditions"] is None:
+            matched.append(rule)
+            continue
+        instructions += _s05_05_instruction_count(rule["conditions"])
+        if instructions > request["max_instructions"]:
+            # D3-B: stop evaluating further rules, keep the matches collected
+            # so far for rank 11 and return the rank 12 decision below.
+            error = "evaluation instruction budget exceeded"
+            break
+        try:
+            outcome = _s05_05_evaluate(rule["conditions"], environment, type_map)
+        except _RuntimeEvaluationError as failure:
+            if error is None:
+                error = str(failure)
+            continue
+        if outcome:
+            matched.append(rule)
+
+    # rank 11 AUTHORIZATION_WIDENING
+    if baseline is not None:
+        for rule in matched:
+            if rule["effect"] != "ALLOW":
+                continue
+            if _s05_05_baseline_widened(
+                rule, bundle, environment, baseline, baseline_scope, baseline_projection
+            ):
+                raise _forbidden("effective authorization widens the authorization baseline")
+
+    approval_required = descriptor["effective_category"] == "CRITICAL_APPROVAL"
+    if error is not None:
+        subject = {
+            "approval_required": approval_required,
+            "composition_digest": bundle["composition_digest"],
+            "content_digest": bundle["content_digest"],
+            "data_scopes": [],
+            "decision": "DENY",
+            "effective_category": descriptor["effective_category"],
+            "error": error,
+            "field_projection": None,
+            "matched_rule_ids": [],
+            "policy_revision": bundle["policy_revision"],
+        }
+        return {
+            "accepted": True,
+            "error_code": None,
+            "canonical_hex": jcs(subject).hex(),
+            "digest": domain_digest(POLICY_DECISION_DOMAIN, subject),
+            "proof_kind": None,
+            "provenance_proof": None,
+            "decision": "DENY",
+            "matched_rule_ids": [],
+        }
+
+    matched_rule_ids = sorted({rule["rule_id"] for rule in matched}, key=lambda value: value.encode("utf-8"))
+    allow_rules = [rule for rule in matched if rule["effect"] == "ALLOW"]
+    unique_scopes: dict[bytes, dict[str, Any]] = {}
+    for rule in allow_rules:
+        if rule["data_scope"] is not None:
+            unique_scopes[jcs(rule["data_scope"])] = rule["data_scope"]
+    data_scopes = [unique_scopes[key] for key in sorted(unique_scopes)]
+    projections = [rule["field_projection"] for rule in allow_rules if rule["field_projection"] is not None]
+    if not projections:
+        field_projection = None
+    else:
+        fields = set(projections[0]["fields"])
+        for projection in projections[1:]:
+            fields &= set(projection["fields"])
+        field_projection = {"fields": _sorted(list(fields))}
+    effects = {rule["effect"] for rule in matched}
+    if "DENY" in effects:
+        decision = "DENY"
+    elif "APPROVAL_REQUIRED" in effects:
+        decision = "APPROVAL_REQUIRED"
+    elif "ALLOW" in effects:
+        decision = "APPROVAL_REQUIRED" if approval_required else "ALLOW"
+    else:
+        decision = "DENY"
+    subject = {
+        "approval_required": approval_required,
+        "composition_digest": bundle["composition_digest"],
+        "content_digest": bundle["content_digest"],
+        "data_scopes": data_scopes,
+        "decision": decision,
+        "effective_category": descriptor["effective_category"],
+        "error": None,
+        "field_projection": field_projection,
+        "matched_rule_ids": matched_rule_ids,
+        "policy_revision": bundle["policy_revision"],
+    }
+    return {
+        "accepted": True,
+        "error_code": None,
+        "canonical_hex": jcs(subject).hex(),
+        "digest": domain_digest(POLICY_DECISION_DOMAIN, subject),
+        "proof_kind": None,
+        "provenance_proof": None,
+        "decision": decision,
+        "matched_rule_ids": matched_rule_ids,
+    }
+
+
+def _s05_05_head(request: dict[str, Any]) -> dict[str, Any]:
+    value = request["value"]
+    bundle = request.get("bundle")
+    checkpoint = request.get("checkpoint")
+    previous = request.get("previous")
+
+    _check_scope(value["scope"])
+    if previous is not None:
+        _check_scope(previous["scope"])
+    if bundle is not None:
+        _check_scope(bundle["scope"])
+    if checkpoint is not None and checkpoint.get("scope") is not None:
+        _check_scope(checkpoint["scope"])
+
+    def require_digests(head: dict[str, Any]) -> None:
+        body = {key: item for key, item in head.items() if key not in {"head_digest", "head_signatures"}}
+        if head["head_digest"] != domain_digest(POLICY_HEAD_DOMAIN, body):
+            raise _integrity("head_digest does not match its preimage")
+        composition = {
+            "policy_dependencies": head["policy_dependencies"],
+            "rbac_compiler_owner": head["rbac_compiler_owner"],
+            "rbac_compiler_revision": head["rbac_compiler_revision"],
+            "rbac_compiler_version": head["rbac_compiler_version"],
+            "scope": head["scope"],
+        }
+        if head["composition_digest"] != domain_digest(COMPOSITION_DOMAIN, composition):
+            raise _integrity("composition_digest does not match its preimage")
+
+    def cursor(head: dict[str, Any]) -> int:
+        prefix = f"rev:{head['scope']['scope_key']}:"
+        value_cursor = head["revocation_cursor"]
+        if not value_cursor.startswith(prefix):
+            raise _integrity("revocation_cursor scope does not match the head scope")
+        sequence = value_cursor[len(prefix) :]
+        if not sequence.isdigit() or (len(sequence) > 1 and sequence.startswith("0")):
+            raise _integrity("revocation_cursor sequence is not canonical")
+        return int(sequence)
+
+    require_digests(value)
+    _s05_05_layers(value["scope"], value["policy_dependencies"], integrity=True)
+    cursor(value)
+    if previous is not None:
+        require_digests(previous)
+        _s05_05_layers(previous["scope"], previous["policy_dependencies"], integrity=True)
+        cursor(previous)
+    if bundle is not None:
+        for field in (
+            "scope",
+            "policy_revision",
+            "content_digest",
+            "composition_digest",
+            "rbac_compiler_owner",
+            "rbac_compiler_version",
+            "rbac_compiler_revision",
+            "policy_dependencies",
+        ):
+            if bundle[field] != value[field]:
+                raise _integrity(f"head {field} differs from the bundle")
+    if checkpoint is not None:
+        for field in (
+            "composition_digest",
+            "rbac_compiler_owner",
+            "rbac_compiler_version",
+            "rbac_compiler_revision",
+            "policy_dependencies",
+            "content_digest",
+            "policy_revision",
+            "scope",
+        ):
+            if field in checkpoint and checkpoint[field] != value[field]:
+                raise _integrity(f"checkpoint {field} differs from the head")
+
+    if previous is not None:
+        if not _same_scope(value["scope"], previous["scope"]):
+            raise _revision("head scope changed")
+        current = int(value["head_revision"])
+        prior = int(previous["head_revision"])
+        if current == prior:
+            if jcs(value) != jcs(previous):
+                raise _revision("head differs from the previous head at the same revision")
+        elif current != prior + 1:
+            raise _revision("head_revision must strictly follow the previous head_revision")
+        if int(value["policy_revision"]) < int(previous["policy_revision"]):
+            raise _revision("policy_revision regressed")
+        if value["policy_revision"] == previous["policy_revision"]:
+            if value["content_digest"] != previous["content_digest"]:
+                raise _revision("content_digest changed at the same policy_revision")
+            for field in (
+                "composition_digest",
+                "rbac_compiler_owner",
+                "rbac_compiler_version",
+                "rbac_compiler_revision",
+                "policy_dependencies",
+            ):
+                if value[field] != previous[field]:
+                    raise _revision(f"tombstone head changes {field}")
+        if int(value["rbac_compiler_revision"]) < int(previous["rbac_compiler_revision"]):
+            raise _revision("rbac_compiler_revision regressed")
+        if cursor(value) < cursor(previous):
+            raise _revision("revocation_cursor regressed")
+        if value["updated_at"] < previous["updated_at"]:
+            raise _revision("updated_at regressed")
+
+    return {
+        "accepted": True,
+        "error_code": None,
+        "canonical_hex": jcs(value).hex(),
+        "digest": value["head_digest"],
+        "proof_kind": None,
+        "provenance_proof": None,
+        "decision": None,
+        "matched_rule_ids": [],
+    }
+
+
+def _s05_05_delegation(request: dict[str, Any], features: set[str]) -> dict[str, Any]:
+    effective_now = request["effective_now"]
+    type_map = request["resource_attribute_type_map"]
+    child_value = request["data_scope"]
+    parent_value = request.get("parent_data_scope")
+    child_constraints_value = request["resource_constraints"]
+    parent_constraints_value = request.get("parent_resource_constraints")
+
+    child_scope = _s05_05_scope(child_value, type_map, features) if child_value is not None else None
+    parent_scope = _s05_05_scope(parent_value, type_map, features) if parent_value is not None else None
+    child_constraints = (
+        _s05_05_expression(child_constraints_value, type_map) if child_constraints_value is not None else None
+    )
+    parent_constraints = (
+        _s05_05_expression(parent_constraints_value, type_map) if parent_constraints_value is not None else None
+    )
+    if (child_value is None) != (request["data_scope_digest"] is None):
+        raise _invalid("data_scope and data_scope_digest must be paired")
+    not_before = request.get("not_before")
+    expires_at = request.get("expires_at")
+    if not_before is not None and expires_at is not None and not_before > expires_at:
+        raise _invalid("delegation window is contradictory")
+
+    # D1-A: the declared attribute names must equal the union of the four
+    # participating expressions; an unreferenced declaration is rank 6 and
+    # precedes every DataScope relation check.
+    referenced: set[str] = set()
+    for scope in (child_scope, parent_scope):
+        if scope is not None:
+            referenced.update(_attribute_names(scope["expression"]))
+    for expression in (child_constraints, parent_constraints):
+        if expression is not None:
+            referenced.update(_attribute_names(expression))
+    if set(type_map) - referenced:
+        raise _integrity("resource_attribute_type_map declares an unreferenced attribute")
+
+    if child_scope is not None:
+        _s05_05_scope_relations(child_scope)
+        if request["data_scope_digest"] != child_scope["scope_digest"]:
+            raise _integrity("data_scope_digest does not match the DataScope scope_digest")
+    if parent_scope is not None:
+        _s05_05_scope_relations(parent_scope)
+
+    if not _s05_05_time_valid(not_before, expires_at, effective_now):
+        raise _stale("effective_now is outside the delegation window")
+
+    if parent_scope is not None:
+        if child_scope is None:
+            raise _forbidden("child DataScope drops the parent DataScope")
+        if jcs(child_scope) != jcs(parent_scope) and not _s05_05_scope_narrowing(child_scope, parent_scope):
+            raise _forbidden("child DataScope widens the parent DataScope")
+    if parent_constraints is not None:
+        if child_constraints is None:
+            raise _forbidden("child resource_constraints drop the parent resource_constraints")
+        if jcs(child_constraints) != jcs(parent_constraints) and not _s05_05_is_and_narrowing(
+            child_constraints, parent_constraints
+        ):
+            raise _forbidden("child resource_constraints widen the parent resource_constraints")
+
+    subject = {"data_scope": child_scope, "resource_constraints": child_constraints}
+    return {
+        "accepted": True,
+        "error_code": None,
+        "canonical_hex": jcs(subject).hex(),
+        "digest": None,
+        "proof_kind": None,
+        "provenance_proof": None,
+        "decision": None,
+        "matched_rule_ids": [],
+    }
+
+
+def _s05_05_authorization(request: dict[str, Any], features: set[str]) -> dict[str, Any]:
+    value = request["value"]
+    effective_action = request["effective_action"]
+    descriptor = request["resource_descriptor"]
+    declared_fields = request["declared_fields"]
+    expected_instance = request["expected_resource_instance_digest"]
+    type_map = request["resource_attribute_type_map"]
+    effective_now = request["effective_now"]
+
+    data_scope = _s05_05_scope(value["data_scope"], type_map, features) if value["data_scope"] is not None else None
+    projection = _s05_05_projection(value["field_projection"])
+
+    action = copy.deepcopy(effective_action)
+    action["approval_request_field_projection"] = _s05_05_projection(
+        effective_action["approval_request_field_projection"]
+    )
+    preimage = {key: item for key, item in action.items() if key != "action_descriptor_digest"}
+    if action["action_descriptor_digest"] != domain_digest(DESCRIPTOR_DOMAIN, preimage):
+        raise _integrity("EffectiveActionDescriptor action_descriptor_digest does not match its body")
+    if value["action"] != action["action"]:
+        raise _integrity("AuthorizationScope action differs from the effective action")
+    resource = value["resource"]
+    if resource["resource_type"] != action["resource_type"] or resource["resource_type"] != descriptor["resource_type"]:
+        raise _integrity("resource_type differs across the scope, the effective action and the descriptor")
+    selector = resource["selector"]
+    if selector["kind"] == "COLLECTION":
+        if selector["resource_instance_digest"] is not None or expected_instance is not None:
+            raise _integrity("COLLECTION selector cannot bind a resource instance")
+    else:
+        if selector["resource_instance_digest"] is None or expected_instance is None:
+            raise _integrity("INSTANCE selector requires a resource instance digest")
+        if selector["resource_instance_digest"] != expected_instance:
+            raise _integrity("resource instance digest does not match the expected instance")
+        if "resource-instance-digest-v1" not in descriptor["data_scope_features"]:
+            raise _integrity("INSTANCE selector requires resource-instance-digest-v1")
+    if (value["data_scope"] is None) != (value["data_scope_digest"] is None):
+        raise _integrity("data_scope and data_scope_digest must be paired")
+    if (value["field_projection"] is None) != (value["field_projection_digest"] is None):
+        raise _integrity("field_projection and field_projection_digest must be paired")
+    if data_scope is not None:
+        if set(type_map) != _attribute_names(data_scope["expression"]):
+            raise _integrity("resource_attribute_type_map keys must exactly equal RESOURCE_ATTRIBUTE names")
+        _s05_05_scope_relations(data_scope)
+        if value["data_scope_digest"] != data_scope["scope_digest"]:
+            raise _integrity("data_scope_digest does not match the DataScope scope_digest")
+        if data_scope["resource_type"] != action["resource_type"]:
+            raise _integrity("DataScope resource_type differs from the effective action")
+    if projection is not None:
+        if value["field_projection_digest"] != domain_digest(FIELD_PROJECTION_DOMAIN, projection):
+            raise _integrity("field_projection_digest does not match the projection")
+        if not set(projection["fields"]) <= set(declared_fields):
+            raise _integrity("AuthorizationScope projects an undeclared field")
+
+    if not _s05_05_time_valid(None, value["not_after"], effective_now):
+        raise _stale("effective_now is outside the authorization window")
+
+    if CATEGORY_RANK[value["effective_freshness_class"]] < CATEGORY_RANK[action["effective_category"]]:
+        raise _forbidden("AuthorizationScope lowers the effective freshness class")
+    if action["effective_category"] == "CRITICAL_APPROVAL" and not value["approval_required"]:
+        raise _forbidden("CRITICAL_APPROVAL scope must require approval")
+
+    subject = copy.deepcopy(value)
+    subject["data_scope"] = data_scope
+    subject["field_projection"] = projection
+    return {
+        "accepted": True,
+        "error_code": None,
+        "canonical_hex": jcs(subject).hex(),
+        "digest": domain_digest(AUTHORIZATION_SCOPE_DOMAIN, subject),
+        "proof_kind": None,
+        "provenance_proof": None,
+        "decision": None,
+        "matched_rule_ids": [],
+    }
+
+
+def evaluate_s05_05(raw_bytes: bytes, features: set[str]) -> dict[str, Any]:
+    """Derive the exact S05-05 outcome from raw bytes; raises EvaluationError on reject."""
+
+    request, _ = parse_raw_json(raw_bytes)
+    if not isinstance(request, dict) or request.get("operation") not in S05_05_OPERATIONS:
+        raise _invalid("reference model only evaluates the four S05-05 operations")
+    operation = request["operation"]
+    if operation == "policy_decision":
+        return _s05_05_decision(request, features)
+    if operation == "policy_head_validate":
+        return _s05_05_head(request)
+    if operation == "delegation_constraints_validate":
+        return _s05_05_delegation(request, features)
+    return _s05_05_authorization(request, features)
+
+
+def evaluate_s05_05_outcome(
+    raw_bytes: bytes,
+    features: set[str],
+    request_validator: Any = None,
+) -> dict[str, Any]:
+    """Rejected outcomes carry the exact error code; accepted outcomes carry the projection."""
+
+    try:
+        parsed, _ = parse_raw_json(raw_bytes)
+    except EvaluationError:
+        parsed = None
+    if parsed is None or (
+        request_validator is not None and not request_validator.is_valid(parsed)
+    ):
+        return {"accepted": False, "error_code": "invalid_request", "canonical_hex": None, "digest": None, "proof_kind": None, "provenance_proof": None}
+    try:
+        return evaluate_s05_05(raw_bytes, features)
+    except EvaluationError as error:
+        return {"accepted": False, "error_code": error.error_code, "canonical_hex": None, "digest": None, "proof_kind": None, "provenance_proof": None}

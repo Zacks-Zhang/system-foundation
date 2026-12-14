@@ -273,7 +273,7 @@
       "const": "1.0"
     },
     "data_scope": {
-      "description": "Full DataScope is UNCOVERED until S05; S03 accepts null only.",
+      "description": "S03 accepts null only; full DataScope is consumed by S05 delegation_constraints_validate.",
       "type": "null"
     },
     "data_scope_digest": {
@@ -369,7 +369,7 @@
       "type": "array"
     },
     "resource_constraints": {
-      "description": "Full PolicyExpr is UNCOVERED until S05; S03 accepts null only.",
+      "description": "S03 accepts null only; full PolicyExpr is consumed by S05 delegation_constraints_validate.",
       "type": "null"
     },
     "schema": {
@@ -408,7 +408,7 @@
   ],
   "title": "DelegationGrant",
   "type": "object",
-  "x-catalog-digest": "sha256:31382a3d840af0601716260a087802512ea5e514787f3e3fe8427a243a0e3568",
+  "x-catalog-digest": "sha256:f3bfa5a643de294a1b8834405248edbdfde174153a90d55c814fc2b543131e02",
   "x-contract-version": "1.0",
   "x-source-id": "schema.delegation-grant.v1"
 }

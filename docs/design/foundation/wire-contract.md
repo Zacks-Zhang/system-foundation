@@ -589,8 +589,8 @@ Assertion 不得内嵌原始 User-JWT、access token、API Key、cookie 或委�
 | `audience` | uri[] | 非空；声明该 grant 被哪些接收方接受。接收方必须与当前值精确匹配；不得从 `delegate_workload_id`、hint 或 issuer 列表推导 |
 | `allowed_actions` | action URN[] | 非空；子节点只能是父节点子集 |
 | `allowed_resource_types` | resource type URN[] | 非空；实例 ACL 仍由业务检查 |
-| `resource_constraints` | null | S03 只接受 null；完整 PolicyExpr 归 S05，当前 UNCOVERED |
-| `data_scope` | null | S03 只接受 null；完整 DataScope 归 S05，当前 UNCOVERED |
+| `resource_constraints` | null | S03 line object 只接受 null；完整 PolicyExpr 由 S05 `delegation_constraints_validate` 消费 |
+| `data_scope` | null | S03 line object 只接受 null；完整 DataScope 由 S05 `delegation_constraints_validate` 消费 |
 | `data_scope_digest` | null | S03 与 null `data_scope` 同步为 null；S05 引入非空 DataScope 时再同时增加 digest 语义 |
 | `field_projection` | object/null | `{fields:string[]}`；`fields` 最多 256 项、无序且唯一，字段名必须是 `^(?!.*[\r\n])[a-z][a-z0-9_]{0,63}$`，空数组表示 no fields；只能比父节点更窄 |
 | `field_projection_digest` | `digest`/null | 与字段投影同时存在；按 `omni.foundation.field-projection.v1` 重算 |
@@ -2180,9 +2180,9 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
   "kind": "catalog",
   "payload": {
     "source_path": "docs/design/foundation/wire-contract.md",
-    "catalog_version": "0.7.0",
-    "schema_version": "0.7.0",
-    "vector_version": "0.7.0",
+    "catalog_version": "0.8.0",
+    "schema_version": "0.8.0",
+    "vector_version": "0.8.0",
     "reader_minor": 0,
     "features": [
       "approval-grant-v1",
@@ -5055,11 +5055,11 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
         },
         "resource_constraints": {
           "type": "null",
-          "description": "Full PolicyExpr is UNCOVERED until S05; S03 accepts null only."
+          "description": "S03 accepts null only; full PolicyExpr is consumed by S05 delegation_constraints_validate."
         },
         "data_scope": {
           "type": "null",
-          "description": "Full DataScope is UNCOVERED until S05; S03 accepts null only."
+          "description": "S03 accepts null only; full DataScope is consumed by S05 delegation_constraints_validate."
         },
         "data_scope_digest": {
           "type": "null"
@@ -28881,10 +28881,24 @@ Usage 更正只追加 `REVERSAL`/`ADJUSTMENT`，不得改写原记录。REVERSAL
           }
         },
         "data_scope": {
-          "type": "null"
+          "anyOf": [
+            {
+              "$ref": "schema://DataScope"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "data_scope_digest": {
-          "type": "null"
+          "anyOf": [
+            {
+              "$ref": "schema://CommonTypes#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "field_projection": {
           "anyOf": [
@@ -34804,6 +34818,10 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
 }
 ```
 
+`PolicyDecisionInput.authorization_baseline` 为可选 `AuthorizationScope`；存在时按 §5.1.2 把每条命中 ALLOW 规则的有效授权与基线逐维比较（action、resource_type、data_scope、field_projection、有效期终点 `min(bundle.valid_until, rule.expires_at)`；category 与 approval_required 不参与），任一维扩大即 rank 11 `AUTHORIZATION_WIDENING` → `forbidden`（rejected、零副作用）；无 ALLOW 命中不触发该判定。
+`DelegationConstraintsValidateInput.not_before` 与 `expires_at` 为可选 `time`；`effective_now < not_before` 或 `effective_now >= expires_at` 即 rank 10 `MATERIAL_TIME_WINDOW` → `snapshot_stale`，`not_before > expires_at` 为 `invalid_request`，两者缺省不触发时间谓词。
+委托的 `resource_constraints` 衰减按 §5.1.2：父为 null 时子为任意合法 Expr；父非 null 时子必须与父规范相等，或子根为 AND 且恰含一个与父规范相等的成员、其余为合法谓词，禁止 OR 包裹与否定父级；其余情况即 rank 11 `forbidden`。AND-root 分支下子 DataScope 的非表达式字段必须与父相等（`scope_id` 与 `scope_digest` 除外），`parent_resource_constraints` 缺失或为 null 同样参与该判定，既有 `attenuate_authorization_scope` 不因此改变。
+
 ```foundation-contract
 {
   "source_id": "policy-operation-registry.s05.v1",
@@ -35056,9 +35074,7 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
           "policy_case_source",
           "conformance_l0_oracle"
         ],
-        "uncovered": [
-          "operation semantics and effects are not implemented in S05-01"
-        ],
+        "uncovered": [],
         "request": {
           "type": "object",
           "additionalProperties": false,
@@ -35486,10 +35502,13 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
           "policy.delegation.reject-null-pair",
           "policy.delegation.reject-digest",
           "case.rel-auth-datascope",
-          "case.time.delegation.expired-and-widening",
+          "case.time.delegation.expired",
+          "case.target.delegation.widening",
           "case.target.policy.delegation.accept.constraints",
           "case.target.policy.delegation.reject-null-pair",
-          "case.target.policy.delegation.reject-digest"
+          "case.target.policy.delegation.reject-digest",
+          "policy.delegation.reject-attribute-missing",
+          "policy.delegation.reject-attribute-extra"
         ],
         "effects": [],
         "surface": [
@@ -35502,9 +35521,7 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
           "policy_case_source",
           "conformance_l0_oracle"
         ],
-        "uncovered": [
-          "operation semantics and effects are not implemented in S05-01"
-        ],
+        "uncovered": [],
         "request": {
           "type": "object",
           "additionalProperties": false,
@@ -35567,6 +35584,12 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
               ]
             },
             "effective_now": {
+              "$ref": "schema://CommonTypes#/$defs/time"
+            },
+            "not_before": {
+              "$ref": "schema://CommonTypes#/$defs/time"
+            },
+            "expires_at": {
               "$ref": "schema://CommonTypes#/$defs/time"
             },
             "resource_attribute_type_map": {
@@ -36048,7 +36071,12 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
           "case.target.policy.decision.reject-runtime-unsorted-and",
           "case.target.policy.decision.reject-runtime-duplicate-or",
           "case.target.policy.decision.accept.tenant-null-org-unit-deny",
-          "case.runtime.forbidden-over-runtime"
+          "case.runtime.forbidden-over-runtime",
+          "policy.decision.reject.runtime-fault-widening",
+          "policy.decision.accept.authorization-baseline-not-widened",
+          "policy.decision.reject.authorization-baseline-widened",
+          "policy.decision.reject.budget-exceeded-widening",
+          "policy.decision.accept.budget-exceeded-no-widening"
         ],
         "effects": [],
         "surface": [
@@ -36061,9 +36089,7 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
           "policy_case_source",
           "conformance_l0_oracle"
         ],
-        "uncovered": [
-          "operation semantics and effects are not implemented in S05-01"
-        ],
+        "uncovered": [],
         "request": {
           "type": "object",
           "additionalProperties": false,
@@ -36079,6 +36105,9 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
             "value": {
               "$ref": "schema://PolicyBundle"
             },
+            "authorization_baseline": {
+              "$ref": "schema://AuthorizationScope"
+            },
             "environment": {
               "type": "object",
               "additionalProperties": false,
@@ -36086,7 +36115,6 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
                 "actor",
                 "caller",
                 "request",
-                "resource_attribute",
                 "tenant"
               ],
               "properties": {
@@ -36119,20 +36147,35 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
                     },
                     "membership_active": {
                       "type": "boolean"
+                    },
+                    "org_unit_ids": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "schema://CommonTypes#/$defs/id"
+                      },
+                      "uniqueItems": true,
+                      "x-unordered": true
                     }
                   }
                 },
                 "tenant": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": [
-                    "tenant_id"
-                  ],
-                  "properties": {
-                    "tenant_id": {
-                      "$ref": "schema://CommonTypes#/$defs/tenant_id"
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "tenant_id"
+                      ],
+                      "properties": {
+                        "tenant_id": {
+                          "$ref": "schema://CommonTypes#/$defs/tenant_id"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
                     }
-                  }
+                  ]
                 },
                 "caller": {
                   "type": "object",
@@ -36170,6 +36213,39 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
                     ]
                   },
                   "x-bounded-map": true
+                },
+                "org_unit": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "org_unit_id",
+                    "state",
+                    "tenant_id",
+                    "not_before",
+                    "expires_at"
+                  ],
+                  "properties": {
+                    "org_unit_id": {
+                      "$ref": "schema://CommonTypes#/$defs/id"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "ACTIVE",
+                        "DISABLED",
+                        "REVOKED"
+                      ]
+                    },
+                    "tenant_id": {
+                      "$ref": "schema://CommonTypes#/$defs/tenant_id"
+                    },
+                    "not_before": {
+                      "$ref": "schema://CommonTypes#/$defs/time"
+                    },
+                    "expires_at": {
+                      "$ref": "schema://CommonTypes#/$defs/time"
+                    }
+                  }
                 }
               }
             },
@@ -36386,9 +36462,7 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
           "policy_case_source",
           "conformance_l0_oracle"
         ],
-        "uncovered": [
-          "operation semantics and effects are not implemented in S05-01"
-        ],
+        "uncovered": [],
         "request": {
           "type": "object",
           "additionalProperties": false,
@@ -36413,16 +36487,45 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
               "anyOf": [
                 {
                   "type": "object",
-                  "maxProperties": 64,
-                  "propertyNames": {
-                    "type": "string",
-                    "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9_.-]{0,63}$"
-                  },
-                  "additionalProperties": {
-                    "type": "string",
-                    "maxLength": 16384
-                  },
-                  "x-bounded-map": true
+                  "additionalProperties": false,
+                  "required": [
+                    "composition_digest",
+                    "rbac_compiler_owner",
+                    "rbac_compiler_version",
+                    "rbac_compiler_revision",
+                    "policy_dependencies"
+                  ],
+                  "properties": {
+                    "composition_digest": {
+                      "$ref": "schema://CommonTypes#/$defs/digest"
+                    },
+                    "content_digest": {
+                      "$ref": "schema://CommonTypes#/$defs/digest"
+                    },
+                    "policy_revision": {
+                      "$ref": "schema://CommonTypes#/$defs/revision"
+                    },
+                    "rbac_compiler_owner": {
+                      "$ref": "schema://CommonTypes#/$defs/id"
+                    },
+                    "rbac_compiler_version": {
+                      "const": "rbac-to-policy.v1"
+                    },
+                    "rbac_compiler_revision": {
+                      "$ref": "schema://CommonTypes#/$defs/revision"
+                    },
+                    "policy_dependencies": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "schema://PolicyDependency"
+                      },
+                      "minItems": 1,
+                      "maxItems": 3
+                    },
+                    "scope": {
+                      "$ref": "schema://PolicyScope"
+                    }
+                  }
                 },
                 {
                   "type": "null"
@@ -50583,7 +50686,7 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
 | `vectors/workload-registration-jws.json` | `vectors.workload-registration-jws.v1` / Contract `1.0` |
 | `vectors/workload-registration.json` | `vectors.workload-registration.v1` / Contract `1.0` |
 
-catalog/schema/vector/generator SemVer：`0.7.0` / `0.7.0` / `0.7.0` / `0.6.0`。OpenAPI 覆盖本片 Manifest 提交/读取、revision 与 Workload registration 路径及共享 components；S04 Context/Scope/RequestBinding 只生成语言中立对象，不声明生产 HTTP 服务。第 10 章其余路径仍为 UNCOVERED。
+catalog/schema/vector/generator SemVer：`0.8.0` / `0.8.0` / `0.8.0` / `0.6.0`。OpenAPI 覆盖本片 Manifest 提交/读取、revision 与 Workload registration 路径及共享 components；S04 Context/Scope/RequestBinding 只生成语言中立对象，不声明生产 HTTP 服务。第 10 章其余路径仍为 UNCOVERED。
 
 本纵切不覆盖：SERVER_SESSION 作为独立 principal 形态；S03 仅实现 CALLER_ONLY/END_USER；完整 PolicyExpr/DataScope 与 S05 后续字段投影；S03 仅接受 null 约束并使用受限字段缩窄；ContextEnvelope/AsyncRecord 已做真实 JWS 验签；生产 TrustBundle/bootstrap 与当前 workload key/registration 状态仍 UNCOVERED；TrustBundle/Fence/审批/完整第 10 章 OpenAPI 与真实 HTTP/MCP/WebSocket 服务；生产 ReplayStore/NonceStore 持久化、跨实例原子性与灾备恢复；S04 只有进程内 test adapter；真实 IdP 与生产身份材料管理；完整 L2/L3 与其余领域的真实副作用；真实 Foundation/Postgres/Collector 组件与部署安全。
 

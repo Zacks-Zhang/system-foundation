@@ -18,7 +18,7 @@ type RecordValue = Record<string, unknown>;
 type PolicyValueType = "STRING" | "NUMBER" | "BOOLEAN" | "TIME" | "STRING_SET";
 type ExpressionValueType = PolicyValueType | "UNBOUND";
 
-const CURRENT_STAGE = "S05-04";
+const CURRENT_STAGE = "S05-05";
 const STAGE_OPERATIONS = new Set<string>(
   generatedCatalog.policy_operation_registry.stage_allowlists[CURRENT_STAGE],
 );
@@ -282,6 +282,27 @@ function measureWorkUnits(request: RecordValue, jsonNodes: number, policyExprNod
     ruleCount = arrayLength(value.rules);
     effectiveActionCount = arrayLength(value.effective_actions);
     relationEdges = ruleActionEdges(value.rules as RecordValue[]);
+  } else if (operation === "policy_decision") {
+    const value = request.value as RecordValue;
+    ruleCount = arrayLength(value.rules);
+    effectiveActionCount = arrayLength(value.effective_actions);
+    relationEdges = arrayLength(value.policy_dependencies) + ruleActionEdges(value.rules as RecordValue[]);
+  } else if (operation === "policy_head_validate") {
+    const bundle = (request.bundle ?? null) as RecordValue | null;
+    if (bundle !== null) {
+      ruleCount = arrayLength(bundle.rules);
+      effectiveActionCount = arrayLength(bundle.effective_actions);
+    }
+    // bundle.policy_dependencies must equal value.policy_dependencies and is
+    // therefore never counted as a second set of relation edges.
+    relationEdges = arrayLength((request.value as RecordValue).policy_dependencies);
+    for (const member of ["previous", "checkpoint"] as const) {
+      const head = (request[member] ?? null) as RecordValue | null;
+      if (head !== null) relationEdges += arrayLength(head.policy_dependencies);
+    }
+  } else if (operation === "authorization_data_scope_validate" || operation === "delegation_constraints_validate") {
+    // Neither operation carries rules, effective actions or relation edges.
+    relationEdges = 0;
   } else if (operation === "policy_bundle_self_validate") {
     const bundle = request.value as RecordValue;
     ruleCount = arrayLength(bundle.rules);
@@ -311,7 +332,11 @@ function measureWorkUnits(request: RecordValue, jsonNodes: number, policyExprNod
 
 function policyExpressionNodesFor(request: RecordValue): number {
   const value = request.value as RecordValue;
-  if (request.operation === "policy_fragment_digest" || request.operation === "policy_bundle_self_validate") {
+  if (
+    request.operation === "policy_fragment_digest"
+    || request.operation === "policy_bundle_self_validate"
+    || request.operation === "policy_decision"
+  ) {
     return ruleConditionNodes(value.rules as RecordValue[]);
   }
   if (request.operation === "policy_bundle_compile" || request.operation === "policy_bundle_provenance_validate") {
@@ -1486,6 +1511,15 @@ function compositionDigestOf(
 // Bundle-level rule identities: a byte-identical duplicate is a structural
 // invalid_request, while one identity carrying two bodies is integrity_error
 // (fragment-level duplicates were already rejected inside each fragment).
+function rejectByteIdenticalRules(rules: readonly RecordValue[]): void {
+  const bodies = new Set<string>();
+  for (const rule of rules) {
+    const body = canonicalHex(rule);
+    if (bodies.has(body)) throw invalidRequest("PolicyBundle rules contain duplicate source-scope identities");
+    bodies.add(body);
+  }
+}
+
 function rejectBundleRuleIdentities(rules: readonly RecordValue[]): void {
   const bodies = new Map<string, string>();
   for (const rule of rules) {
@@ -1997,7 +2031,1049 @@ function executePolicyBundleProvenanceValidate(request: RecordValue): PolicyOper
   );
 }
 
-function executeValidated(request: RecordValue): PolicyOperationResult {
+// ---- S05-05: authorization data scope, delegation constraints, policy head and decision ----
+
+const POLICY_HEAD_DOMAIN = "omni.foundation.policy-head.v1";
+const POLICY_DECISION_DOMAIN = "omni.foundation.policy-decision.v1";
+const AUTHORIZATION_WIDENING_FAULT_KIND = "authorization_widening";
+const INJECTED_RUNTIME_FAULT_ERROR = "injected runtime evaluation fault";
+// S1 fail-closed: in the AND-root branch every non-expression DataScope member
+// except scope_id and scope_digest must equal the parent member.
+const DATA_SCOPE_ATTENUATION_FIELDS = [
+  "resource_type",
+  "required_features",
+  "attribute_schema_digest",
+  "policy_revision",
+] as const;
+
+type DecisionFault = "none" | "widening" | "other";
+
+interface ResolvedOperand {
+  type: PolicyValueType;
+  value: unknown;
+  label: string;
+}
+
+class DecisionEvaluationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DecisionEvaluationError";
+  }
+}
+
+function utf8Compare(left: string, right: string): number {
+  const leftBytes = encoder.encode(left);
+  const rightBytes = encoder.encode(right);
+  const length = Math.min(leftBytes.length, rightBytes.length);
+  for (let index = 0; index < length; index += 1) {
+    const leftByte = leftBytes[index] as number;
+    const rightByte = rightBytes[index] as number;
+    if (leftByte !== rightByte) return leftByte < rightByte ? -1 : 1;
+  }
+  return leftBytes.length - rightBytes.length;
+}
+
+function sortedRuleIds(rules: readonly RecordValue[]): string[] {
+  return [...new Set(rules.map((rule) => rule.rule_id as string))].sort(utf8Compare);
+}
+
+function revisionValue(value: unknown, label: string): bigint {
+  if (typeof value !== "string" || !/^(?:0|[1-9][0-9]*)$/.test(value)) {
+    throw invalidRequest(`${label} must be a canonical revision string`);
+  }
+  return BigInt(value);
+}
+
+function fieldProjectionDigestOf(projection: RecordValue): string {
+  return domainDigest(generatedCatalog.field_projection_digest_domain, {
+    fields: sortCanonical(projection.fields as string[]),
+  });
+}
+
+// Structural normalization only: catalog feature names, canonical expression
+// form and the local DataScope budget. The cross-object relations (feature
+// closure and scope_digest) stay in enforceDataScopeRelations so that every
+// invalid_request outranks every integrity_error inside one operation.
+function normalizeDataScopeStructure(
+  value: unknown,
+  types: TypeMap,
+  allowUnboundResourceAttribute = false,
+): { scope: RecordValue; derived: Set<string> } {
+  if (!isRecord(value)) throw invalidRequest("DataScope must be an object");
+  const scope = structuredClone(value);
+  const requiredFeatures = scope.required_features;
+  if (!Array.isArray(requiredFeatures) || requiredFeatures.some((item) => typeof item !== "string")) {
+    throw invalidRequest("DataScope required_features must be a string array");
+  }
+  if (new Set(requiredFeatures).size !== requiredFeatures.length) {
+    throw invalidRequest("DataScope required_features must be unique");
+  }
+  validateSupportedFeatures(requiredFeatures as string[], "required_features");
+  scope.expression = validateExpression(scope.expression, types, true, allowUnboundResourceAttribute);
+  scope.required_features = sortCanonical(requiredFeatures as string[]);
+  return { scope, derived: featureSet(scope.expression as RecordValue) };
+}
+
+function enforceDataScopeRelations(scope: RecordValue, derived: Set<string>): void {
+  const declared = new Set(scope.required_features as string[]);
+  if (derived.size !== declared.size || [...derived].some((item) => !declared.has(item))) {
+    throw integrity("DataScope required_features do not match the actual expression semantics");
+  }
+  const body = structuredClone(scope);
+  delete body.scope_digest;
+  if (scope.scope_digest !== domainDigest(DATA_SCOPE_DOMAIN, body)) {
+    throw integrity("DataScope scope_digest does not match its body");
+  }
+}
+
+// §5.1.2: a child expression may only wrap the parent inside an AND root that
+// carries exactly one canonically equal member; OR wrapping and negating the
+// parent are never an attenuation.
+function expressionAttenuates(child: unknown, parent: unknown): boolean {
+  if (!isRecord(child) || !isRecord(parent)) return false;
+  if (child.op !== "AND" || !Array.isArray(child.args)) return false;
+  const matches = (child.args as unknown[]).filter((argument) => canonicalEqual(argument, parent));
+  return matches.length === 1;
+}
+
+function dataScopeAttenuates(parent: RecordValue | null, child: RecordValue | null): boolean {
+  if (parent === null) return true;
+  if (child === null) return false;
+  if (canonicalEqual(parent, child)) return true;
+  if (!expressionAttenuates(child.expression, parent.expression)) return false;
+  return DATA_SCOPE_ATTENUATION_FIELDS.every((field) => canonicalEqual(child[field], parent[field]));
+}
+
+function constraintsAttenuate(parent: RecordValue | null, child: RecordValue | null): boolean {
+  if (parent === null) return true;
+  if (child === null) return false;
+  if (canonicalEqual(parent, child)) return true;
+  return expressionAttenuates(child, parent);
+}
+
+function projectionAttenuates(parent: RecordValue | null, child: RecordValue | null): boolean {
+  if (parent === null) return true;
+  if (child === null) return false;
+  const allowed = new Set(parent.fields as string[]);
+  return (child.fields as string[]).every((field) => allowed.has(field));
+}
+
+function referencedAttributeNames(expressions: readonly unknown[]): Set<string> {
+  const names = new Set<string>();
+  for (const expression of expressions) {
+    if (expression === null || expression === undefined) continue;
+    for (const name of resourceAttributeNames(expression)) names.add(name);
+  }
+  return names;
+}
+
+function executeDelegationConstraintsValidate(request: RecordValue): PolicyOperationResult {
+  const operation = "delegation_constraints_validate";
+  const types = validateTypeMap(request.resource_attribute_type_map);
+  const effectiveNow = request.effective_now as string;
+  const notBefore = (request.not_before ?? null) as string | null;
+  const expiresAt = (request.expires_at ?? null) as string | null;
+  // A self-contradictory window is a request shape error and outranks every relation.
+  if (notBefore !== null && expiresAt !== null && notBefore > expiresAt) {
+    throw invalidRequest("delegation window is self-contradictory");
+  }
+  const childScopeInput = request.data_scope as RecordValue | null;
+  const childScopeDigest = request.data_scope_digest as string | null;
+  const parentScopeInput = (request.parent_data_scope ?? null) as RecordValue | null;
+  const childConstraintsInput = request.resource_constraints as RecordValue | null;
+  const parentConstraintsInput = (request.parent_resource_constraints ?? null) as RecordValue | null;
+
+  // ranks 3-5: structural normalization of every participating expression.
+  const childScope = childScopeInput === null ? null : normalizeDataScopeStructure(childScopeInput, types);
+  const parentScope = parentScopeInput === null ? null : normalizeDataScopeStructure(parentScopeInput, types);
+  const childConstraints = childConstraintsInput === null
+    ? null
+    : validateExpression(childConstraintsInput, types, false);
+  const parentConstraints = parentConstraintsInput === null
+    ? null
+    : validateExpression(parentConstraintsInput, types, false);
+  const referenced = referencedAttributeNames([
+    childScope?.scope.expression,
+    parentScope?.scope.expression,
+    childConstraints,
+    parentConstraints,
+  ]);
+  const declared = new Set(Object.keys(types));
+  if ([...referenced].some((name) => !declared.has(name))) {
+    throw invalidRequest("resource_attribute_type_map is missing a referenced attribute");
+  }
+  // The wire vector pins an unpaired null pair to invalid_request.
+  if ((childScopeInput === null) !== (childScopeDigest === null)) {
+    throw invalidRequest("delegation data_scope and data_scope_digest must be paired");
+  }
+  if ([...declared].some((name) => !referenced.has(name))) {
+    throw integrity("resource_attribute_type_map contains an unreferenced attribute");
+  }
+
+  // ranks 6-7: DataScope relations.
+  if (childScope !== null) {
+    enforceDataScopeRelations(childScope.scope, childScope.derived);
+    if (childScopeDigest !== childScope.scope.scope_digest) {
+      throw integrity("delegation data_scope_digest does not match the DataScope scope_digest");
+    }
+  }
+  if (parentScope !== null) enforceDataScopeRelations(parentScope.scope, parentScope.derived);
+
+  // rank 10: material time window (both members are optional).
+  if (
+    (notBefore !== null && effectiveNow < notBefore)
+    || (expiresAt !== null && effectiveNow >= expiresAt)
+  ) {
+    throw new ContractError("snapshot_stale", "effective_now is outside the delegation material window");
+  }
+
+  // rank 11: the child must attenuate the parent on both scope dimensions.
+  if (!dataScopeAttenuates(parentScope === null ? null : parentScope.scope, childScope === null ? null : childScope.scope)) {
+    throw new ContractError("forbidden", "delegation data_scope widens the parent DataScope");
+  }
+  if (!constraintsAttenuate(parentConstraints, childConstraints)) {
+    throw new ContractError("forbidden", "delegation resource_constraints widen the parent constraints");
+  }
+
+  const subject = {
+    data_scope: childScope === null ? null : childScope.scope,
+    resource_constraints: childConstraints,
+  };
+  return accept(operation, canonicalize(subject), null);
+}
+
+function executeAuthorizationDataScopeValidate(request: RecordValue): PolicyOperationResult {
+  const operation = "authorization_data_scope_validate";
+  const value = request.value as RecordValue;
+  const effectiveAction = request.effective_action as RecordValue;
+  const descriptor = request.resource_descriptor as RecordValue;
+  const declaredFields = request.declared_fields as string[];
+  const expectedInstance = request.expected_resource_instance_digest as string | null;
+  const effectiveNow = request.effective_now as string;
+  const types = validateTypeMap(request.resource_attribute_type_map);
+  const dataScopeInput = value.data_scope as RecordValue | null;
+  const dataScopeDigest = value.data_scope_digest as string | null;
+  const projection = value.field_projection as RecordValue | null;
+  const projectionDigest = value.field_projection_digest as string | null;
+
+  // ranks 3-5: DataScope structure and type-map coverage.
+  const normalizedScope = dataScopeInput === null ? null : normalizeDataScopeStructure(dataScopeInput, types);
+  const referenced = referencedAttributeNames([normalizedScope === null ? null : normalizedScope.scope.expression]);
+  const declared = new Set(Object.keys(types));
+  if ([...referenced].some((name) => !declared.has(name))) {
+    throw invalidRequest("resource_attribute_type_map is missing a referenced attribute");
+  }
+
+  // rank 6: every cross-object relation is integrity_error in this operation.
+  const normalizedAction = normalizeEffectiveAction(effectiveAction);
+  if (effectiveActionDigest(normalizedAction) !== effectiveAction.action_descriptor_digest) {
+    throw integrity("EffectiveActionDescriptor action_descriptor_digest does not match its body");
+  }
+  if (value.action !== effectiveAction.action) {
+    throw integrity("AuthorizationScope action differs from the effective action");
+  }
+  const resource = value.resource as RecordValue;
+  if (resource.resource_type !== effectiveAction.resource_type) {
+    throw integrity("AuthorizationScope resource_type differs from the effective action");
+  }
+  if (resource.resource_type !== descriptor.resource_type) {
+    throw integrity("AuthorizationScope resource_type differs from the ResourceDescriptor");
+  }
+  const selector = resource.selector as RecordValue;
+  if (selector.kind === "COLLECTION") {
+    if (selector.resource_instance_digest !== null) {
+      throw integrity("COLLECTION selector must have a null instance digest");
+    }
+    if (expectedInstance !== null) {
+      throw integrity("COLLECTION scope cannot replace the actual instance");
+    }
+  } else {
+    if (selector.resource_instance_digest === null) {
+      throw integrity("INSTANCE selector requires a resource instance digest");
+    }
+    if (expectedInstance === null) {
+      throw integrity("INSTANCE selector requires an independently derived instance digest");
+    }
+    if (selector.resource_instance_digest !== expectedInstance) {
+      throw integrity("resource instance digest does not match the actual resource");
+    }
+    const features = descriptor.data_scope_features;
+    if (!Array.isArray(features) || !features.includes(RESOURCE_INSTANCE_FEATURE)) {
+      throw integrity("INSTANCE selector requires resource-instance-digest-v1");
+    }
+  }
+  if ((dataScopeInput === null) !== (dataScopeDigest === null)) {
+    throw integrity("AuthorizationScope data_scope and data_scope_digest must be paired");
+  }
+  if (normalizedScope !== null) {
+    enforceDataScopeRelations(normalizedScope.scope, normalizedScope.derived);
+    if (dataScopeDigest !== normalizedScope.scope.scope_digest) {
+      throw integrity("data_scope_digest does not match the DataScope scope_digest");
+    }
+    if (normalizedScope.scope.resource_type !== effectiveAction.resource_type) {
+      throw integrity("DataScope resource_type differs from the effective action resource type");
+    }
+  }
+  if ((projection === null) !== (projectionDigest === null)) {
+    throw integrity("field_projection and field_projection_digest must be paired");
+  }
+  if (projection !== null) {
+    if (projectionDigest !== fieldProjectionDigestOf(projection)) {
+      throw integrity("field_projection_digest does not match the projection");
+    }
+    if ((projection.fields as string[]).some((field) => !declaredFields.includes(field))) {
+      throw integrity("AuthorizationScope projects an undeclared field");
+    }
+  }
+  if ([...declared].some((name) => !referenced.has(name))) {
+    throw integrity("resource_attribute_type_map contains an unused attribute");
+  }
+
+  // rank 10: the authorization deadline is a half-open window.
+  if (!(effectiveNow < (value.not_after as string))) {
+    throw new ContractError("snapshot_stale", "effective_now is outside the authorization material window");
+  }
+
+  // rank 11: the scope must not be weaker than the signed action context.
+  if ((CATEGORY_RANK[value.effective_freshness_class as string] as number)
+    < (CATEGORY_RANK[effectiveAction.effective_category as string] as number)) {
+    throw new ContractError("forbidden", "AuthorizationScope lowers the effective freshness class");
+  }
+  if (effectiveAction.effective_category === "CRITICAL_APPROVAL" && value.approval_required !== true) {
+    throw new ContractError("forbidden", "CRITICAL_APPROVAL scope must require approval");
+  }
+
+  const normalized = structuredClone(value);
+  if (normalizedScope !== null) normalized.data_scope = normalizedScope.scope;
+  if (projection !== null) {
+    (normalized.field_projection as RecordValue).fields = sortCanonical(projection.fields as string[]);
+  }
+  return accept(
+    operation,
+    canonicalize(normalized),
+    domainDigest(generatedCatalog.authorization_scope_digest_domain, normalized),
+  );
+}
+
+function headDigestOf(head: RecordValue): string {
+  const body = structuredClone(head);
+  delete body.head_digest;
+  delete body.head_signatures;
+  return domainDigest(POLICY_HEAD_DOMAIN, body);
+}
+
+function cursorParts(cursor: unknown): { scopeKey: string; sequence: bigint } {
+  if (typeof cursor !== "string" || !cursor.startsWith("rev:")) {
+    throw invalidRequest("revocation_cursor is not canonical");
+  }
+  const separator = cursor.lastIndexOf(":");
+  if (separator < "rev:".length) throw invalidRequest("revocation_cursor is not canonical");
+  return {
+    scopeKey: cursor.slice("rev:".length, separator),
+    sequence: revisionValue(cursor.slice(separator + 1), "revocation_cursor sequence"),
+  };
+}
+
+function enforceHeadRelations(head: RecordValue, scope: RecordValue, label: string): void {
+  if (head.head_digest !== headDigestOf(head)) {
+    throw integrity(`${label} head_digest does not match its body`);
+  }
+  const dependencies = head.policy_dependencies as RecordValue[];
+  if (head.composition_digest !== compositionDigestOf(
+    dependencies,
+    head.rbac_compiler_owner,
+    head.rbac_compiler_revision,
+    head.rbac_compiler_version,
+    scope,
+  )) {
+    throw integrity(`${label} composition_digest does not match its preimage`);
+  }
+  dependencyLayer(dependencies, scope);
+  if (cursorParts(head.revocation_cursor).scopeKey !== scope.scope_key) {
+    throw integrity(`${label} revocation_cursor scope differs from the head scope`);
+  }
+}
+
+function executePolicyHeadValidate(request: RecordValue): PolicyOperationResult {
+  const operation = "policy_head_validate";
+  const value = request.value as RecordValue;
+  const bundle = (request.bundle ?? null) as RecordValue | null;
+  const checkpoint = (request.checkpoint ?? null) as RecordValue | null;
+  const previous = (request.previous ?? null) as RecordValue | null;
+
+  // rank 3: every participating scope must be self-consistent before any relation work.
+  const scope = validatePolicyScope(value.scope);
+  for (const dependency of value.policy_dependencies as RecordValue[]) validatePolicyScope(dependency.scope);
+  const previousScope = previous === null ? null : validatePolicyScope(previous.scope);
+  if (previous !== null) {
+    for (const dependency of previous.policy_dependencies as RecordValue[]) validatePolicyScope(dependency.scope);
+  }
+  if (bundle !== null) validatePolicyScope(bundle.scope);
+  if (checkpoint !== null && checkpoint.scope !== undefined) validatePolicyScope(checkpoint.scope);
+
+  // rank 6: self digests, dependency layers, cursor scope, bundle and checkpoint bindings.
+  enforceHeadRelations(value, scope, "PolicyHead");
+  if (previous !== null && previousScope !== null) enforceHeadRelations(previous, previousScope, "previous PolicyHead");
+  if (bundle !== null) {
+    for (const field of [
+      "scope",
+      "policy_revision",
+      "content_digest",
+      "composition_digest",
+      "rbac_compiler_owner",
+      "rbac_compiler_version",
+      "rbac_compiler_revision",
+      "policy_dependencies",
+    ]) {
+      if (!canonicalEqual(bundle[field], value[field])) {
+        throw integrity(`bundle ${field} differs from the head`);
+      }
+    }
+  }
+  if (checkpoint !== null) {
+    for (const field of [
+      "composition_digest",
+      "rbac_compiler_owner",
+      "rbac_compiler_version",
+      "rbac_compiler_revision",
+      "policy_dependencies",
+      "content_digest",
+      "policy_revision",
+      "scope",
+    ]) {
+      if (!Object.hasOwn(checkpoint, field)) continue;
+      if (!canonicalEqual(checkpoint[field], value[field])) {
+        throw integrity(`checkpoint ${field} differs from the head`);
+      }
+    }
+  }
+
+  // rank 9: head transition and monotonic bindings.
+  if (previous !== null && previousScope !== null) {
+    const valueRevision = revisionValue(value.head_revision, "head_revision");
+    const previousRevision = revisionValue(previous.head_revision, "previous head_revision");
+    if (valueRevision === previousRevision) {
+      // Same revision is an idempotent replay only for a complete canonical match.
+      if (!canonicalEqual(value, previous)) {
+        throw new ContractError("revision_conflict", "same head_revision carries a different head");
+      }
+    } else if (valueRevision !== previousRevision + 1n) {
+      throw new ContractError("revision_conflict", "head_revision must advance by exactly one");
+    }
+    if (!sameScope(scope, previousScope)) {
+      throw new ContractError("revision_conflict", "head scope differs from the previous head");
+    }
+    const valuePolicy = revisionValue(value.policy_revision, "policy_revision");
+    const previousPolicy = revisionValue(previous.policy_revision, "previous policy_revision");
+    if (valuePolicy < previousPolicy) {
+      throw new ContractError("revision_conflict", "policy_revision must not decrease");
+    }
+    if (valuePolicy === previousPolicy) {
+      if (value.content_digest !== previous.content_digest) {
+        throw new ContractError("revision_conflict", "same policy_revision carries a different content_digest");
+      }
+      for (const field of [
+        "composition_digest",
+        "rbac_compiler_owner",
+        "rbac_compiler_version",
+        "rbac_compiler_revision",
+        "policy_dependencies",
+      ]) {
+        if (!canonicalEqual(value[field], previous[field])) {
+          throw new ContractError("revision_conflict", `same policy_revision carries a different ${field}`);
+        }
+      }
+    }
+    if (revisionValue(value.rbac_compiler_revision, "rbac_compiler_revision")
+      < revisionValue(previous.rbac_compiler_revision, "previous rbac_compiler_revision")) {
+      throw new ContractError("revision_conflict", "rbac_compiler_revision must not decrease");
+    }
+    if (cursorParts(value.revocation_cursor).sequence < cursorParts(previous.revocation_cursor).sequence) {
+      throw new ContractError("revision_conflict", "revocation_cursor must not decrease");
+    }
+    if ((value.updated_at as string) < (previous.updated_at as string)) {
+      throw new ContractError("revision_conflict", "updated_at must not decrease");
+    }
+  }
+
+  return accept(operation, canonicalize(value), headDigestOf(value));
+}
+
+function normalizeDecisionRule(rule: RecordValue, types: TypeMap): { rule: RecordValue; derived: Set<string> | null } {
+  const {
+    actions,
+    resource_types,
+    conditions,
+    data_scope,
+    field_projection,
+    module_ids,
+    required_features,
+    ...rest
+  } = rule;
+  const normalized: RecordValue = {
+    ...structuredClone(rest),
+    actions: sortCanonical(actions as string[]),
+    resource_types: sortCanonical(resource_types as string[]),
+    conditions: conditions === null ? null : validateExpression(conditions, types, false),
+    data_scope: null,
+    field_projection: normalizeFieldProjection(field_projection),
+    module_ids: module_ids === undefined ? [] : sortCanonical(module_ids as string[]),
+    required_features: sortCanonical(required_features as string[]),
+  };
+  let derived: Set<string> | null = null;
+  if (data_scope !== null) {
+    const structure = normalizeDataScopeStructure(data_scope, types);
+    normalized.data_scope = structure.scope;
+    derived = structure.derived;
+  }
+  validatePolicyScope(normalized.source_scope);
+  return { rule: normalized, derived };
+}
+
+// B1-B: the declared rule features must cover every derived feature.
+function enforceDecisionRuleFeatures(rule: RecordValue): void {
+  const declared = new Set(rule.required_features as string[]);
+  const derived = ruleDerivedFeatures(rule);
+  if ([...derived].some((feature) => !declared.has(feature))) {
+    throw integrity("rule required_features do not cover the derived rule features");
+  }
+}
+
+function normalizeDecisionBaseline(baseline: RecordValue): {
+  dataScope: RecordValue | null;
+  projection: RecordValue | null;
+  derived: Set<string> | null;
+} {
+  const dataScopeInput = baseline.data_scope as RecordValue | null;
+  // The baseline is an external scope: its attributes are not bound to the
+  // request type map, so the structural pass runs with unbound attributes.
+  const structure = dataScopeInput === null ? null : normalizeDataScopeStructure(dataScopeInput, {}, true);
+  const projectionInput = baseline.field_projection as RecordValue | null;
+  return {
+    dataScope: structure === null ? null : structure.scope,
+    projection: projectionInput === null ? null : { fields: sortCanonical(projectionInput.fields as string[]) },
+    derived: structure === null ? null : structure.derived,
+  };
+}
+
+function enforceBaselineRelations(baseline: RecordValue, normalized: {
+  dataScope: RecordValue | null;
+  projection: RecordValue | null;
+  derived: Set<string> | null;
+}): void {
+  const dataScopeDigest = baseline.data_scope_digest as string | null;
+  const projectionDigest = baseline.field_projection_digest as string | null;
+  if ((normalized.dataScope === null) !== (dataScopeDigest === null)) {
+    throw integrity("authorization_baseline data_scope and data_scope_digest must be paired");
+  }
+  if (normalized.dataScope !== null && normalized.derived !== null) {
+    enforceDataScopeRelations(normalized.dataScope, normalized.derived);
+    if (dataScopeDigest !== normalized.dataScope.scope_digest) {
+      throw integrity("authorization_baseline data_scope_digest does not match the DataScope scope_digest");
+    }
+  }
+  if ((normalized.projection === null) !== (projectionDigest === null)) {
+    throw integrity("authorization_baseline field_projection and field_projection_digest must be paired");
+  }
+  if (normalized.projection !== null && projectionDigest !== fieldProjectionDigestOf(normalized.projection)) {
+    throw integrity("authorization_baseline field_projection_digest does not match the projection");
+  }
+}
+
+function decisionAttribute(
+  operand: RecordValue,
+  environment: RecordValue,
+  types: TypeMap,
+): { present: boolean; value: unknown; declared: PolicyValueType; label: string } {
+  const source = operand.source as string;
+  const name = operand.name as string;
+  const label = `${source}.${name}`;
+  if (source === "RESOURCE_ATTRIBUTE") {
+    const declared = types[name];
+    if (declared === undefined) throw invalidRequest(`RESOURCE_ATTRIBUTE is not declared: ${name}`);
+    const attributes = (environment.resource_attribute ?? {}) as RecordValue;
+    return { present: Object.hasOwn(attributes, name), value: attributes[name], declared, label };
+  }
+  const declared = ATTRIBUTE_TYPES[source]?.[name];
+  if (declared === undefined) throw invalidRequest(`attribute source/name is not whitelisted: ${label}`);
+  const actor = environment.actor as RecordValue;
+  const caller = environment.caller as RecordValue;
+  const requestEnvironment = environment.request as RecordValue;
+  const tenant = (environment.tenant ?? null) as RecordValue | null;
+  if (source === "ACTOR" && name === "user_id") return { present: true, value: actor.user_id, declared, label };
+  if (source === "ACTOR" && name === "org_unit_ids") {
+    return { present: Array.isArray(actor.org_unit_ids), value: actor.org_unit_ids, declared, label };
+  }
+  if (source === "TENANT" && name === "tenant_id") {
+    return { present: tenant !== null, value: tenant === null ? null : tenant.tenant_id, declared, label };
+  }
+  if (source === "CALLER" && name === "caller_id") return { present: true, value: caller.caller_id, declared, label };
+  if (source === "REQUEST" && (name === "action" || name === "resource_type")) {
+    return { present: true, value: requestEnvironment[name], declared, label };
+  }
+  // ACTOR.actor_kind, ACTOR.membership_id, DELEGATION.*, CALLER.client_id,
+  // REQUEST.operation_digest, REQUEST.request_id and RESOURCE_INSTANCE.digest
+  // are not part of the decision environment and stay missing.
+  return { present: false, value: null, declared, label };
+}
+
+function runtimeValueMatches(declared: PolicyValueType, value: unknown): boolean {
+  if (declared === "STRING" || declared === "TIME") return typeof value === "string";
+  if (declared === "NUMBER") return typeof value === "number" && Number.isFinite(value);
+  if (declared === "BOOLEAN") return typeof value === "boolean";
+  if (declared === "STRING_SET") {
+    return Array.isArray(value)
+      && value.every((item) => typeof item === "string")
+      && new Set(value).size === value.length;
+  }
+  return false;
+}
+
+function evaluateOperand(operand: RecordValue, environment: RecordValue, types: TypeMap): ResolvedOperand {
+  if (typeof operand.op === "string") {
+    return { type: "BOOLEAN", value: evaluateExpression(operand, environment, types), label: "expression" };
+  }
+  if (operand.kind === "ATTR") {
+    const resolved = decisionAttribute(operand, environment, types);
+    if (!resolved.present) throw new DecisionEvaluationError(`attribute value is missing: ${resolved.label}`);
+    if (resolved.value === null) return { type: resolved.declared, value: null, label: resolved.label };
+    if (!runtimeValueMatches(resolved.declared, resolved.value)) {
+      throw new DecisionEvaluationError(`attribute value type mismatch: ${resolved.label}`);
+    }
+    return { type: resolved.declared, value: resolved.value, label: resolved.label };
+  }
+  return { type: operand.type as PolicyValueType, value: operand.value, label: "literal" };
+}
+
+function evaluateBooleanOperand(operand: RecordValue, environment: RecordValue, types: TypeMap): boolean {
+  if (typeof operand.op === "string") return evaluateExpression(operand, environment, types);
+  const resolved = evaluateOperand(operand, environment, types);
+  if (resolved.value === null) throw new DecisionEvaluationError(`null operand: ${resolved.label}`);
+  if (typeof resolved.value !== "boolean") {
+    throw new DecisionEvaluationError(`attribute value type mismatch: ${resolved.label}`);
+  }
+  return resolved.value;
+}
+
+function requireOperands(left: ResolvedOperand, right: ResolvedOperand): void {
+  if (left.value === null) throw new DecisionEvaluationError(`null operand: ${left.label}`);
+  if (right.value === null) throw new DecisionEvaluationError(`null operand: ${right.label}`);
+}
+
+function compareOperands(type: PolicyValueType, left: unknown, right: unknown): number {
+  if (type === "NUMBER") {
+    const leftNumber = left as number;
+    const rightNumber = right as number;
+    return leftNumber < rightNumber ? -1 : leftNumber > rightNumber ? 1 : 0;
+  }
+  if (type === "TIME" || type === "STRING") {
+    const leftText = left as string;
+    const rightText = right as string;
+    return leftText < rightText ? -1 : leftText > rightText ? 1 : 0;
+  }
+  throw new DecisionEvaluationError("operand comparison is not supported");
+}
+
+function operandsEqual(type: PolicyValueType, left: unknown, right: unknown): boolean {
+  if (type === "STRING_SET") return canonicalEqual(sortCanonical(left as string[]), sortCanonical(right as string[]));
+  return left === right;
+}
+
+function evaluateExpression(expression: RecordValue, environment: RecordValue, types: TypeMap): boolean {
+  const op = expression.op as string;
+  const args = expression.args as RecordValue[];
+  if (op === "AND" || op === "OR") {
+    // Every operand is evaluated: a short circuit must never hide an evaluation error.
+    const values = args.map((argument) => evaluateBooleanOperand(argument, environment, types));
+    return op === "AND" ? values.every((value) => value) : values.some((value) => value);
+  }
+  if (op === "NOT") return !evaluateBooleanOperand(args[0] as RecordValue, environment, types);
+  if (op === "EXISTS") {
+    const resolved = evaluateOperand(args[0] as RecordValue, environment, types);
+    return resolved.value !== null;
+  }
+  const left = evaluateOperand(args[0] as RecordValue, environment, types);
+  const right = evaluateOperand(args[1] as RecordValue, environment, types);
+  requireOperands(left, right);
+  if (op === "EQ") return operandsEqual(left.type, left.value, right.value);
+  if (op === "NE") return !operandsEqual(left.type, left.value, right.value);
+  if (op === "IN" || op === "NOT_IN") {
+    const member = (right.value as string[]).includes(left.value as string);
+    return op === "IN" ? member : !member;
+  }
+  if (op === "LT" || op === "LE" || op === "GT" || op === "GE") {
+    const order = compareOperands(left.type, left.value, right.value);
+    if (op === "LT") return order < 0;
+    if (op === "LE") return order <= 0;
+    if (op === "GT") return order > 0;
+    return order >= 0;
+  }
+  if (op === "TIME_BEFORE") return compareOperands("TIME", left.value, right.value) < 0;
+  if (op === "TIME_AFTER") return compareOperands("TIME", left.value, right.value) > 0;
+  if (op === "STARTS_WITH") return (left.value as string).startsWith(right.value as string);
+  if (op === "ENDS_WITH") return (left.value as string).endsWith(right.value as string);
+  if (op === "CONTAINS") {
+    if (left.type === "STRING_SET") return (left.value as string[]).includes(right.value as string);
+    return (left.value as string).includes(right.value as string);
+  }
+  throw invalidRequest(`Policy operator is not whitelisted: ${op}`);
+}
+
+function conditionInstructions(expression: RecordValue): number {
+  const args = expression.args as RecordValue[];
+  let total = 2 + args.length;
+  for (const operand of args) {
+    if (typeof operand.op === "string") total += conditionInstructions(operand);
+    else if (operand.kind === "ATTR") total += 1;
+    else if (operand.type === "STRING_SET") total += 1 + (operand.value as string[]).length;
+    else total += 1;
+  }
+  return total;
+}
+
+function principalSelectorMatches(
+  selector: RecordValue | null,
+  environment: RecordValue,
+  effectiveNow: string,
+): boolean {
+  if (selector === null) return true;
+  const kind = selector.kind as string;
+  const target = selector.value as string;
+  if (kind === "USER_ID") return (environment.actor as RecordValue).user_id === target;
+  // The decision environment carries neither a membership id nor a principal digest.
+  if (kind === "MEMBERSHIP_ID" || kind === "PRINCIPAL_DIGEST") return false;
+  if (kind === "ORG_UNIT_ID") {
+    const actor = environment.actor as RecordValue;
+    if (actor.membership_active !== true) return false;
+    if (!Array.isArray(actor.org_unit_ids) || !(actor.org_unit_ids as string[]).includes(target)) return false;
+    const orgUnit = (environment.org_unit ?? null) as RecordValue | null;
+    if (orgUnit === null) return false;
+    if (orgUnit.org_unit_id !== target) return false;
+    if (orgUnit.state !== "ACTIVE") return false;
+    const tenant = (environment.tenant ?? null) as RecordValue | null;
+    if (tenant === null || orgUnit.tenant_id !== tenant.tenant_id) return false;
+    return withinTimeWindow(orgUnit.not_before, orgUnit.expires_at, effectiveNow);
+  }
+  return false;
+}
+
+function decisionRuleApplies(rule: RecordValue, environment: RecordValue, effectiveNow: string): boolean {
+  const requestEnvironment = environment.request as RecordValue;
+  if (!(rule.actions as string[]).includes(requestEnvironment.action as string)) return false;
+  if (!(rule.resource_types as string[]).includes(requestEnvironment.resource_type as string)) return false;
+  // A non-empty module_ids list can never be satisfied by this request shape.
+  if ((rule.module_ids as string[]).length > 0) return false;
+  if (!withinTimeWindow(rule.not_before, rule.expires_at, effectiveNow)) return false;
+  return principalSelectorMatches(rule.principal_selector as RecordValue | null, environment, effectiveNow);
+}
+
+function intersectAllowProjections(rules: readonly RecordValue[]): RecordValue | null {
+  const restricted = rules
+    .map((rule) => rule.field_projection as RecordValue | null)
+    .filter((projection): projection is RecordValue => projection !== null);
+  if (restricted.length === 0) return null;
+  let fields = restricted[0]?.fields as string[];
+  for (const projection of restricted.slice(1)) {
+    const allowed = new Set(projection.fields as string[]);
+    fields = fields.filter((field) => allowed.has(field));
+  }
+  return { fields: sortCanonical([...new Set(fields)]) };
+}
+
+function decisionDataScopes(rules: readonly RecordValue[]): RecordValue[] {
+  const seen = new Set<string>();
+  const scopes: RecordValue[] = [];
+  for (const rule of rules) {
+    const dataScope = rule.data_scope as RecordValue | null;
+    if (dataScope === null) continue;
+    const key = canonicalHex(dataScope);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    scopes.push(dataScope);
+  }
+  return sortCanonical(scopes);
+}
+
+function baselineWidened(
+  baseline: RecordValue,
+  normalized: { dataScope: RecordValue | null; projection: RecordValue | null },
+  rule: RecordValue,
+  bundle: RecordValue,
+  environment: RecordValue,
+): boolean {
+  const requestEnvironment = environment.request as RecordValue;
+  if (requestEnvironment.action !== baseline.action) return true;
+  if (requestEnvironment.resource_type !== (baseline.resource as RecordValue).resource_type) return true;
+  if (!dataScopeAttenuates(normalized.dataScope, rule.data_scope as RecordValue | null)) return true;
+  if (!projectionAttenuates(normalized.projection, rule.field_projection as RecordValue | null)) return true;
+  const ruleExpiry = rule.expires_at as string | null;
+  const deadline = ruleExpiry === null || (bundle.valid_until as string) < ruleExpiry
+    ? (bundle.valid_until as string)
+    : ruleExpiry;
+  return deadline > (baseline.not_after as string);
+}
+
+function readInjectedFault(reader: (() => unknown) | null): DecisionFault {
+  if (reader === null) return "none";
+  let fault: unknown;
+  try {
+    fault = reader();
+  } catch {
+    return "other";
+  }
+  if (fault === null || fault === undefined) return "none";
+  if (typeof fault === "string") return fault.length === 0 ? "none" : "other";
+  if (isRecord(fault) && fault.kind === AUTHORIZATION_WIDENING_FAULT_KIND) return "widening";
+  return "other";
+}
+
+function acceptDecision(
+  operation: string,
+  canonical: Uint8Array,
+  decision: string,
+  matchedRuleIds: readonly string[],
+  digest: string,
+): PolicyOperationResult {
+  const result: RecordValue = {
+    accepted: true,
+    canonical_hex: bytesToHex(canonical),
+    decision,
+    digest,
+    error_code: null,
+    matched_rule_ids: [...matchedRuleIds],
+    operation,
+    proof_kind: null,
+    provenance_proof: null,
+    suppressed_effects: [],
+    value: decision,
+  };
+  if (!resultValidator(result)) {
+    const first = resultValidator.errors?.[0];
+    throw invalidRequest(
+      `generated accepted PolicyOperationResult schema rejected the result at ${first?.instancePath || "<root>"}`,
+    );
+  }
+  return result as PolicyOperationResult;
+}
+
+function executePolicyDecision(request: RecordValue, faultReader: (() => unknown) | null): PolicyOperationResult {
+  const operation = "policy_decision";
+  const environment = request.environment as RecordValue;
+  const effectiveNow = request.effective_now as string;
+  const types = validateTypeMap(request.resource_attribute_type_map);
+  const bundle = request.value as RecordValue;
+  const baselineInput = (request.authorization_baseline ?? null) as RecordValue | null;
+
+  // ranks 3-5: every structural normalization runs before any relation work.
+  validateSupportedFeatures(bundle.required_features as string[], "required_features");
+  const inputRules = bundle.rules as RecordValue[];
+  for (const rule of inputRules) validateSupportedFeatures(rule.required_features as string[], "rule required_features");
+  const scope = validatePolicyScope(bundle.scope);
+  const inputDependencies = bundle.policy_dependencies as RecordValue[];
+  for (const dependency of inputDependencies) validatePolicyScope(dependency.scope);
+  const normalizedRules = inputRules.map((rule) => normalizeDecisionRule(rule, types));
+  const rules = normalizedRules.map((entry) => entry.rule);
+  rejectByteIdenticalRules(rules);
+  const inputDescriptors = bundle.effective_actions as RecordValue[];
+  const descriptors = inputDescriptors.map((descriptor) => normalizeEffectiveAction(descriptor));
+  const baseline = baselineInput === null ? null : normalizeDecisionBaseline(baselineInput);
+
+  // rank 6: scope layer and rule provenance.
+  const dependencies = dependencyLayer(inputDependencies, scope);
+  const orderedRules = sortCanonical(rules);
+  enforceDependencyScopes(orderedRules, dependencies);
+
+  // rank 7: digest preimages.
+  if (bundle.composition_digest !== compositionDigestOf(
+    dependencies,
+    bundle.rbac_compiler_owner,
+    bundle.rbac_compiler_revision,
+    bundle.rbac_compiler_version,
+    scope,
+  )) {
+    throw integrity("composition_digest does not match its preimage");
+  }
+  for (const entry of normalizedRules) {
+    if (entry.rule.data_scope !== null) {
+      enforceDataScopeRelations(entry.rule.data_scope as RecordValue, entry.derived as Set<string>);
+    }
+  }
+  const orderedDescriptors = sortCanonical(descriptors.map((descriptor) => normalizeDescriptorVerified(descriptor)));
+  if (bundle.manifest_set_digest !== manifestSetDigest(orderedRules, orderedDescriptors)) {
+    throw integrity("manifest_set_digest does not match the referenced action set");
+  }
+  const requiredFeatures = bundleRequiredFeatures(orderedRules, orderedDescriptors);
+  const normalizedBundle: RecordValue = {
+    ...structuredClone(bundle),
+    scope,
+    policy_dependencies: dependencies,
+    rules: orderedRules,
+    effective_actions: orderedDescriptors,
+    required_features: requiredFeatures,
+  };
+  const body = structuredClone(normalizedBundle);
+  delete body.content_digest;
+  delete body.content_signatures;
+  if (bundle.content_digest !== domainDigest(POLICY_BUNDLE_DOMAIN, body)) {
+    throw integrity("content_digest does not match the bundle body");
+  }
+  if (baseline !== null) enforceBaselineRelations(baselineInput as RecordValue, baseline);
+
+  // rank 8: object relations.
+  rejectBundleRuleIdentities(rules);
+  if (new Set(inputDescriptors.map((descriptor) => descriptor.action)).size !== inputDescriptors.length) {
+    throw integrity("PolicyBundle effective_actions contain duplicate actions");
+  }
+  for (const rule of orderedRules) enforceDecisionRuleFeatures(rule);
+  if (!canonicalEqual(sortCanonical(bundle.required_features as string[]), requiredFeatures)) {
+    throw integrity("bundle required_features do not match rule and action semantics");
+  }
+  if (!((bundle.not_before as string) < (bundle.valid_until as string))) {
+    throw integrity("PolicyBundle time window is empty");
+  }
+  for (const rule of orderedRules) {
+    if (rule.not_before !== null && (rule.not_before as string) < (bundle.not_before as string)) {
+      throw integrity("rule not_before is earlier than the bundle window");
+    }
+    if (rule.expires_at !== null && (rule.expires_at as string) > (bundle.valid_until as string)) {
+      throw integrity("rule expires_at is later than the bundle window");
+    }
+  }
+  const requestEnvironment = environment.request as RecordValue;
+  const target = orderedDescriptors.find((descriptor) => descriptor.action === requestEnvironment.action);
+  if (target === undefined) {
+    throw integrity("request action has no EffectiveActionDescriptor");
+  }
+  const effectiveCategory = target.effective_category as string;
+  const approvalRequired = effectiveCategory === "CRITICAL_APPROVAL";
+
+  // rank 9: DataScope provenance binds every rule to the bundle revision.
+  for (const rule of orderedRules) {
+    const dataScope = rule.data_scope as RecordValue | null;
+    if (dataScope !== null && dataScope.policy_revision !== bundle.policy_revision) {
+      throw new ContractError(
+        "revision_conflict",
+        "rule DataScope policy_revision differs from the bundle policy_revision",
+      );
+    }
+  }
+
+  // rank 10: material time window.
+  if (!((bundle.not_before as string) <= effectiveNow && effectiveNow < (bundle.valid_until as string))) {
+    throw new ContractError("snapshot_stale", "effective_now is outside the bundle material window");
+  }
+
+  // Rule matching. Conditions of applicable rules are evaluated in canonical
+  // order; the first error is kept but evaluation continues so that rank 11
+  // can still observe the matched ALLOW rules.
+  const matched: RecordValue[] = [];
+  let evaluationError: string | null = null;
+  let instructions = 0;
+  const maxInstructions = request.max_instructions as number;
+  const maxDurationMs = request.max_duration_ms as number;
+  const applicableRules = orderedRules.filter((rule) => decisionRuleApplies(rule, environment, effectiveNow));
+  const evaluationStartedAt = performance.now();
+  for (const rule of applicableRules) {
+    if (rule.conditions === null) {
+      matched.push(rule);
+    } else {
+      instructions += conditionInstructions(rule.conditions as RecordValue);
+      if (instructions > maxInstructions) {
+        evaluationError = "evaluation instruction budget exceeded";
+        break;
+      }
+      try {
+        if (evaluateExpression(rule.conditions as RecordValue, environment, types)) matched.push(rule);
+      } catch (error) {
+        if (!(error instanceof DecisionEvaluationError)) throw error;
+        if (evaluationError === null) evaluationError = error.message;
+      }
+    }
+    // Never truncate a rule expression. Once it completes, a duration overrun
+    // stops before the next rule while rank 11 keeps this match.
+    if (performance.now() - evaluationStartedAt > maxDurationMs) {
+      evaluationError = "evaluation duration budget exceeded";
+      break;
+    }
+  }
+  if (
+    evaluationError !== "evaluation instruction budget exceeded"
+    && performance.now() - evaluationStartedAt > maxDurationMs
+  ) {
+    // The final rule may complete before the overrun becomes observable.
+    evaluationError = "evaluation duration budget exceeded";
+  }
+
+  // rank 11: every matched ALLOW rule must stay inside the baseline.
+  const allowRules = matched.filter((rule) => rule.effect === "ALLOW");
+  if (baselineInput !== null && baseline !== null) {
+    for (const rule of allowRules) {
+      if (baselineWidened(baselineInput, baseline, rule, bundle, environment)) {
+        throw new ContractError("forbidden", "the effective authorization widens the authorization_baseline");
+      }
+    }
+  }
+
+  // Fault injection point after rank 11 and before rank 12 (conformance only).
+  const fault = readInjectedFault(faultReader);
+  if (fault === "widening") {
+    throw new ContractError("forbidden", "injected authorization widening");
+  }
+
+  const buildResult = (
+    decision: string,
+    error: string | null,
+    matchedRuleIds: readonly string[],
+    dataScopes: readonly RecordValue[],
+    projection: RecordValue | null,
+  ): PolicyOperationResult => {
+    const subject = {
+      approval_required: approvalRequired,
+      composition_digest: bundle.composition_digest,
+      content_digest: bundle.content_digest,
+      data_scopes: [...dataScopes],
+      decision,
+      effective_category: effectiveCategory,
+      error,
+      field_projection: projection,
+      matched_rule_ids: [...matchedRuleIds],
+      policy_revision: bundle.policy_revision,
+    };
+    return acceptDecision(
+      operation,
+      canonicalize(subject),
+      decision,
+      matchedRuleIds,
+      domainDigest(POLICY_DECISION_DOMAIN, subject),
+    );
+  };
+
+  // rank 12: an evaluation error, an injected fault or a clean decision.
+  if (fault === "other") {
+    return buildResult("DENY", INJECTED_RUNTIME_FAULT_ERROR, [], [], null);
+  }
+  if (evaluationError !== null) {
+    return buildResult("DENY", evaluationError, [], [], null);
+  }
+
+  const effects = new Set(matched.map((rule) => rule.effect as string));
+  let decision = "DENY";
+  if (effects.has("DENY")) decision = "DENY";
+  else if (effects.has("APPROVAL_REQUIRED")) decision = "APPROVAL_REQUIRED";
+  else if (effects.has("ALLOW")) decision = approvalRequired ? "APPROVAL_REQUIRED" : "ALLOW";
+  return buildResult(
+    decision,
+    null,
+    sortedRuleIds(matched),
+    decisionDataScopes(allowRules),
+    intersectAllowProjections(allowRules),
+  );
+}
+
+function executeValidated(
+  request: RecordValue,
+  faultReader: (() => unknown) | null = null,
+): PolicyOperationResult {
   const operation = request.operation as string;
   const attributes: Readonly<Record<string, PolicyValueType>> = {};
   if (operation === "policy_scope_validate") {
@@ -2034,6 +3110,10 @@ function executeValidated(request: RecordValue): PolicyOperationResult {
   if (operation === "policy_bundle_self_validate") return executePolicyBundleSelfValidate(request);
   if (operation === "policy_bundle_compile") return executePolicyBundleCompile(request);
   if (operation === "policy_bundle_provenance_validate") return executePolicyBundleProvenanceValidate(request);
+  if (operation === "authorization_data_scope_validate") return executeAuthorizationDataScopeValidate(request);
+  if (operation === "delegation_constraints_validate") return executeDelegationConstraintsValidate(request);
+  if (operation === "policy_head_validate") return executePolicyHeadValidate(request);
+  if (operation === "policy_decision") return executePolicyDecision(request, faultReader);
   throw invalidRequest(`operation is not callable in ${CURRENT_STAGE}: ${operation}`);
 }
 
@@ -2047,9 +3127,19 @@ function executeValidated(request: RecordValue): PolicyOperationResult {
  * factory is not re-exported from `index.ts`:
  * only modules reserved for tests that are excluded from the npm package
  * build their own instance, and it installs or shares no state.
+ *
+ * `afterAuthorization` is the second, policy_decision-only injection point:
+ * it runs after the authorization-widening rank and before the runtime
+ * evaluation rank, and its return value is the injected fault. A structured
+ * `{kind: "authorization_widening"}` fault rejects with `forbidden`; any other
+ * non-empty fault produces the accepted rank-12 DENY with the fixed
+ * `injected runtime evaluation fault` error. When it is omitted, a
+ * policy_decision request defers `beforeExecution` to the same point instead,
+ * so the string fault entry keeps working without masking ranks 1-11.
  */
 export function createPolicyOperationDispatcher(
   beforeExecution: () => void = () => undefined,
+  afterAuthorization: (() => unknown) | null = null,
 ): (rawBytes: Uint8Array) => PolicyOperationResult {
   return (rawBytes: Uint8Array): PolicyOperationResult => {
     if (!(rawBytes instanceof Uint8Array)) {
@@ -2074,8 +3164,16 @@ export function createPolicyOperationDispatcher(
       }
       enforceAggregateStructure(rawBytes, parsed);
       enforceAggregateDeadline(startedAt);
-      beforeExecution();
-      const result = executeValidated(parsed);
+      let faultReader: (() => unknown) | null = null;
+      if (parsed.operation === "policy_decision") {
+        faultReader = afterAuthorization ?? (() => {
+          beforeExecution();
+          return null;
+        });
+      } else {
+        beforeExecution();
+      }
+      const result = executeValidated(parsed, faultReader);
       enforceAggregateDeadline(startedAt);
       return result;
     } catch (error) {

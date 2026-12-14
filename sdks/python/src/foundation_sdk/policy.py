@@ -10,7 +10,9 @@ from functools import lru_cache
 from typing import Any, Callable, Iterable, Mapping
 
 from ._generated._constants import (
+    AUTHORIZATION_SCOPE_DIGEST_DOMAIN,
     EFFECTIVE_ACTION_DIGEST_DOMAIN,
+    FIELD_PROJECTION_DIGEST_DOMAIN,
     MANIFEST_SET_DIGEST_DOMAIN,
 )
 from .contract import (
@@ -24,7 +26,7 @@ from .contract import (
     parse_json,
 )
 
-CURRENT_STAGE = "S05-04"
+CURRENT_STAGE = "S05-05"
 REJECTED_EFFECTS = [
     "business_write",
     "grant_consumption",
@@ -41,12 +43,11 @@ JSON_WHITESPACE = " \t\n\r"
 # installed to make the local deadline deterministic. Module-private, never
 # exported, and the None path is byte-for-byte the production call.
 _TEST_CLOCK: Callable[[], float] | None = None
-# Runtime fault injection point for deterministic exercises of the internal
-# fallback. Production keeps None; a non-empty message is raised once the raw
-# request passed schema and aggregate budget checks, before any semantic
-# evaluation, and the existing exception fallback maps it to "internal".
-# Module-private and never exported.
-_TEST_RUNTIME_FAULT: str | None = None
+# Runtime fault injection point for deterministic oracle exercises. Production
+# keeps None. Non-decision operations raise after schema and aggregate budget
+# checks, before semantics. policy_decision consumes the fault only after its
+# authorization-widening rank. Module-private and never exported.
+_TEST_RUNTIME_FAULT: str | dict[str, Any] | None = None
 LOCAL_BUDGETS = {
     "PolicyExpr": {"instructions": 4096, "deadline_ms": 10},
     "DataScope": {"instructions": 2048, "deadline_ms": 10},
@@ -116,6 +117,8 @@ POLICY_RBAC_INPUTS_DIGEST_DOMAIN = "omni.foundation.policy-rbac-inputs.v1"
 POLICY_FRAGMENT_DIGEST_DOMAIN = "omni.foundation.policy-fragment.v1"
 POLICY_BUNDLE_DIGEST_DOMAIN = "omni.foundation.policy-bundle.v1"
 POLICY_PROVENANCE_PROOF_SCHEMA = "omni.foundation.policy-provenance-proof.v1"
+POLICY_HEAD_DIGEST_DOMAIN = "omni.foundation.policy-head.v1"
+POLICY_DECISION_DIGEST_DOMAIN = "omni.foundation.policy-decision.v1"
 RBAC_INPUT_DIGEST_DOMAIN = "omni.foundation.rbac-input.v1"
 RBAC_RULE_ID_DIGEST_DOMAIN = "omni.foundation.rbac-rule-id.v1"
 CATEGORY_RANK = {
@@ -153,6 +156,10 @@ DIRECT_SOURCE_FIELDS = (
     "source_role_definition_revision",
     "source_permission_id",
 )
+
+
+class _DecisionEvaluationError(Exception):
+    """A rank-12 condition evaluation failure with a closed error string."""
 
 
 def _invalid(message: str, code: str = "invalid_request") -> ContractError:
@@ -2094,6 +2101,1175 @@ def _policy_bundle_provenance_validate(
     )
 
 
+def _normalize_data_scope_structure(
+    value: Any,
+    type_map: Mapping[str, str] | None,
+    *,
+    clock: Callable[[], float],
+) -> dict[str, Any]:
+    """Normalize one DataScope without evaluating cross-member relations."""
+
+    started = clock()
+    scope = copy.deepcopy(value)
+    required = _canonical_sorted(scope["required_features"])
+    if len(required) != len(set(required)):
+        raise _invalid("required_features must be unique")
+    if any(
+        FEATURE.fullmatch(item) is None or item not in _supported_features()
+        for item in required
+    ):
+        raise _invalid("required_features contains an unsupported feature")
+    expression = _normalize_expr(scope["expression"], type_map, data_scope=True)
+    _walk_expr(expression, type_map, data_scope=True)
+    scope["expression"] = expression
+    scope["required_features"] = required
+    _enforce_local_budget(
+        "DataScope",
+        _instruction_count(expression),
+        _elapsed_ms(started, clock),
+    )
+    return scope
+
+
+def _check_data_scope_relations(scope: Mapping[str, Any]) -> None:
+    """Verify the feature closure and scope digest of a normalized DataScope."""
+
+    if set(scope["required_features"]) != _source_features(scope["expression"]):
+        raise _invalid(
+            "DataScope required_features do not match expression semantics",
+            "integrity_error",
+        )
+    body = {
+        key: copy.deepcopy(item)
+        for key, item in scope.items()
+        if key != "scope_digest"
+    }
+    if scope["scope_digest"] != _digest("omni.foundation.data-scope.v1", body):
+        raise _invalid(
+            "DataScope scope_digest does not match its body",
+            "integrity_error",
+        )
+
+
+def _normalize_authorization_scope_structure(
+    value: Mapping[str, Any],
+    type_map: Mapping[str, str] | None,
+    *,
+    clock: Callable[[], float],
+) -> dict[str, Any]:
+    normalized = copy.deepcopy(value)
+    normalized["data_scope"] = (
+        None
+        if value["data_scope"] is None
+        else _normalize_data_scope_structure(value["data_scope"], type_map, clock=clock)
+    )
+    normalized["field_projection"] = _normalize_projection(value["field_projection"])
+    return normalized
+
+
+def _check_authorization_scope_relations(value: Mapping[str, Any]) -> None:
+    data_scope = value["data_scope"]
+    if (data_scope is None) != (value["data_scope_digest"] is None):
+        raise _invalid(
+            "data_scope and data_scope_digest must be paired",
+            "integrity_error",
+        )
+    if data_scope is not None:
+        _check_data_scope_relations(data_scope)
+        if value["data_scope_digest"] != data_scope["scope_digest"]:
+            raise _invalid(
+                "data_scope_digest does not match data_scope.scope_digest",
+                "integrity_error",
+            )
+    projection = value["field_projection"]
+    if (projection is None) != (value["field_projection_digest"] is None):
+        raise _invalid(
+            "field_projection and field_projection_digest must be paired",
+            "integrity_error",
+        )
+    if projection is not None and value["field_projection_digest"] != _digest(
+        FIELD_PROJECTION_DIGEST_DOMAIN, projection
+    ):
+        raise _invalid(
+            "field_projection_digest does not match the projection",
+            "integrity_error",
+        )
+
+
+def _collect_identity_conflicts(
+    items: list[dict[str, Any]],
+    identity: Callable[[Mapping[str, Any]], Any],
+    label: str,
+) -> set[Any]:
+    """Reject byte-identical duplicates now and defer conflicting identities."""
+
+    bodies: dict[Any, bytes] = {}
+    conflicts: set[Any] = set()
+    for item in items:
+        key = identity(item)
+        body = canonicalize(item)
+        if key in bodies:
+            if bodies[key] == body:
+                raise _invalid(f"{label} contains duplicate elements")
+            conflicts.add(key)
+            continue
+        bodies[key] = body
+    return conflicts
+
+
+def _normalize_decision_rule(
+    rule: Mapping[str, Any],
+    type_map: Mapping[str, str],
+    *,
+    clock: Callable[[], float],
+) -> dict[str, Any]:
+    normalized = copy.deepcopy(rule)
+    normalized["actions"] = _canonical_sorted(rule["actions"])
+    normalized["resource_types"] = _canonical_sorted(rule["resource_types"])
+    normalized["module_ids"] = _canonical_sorted(rule.get("module_ids", []))
+    normalized["required_features"] = _canonical_sorted(rule["required_features"])
+    normalized["conditions"] = (
+        None
+        if rule["conditions"] is None
+        else _normalize_policy_expr(rule["conditions"], type_map, clock=clock)
+    )
+    normalized["data_scope"] = (
+        None
+        if rule["data_scope"] is None
+        else _normalize_data_scope_structure(rule["data_scope"], type_map, clock=clock)
+    )
+    normalized["field_projection"] = _normalize_projection(rule["field_projection"])
+    return normalized
+
+
+def _require_decision_scope_key(scope: Mapping[str, Any]) -> None:
+    """Decision rank 6 classifies a disagreeing PolicyScope as integrity."""
+
+    expected_tenant, expected_caller = {
+        "GLOBAL": (None, None),
+        "TENANT": (scope["tenant_id"], None),
+        "CALLER": (scope["tenant_id"], scope["caller_id"]),
+    }[scope["scope_type"]]
+    if (
+        scope["tenant_id"] != expected_tenant
+        or scope["caller_id"] != expected_caller
+        or scope["scope_key"] != _scope_key(scope)
+    ):
+        raise _invalid(
+            "PolicyScope fields and scope_key disagree",
+            "integrity_error",
+        )
+
+
+def _normalize_decision_dependencies(
+    dependencies: list[dict[str, Any]],
+    scope: Mapping[str, Any],
+) -> list[dict[str, Any]]:
+    normalized: list[dict[str, Any]] = []
+    for dependency in dependencies:
+        item = copy.deepcopy(dependency)
+        _require_decision_scope_key(item["scope"])
+        normalized.append(item)
+    expected = SCOPE_RANK[scope["scope_type"]] + 1
+    if len(normalized) != expected:
+        raise _invalid(
+            "policy_dependencies must list the complete target scope layer",
+            "integrity_error",
+        )
+    if [item["scope"]["scope_type"] for item in normalized] != [
+        "GLOBAL",
+        "TENANT",
+        "CALLER",
+    ][:expected]:
+        raise _invalid(
+            "policy_dependencies must follow GLOBAL, TENANT, CALLER order",
+            "integrity_error",
+        )
+    for item in normalized:
+        if not _scope_applies(item["scope"], scope):
+            raise _invalid(
+                "policy dependency scope does not apply to the target scope",
+                "integrity_error",
+            )
+    return normalized
+
+
+def _decision_derived_features(rule: Mapping[str, Any]) -> set[str]:
+    """Features derived from one rule's conditions and DataScope expression."""
+
+    features: set[str] = set()
+    expressions: list[Any] = []
+    if rule["data_scope"] is not None:
+        features.update(rule["data_scope"]["required_features"])
+        expressions.append(rule["data_scope"]["expression"])
+    if rule["conditions"] is not None:
+        expressions.append(rule["conditions"])
+    for expression in expressions:
+        features.update(_source_features(expression))
+    return features
+
+
+def _normalize_decision_bundle_structure(
+    bundle: Mapping[str, Any],
+    type_map: Mapping[str, str],
+    *,
+    clock: Callable[[], float],
+) -> tuple[dict[str, Any], set[Any], set[Any]]:
+    """Run every invalid_request-class normalization before relation ranks."""
+
+    scope = copy.deepcopy(bundle["scope"])
+    dependencies: list[dict[str, Any]] = []
+    for dependency in bundle["policy_dependencies"]:
+        dependencies.append(copy.deepcopy(dependency))
+    rules = [
+        _normalize_decision_rule(rule, type_map, clock=clock)
+        for rule in bundle["rules"]
+    ]
+    rule_conflicts = _collect_identity_conflicts(rules, _rule_identity, "rules")
+    descriptors: list[dict[str, Any]] = []
+    for descriptor in bundle["effective_actions"]:
+        item = copy.deepcopy(descriptor)
+        item["approval_request_field_projection"] = _normalize_projection(
+            descriptor["approval_request_field_projection"]
+        )
+        descriptors.append(item)
+    action_conflicts = _collect_identity_conflicts(
+        descriptors,
+        lambda descriptor: descriptor["action"],
+        "effective_actions",
+    )
+    normalized = copy.deepcopy(bundle)
+    normalized.update(
+        {
+            "scope": scope,
+            "policy_dependencies": dependencies,
+            "rules": _canonical_sorted(rules),
+            "effective_actions": _canonical_sorted(descriptors),
+            "required_features": _canonical_sorted(bundle["required_features"]),
+        }
+    )
+    return normalized, rule_conflicts, action_conflicts
+
+
+def _validate_decision_bundle(
+    bundle: Mapping[str, Any],
+    type_map: Mapping[str, str],
+    request_action: str,
+    *,
+    clock: Callable[[], float],
+) -> dict[str, Any]:
+    normalized, rule_conflicts, action_conflicts = _normalize_decision_bundle_structure(
+        bundle, type_map, clock=clock
+    )
+    scope = normalized["scope"]
+    _require_decision_scope_key(scope)
+    dependencies = _normalize_decision_dependencies(
+        normalized["policy_dependencies"], scope
+    )
+    normalized["policy_dependencies"] = dependencies
+    if any(
+        not any(_scope_equal(rule["source_scope"], dependency["scope"]) for dependency in dependencies)
+        for rule in normalized["rules"]
+    ):
+        raise _invalid("rule source scope is not a bundle dependency", "integrity_error")
+
+    if normalized["composition_digest"] != _composition_digest(
+        dependencies, normalized, scope
+    ):
+        raise _invalid(
+            "composition_digest does not match its preimage",
+            "integrity_error",
+        )
+    for rule in normalized["rules"]:
+        if rule["data_scope"] is not None:
+            _check_data_scope_relations(rule["data_scope"])
+    descriptors = [
+        _normalize_effective_action(descriptor)
+        for descriptor in normalized["effective_actions"]
+    ]
+    normalized["effective_actions"] = descriptors
+    if normalized["manifest_set_digest"] != _manifest_set_digest(
+        normalized["rules"], descriptors, None
+    ):
+        raise _invalid(
+            "manifest_set_digest does not match the referenced action set",
+            "integrity_error",
+        )
+    required = _bundle_features(normalized["rules"], descriptors)
+    if normalized["required_features"] != required:
+        raise _invalid(
+            "bundle required_features do not match rule and action semantics",
+            "integrity_error",
+        )
+    normalized["required_features"] = required
+    body = {
+        key: item
+        for key, item in normalized.items()
+        if key not in {"content_digest", "content_signatures"}
+    }
+    if normalized["content_digest"] != _digest(POLICY_BUNDLE_DIGEST_DOMAIN, body):
+        raise _invalid(
+            "content_digest does not match the bundle body",
+            "integrity_error",
+        )
+
+    if rule_conflicts:
+        raise _invalid(
+            "rules contain conflicting elements for one identity",
+            "integrity_error",
+        )
+    if action_conflicts:
+        raise _invalid(
+            "effective_actions contain conflicting elements for one action",
+            "integrity_error",
+        )
+    if not any(descriptor["action"] == request_action for descriptor in descriptors):
+        raise _invalid(
+            "request action has no EffectiveActionDescriptor",
+            "integrity_error",
+        )
+    for rule in normalized["rules"]:
+        declared = set(rule["required_features"])
+        if not _decision_derived_features(rule) <= declared:
+            raise _invalid(
+                "rule required_features do not cover rule semantics",
+                "integrity_error",
+            )
+    if not normalized["not_before"] < normalized["valid_until"]:
+        raise _invalid("PolicyBundle time window is empty", "integrity_error")
+    for rule in normalized["rules"]:
+        if rule["not_before"] is not None and rule["not_before"] < normalized["not_before"]:
+            raise _invalid("rule not_before precedes the bundle window", "integrity_error")
+        if rule["expires_at"] is not None and rule["expires_at"] > normalized["valid_until"]:
+            raise _invalid("rule expires_at exceeds the bundle window", "integrity_error")
+    return normalized
+
+
+def _decision_attribute_value(
+    operand: Mapping[str, Any],
+    environment: Mapping[str, Any],
+    type_map: Mapping[str, str],
+) -> Any:
+    source = operand["source"]
+    name = operand["name"]
+    value: Any = None
+    present = True
+    if source == "ACTOR":
+        actor = environment["actor"]
+        if name in {"user_id", "org_unit_ids"}:
+            present = name in actor
+            value = actor.get(name)
+        else:
+            present = False
+    elif source == "TENANT":
+        tenant = environment["tenant"]
+        present = tenant is not None and name in tenant
+        value = None if tenant is None else tenant.get(name)
+    elif source == "CALLER":
+        caller = environment["caller"]
+        if name == "caller_id":
+            present = name in caller
+            value = caller.get(name)
+        else:
+            present = False
+    elif source == "REQUEST":
+        request = environment["request"]
+        if name in {"action", "resource_type"}:
+            present = name in request
+            value = request.get(name)
+        else:
+            present = False
+    elif source == "RESOURCE_ATTRIBUTE":
+        attributes = environment.get("resource_attribute")
+        present = isinstance(attributes, Mapping) and name in attributes
+        value = attributes.get(name) if isinstance(attributes, Mapping) else None
+    else:
+        present = False
+    if not present:
+        raise _DecisionEvaluationError(f"attribute value is missing: {source}.{name}")
+    if value is None:
+        return None
+    expected = (
+        type_map[name]
+        if source == "RESOURCE_ATTRIBUTE"
+        else POLICY_SOURCES[source][name]
+    )
+    valid = {
+        "STRING": lambda item: isinstance(item, str),
+        "NUMBER": _finite_number,
+        "BOOLEAN": lambda item: isinstance(item, bool),
+        "TIME": lambda item: isinstance(item, str) and TIME_VALUE.fullmatch(item) is not None,
+        "STRING_SET": lambda item: isinstance(item, list)
+        and bool(item)
+        and all(isinstance(part, str) for part in item)
+        and len(item) == len(set(item)),
+    }[expected]
+    if not valid(value):
+        raise _DecisionEvaluationError(
+            f"attribute value type mismatch: {source}.{name}"
+        )
+    return value
+
+
+def _decision_operand_value(
+    operand: Mapping[str, Any],
+    environment: Mapping[str, Any],
+    type_map: Mapping[str, str],
+) -> Any:
+    if operand.get("kind") == "LITERAL":
+        return operand["value"]
+    return _decision_attribute_value(operand, environment, type_map)
+
+
+def _evaluate_decision_expression(
+    expression: Mapping[str, Any],
+    environment: Mapping[str, Any],
+    type_map: Mapping[str, str],
+) -> bool:
+    op = expression["op"]
+    args = expression["args"]
+    if op in {"AND", "OR"}:
+        # Every operand is evaluated: short circuit must not hide an error.
+        values = [
+            _evaluate_decision_expression(item, environment, type_map)
+            for item in args
+        ]
+        return all(values) if op == "AND" else any(values)
+    if op == "NOT":
+        return not _evaluate_decision_expression(args[0], environment, type_map)
+    if op == "EXISTS":
+        return _decision_attribute_value(args[0], environment, type_map) is not None
+
+    values = [
+        _decision_operand_value(item, environment, type_map)
+        for item in args
+    ]
+    for item, value in zip(args, values, strict=True):
+        if value is None:
+            raise _DecisionEvaluationError(
+                f"null operand: {item['source']}.{item['name']}"
+            )
+    left, right = values
+    if op in {"EQ", "NE"}:
+        if isinstance(left, list) and isinstance(right, list):
+            equal = set(left) == set(right)
+        elif isinstance(left, bool) != isinstance(right, bool):
+            equal = False
+        else:
+            equal = left == right
+        return equal if op == "EQ" else not equal
+    if op == "IN":
+        return left in right
+    if op == "NOT_IN":
+        return left not in right
+    if op == "LT":
+        return left < right
+    if op == "LE":
+        return left <= right
+    if op == "GT":
+        return left > right
+    if op == "GE":
+        return left >= right
+    if op == "STARTS_WITH":
+        return left.startswith(right)
+    if op == "ENDS_WITH":
+        return left.endswith(right)
+    if op == "CONTAINS":
+        return right in left
+    if op == "TIME_BEFORE":
+        return left < right
+    if op == "TIME_AFTER":
+        return left > right
+    raise _DecisionEvaluationError(f"unsupported policy operator: {op}")
+
+
+def _principal_selector_matches(
+    selector: Mapping[str, Any] | None,
+    environment: Mapping[str, Any],
+    effective_now: str,
+) -> bool:
+    if selector is None:
+        return True
+    kind = selector["kind"]
+    value = selector["value"]
+    actor = environment["actor"]
+    if kind == "USER_ID":
+        return actor["user_id"] == value
+    if kind in {"MEMBERSHIP_ID", "PRINCIPAL_DIGEST"}:
+        return False
+    if not actor["membership_active"] or value not in actor.get("org_unit_ids", []):
+        return False
+    org_unit = environment.get("org_unit")
+    tenant = environment["tenant"]
+    if org_unit is None or tenant is None:
+        return False
+    return (
+        org_unit["org_unit_id"] == value
+        and org_unit["state"] == "ACTIVE"
+        and org_unit["tenant_id"] == tenant["tenant_id"]
+        and _time_valid(org_unit, effective_now)
+    )
+
+
+def _rule_is_applicable(
+    rule: Mapping[str, Any],
+    environment: Mapping[str, Any],
+    effective_now: str,
+) -> bool:
+    request = environment["request"]
+    return (
+        request["action"] in rule["actions"]
+        and request["resource_type"] in rule["resource_types"]
+        and not rule["module_ids"]
+        and _time_valid(rule, effective_now)
+        and _principal_selector_matches(
+            rule["principal_selector"], environment, effective_now
+        )
+    )
+
+
+def _evaluate_decision_rules(
+    rules: list[dict[str, Any]],
+    environment: Mapping[str, Any],
+    type_map: Mapping[str, str],
+    effective_now: str,
+    max_instructions: int,
+    max_duration_ms: float,
+    *,
+    clock: Callable[[], float],
+) -> tuple[list[dict[str, Any]], str | None]:
+    applicable = [
+        rule
+        for rule in rules
+        if _rule_is_applicable(rule, environment, effective_now)
+    ]
+    started = clock()
+    matched: list[dict[str, Any]] = []
+    first_error: str | None = None
+    instructions = 0
+    for rule in applicable:
+        conditions = rule["conditions"]
+        if conditions is None:
+            matched.append(rule)
+        else:
+            instructions += _instruction_count(conditions)
+            if instructions > max_instructions:
+                return matched, "evaluation instruction budget exceeded"
+            try:
+                if _evaluate_decision_expression(conditions, environment, type_map):
+                    matched.append(rule)
+            except _DecisionEvaluationError as error:
+                if first_error is None:
+                    first_error = str(error)
+        # Never truncate a rule expression. Once it completes, a duration
+        # overrun stops before the next rule while rank 11 keeps this match.
+        if _elapsed_ms(started, clock) > max_duration_ms:
+            return matched, "evaluation duration budget exceeded"
+    if _elapsed_ms(started, clock) > max_duration_ms:
+        # The final rule may complete before the overrun becomes observable.
+        first_error = "evaluation duration budget exceeded"
+    return matched, first_error
+
+
+def _expression_attenuates(
+    parent: Mapping[str, Any],
+    child: Mapping[str, Any],
+) -> bool:
+    parent_bytes = canonicalize(parent)
+    if canonicalize(child) == parent_bytes:
+        return True
+    if child["op"] != "AND":
+        return False
+    if sum(canonicalize(item) == parent_bytes for item in child["args"]) != 1:
+        return False
+    return not any(
+        item.get("op") == "NOT"
+        and canonicalize(item["args"][0]) == parent_bytes
+        for item in child["args"]
+    )
+
+
+def _data_scope_attenuates(
+    parent: Mapping[str, Any] | None,
+    child: Mapping[str, Any] | None,
+) -> bool:
+    if parent is None:
+        return True
+    if child is None:
+        return False
+    if canonicalize(parent) == canonicalize(child):
+        return True
+    if not _expression_attenuates(parent["expression"], child["expression"]):
+        return False
+    for field in (
+        "resource_type",
+        "required_features",
+        "attribute_schema_digest",
+        "policy_revision",
+    ):
+        if parent[field] != child[field]:
+            return False
+    return True
+
+
+def _field_projection_attenuates(
+    parent: Mapping[str, Any] | None,
+    child: Mapping[str, Any] | None,
+) -> bool:
+    if parent is None:
+        return True
+    if child is None:
+        return False
+    return set(child["fields"]) <= set(parent["fields"])
+
+
+def _effective_authorization_is_attenuated(
+    baseline: Mapping[str, Any],
+    rule: Mapping[str, Any],
+    bundle: Mapping[str, Any],
+    environment: Mapping[str, Any],
+) -> bool:
+    request = environment["request"]
+    if baseline["action"] != request["action"]:
+        return False
+    if baseline["resource"]["resource_type"] != request["resource_type"]:
+        return False
+    if not _data_scope_attenuates(baseline["data_scope"], rule["data_scope"]):
+        return False
+    if not _field_projection_attenuates(
+        baseline["field_projection"], rule["field_projection"]
+    ):
+        return False
+    valid_until = bundle["valid_until"]
+    if rule["expires_at"] is not None:
+        valid_until = min(valid_until, rule["expires_at"])
+    return valid_until <= baseline["not_after"]
+
+
+def _decision_success(
+    subject: dict[str, Any],
+    decision: str,
+    matched_rule_ids: list[str],
+) -> dict[str, Any]:
+    result = _success(
+        "policy_decision",
+        subject,
+        digest=_digest(POLICY_DECISION_DIGEST_DOMAIN, subject),
+    )
+    result["value"] = decision
+    result["decision"] = decision
+    result["matched_rule_ids"] = matched_rule_ids
+    return result
+
+
+def _policy_decision(
+    request: dict[str, Any],
+    *,
+    clock: Callable[[], float],
+) -> dict[str, Any]:
+    operation = "policy_decision"
+    bundle_value = request["value"]
+    type_map = _normalize_type_map(request["resource_attribute_type_map"])
+    _reject_unknown_features(bundle_value["required_features"], "bundle required_features")
+    for rule in bundle_value["rules"]:
+        _reject_unknown_features(rule["required_features"], "rule required_features")
+        if rule["data_scope"] is not None:
+            _reject_unknown_features(
+                rule["data_scope"]["required_features"],
+                "DataScope required_features",
+            )
+    baseline_value = request.get("authorization_baseline")
+    if baseline_value is not None and baseline_value["data_scope"] is not None:
+        _reject_unknown_features(
+            baseline_value["data_scope"]["required_features"],
+            "authorization baseline DataScope required_features",
+        )
+
+    environment = copy.deepcopy(request["environment"])
+    effective_now = request["effective_now"]
+    baseline = (
+        None
+        if baseline_value is None
+        else _normalize_authorization_scope_structure(
+            baseline_value, None, clock=clock
+        )
+    )
+    bundle = _validate_decision_bundle(
+        bundle_value,
+        type_map,
+        environment["request"]["action"],
+        clock=clock,
+    )
+    if baseline is not None:
+        _check_authorization_scope_relations(baseline)
+    for rule in bundle["rules"]:
+        if (
+            rule["data_scope"] is not None
+            and rule["data_scope"]["policy_revision"] != bundle["policy_revision"]
+        ):
+            raise _invalid(
+                "rule DataScope policy_revision differs from the bundle revision",
+                "revision_conflict",
+            )
+    if not bundle["not_before"] <= effective_now < bundle["valid_until"]:
+        raise ContractError(
+            "snapshot_stale",
+            "effective_now is outside the bundle material window",
+        )
+
+    matched, evaluation_error = _evaluate_decision_rules(
+        bundle["rules"],
+        environment,
+        type_map,
+        effective_now,
+        request["max_instructions"],
+        request["max_duration_ms"],
+        clock=clock,
+    )
+    if baseline is not None:
+        for rule in matched:
+            if rule["effect"] != "ALLOW":
+                continue
+            if not _effective_authorization_is_attenuated(
+                baseline, rule, bundle, environment
+            ):
+                raise ContractError(
+                    "forbidden",
+                    "effective authorization widens the authorization baseline",
+                )
+
+    target = next(
+        descriptor
+        for descriptor in bundle["effective_actions"]
+        if descriptor["action"] == environment["request"]["action"]
+    )
+    effective_category = target["effective_category"]
+    approval_required = effective_category == "CRITICAL_APPROVAL"
+    fault = _TEST_RUNTIME_FAULT
+    if fault:
+        if isinstance(fault, Mapping) and fault.get("kind") == "authorization_widening":
+            raise ContractError(
+                "forbidden",
+                "injected authorization widening",
+            )
+        evaluation_error = "injected runtime evaluation fault"
+
+    if evaluation_error is not None:
+        subject = {
+            "approval_required": approval_required,
+            "composition_digest": bundle["composition_digest"],
+            "content_digest": bundle["content_digest"],
+            "data_scopes": [],
+            "decision": "DENY",
+            "effective_category": effective_category,
+            "error": evaluation_error,
+            "field_projection": None,
+            "matched_rule_ids": [],
+            "policy_revision": bundle["policy_revision"],
+        }
+        return _decision_success(subject, "DENY", [])
+
+    allow_rules = [rule for rule in matched if rule["effect"] == "ALLOW"]
+    data_scopes: list[dict[str, Any]] = []
+    seen_scopes: set[bytes] = set()
+    for rule in allow_rules:
+        scope = rule["data_scope"]
+        if scope is None:
+            continue
+        key = canonicalize(scope)
+        if key not in seen_scopes:
+            seen_scopes.add(key)
+            data_scopes.append(scope)
+    data_scopes = _canonical_sorted(data_scopes)
+    projections = [
+        rule["field_projection"]
+        for rule in allow_rules
+        if rule["field_projection"] is not None
+    ]
+    if not projections:
+        field_projection = None
+    else:
+        fields = set(projections[0]["fields"])
+        for projection in projections[1:]:
+            fields &= set(projection["fields"])
+        field_projection = {"fields": _canonical_sorted(fields)}
+    matched_rule_ids = sorted(
+        {rule["rule_id"] for rule in matched},
+        key=lambda item: item.encode("utf-8"),
+    )
+    effects = {rule["effect"] for rule in matched}
+    if "DENY" in effects:
+        decision = "DENY"
+    elif "APPROVAL_REQUIRED" in effects:
+        decision = "APPROVAL_REQUIRED"
+    elif "ALLOW" in effects:
+        decision = "APPROVAL_REQUIRED" if approval_required else "ALLOW"
+    else:
+        decision = "DENY"
+    subject = {
+        "approval_required": approval_required,
+        "composition_digest": bundle["composition_digest"],
+        "content_digest": bundle["content_digest"],
+        "data_scopes": data_scopes,
+        "decision": decision,
+        "effective_category": effective_category,
+        "error": None,
+        "field_projection": field_projection,
+        "matched_rule_ids": matched_rule_ids,
+        "policy_revision": bundle["policy_revision"],
+    }
+    return _decision_success(subject, decision, matched_rule_ids)
+
+
+def _delegation_constraints_validate(
+    request: dict[str, Any],
+    *,
+    clock: Callable[[], float],
+) -> dict[str, Any]:
+    operation = "delegation_constraints_validate"
+    type_map = _normalize_type_map(request["resource_attribute_type_map"])
+    for label, value in (
+        ("data_scope", request["data_scope"]),
+        ("parent_data_scope", request.get("parent_data_scope")),
+    ):
+        if value is not None:
+            _reject_unknown_features(value["required_features"], f"{label} required_features")
+    data_scope = (
+        None
+        if request["data_scope"] is None
+        else _normalize_data_scope_structure(request["data_scope"], type_map, clock=clock)
+    )
+    parent_data_scope = (
+        None
+        if request.get("parent_data_scope") is None
+        else _normalize_data_scope_structure(
+            request["parent_data_scope"], type_map, clock=clock
+        )
+    )
+    resource_constraints = (
+        None
+        if request["resource_constraints"] is None
+        else _normalize_policy_expr(
+            request["resource_constraints"], type_map, clock=clock
+        )
+    )
+    parent_resource_constraints = (
+        None
+        if request.get("parent_resource_constraints") is None
+        else _normalize_policy_expr(
+            request["parent_resource_constraints"], type_map, clock=clock
+        )
+    )
+    referenced: set[str] = set()
+    for scope in (data_scope, parent_data_scope):
+        if scope is not None:
+            referenced.update(_resource_attribute_names(scope["expression"]))
+    for expression in (resource_constraints, parent_resource_constraints):
+        if expression is not None:
+            referenced.update(_resource_attribute_names(expression))
+    if referenced - set(type_map):
+        raise _invalid(
+            "resource_attribute_type_map does not declare a referenced attribute"
+        )
+    if (data_scope is None) != (request["data_scope_digest"] is None):
+        raise _invalid("data_scope and data_scope_digest must be paired")
+    not_before = request.get("not_before")
+    expires_at = request.get("expires_at")
+    if not_before is not None and expires_at is not None and not_before > expires_at:
+        raise _invalid("delegation time window is contradictory")
+    if set(type_map) - referenced:
+        raise _invalid(
+            "resource_attribute_type_map declares an unreferenced attribute",
+            "integrity_error",
+        )
+    if data_scope is not None:
+        _check_data_scope_relations(data_scope)
+        if request["data_scope_digest"] != data_scope["scope_digest"]:
+            raise _invalid(
+                "data_scope_digest does not match data_scope.scope_digest",
+                "integrity_error",
+            )
+    if parent_data_scope is not None:
+        _check_data_scope_relations(parent_data_scope)
+
+    effective_now = request["effective_now"]
+    if (not_before is not None and effective_now < not_before) or (
+        expires_at is not None and effective_now >= expires_at
+    ):
+        raise ContractError(
+            "snapshot_stale",
+            "effective_now is outside the delegation material window",
+        )
+    if not _data_scope_attenuates(parent_data_scope, data_scope):
+        raise ContractError("forbidden", "child DataScope widens its parent")
+    if parent_resource_constraints is not None and (
+        resource_constraints is None
+        or not _expression_attenuates(
+            parent_resource_constraints, resource_constraints
+        )
+    ):
+        raise ContractError(
+            "forbidden", "child resource constraints widen their parent"
+        )
+    return _success(
+        operation,
+        {
+            "data_scope": data_scope,
+            "resource_constraints": resource_constraints,
+        },
+    )
+
+
+def _authorization_data_scope_validate(
+    request: dict[str, Any],
+    *,
+    clock: Callable[[], float],
+) -> dict[str, Any]:
+    operation = "authorization_data_scope_validate"
+    type_map = _normalize_type_map(request["resource_attribute_type_map"])
+    value = request["value"]
+    if value["data_scope"] is not None:
+        _reject_unknown_features(
+            value["data_scope"]["required_features"],
+            "DataScope required_features",
+        )
+    normalized = _normalize_authorization_scope_structure(
+        value, type_map, clock=clock
+    )
+    effective = _normalize_effective_action(request["effective_action"])
+    descriptor = request["resource_descriptor"]
+
+    if normalized["action"] != effective["action"]:
+        raise _invalid(
+            "AuthorizationScope action differs from effective action",
+            "integrity_error",
+        )
+    resource = normalized["resource"]
+    if resource["resource_type"] != effective["resource_type"] or (
+        resource["resource_type"] != descriptor["resource_type"]
+    ):
+        raise _invalid(
+            "AuthorizationScope resource_type differs from its bindings",
+            "integrity_error",
+        )
+    selector = resource["selector"]
+    expected_instance = request["expected_resource_instance_digest"]
+    if selector["kind"] == "COLLECTION":
+        if expected_instance is not None:
+            raise _invalid(
+                "COLLECTION scope cannot bind an instance digest",
+                "integrity_error",
+            )
+    else:
+        if expected_instance is None or selector["resource_instance_digest"] != expected_instance:
+            raise _invalid(
+                "INSTANCE scope does not match the expected instance digest",
+                "integrity_error",
+            )
+        if "resource-instance-digest-v1" not in descriptor["data_scope_features"]:
+            raise _invalid(
+                "INSTANCE scope requires resource-instance-digest-v1",
+                "integrity_error",
+            )
+    _check_authorization_scope_relations(normalized)
+    data_scope = normalized["data_scope"]
+    if data_scope is not None and set(type_map) != _resource_attribute_names(
+        data_scope["expression"]
+    ):
+        raise _invalid(
+            "resource_attribute_type_map keys must exactly equal RESOURCE_ATTRIBUTE names",
+            "integrity_error",
+        )
+    if data_scope is not None and data_scope["resource_type"] != effective["resource_type"]:
+        raise _invalid(
+            "DataScope resource_type differs from effective action",
+            "integrity_error",
+        )
+    projection = normalized["field_projection"]
+    if projection is not None and not set(projection["fields"]) <= set(
+        request["declared_fields"]
+    ):
+        raise _invalid(
+            "AuthorizationScope projects an undeclared field",
+            "integrity_error",
+        )
+
+    if request["effective_now"] >= normalized["not_after"]:
+        raise ContractError(
+            "snapshot_stale",
+            "effective_now is outside the authorization material window",
+        )
+    if CATEGORY_RANK[normalized["effective_freshness_class"]] < CATEGORY_RANK[
+        effective["effective_category"]
+    ]:
+        raise ContractError(
+            "forbidden",
+            "AuthorizationScope lowers the effective freshness class",
+        )
+    if effective["effective_category"] == "CRITICAL_APPROVAL" and not normalized[
+        "approval_required"
+    ]:
+        raise ContractError(
+            "forbidden",
+            "CRITICAL_APPROVAL scope must require approval",
+        )
+    return _success(
+        operation,
+        normalized,
+        digest=_digest(AUTHORIZATION_SCOPE_DIGEST_DOMAIN, normalized),
+    )
+
+
+def _policy_head_digest(head: Mapping[str, Any]) -> str:
+    body = {
+        key: copy.deepcopy(item)
+        for key, item in head.items()
+        if key not in {"head_digest", "head_signatures"}
+    }
+    return _digest(POLICY_HEAD_DIGEST_DOMAIN, body)
+
+
+def _normalize_head_dependencies(
+    dependencies: list[dict[str, Any]],
+    scope: Mapping[str, Any],
+) -> list[dict[str, Any]]:
+    """Check head dependency layers without reclassifying their scope keys."""
+
+    normalized = [copy.deepcopy(item) for item in dependencies]
+    expected = SCOPE_RANK[scope["scope_type"]] + 1
+    if len(normalized) != expected:
+        raise _invalid(
+            "policy_dependencies must list the complete target scope layer",
+            "integrity_error",
+        )
+    keys = [
+        (SCOPE_RANK[item["scope"]["scope_type"]], item["scope"]["scope_key"])
+        for item in normalized
+    ]
+    if any(left >= right for left, right in zip(keys, keys[1:])):
+        raise _invalid(
+            "policy_dependencies must be strictly ordered by scope rank then scope_key",
+            "integrity_error",
+        )
+    for item in normalized:
+        if not _scope_applies(item["scope"], scope):
+            raise _invalid(
+                "policy dependency scope does not apply to the target scope",
+                "integrity_error",
+            )
+    return normalized
+
+
+def _check_policy_head_integrity(head: Mapping[str, Any]) -> None:
+    scope = _check_scope(copy.deepcopy(head["scope"]))
+    dependencies = _normalize_head_dependencies(head["policy_dependencies"], scope)
+    if head["composition_digest"] != _composition_digest(
+        dependencies, head, scope
+    ):
+        raise _invalid(
+            "head composition_digest does not match its preimage",
+            "integrity_error",
+        )
+    if head["head_digest"] != _policy_head_digest(head):
+        raise _invalid("head_digest does not match its preimage", "integrity_error")
+    if not head["revocation_cursor"].startswith(f"rev:{scope['scope_key']}:"):
+        raise _invalid(
+            "revocation_cursor scope differs from the head scope",
+            "integrity_error",
+        )
+
+
+def _policy_head_validate(request: dict[str, Any]) -> dict[str, Any]:
+    operation = "policy_head_validate"
+    value = request["value"]
+    previous = request.get("previous")
+    bundle = request.get("bundle")
+    checkpoint = request.get("checkpoint")
+
+    _check_policy_head_integrity(value)
+    if previous is not None:
+        _check_policy_head_integrity(previous)
+    if bundle is not None:
+        _check_scope(copy.deepcopy(bundle["scope"]))
+    if checkpoint is not None and checkpoint.get("scope") is not None:
+        _check_scope(copy.deepcopy(checkpoint["scope"]))
+
+    if bundle is not None:
+        for field in (
+            "scope",
+            "policy_revision",
+            "content_digest",
+            "composition_digest",
+            "rbac_compiler_owner",
+            "rbac_compiler_version",
+            "rbac_compiler_revision",
+            "policy_dependencies",
+        ):
+            if canonicalize(bundle[field]) != canonicalize(value[field]):
+                raise _invalid(
+                    f"bundle {field} differs from the head",
+                    "integrity_error",
+                )
+    if checkpoint is not None:
+        for field, item in checkpoint.items():
+            if canonicalize(item) != canonicalize(value[field]):
+                raise _invalid(
+                    f"checkpoint {field} differs from the head",
+                    "integrity_error",
+                )
+
+    if previous is not None:
+        current_revision = int(value["head_revision"])
+        previous_revision = int(previous["head_revision"])
+        if current_revision == previous_revision:
+            if canonicalize(value) != canonicalize(previous):
+                raise _invalid(
+                    "same head_revision requires a complete canonical replay",
+                    "revision_conflict",
+                )
+        elif current_revision != previous_revision + 1:
+            raise _invalid(
+                "head_revision must advance by exactly one",
+                "revision_conflict",
+            )
+        else:
+            if not _scope_equal(value["scope"], previous["scope"]):
+                raise _invalid("head scope changes", "revision_conflict")
+            current_policy_revision = int(value["policy_revision"])
+            previous_policy_revision = int(previous["policy_revision"])
+            if current_policy_revision < previous_policy_revision:
+                raise _invalid("policy_revision regresses", "revision_conflict")
+            if current_policy_revision == previous_policy_revision:
+                if value["content_digest"] != previous["content_digest"]:
+                    raise _invalid(
+                        "one policy_revision binds two content digests",
+                        "revision_conflict",
+                    )
+                for field in (
+                    "composition_digest",
+                    "rbac_compiler_owner",
+                    "rbac_compiler_version",
+                    "rbac_compiler_revision",
+                    "policy_dependencies",
+                ):
+                    if canonicalize(value[field]) != canonicalize(previous[field]):
+                        raise _invalid(
+                            f"unchanged policy_revision changes {field}",
+                            "revision_conflict",
+                        )
+            if int(value["rbac_compiler_revision"]) < int(
+                previous["rbac_compiler_revision"]
+            ):
+                raise _invalid("compiler revision regresses", "revision_conflict")
+            current_cursor = int(value["revocation_cursor"].rsplit(":", 1)[1])
+            previous_cursor = int(previous["revocation_cursor"].rsplit(":", 1)[1])
+            if current_cursor < previous_cursor:
+                raise _invalid("revocation cursor regresses", "revision_conflict")
+            if value["updated_at"] < previous["updated_at"]:
+                raise _invalid("updated_at regresses", "revision_conflict")
+    return _success(operation, copy.deepcopy(value), digest=value["head_digest"])
+
+
 def _node_count(value: Any) -> int:
     if isinstance(value, dict):
         return 1 + sum(_node_count(item) for item in value.values())
@@ -2174,6 +3350,27 @@ def _work_units(request: dict[str, Any], json_nodes: int, op_nodes: int) -> int:
         # operations; DataScope expressions are budgeted by their own local
         # profile.
         op_nodes = sum(_op_nodes(rule["conditions"]) for rule in rules)
+    elif operation == "policy_decision":
+        bundle = request["value"]
+        rules = bundle["rules"]
+        rule_count = len(rules)
+        effective_action_count = len(bundle["effective_actions"])
+        relation_edges = len(bundle["policy_dependencies"]) + sum(
+            len(rule["actions"]) for rule in rules
+        )
+        op_nodes = sum(_op_nodes(rule["conditions"]) for rule in rules)
+    elif operation == "policy_head_validate":
+        bundle = request.get("bundle")
+        if bundle is not None:
+            rule_count = len(bundle["rules"])
+            effective_action_count = len(bundle["effective_actions"])
+        # bundle.policy_dependencies must equal value.policy_dependencies and
+        # is therefore never counted as a second set of relation edges.
+        relation_edges = len(request["value"]["policy_dependencies"]) + sum(
+            len(request[member]["policy_dependencies"])
+            for member in ("previous", "checkpoint")
+            if request.get(member) is not None
+        )
     return json_nodes + op_nodes + 2 * rule_count + 2 * effective_action_count + relation_edges
 
 
@@ -2220,7 +3417,7 @@ def _execute_policy_operation(
         operation = candidate
         _validate_schema(request, "PolicyOperationRequest")
         _enforce_budget(raw, request, _elapsed_ms(started, clock))
-        if _TEST_RUNTIME_FAULT:
+        if operation != "policy_decision" and _TEST_RUNTIME_FAULT:
             raise RuntimeError(_TEST_RUNTIME_FAULT)
         if operation == "policy_source_digest":
             return finish(_policy_source_digest(request, clock=clock))
@@ -2230,6 +3427,14 @@ def _execute_policy_operation(
             return finish(_policy_rbac_inputs_digest(request, clock=clock))
         if operation == "policy_rbac_compile":
             return finish(_policy_rbac_compile(request, clock=clock))
+        if operation == "policy_decision":
+            return finish(_policy_decision(request, clock=clock))
+        if operation == "delegation_constraints_validate":
+            return finish(_delegation_constraints_validate(request, clock=clock))
+        if operation == "authorization_data_scope_validate":
+            return finish(_authorization_data_scope_validate(request, clock=clock))
+        if operation == "policy_head_validate":
+            return finish(_policy_head_validate(request))
         value = request["value"]
         if operation == "policy_fragment_digest":
             return finish(_policy_fragment_digest(value, clock=clock))

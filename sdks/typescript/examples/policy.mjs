@@ -170,7 +170,7 @@ const accepted = Object.fromEntries(
     ];
   }),
 );
-const future = invoke({ operation: "policy_decision", value: {} });
+const malformedDecision = invoke({ operation: "policy_decision", value: {} });
 
 // S05-04: DIRECT rule source digest -> fragment digest -> bundle compile ->
 // self validation (SELF_ONLY) -> provenance validation (PROVENANCE).
@@ -292,6 +292,92 @@ const unknownFeature = invoke({
   value: { ...bundle, required_features: ["future-unsafe-v1"] },
 });
 const removedAlias = invoke({ operation: "policy_bundle_validate", value: bundle });
+
+// S05-05: decision (with an authorization baseline), head transition,
+// delegation constraints and authorization data scope.
+const decisionRequest = {
+  operation: "policy_decision",
+  effective_now: "2026-11-25T12:00:00.000Z",
+  environment: {
+    actor: { membership_active: true, user_id: "u1" },
+    caller: { caller_id: "portal" },
+    request: { action: "urn:omni:action:acme.report:read", resource_type: "urn:omni:resource:acme.report:report" },
+    tenant: { tenant_id: "acme" },
+  },
+  max_duration_ms: 10,
+  max_instructions: 4096,
+  resource_attribute_type_map: {},
+  value: bundle,
+};
+const decision = invoke(decisionRequest);
+const authorizationScope = {
+  schema: "omni.foundation.authorization-scope.v1",
+  contract_version: "1.0",
+  action: "urn:omni:action:acme.report:read",
+  resource: {
+    resource_type: "urn:omni:resource:acme.report:report",
+    selector: { kind: "COLLECTION", resource_instance_digest: null },
+  },
+  data_scope: null,
+  data_scope_digest: null,
+  field_projection: null,
+  field_projection_digest: null,
+  effective_freshness_class: "LOCAL_READ",
+  approval_required: false,
+  not_after: "2026-11-26T00:00:00.000Z",
+  operation_digest: `sha256:${"1".repeat(64)}`,
+  request_payload_digest: `sha256:${"2".repeat(64)}`,
+  resource_attribute_digest: `sha256:${"3".repeat(64)}`,
+  parent_scope_digest: null,
+};
+const decisionWithBaseline = invoke({ ...decisionRequest, authorization_baseline: authorizationScope });
+const decisionWidened = invoke({
+  ...decisionRequest,
+  authorization_baseline: { ...authorizationScope, action: "urn:omni:action:acme.report:write" },
+});
+const head = {
+  schema: "omni.foundation.policy-head.v1",
+  contract_version: "1.0",
+  scope: policyScope,
+  head_revision: "1",
+  policy_revision: bundle.policy_revision,
+  content_digest: bundle.content_digest,
+  rbac_compiler_owner: bundle.rbac_compiler_owner,
+  rbac_compiler_version: bundle.rbac_compiler_version,
+  rbac_compiler_revision: bundle.rbac_compiler_revision,
+  composition_digest: bundle.composition_digest,
+  policy_dependencies: bundle.policy_dependencies,
+  revocation_cursor: "rev:caller:acme:portal:1",
+  updated_at: "2026-11-25T12:00:00.000Z",
+  head_signatures: ["A.B.C"],
+};
+const headBody = { ...head };
+delete headBody.head_signatures;
+head.head_digest = domainDigest("omni.foundation.policy-head.v1", headBody);
+const headValidated = invoke({ operation: "policy_head_validate", value: head, bundle, previous: null });
+const delegation = invoke({
+  operation: "delegation_constraints_validate",
+  effective_now: "2026-11-25T12:00:00.000Z",
+  data_scope: scope,
+  data_scope_digest: scope.scope_digest,
+  resource_constraints: scope.expression,
+  resource_attribute_type_map: {},
+});
+const authorization = invoke({
+  operation: "authorization_data_scope_validate",
+  effective_now: "2026-11-25T12:00:00.000Z",
+  value: { ...authorizationScope, data_scope: scope, data_scope_digest: scope.scope_digest },
+  effective_action: descriptor,
+  resource_descriptor: {
+    resource_type: "urn:omni:resource:acme.report:report",
+    display_name: "Report",
+    attributes: [],
+    data_scope_features: [],
+  },
+  declared_fields: [],
+  expected_resource_instance_digest: null,
+  resource_attribute_type_map: {},
+});
 console.log(JSON.stringify({
   s05_04: {
     policy_bundle_compile: { accepted: compiled.accepted, digest: compiled.digest, suppressed_effects: compiled.suppressed_effects },
@@ -306,9 +392,22 @@ console.log(JSON.stringify({
     unknown_feature: { accepted: unknownFeature.accepted, error_code: unknownFeature.error_code },
     removed_policy_bundle_validate: { operation: removedAlias.operation, accepted: removedAlias.accepted, error_code: removedAlias.error_code },
   },
+  s05_05: {
+    policy_decision: {
+      accepted: decision.accepted,
+      decision: decision.decision,
+      matched_rule_ids: decision.matched_rule_ids,
+      digest: decision.digest,
+    },
+    policy_decision_with_baseline: { accepted: decisionWithBaseline.accepted, decision: decisionWithBaseline.decision },
+    policy_decision_widened_baseline: { accepted: decisionWidened.accepted, error_code: decisionWidened.error_code },
+    policy_head_validate: { accepted: headValidated.accepted, digest: headValidated.digest },
+    delegation_constraints_validate: { accepted: delegation.accepted, digest: delegation.digest },
+    authorization_data_scope_validate: { accepted: authorization.accepted, digest: authorization.digest },
+  },
   accepted,
-  future_policy_decision: {
-    accepted: future.accepted,
-    error_code: future.error_code,
+  malformed_policy_decision: {
+    accepted: malformedDecision.accepted,
+    error_code: malformedDecision.error_code,
   },
 }, null, 2));
