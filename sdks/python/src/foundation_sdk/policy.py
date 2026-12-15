@@ -26,7 +26,7 @@ from .contract import (
     parse_json,
 )
 
-CURRENT_STAGE = "S05-05"
+CURRENT_STAGE = "S05-06"
 REJECTED_EFFECTS = [
     "business_write",
     "grant_consumption",

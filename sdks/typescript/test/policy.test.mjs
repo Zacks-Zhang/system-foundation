@@ -28,7 +28,7 @@ const effects = [
   "success_audit",
   "external_send",
 ];
-const STAGE = "S05-05";
+const STAGE = "S05-06";
 const stageOperations = generatedCatalog.policy_operation_registry.stage_allowlists[STAGE];
 const policyVectors = JSON.parse(readFileSync(new URL("../../../contract/generated/vectors/policy.json", import.meta.url), "utf8"));
 
@@ -140,8 +140,11 @@ function assertRejected(result, operation, errorCode) {
 }
 
 test("public request and result schemas cover an exact eighteen-operation stage allowlist", () => {
+  // Every stage up to the current one contributes its operations; the current
+  // stage is the last implemented one, so the cumulative set is complete.
+  const implementedStages = ["S05-02", "S05-03", "S05-04", "S05-05", STAGE];
   const fromInventory = generatedCatalog.policy_operation_inventory
-    .filter((entry) => ["S05-02", "S05-03", "S05-04", STAGE].includes(entry.implemented_in_stage))
+    .filter((entry) => implementedStages.includes(entry.implemented_in_stage))
     .map((entry) => entry.operation)
     .sort();
   assert.equal(stageOperations.length, 18);

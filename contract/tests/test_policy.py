@@ -289,10 +289,10 @@ def _data_scope(*, expression: dict, features: list[str]) -> dict:
 
 
 @pytest.mark.usefixtures("frozen_policy_clock")
-def test_s05_05_public_dispatcher_is_exactly_the_stage_allowlist() -> None:
+def test_s05_06_public_dispatcher_is_exactly_the_stage_allowlist() -> None:
     catalog = _json(GENERATED / "catalog.json")
-    assert policy_module.CURRENT_STAGE == "S05-05"
-    expected = catalog["policy_operation_registry"]["stage_allowlists"]["S05-05"]
+    assert policy_module.CURRENT_STAGE == "S05-06"
+    expected = catalog["policy_operation_registry"]["stage_allowlists"]["S05-06"]
     assert set(expected) == {
         "authorization_data_scope_validate",
         "data_scope_compile",

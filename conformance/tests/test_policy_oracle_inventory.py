@@ -15,7 +15,7 @@ from policy.oracle.reference_evaluator import (
     evaluate_raw_json,
     parse_raw_json,
 )
-from policy.oracle.runner import OracleError, run
+from policy.oracle.runner import OracleError, run, stage_oracle_cases
 
 ROOT = Path(__file__).resolve().parents[2]
 ORACLE = ROOT / "conformance/policy/oracle"
@@ -54,6 +54,46 @@ def test_s05_01_policy_oracle_executes_only_stage_owned_foundations() -> None:
 def test_policy_oracle_rejects_future_stage_execution() -> None:
     with pytest.raises(OracleError, match="not implemented"):
         run("S05-02")
+
+
+def test_s05_06_final_stage_reuses_the_cumulative_case_set_and_adds_no_operation() -> (
+    None
+):
+    from policy.oracle.runner import STAGE_CASE_FILES, STAGES
+
+    manifest = _json(ORACLE / "case-manifest.json")
+    catalog = _json(ROOT / "contract/generated/catalog.json")
+    allowlist = catalog["policy_operation_registry"]["stage_allowlists"]["S05-06"]
+    assert manifest["stage"] == "S05-06"
+    assert manifest["callable_allowlist"] == allowlist
+    assert len(allowlist) == 18
+    assert set(allowlist) == set(
+        catalog["policy_operation_registry"]["stage_allowlists"]["S05-05"]
+    )
+    assert "S05-06" in STAGES
+    # S05-06 owns no new case file: it re-runs every earlier stage-owned file
+    # unchanged and adds the final closure gate on top of them.
+    assert STAGE_CASE_FILES["S05-06"] == STAGE_CASE_FILES["S05-05"]
+    expected_cases = sum(
+        len(_json(ORACLE / "cases" / name)["cases"])
+        for name in STAGE_CASE_FILES["S05-06"]
+    )
+    cases = stage_oracle_cases("S05-06")
+    assert len(cases) == expected_cases
+    # The case set also carries the "unknown" sentinel cases, which assert
+    # that an unrouted operation stays unrouted.
+    assert {item["case"]["operation"] for item in cases} - {"unknown"} == set(
+        allowlist
+    )
+    assert {item["case"]["stage"] for item in cases} <= set(STAGES)
+    assert all(item["case"]["stage"] != "S05-06" for item in cases)
+    assert all(item["raw"] for item in cases)
+    assert all(item["case"]["expected"]["side_effects"] == [] for item in cases)
+
+
+def test_s05_06_stage_rejects_a_stage_the_runner_does_not_implement() -> None:
+    with pytest.raises(OracleError, match="not implemented"):
+        stage_oracle_cases("S05-07")
 
 
 def test_policy_inventory_is_exact_and_has_no_removed_alias_route() -> None:

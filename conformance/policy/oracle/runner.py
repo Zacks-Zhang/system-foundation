@@ -54,6 +54,16 @@ STAGE_CASE_FILES = {
         "bundle-self-provenance.json",
         "decision-head.json",
     ),
+    # S05-06 owns no new case file: it re-runs every stage-owned case of the
+    # earlier stages unchanged and adds the final closure gate on top.
+    "S05-06": (
+        "ast-datascope.json",
+        "datascope-validate.json",
+        "rbac-provenance.json",
+        "fragment-bundle.json",
+        "bundle-self-provenance.json",
+        "decision-head.json",
+    ),
 }
 S05_04_OPERATIONS = {
     "policy_fragment_digest",
@@ -94,7 +104,8 @@ STAGE_02 = "S05-02"
 STAGE_03 = "S05-03"
 STAGE_04 = "S05-04"
 STAGE_05 = "S05-05"
-STAGES = (STAGE_02, STAGE_03, STAGE_04, STAGE_05)
+STAGE_06 = "S05-06"
+STAGES = (STAGE_02, STAGE_03, STAGE_04, STAGE_05, STAGE_06)
 UNKNOWN_OPERATION = "unknown"
 # S05-02 stage-owned case total: 85 = 26 accepted / 59 rejected after the 33 rework2
 # unknown/number/UNBOUND/budget/feature cases were merged; it moves together with
@@ -1064,7 +1075,7 @@ def _check_effect_probes(
             raise OracleError(
                 f"{label} effect trap bypass is unobserved: {name}: {side_effects!r}"
             )
-        if _project_result(
+        if project_oracle_result(
             guard_case["operation"], clean_actual, guard_case["expected"], list(side_effects)
         ) == guard_case["expected"]:
             raise OracleError(
@@ -1093,12 +1104,18 @@ def _digest_subject(operation: str) -> str | None:
     return STAGE_DIGEST_SUBJECTS.get(operation)
 
 
-def _project_result(
+def project_oracle_result(
     operation: str,
     actual: dict[str, Any],
     expected: dict[str, Any],
     side_effects: list[str] | None = None,
 ) -> dict[str, Any]:
+    """The twelve-field oracle projection of one public dispatcher result.
+
+    The source-tree oracle and the artifact-level oracle
+    (``conformance/isolation.py``) compare against the same projection, so a
+    published archive and the checkout cannot drift apart unnoticed.
+    """
     canonical_hex = actual.get("canonical_hex")
     if actual.get("accepted"):
         if not isinstance(canonical_hex, str) or not canonical_hex:
@@ -1529,6 +1546,52 @@ def _cumulative_operations(catalog: dict[str, Any], stage: str) -> set[str]:
     }
 
 
+def stage_oracle_cases(
+    stage: str,
+    *,
+    repository: Path | None = None,
+    oracle_root: Path | None = None,
+) -> list[dict[str, Any]]:
+    """The stage-owned oracle cases with their raw public request bytes.
+
+    The artifact-level oracle in ``conformance/isolation.py`` drives the
+    published wheel, sdist and npm tarball over exactly these cases, so every
+    installed archive executes the same oracle as the source tree.
+    """
+
+    if stage not in STAGES:
+        raise OracleError(f"stage runner semantics are not implemented for {stage}")
+    repository = (repository or REPOSITORY).resolve()
+    oracle_root = (oracle_root or ORACLE_ROOT).resolve()
+    catalog = _load(repository / "contract/generated/catalog.json")
+    schema = _load(oracle_root / "case.schema.json")
+    Draft202012Validator.check_schema(schema)
+    fixture_schema = _load(oracle_root / "fixture-index.schema.json")
+    fixtures_doc = _load(oracle_root / "fixture-index.json")
+    fixtures = _fixture_map(
+        fixtures_doc,
+        fixture_schema,
+        oracle_root / "fixture-index.schema.json",
+    )
+    allowlist = catalog.get("policy_operation_registry", {}).get("stage_allowlists", {}).get(stage)
+    if not isinstance(allowlist, list) or set(allowlist) != _cumulative_operations(catalog, stage):
+        raise OracleError(
+            f"catalog {stage} allowlist must equal the inventory operations implemented through {stage}"
+        )
+    cases, raws = _stage_cases(oracle_root, schema, fixtures, set(allowlist), stage)
+    return [
+        {
+            "case": case,
+            "raw": raw,
+            # The oracle controls are harness injections (deadline clock,
+            # runtime fault, budget measurement).  They never enter the
+            # public request, so a published archive cannot reproduce them.
+            "oracle_controls": dict(fixtures[case["fixture_id"]].get("oracle_controls") or {}),
+        }
+        for case, raw in zip(cases, raws, strict=True)
+    ]
+
+
 def run_stage(stage: str, *, repository: Path | None = None, oracle_root: Path | None = None) -> dict[str, Any]:
     if stage not in STAGES:
         raise OracleError(f"stage runner semantics are not implemented for {stage}")
@@ -1668,7 +1731,7 @@ def run_stage(stage: str, *, repository: Path | None = None, oracle_root: Path |
                 raise OracleError(
                     f"{label} result schema failure: {case['case_id']}: {actual!r}"
                 ) from error
-            projected = _project_result(case["operation"], actual, case["expected"], side_effects)
+            projected = project_oracle_result(case["operation"], actual, case["expected"], side_effects)
             if projected != case["expected"]:
                 raise OracleError(
                     f"{label} expected mismatch: {case['case_id']}: "
@@ -1703,11 +1766,11 @@ def run_stage(stage: str, *, repository: Path | None = None, oracle_root: Path |
     guard_case = cases[accepted_index]
     clean_actual = observed_results[0]["records"][accepted_index]["result"]
     guard_actual["suppressed_effects"] = list(REJECTED_EFFECTS)
-    if _project_result(
+    if project_oracle_result(
         guard_case["operation"], guard_actual, guard_case["expected"], []
     ) == guard_case["expected"]:
         raise OracleError("accepted suppressed_effects regression is masked")
-    if _project_result(
+    if project_oracle_result(
         guard_case["operation"],
         clean_actual,
         guard_case["expected"],

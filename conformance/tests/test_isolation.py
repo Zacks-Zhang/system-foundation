@@ -181,6 +181,7 @@ def test_manifest_consumer_inventory_is_exact(artifacts):
 
 def test_identity_and_context_three_artifact_execution_are_exact(artifacts):
     from isolation import verify_installations
+    from policy.oracle.runner import stage_oracle_cases
 
     document = json.loads((REPOSITORY / "contract/generated/vectors/identity-context.json").read_text())
     accepted = sum(vector["expected"]["accepted"] for vector in document["vectors"])
@@ -190,11 +191,59 @@ def test_identity_and_context_three_artifact_execution_are_exact(artifacts):
     assert (len(context_document["vectors"]), context_accepted, len(context_document["vectors"]) - context_accepted) == (58, 16, 42)
     installations = verify_installations(artifacts)
     assert len(installations) == 3
+    stage_cases = stage_oracle_cases("S05-06")
+    control_cases = [item for item in stage_cases if item["oracle_controls"]]
     for installation in installations:
         identity = installation["consumer"]["identity_context"]
         assert identity == {"vectors": 64, "accepted": 14, "rejected": 50}
         context = installation["consumer"]["context_envelope"]
         assert context == {"vectors": 58, "accepted": 16, "rejected": 42}
+        oracle = installation["policy_oracle"]
+        # Every published archive executes the current stage's public-request
+        # oracle cases; the harness-injected control cases stay excluded and
+        # are reported instead of being compared against a public artifact.
+        assert oracle["stage"] == "S05-06"
+        assert oracle["stage_case_count"] == len(stage_cases)
+        assert oracle["excluded_control_case_count"] == len(control_cases)
+        assert oracle["case_count"] == len(stage_cases) - len(control_cases)
+        assert oracle["finding_count"] == 0
+        assert oracle["findings"] == []
+        assert oracle["accepted"] + oracle["rejected"] == oracle["case_count"]
+        assert set(oracle["operations"]) == {
+            item["case"]["operation"] for item in stage_cases
+        }
+        assert {entry["case_id"] for entry in oracle["excluded_control_cases"]} == {
+            item["case"]["case_id"] for item in control_cases
+        }
+
+
+def test_artifact_policy_oracle_rejects_a_tampered_published_result():
+    from isolation import _policy_oracle_findings, _policy_oracle_plan
+
+    plan = _policy_oracle_plan("S05-06")
+    assert plan["stage_case_count"] > len(plan["cases"])
+    accepted = next(
+        item for item in plan["cases"] if item["case"]["expected"]["accepted"]
+    )
+    expected = accepted["case"]["expected"]
+    tampered = {
+        "operation": accepted["case"]["operation"],
+        "accepted": True,
+        "error_code": None,
+        "canonical_hex": "00",
+        "digest": expected["digest"],
+        "proof_kind": expected["proof_kind"],
+        "provenance_proof": expected["provenance_proof"],
+        "decision": expected["decision"],
+        "matched_rule_ids": expected["matched_rule_ids"],
+        "suppressed_effects": [],
+    }
+    findings = _policy_oracle_findings("python_wheel", [accepted], [tampered])
+    assert len(findings) == 1
+    assert findings[0]["rule"] == "policy_oracle_mismatch"
+    assert findings[0]["path"] == accepted["case"]["case_id"]
+    missing = _policy_oracle_findings("python_wheel", [accepted], [])
+    assert missing[0]["rule"] == "policy_oracle_result_count"
 
 
 def test_forbidden_production_samples_fail_without_mutating_original(artifacts, tmp_path, artifact, entry, content, rule):

@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "stage": "S05-05",
+  "stage": "S05-06",
   "callable_allowlist": [
     "authorization_data_scope_validate",
     "data_scope_compile",
@@ -50,5 +50,5 @@
   ],
   "fixture_index": "fixture-index.json",
   "fixture_schema": "fixture-index.schema.json",
-  "execution": "test-only; S05-01 foundations plus exactly eighteen cumulative public S05-02/S05-03/S05-04/S05-05 operations through Contract, Python and TypeScript package roots"
+  "execution": "test-only; S05-01 foundations plus exactly eighteen cumulative public S05-02/S05-03/S05-04/S05-05/S05-06 operations through Contract, Python and TypeScript package roots"
 }
