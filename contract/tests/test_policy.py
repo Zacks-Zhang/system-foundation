@@ -3718,3 +3718,92 @@ def test_s05_05_delegation_priority_integrity_over_stale_over_forbidden() -> Non
     )
     assert _run({**base, **widened}) == _rejected_result(operation, "forbidden")
 
+
+def test_s05_05_delegation_rejects_a_negated_parent_and_a_drifting_scope_identity() -> None:
+    base = _s05_05_public_request("policy.delegation.accept.constraints")
+    operation = "delegation_constraints_validate"
+    parent_scope = _s05_05_data_scope(
+        _s05_05_eq("TENANT", "tenant_id", "acme"), scope_id="parent-scope"
+    )
+    parent_constraints = _s05_05_eq("TENANT", "tenant_id", "acme")
+
+    def body(**changes) -> dict:
+        return {**copy.deepcopy(base), **copy.deepcopy(changes)}
+
+    # Negating the parent beside its own conjunction is never an attenuation.
+    negated_constraints = _s05_05_and(
+        parent_constraints, {"op": "NOT", "args": [copy.deepcopy(parent_constraints)]}
+    )
+    assert _run(
+        body(
+            parent_resource_constraints=parent_constraints,
+            resource_constraints=negated_constraints,
+        )
+    ) == _rejected_result(operation, "forbidden")
+    negated_scope = _s05_05_data_scope(
+        _s05_05_and(
+            parent_scope["expression"],
+            {"op": "NOT", "args": [copy.deepcopy(parent_scope["expression"])]},
+        ),
+        scope_id="child-scope",
+    )
+    assert _run(
+        body(
+            data_scope=negated_scope,
+            data_scope_digest=negated_scope["scope_digest"],
+            parent_data_scope=parent_scope,
+        )
+    ) == _rejected_result(operation, "forbidden")
+
+    # An equal expression never exempts the DataScope identity of the child.
+    identity_scope = _s05_05_data_scope(parent_scope["expression"], scope_id="child-scope")
+    assert _run(
+        body(
+            data_scope=identity_scope,
+            data_scope_digest=identity_scope["scope_digest"],
+            parent_data_scope=parent_scope,
+        )
+    ) == _rejected_result(operation, "forbidden")
+
+
+def test_s05_05_decision_baseline_rejects_a_negated_parent_and_a_drifting_scope_identity() -> None:
+    parent = _s05_05_data_scope(
+        _s05_05_eq("TENANT", "tenant_id", "acme"), scope_id="parent-scope"
+    )
+    negated = _s05_05_data_scope(
+        _s05_05_and(
+            parent["expression"], {"op": "NOT", "args": [copy.deepcopy(parent["expression"])]}
+        ),
+        scope_id="child-scope",
+    )
+    identity = _s05_05_data_scope(parent["expression"], scope_id="child-scope")
+    baseline = _s05_05_baseline(data_scope=parent)
+
+    def decision(scope: dict) -> dict:
+        bundle = copy.deepcopy(_POLICY_VECTORS["values"]["decision"]["value"])
+        for rule in bundle["rules"]:
+            rule["data_scope"] = copy.deepcopy(scope)
+        return _s05_05_decision_request(
+            _s05_05_redigest(bundle), authorization_baseline=baseline
+        )
+
+    assert _run(decision(negated)) == _rejected_result("policy_decision", "forbidden")
+    assert _run(decision(identity)) == _rejected_result("policy_decision", "forbidden")
+
+
+def test_s05_05_decision_rejects_byte_identical_effective_actions_before_relations() -> None:
+    body = _s05_05_decision_request()
+    duplicated = copy.deepcopy(body)
+    duplicated["value"]["effective_actions"].append(
+        copy.deepcopy(duplicated["value"]["effective_actions"][0])
+    )
+    assert _run(duplicated) == _rejected_result("policy_decision", "invalid_request")
+
+    # A conflicting body for one action identity stays the rank 8 relation.
+    conflicting = copy.deepcopy(body)
+    other = copy.deepcopy(conflicting["value"]["effective_actions"][0])
+    other["effective_max_stale_ms"] = other["effective_max_stale_ms"] + 1
+    conflicting["value"]["effective_actions"].append(_s05_05_redigest_action(other))
+    conflicting["value"] = _s05_05_redigest(conflicting["value"])
+    assert _run(conflicting) == _rejected_result("policy_decision", "integrity_error")
+

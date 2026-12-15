@@ -3413,3 +3413,106 @@ test("delegation_constraints_validate enforces the optional window and the atten
     "integrity_error",
   );
 });
+
+test("delegation_constraints_validate rejects a negated parent and a drifting scope identity", () => {
+  const request = publicRequest("policy.delegation.accept.constraints");
+  const parentExpression = {
+    op: "EQ",
+    args: [
+      { kind: "ATTR", source: "TENANT", name: "tenant_id" },
+      { kind: "LITERAL", type: "STRING", value: "acme" },
+    ],
+  };
+  const negatedExpression = {
+    op: "AND",
+    args: canonicalSort([parentExpression, { op: "NOT", args: [structuredClone(parentExpression)] }]),
+  };
+  const parentScope = scopedExpression(parentExpression, { scope_id: "parent" });
+  const negatedScope = scopedExpression(negatedExpression, { scope_id: "child" });
+  const identityScope = scopedExpression(parentExpression, { scope_id: "child" });
+
+  // Negating the parent beside its own conjunction is never an attenuation.
+  assertRejected(
+    execute({
+      ...request,
+      resource_constraints: negatedExpression,
+      parent_resource_constraints: parentExpression,
+    }),
+    "delegation_constraints_validate",
+    "forbidden",
+  );
+  assertRejected(
+    execute({
+      ...request,
+      data_scope: negatedScope,
+      data_scope_digest: negatedScope.scope_digest,
+      parent_data_scope: parentScope,
+    }),
+    "delegation_constraints_validate",
+    "forbidden",
+  );
+  // An equal expression never exempts the DataScope identity of the child.
+  assertRejected(
+    execute({
+      ...request,
+      data_scope: identityScope,
+      data_scope_digest: identityScope.scope_digest,
+      parent_data_scope: parentScope,
+    }),
+    "delegation_constraints_validate",
+    "forbidden",
+  );
+});
+
+test("policy_decision rejects a negated baseline scope, a drifting scope identity and byte-identical effective actions", () => {
+  const allow = publicRequest("policy.decision.accept.allow");
+  const baseline = authorizationBaseline();
+  const parentExpression = {
+    op: "EQ",
+    args: [
+      { kind: "ATTR", source: "TENANT", name: "tenant_id" },
+      { kind: "LITERAL", type: "STRING", value: "acme" },
+    ],
+  };
+  const parent = scopedExpression(parentExpression, { scope_id: "parent" });
+  const negatedScope = scopedExpression({
+    op: "AND",
+    args: canonicalSort([parentExpression, { op: "NOT", args: [structuredClone(parentExpression)] }]),
+  }, { scope_id: "child" });
+  const identityScope = scopedExpression(parentExpression, { scope_id: "child" });
+  const withRuleScope = (dataScope) => {
+    const request = structuredClone(allow);
+    for (const rule of request.value.rules) {
+      if (rule.effect !== "ALLOW") continue;
+      rule.data_scope = dataScope;
+      rule.required_features = canonicalSort([...new Set([...rule.required_features, ...dataScope.required_features])]);
+    }
+    request.value = resealBundle(request.value);
+    return request;
+  };
+  const parentBaseline = { ...baseline, data_scope: parent, data_scope_digest: parent.scope_digest };
+
+  assertRejected(
+    execute({ ...withRuleScope(negatedScope), authorization_baseline: parentBaseline }),
+    "policy_decision",
+    "forbidden",
+  );
+  assertRejected(
+    execute({ ...withRuleScope(identityScope), authorization_baseline: parentBaseline }),
+    "policy_decision",
+    "forbidden",
+  );
+
+  // A byte-identical element of a logical unordered set is a structural rejection.
+  const duplicated = structuredClone(allow);
+  duplicated.value.effective_actions.push(structuredClone(duplicated.value.effective_actions[0]));
+  assertRejected(execute(duplicated), "policy_decision", "invalid_request");
+
+  // A conflicting body for one action identity stays the rank 8 relation.
+  const conflicting = structuredClone(allow);
+  const other = structuredClone(conflicting.value.effective_actions[0]);
+  other.effective_max_stale_ms += 1;
+  conflicting.value.effective_actions.push(resealedAction(other));
+  conflicting.value = resealBundle(conflicting.value);
+  assertRejected(execute(conflicting), "policy_decision", "integrity_error");
+});

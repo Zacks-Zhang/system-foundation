@@ -2671,15 +2671,15 @@ def _evaluate_decision_rules(
     return matched, first_error
 
 
-def _expression_attenuates(
+def _expression_and_narrowing(
     parent: Mapping[str, Any],
     child: Mapping[str, Any],
 ) -> bool:
-    parent_bytes = canonicalize(parent)
-    if canonicalize(child) == parent_bytes:
-        return True
+    """Section 5.1.2 AND-root narrowing of one expression against its parent."""
+
     if child["op"] != "AND":
         return False
+    parent_bytes = canonicalize(parent)
     if sum(canonicalize(item) == parent_bytes for item in child["args"]) != 1:
         return False
     return not any(
@@ -2687,6 +2687,15 @@ def _expression_attenuates(
         and canonicalize(item["args"][0]) == parent_bytes
         for item in child["args"]
     )
+
+
+def _expression_attenuates(
+    parent: Mapping[str, Any],
+    child: Mapping[str, Any],
+) -> bool:
+    if canonicalize(child) == canonicalize(parent):
+        return True
+    return _expression_and_narrowing(parent, child)
 
 
 def _data_scope_attenuates(
@@ -2699,7 +2708,9 @@ def _data_scope_attenuates(
         return False
     if canonicalize(parent) == canonicalize(child):
         return True
-    if not _expression_attenuates(parent["expression"], child["expression"]):
+    # Only the AND-root narrowing branch may exempt scope_id and scope_digest;
+    # an equal expression alone never widens the parent DataScope identity.
+    if not _expression_and_narrowing(parent["expression"], child["expression"]):
         return False
     for field in (
         "resource_type",

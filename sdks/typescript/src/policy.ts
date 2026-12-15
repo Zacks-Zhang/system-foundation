@@ -1520,6 +1520,17 @@ function rejectByteIdenticalRules(rules: readonly RecordValue[]): void {
   }
 }
 
+// A byte-identical element inside a logical unordered set is a structural
+// invalid_request; a conflicting body for one action identity stays rank 8.
+function rejectByteIdenticalDescriptors(descriptors: readonly RecordValue[]): void {
+  const bodies = new Set<string>();
+  for (const descriptor of descriptors) {
+    const body = canonicalHex(descriptor);
+    if (bodies.has(body)) throw invalidRequest("PolicyBundle effective_actions contain duplicate elements");
+    bodies.add(body);
+  }
+}
+
 function rejectBundleRuleIdentities(rules: readonly RecordValue[]): void {
   const bodies = new Map<string, string>();
   for (const rule of rules) {
@@ -2132,8 +2143,13 @@ function enforceDataScopeRelations(scope: RecordValue, derived: Set<string>): vo
 function expressionAttenuates(child: unknown, parent: unknown): boolean {
   if (!isRecord(child) || !isRecord(parent)) return false;
   if (child.op !== "AND" || !Array.isArray(child.args)) return false;
-  const matches = (child.args as unknown[]).filter((argument) => canonicalEqual(argument, parent));
-  return matches.length === 1;
+  const members = child.args as unknown[];
+  if (members.filter((argument) => canonicalEqual(argument, parent)).length !== 1) return false;
+  // Negating the parent beside its own conjunction is never an attenuation.
+  return !members.some((member) => {
+    if (!isRecord(member) || member.op !== "NOT" || !Array.isArray(member.args)) return false;
+    return canonicalEqual((member.args as unknown[])[0], parent);
+  });
 }
 
 function dataScopeAttenuates(parent: RecordValue | null, child: RecordValue | null): boolean {
@@ -2876,6 +2892,7 @@ function executePolicyDecision(request: RecordValue, faultReader: (() => unknown
   rejectByteIdenticalRules(rules);
   const inputDescriptors = bundle.effective_actions as RecordValue[];
   const descriptors = inputDescriptors.map((descriptor) => normalizeEffectiveAction(descriptor));
+  rejectByteIdenticalDescriptors(descriptors);
   const baseline = baselineInput === null ? null : normalizeDecisionBaseline(baselineInput);
 
   // rank 6: scope layer and rule provenance.

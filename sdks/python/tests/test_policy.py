@@ -3562,3 +3562,134 @@ def test_s05_05_work_units_add_the_new_operation_shapes() -> None:
     authorization = _s05_05_authorization_request()
     assert policy_module._work_units(authorization, 100, 999) == 100 + 999
 
+
+def test_s05_05_delegation_rejects_a_negated_parent_and_a_drifting_scope_identity() -> None:
+    base = _s05_05_delegation_request()
+    operation = "delegation_constraints_validate"
+    parent_constraint = copy.deepcopy(base["resource_constraints"])
+    negated_constraint = {
+        "op": "AND",
+        "args": _canonical_sorted(
+            [
+                copy.deepcopy(parent_constraint),
+                {"op": "NOT", "args": [copy.deepcopy(parent_constraint)]},
+            ]
+        ),
+    }
+    assert foundation_sdk.execute_policy_operation(
+        _raw(
+            {
+                **base,
+                "parent_resource_constraints": parent_constraint,
+                "resource_constraints": negated_constraint,
+            }
+        )
+    ) == _rejected_result(operation, "forbidden")
+
+    parent_scope = copy.deepcopy(base["data_scope"])
+    negated_scope = copy.deepcopy(parent_scope)
+    negated_scope["scope_id"] = "tenant-scope-negated"
+    negated_scope["expression"] = {
+        "op": "AND",
+        "args": _canonical_sorted(
+            [
+                copy.deepcopy(parent_scope["expression"]),
+                {"op": "NOT", "args": [copy.deepcopy(parent_scope["expression"])]},
+            ]
+        ),
+    }
+    _reseal_data_scope(negated_scope)
+    identity_scope = copy.deepcopy(parent_scope)
+    identity_scope["scope_id"] = "tenant-scope-identity"
+    _reseal_data_scope(identity_scope)
+    for child in (negated_scope, identity_scope):
+        assert foundation_sdk.execute_policy_operation(
+            _raw(
+                {
+                    **base,
+                    "parent_data_scope": parent_scope,
+                    "data_scope": child,
+                    "data_scope_digest": child["scope_digest"],
+                }
+            )
+        ) == _rejected_result(operation, "forbidden")
+
+
+def test_s05_05_decision_baseline_rejects_a_negated_parent_and_a_drifting_scope_identity() -> None:
+    parent_expression = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+            _literal("STRING", "acme"),
+        ],
+    }
+
+    def scope(scope_id: str, expression: dict) -> dict:
+        return _reseal_data_scope(
+            {
+                "scope_id": scope_id,
+                "resource_type": S05_04_RESOURCE,
+                "expression": expression,
+                "required_features": [],
+                "attribute_schema_digest": "sha256:" + "1" * 64,
+                "policy_revision": "1",
+            }
+        )
+
+    parent = scope("parent-scope", copy.deepcopy(parent_expression))
+    negated = scope(
+        "child-scope",
+        {
+            "op": "AND",
+            "args": _canonical_sorted(
+                [
+                    copy.deepcopy(parent_expression),
+                    {"op": "NOT", "args": [copy.deepcopy(parent_expression)]},
+                ]
+            ),
+        },
+    )
+    identity = scope("child-scope", copy.deepcopy(parent_expression))
+
+    for child in (negated, identity):
+        bundle = _s05_04_compiled_bundle()
+        for rule in bundle["rules"]:
+            rule["data_scope"] = copy.deepcopy(child)
+            rule["required_features"] = _canonical_sorted(
+                list(set(rule["required_features"]) | set(child["required_features"]))
+            )
+        _reseal_bundle_features(bundle)
+        assert foundation_sdk.execute_policy_operation(
+            _raw(
+                _s05_05_decision_request(
+                    bundle,
+                    authorization_baseline=_s05_05_baseline(data_scope=parent),
+                )
+            )
+        ) == _rejected_result("policy_decision", "forbidden")
+
+
+def test_s05_05_decision_rejects_byte_identical_effective_actions_before_relations() -> None:
+    body = _s05_05_decision_request()
+    duplicated = copy.deepcopy(body)
+    duplicated["value"]["effective_actions"].append(
+        copy.deepcopy(duplicated["value"]["effective_actions"][0])
+    )
+    assert foundation_sdk.execute_policy_operation(
+        _raw(duplicated)
+    ) == _rejected_result("policy_decision", "invalid_request")
+
+    # A conflicting body for one action identity stays an integrity_error.
+    conflicting = copy.deepcopy(body)
+    other = copy.deepcopy(conflicting["value"]["effective_actions"][0])
+    other["effective_max_stale_ms"] = other["effective_max_stale_ms"] + 1
+    other["action_descriptor_digest"] = _domain_digest(
+        "omni.foundation.effective-action-descriptor.v1",
+        {key: item for key, item in other.items() if key != "action_descriptor_digest"},
+    )
+    conflicting["value"]["effective_actions"].append(other)
+    _reseal_bundle_features(conflicting["value"])
+    assert foundation_sdk.execute_policy_operation(
+        _raw(conflicting)
+    ) == _rejected_result("policy_decision", "integrity_error")
+

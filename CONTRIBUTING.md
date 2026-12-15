@@ -8,7 +8,7 @@
 
 ## 本地开发
 
-仓库当前包含 S05-04 阶段化 Policy operation registry 与 67 个目标 schema，并保留 S02–S04 公共行为、Python/TypeScript 公共消费者和 catalog 驱动 conformance。S05-04 从 registry 的 `stage_allowlists["S05-04"]` 派生累计 14 个 callable Policy operation，其余 4 个未来 operation 仍以 `invalid_request` 拒绝。验证工具链固定为 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8；所有命令均从仓库根目录执行。文档检查器使用 `requirements-docs.txt` 中固定版本的 PyYAML；校验脚本的回归测试使用同一文件中固定版本的 pytest 及其传递依赖。本地命令如下：
+仓库当前包含 S05-05 阶段化 Policy operation registry 与 67 个目标 schema，并保留 S02–S04 公共行为、Python/TypeScript 公共消费者和 catalog 驱动 conformance。S05-05 从 registry 的 `stage_allowlists["S05-05"]` 派生累计 18 个 callable Policy operation，`future_operation_count=0`，不再有以 `invalid_request` 拒绝的未来 operation；S05-04 的累计 14 项与 4 个未来 operation 只是历史阶段状态。验证工具链固定为 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8；所有命令均从仓库根目录执行。文档检查器使用 `requirements-docs.txt` 中固定版本的 PyYAML；校验脚本的回归测试使用同一文件中固定版本的 pytest 及其传递依赖。本地命令如下：
 
 ```bash
 uv venv --python 3.12.12 --seed --clear .venv
