@@ -7,7 +7,7 @@
   "required": ["case_id", "stage", "operation", "case_kind", "expected", "properties"],
   "properties": {
     "case_id": {"type": "string", "pattern": "^(?!.*[\\r\\n])[a-z0-9][a-z0-9._-]{0,255}$"},
-    "stage": {"type": "string", "enum": ["S05-01", "S05-02", "S05-03", "S05-04"]},
+    "stage": {"type": "string", "enum": ["S05-01", "S05-02", "S05-03", "S05-04", "S05-05"]},
     "operation": {"type": "string", "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_]{0,127}$"},
     "case_kind": {"type": "string", "enum": ["raw_json", "budget", "error_priority", "raw_bytes"]},
     "raw_base64": {"type": "string", "contentEncoding": "base64"},
@@ -40,8 +40,8 @@
         "digest": {"type": ["string", "null"], "pattern": "^sha256:[0-9a-f]{64}$"},
         "proof_kind": {"type": ["string", "null"]},
         "provenance_proof": {"type": ["object", "null"]},
-        "decision": {"type": "null"},
-        "matched_rule_ids": {"type": "array", "items": {"type": "string"}, "maxItems": 0},
+        "decision": {"type": ["string", "null"]},
+        "matched_rule_ids": {"type": "array", "items": {"type": "string"}},
         "suppressed_effects": {"type": "array", "items": {"enum": ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]}, "uniqueItems": true},
         "side_effects": {"type": "array", "items": {"type": "string"}, "maxItems": 0}
       }
@@ -107,8 +107,32 @@
       }
     },
     {
-      "if": {"properties": {"case_kind": {"const": "raw_bytes"}, "expected": {"properties": {"accepted": {"const": true}}, "required": ["accepted"]}}, "required": ["case_kind", "expected"]},
+      "if": {"properties": {"case_kind": {"const": "raw_bytes"}, "stage": {"not": {"const": "S05-05"}}, "expected": {"properties": {"accepted": {"const": true}}, "required": ["accepted"]}}, "required": ["case_kind", "stage", "expected"]},
       "then": {"properties": {"expected": {"properties": {"canonical_subject": {"type": "string", "minLength": 1}, "canonical_sha256": {"type": "string"}, "suppressed_effects": {"maxItems": 0}, "side_effects": {"maxItems": 0}, "matched_rule_ids": {"maxItems": 0}}}}}
+    },
+    {
+      "if": {"properties": {"case_kind": {"const": "raw_bytes"}, "stage": {"const": "S05-05"}, "expected": {"properties": {"accepted": {"const": true}}, "required": ["accepted"]}}, "required": ["case_kind", "stage", "expected"]},
+      "then": {"properties": {"expected": {"properties": {"canonical_subject": {"type": "string", "minLength": 1}, "canonical_sha256": {"type": "string"}, "suppressed_effects": {"maxItems": 0}, "side_effects": {"maxItems": 0}}}}}
+    },
+    {
+      "if": {"properties": {"stage": {"enum": ["S05-01", "S05-02", "S05-03", "S05-04"]}}, "required": ["stage"]},
+      "then": {"properties": {"expected": {"properties": {"decision": {"type": "null"}, "matched_rule_ids": {"maxItems": 0}}}}}
+    },
+    {
+      "if": {"properties": {"stage": {"const": "S05-05"}, "operation": {"const": "policy_decision"}, "expected": {"properties": {"accepted": {"const": true}}, "required": ["accepted"]}}, "required": ["stage", "operation", "expected"]},
+      "then": {"properties": {"expected": {"properties": {"decision": {"enum": ["ALLOW", "DENY", "APPROVAL_REQUIRED"]}, "matched_rule_ids": {"type": "array", "items": {"type": "string"}, "uniqueItems": true}, "proof_kind": {"type": "null"}, "provenance_proof": {"type": "null"}}}}}
+    },
+    {
+      "if": {"properties": {"stage": {"const": "S05-05"}, "operation": {"enum": ["authorization_data_scope_validate", "delegation_constraints_validate", "policy_head_validate"]}}, "required": ["stage", "operation"]},
+      "then": {"properties": {"expected": {"properties": {"decision": {"type": "null"}, "matched_rule_ids": {"maxItems": 0}, "proof_kind": {"type": "null"}, "provenance_proof": {"type": "null"}}}}}
+    },
+    {
+      "if": {"properties": {"stage": {"const": "S05-05"}}, "required": ["stage"]},
+      "then": {
+        "properties": {"case_kind": {"const": "raw_bytes"}},
+        "required": ["fixture_id", "fixture_path", "input_sha256"],
+        "not": {"anyOf": [{"required": ["raw_base64"]}, {"required": ["oracle_control"]}, {"required": ["predicate_ids"]}]}
+      }
     },
     {
       "if": {"properties": {"case_kind": {"const": "raw_bytes"}, "expected": {"properties": {"accepted": {"const": false}}, "required": ["accepted"]}}, "required": ["case_kind", "expected"]},

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the fourteen routed Policy operations (S05-02 to S05-04) through the public dispatcher."""
+"""Exercise the eighteen routed Policy operations (S05-02 to S05-05) through the public dispatcher."""
 
 from __future__ import annotations
 
@@ -240,6 +240,45 @@ def _s05_04_requests() -> dict[str, dict[str, Any]]:
     }
 
 
+def _s05_05_requests() -> dict[str, dict[str, Any]]:
+    """Build one public request for each S05-05 operation from frozen vectors."""
+
+    document = json.loads(
+        (REPOSITORY_ROOT / "contract/generated/vectors/policy.json").read_bytes()
+    )
+    values = document["values"]
+    decision = copy.deepcopy(values["decision"])
+    decision["resource_attribute_type_map"] = decision.pop(
+        "resource_attribute_types"
+    )
+    decision["max_duration_ms"] = 10
+    decision["max_instructions"] = 4096
+    delegation = copy.deepcopy(values["delegation_input"])
+    delegation["effective_now"] = "2026-11-25T12:00:00.000Z"
+    delegation["resource_attribute_type_map"] = {}
+    authorization = copy.deepcopy(values["auth_input"])
+    authorization["effective_now"] = "2026-11-25T12:00:00.000Z"
+    authorization["resource_attribute_type_map"] = {"owner_id": "STRING"}
+    head_vector = next(
+        item
+        for item in document["vectors"]
+        if item["vector_id"] == "policy.head.accept.transition"
+    )
+    head = copy.deepcopy(head_vector["input"]["value"])
+    return {
+        "authorization_data_scope_validate": {
+            "operation": "authorization_data_scope_validate",
+            **authorization,
+        },
+        "delegation_constraints_validate": {
+            "operation": "delegation_constraints_validate",
+            **delegation,
+        },
+        "policy_decision": {"operation": "policy_decision", **decision},
+        "policy_head_validate": {"operation": "policy_head_validate", **head},
+    }
+
+
 def main() -> int:
     scope = {
         "attribute_schema_digest": "sha256:" + "0" * 64,
@@ -296,8 +335,6 @@ def main() -> int:
         },
     }
     accepted = {name: _invoke(request) for name, request in requests.items()}
-    future = _invoke({"operation": "policy_decision", "value": {}})
-
     tag_expression = {
         "op": "IN",
         "args": [
@@ -453,9 +490,30 @@ def main() -> int:
             "error_code": removed_alias["error_code"],
         },
     }
+    s05_05 = {
+        name: _invoke(request) for name, request in _s05_05_requests().items()
+    }
+    assert all(result["accepted"] for result in s05_05.values()), s05_05
+    assert s05_05["policy_decision"]["decision"] == "ALLOW"
+    assert s05_05["policy_decision"]["matched_rule_ids"]
+    assert s05_05["policy_head_validate"]["digest"].startswith("sha256:")
+    assert s05_05["authorization_data_scope_validate"]["digest"].startswith(
+        "sha256:"
+    )
+    assert s05_05["delegation_constraints_validate"]["digest"] is None
     print(
         json.dumps(
             {
+                "s05_05": {
+                    name: {
+                        "accepted": result["accepted"],
+                        "decision": result["decision"],
+                        "digest": result["digest"],
+                        "matched_rule_ids": result["matched_rule_ids"],
+                        "suppressed_effects": result["suppressed_effects"],
+                    }
+                    for name, result in s05_05.items()
+                },
                 "s05_04": s05_04,
                 "accepted": {
                     name: {
@@ -464,10 +522,6 @@ def main() -> int:
                         "suppressed_effects": result["suppressed_effects"],
                     }
                     for name, result in accepted.items()
-                },
-                "future_policy_decision": {
-                    "accepted": future["accepted"],
-                    "error_code": future["error_code"],
                 },
                 "type_map_negatives": {
                     name: {

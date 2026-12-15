@@ -1,17 +1,21 @@
 {
   "schema_version": "1.0.0",
-  "stage": "S05-04",
+  "stage": "S05-05",
   "callable_allowlist": [
+    "authorization_data_scope_validate",
     "data_scope_compile",
     "data_scope_digest",
     "data_scope_validate",
+    "delegation_constraints_validate",
     "hook_expression_validate",
     "policy_bundle_compile",
     "policy_bundle_provenance_validate",
     "policy_bundle_self_validate",
     "policy_composition_digest",
+    "policy_decision",
     "policy_expr_validate",
     "policy_fragment_digest",
+    "policy_head_validate",
     "policy_rbac_compile",
     "policy_rbac_inputs_digest",
     "policy_scope_validate",
@@ -30,6 +34,7 @@
     "cases/budgets.json",
     "cases/bundle-self-provenance.json",
     "cases/datascope-validate.json",
+    "cases/decision-head.json",
     "cases/error-priority.json",
     "cases/fragment-bundle.json",
     "cases/raw-json.json",
@@ -39,10 +44,11 @@
     "cases/ast-datascope.json",
     "cases/bundle-self-provenance.json",
     "cases/datascope-validate.json",
+    "cases/decision-head.json",
     "cases/fragment-bundle.json",
     "cases/rbac-provenance.json"
   ],
   "fixture_index": "fixture-index.json",
   "fixture_schema": "fixture-index.schema.json",
-  "execution": "test-only; S05-01 foundations plus exactly fourteen cumulative public S05-02/S05-03/S05-04 operations through Contract, Python and TypeScript package roots"
+  "execution": "test-only; S05-01 foundations plus exactly eighteen cumulative public S05-02/S05-03/S05-04/S05-05 operations through Contract, Python and TypeScript package roots"
 }

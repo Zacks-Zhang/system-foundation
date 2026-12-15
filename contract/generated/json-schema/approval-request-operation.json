@@ -214,7 +214,7 @@
   ],
   "title": "ApprovalRequestOperation",
   "type": "object",
-  "x-catalog-digest": "sha256:31382a3d840af0601716260a087802512ea5e514787f3e3fe8427a243a0e3568",
+  "x-catalog-digest": "sha256:f3bfa5a643de294a1b8834405248edbdfde174153a90d55c814fc2b543131e02",
   "x-contract-version": "1.0",
   "x-source-id": "schema.approval-request-operation.v1"
 }

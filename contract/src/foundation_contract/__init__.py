@@ -3,7 +3,7 @@
 from .errors import ContractError
 from .jsonio import canonicalize, canonicalize_json, parse_json
 # The only Policy public entry: raw UTF-8 bytes in; exactly the catalog
-# S05-04 stage allowlist (fourteen operations) is routed, and operation-named
+# S05-05 stage allowlist (eighteen operations) is routed, and operation-named
 # helpers stay module-private in .policy.
 from .policy import execute_policy_operation
 from .semantics import (

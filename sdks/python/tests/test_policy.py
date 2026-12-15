@@ -54,18 +54,18 @@ def _data_scope(*, expression: dict, features: list[str]) -> dict:
 
 def test_public_dispatcher_is_raw_byte_only_and_stage_bounded() -> None:
     allowed = set(
-        _catalog()["policy_operation_registry"]["stage_allowlists"]["S05-04"]
+        _catalog()["policy_operation_registry"]["stage_allowlists"]["S05-05"]
     )
     target = {
         item["operation"] for item in _catalog()["policy_operation_inventory"]
     }
-    assert policy_module.CURRENT_STAGE == "S05-04"
-    assert len(allowed) == 14
+    assert policy_module.CURRENT_STAGE == "S05-05"
+    assert len(allowed) == 18
     assert set(policy_module._stage_operations()) == allowed
-    assert len(target - allowed) == 4
+    assert target == allowed
     assert set(foundation_sdk.__all__).isdisjoint(allowed)
     assert "execute_policy_operation" in foundation_sdk.__all__
-    for operation in target - allowed:
+    for operation in sorted(target):
         result = foundation_sdk.execute_policy_operation(
             _raw({"operation": operation, "value": {}})
         )
@@ -2727,7 +2727,7 @@ def test_s05_04_data_scope_digest_is_checked_only_with_a_type_map() -> None:
     )
 
 
-def test_s05_04_removed_alias_and_future_operations_are_not_routed() -> None:
+def test_s05_05_removed_alias_stays_unrouted_and_stage_is_exact() -> None:
     bundle = _s05_04_compiled_bundle()
     for raw in (
         _raw({"operation": "policy_bundle_validate", "value": bundle}),
@@ -2742,8 +2742,8 @@ def test_s05_04_removed_alias_and_future_operations_are_not_routed() -> None:
     ):
         result = foundation_sdk.execute_policy_operation(_raw({"operation": operation, "value": {}}))
         assert result == _rejected_result(operation)
-        assert operation not in policy_module._stage_operations()
-    assert len(policy_module._stage_operations()) == 14
+        assert operation in policy_module._stage_operations()
+    assert len(policy_module._stage_operations()) == 18
     assert not hasattr(foundation_sdk, "policy_bundle_validate")
     assert "policy_bundle_validate" not in foundation_sdk.__all__
 
@@ -2832,4 +2832,864 @@ def test_s05_04_runtime_fault_maps_to_internal_after_schema_and_budget(
     assert foundation_sdk.execute_policy_operation(
         _raw(_s05_04_compile_request())
     ) == _rejected_result("policy_bundle_compile")
+
+
+# ---------------------------------------------------------------------------
+# S05-05: authorization, delegation, decision and head validation.
+# ---------------------------------------------------------------------------
+
+S05_05_OPERATIONS = {
+    "authorization_data_scope_validate",
+    "delegation_constraints_validate",
+    "policy_decision",
+    "policy_head_validate",
+}
+S05_05_VECTOR_IDS = tuple(
+    item["vector_id"]
+    for item in _policy_vectors()["vectors"]
+    if item["operation"] in S05_05_OPERATIONS
+)
+
+
+def _s05_05_vector_request(vector_id: str) -> tuple[dict, dict]:
+    document = _policy_vectors()
+    vector = next(item for item in document["vectors"] if item["vector_id"] == vector_id)
+    source = vector["input"]
+    value = (
+        copy.deepcopy(document["values"][source["value_ref"]])
+        if "value_ref" in source
+        else copy.deepcopy(source["value"])
+    )
+    for mutation in source.get("mutations", []):
+        _apply_mutation(value, mutation)
+    operation = vector["operation"]
+    if operation == "policy_decision":
+        value["resource_attribute_type_map"] = value.pop(
+            "resource_attribute_types", {}
+        )
+        value["max_duration_ms"] = 10
+        value["max_instructions"] = 4096
+    elif operation == "delegation_constraints_validate":
+        value["effective_now"] = S05_04_NOW
+        value["resource_attribute_type_map"] = {}
+    elif operation == "authorization_data_scope_validate":
+        value["effective_now"] = S05_04_NOW
+        value["resource_attribute_type_map"] = {"owner_id": "STRING"}
+    return {"operation": operation, **value}, vector["expected"]
+
+
+def _s05_05_decision_request(bundle: dict | None = None, **overrides) -> dict:
+    request = {
+        "operation": "policy_decision",
+        "effective_now": S05_04_NOW,
+        "environment": {
+            "actor": {"membership_active": True, "user_id": "u1"},
+            "caller": {"caller_id": "portal"},
+            "request": {
+                "action": S05_04_ACTION,
+                "resource_type": S05_04_RESOURCE,
+            },
+            "tenant": {"tenant_id": "acme"},
+        },
+        "max_duration_ms": 10,
+        "max_instructions": 4096,
+        "resource_attribute_type_map": {},
+        "value": copy.deepcopy(bundle or _s05_04_compiled_bundle()),
+    }
+    request.update(overrides)
+    return request
+
+
+def _reseal_data_scope(scope: dict) -> dict:
+    scope["scope_digest"] = _domain_digest(
+        "omni.foundation.data-scope.v1",
+        {key: item for key, item in scope.items() if key != "scope_digest"},
+    )
+    return scope
+
+
+def _reseal_bundle_features(bundle: dict) -> dict:
+    for rule in bundle["rules"]:
+        rule["actions"] = _canonical_sorted(rule["actions"])
+        rule["resource_types"] = _canonical_sorted(rule["resource_types"])
+        rule["module_ids"] = _canonical_sorted(rule.get("module_ids", []))
+        rule["required_features"] = _canonical_sorted(
+            rule["required_features"]
+        )
+        if rule["field_projection"] is not None:
+            rule["field_projection"]["fields"] = _canonical_sorted(
+                rule["field_projection"]["fields"]
+            )
+    bundle["rules"] = _canonical_sorted(bundle["rules"])
+    for descriptor in bundle["effective_actions"]:
+        projection = descriptor["approval_request_field_projection"]
+        if projection is not None:
+            projection["fields"] = _canonical_sorted(projection["fields"])
+    bundle["effective_actions"] = _canonical_sorted(
+        bundle["effective_actions"]
+    )
+    bundle["required_features"] = sorted(
+        {feature for rule in bundle["rules"] for feature in rule["required_features"]}
+    )
+    return _s05_04_seal(bundle)
+
+
+def _s05_05_baseline(
+    *,
+    action: str = S05_04_ACTION,
+    data_scope: dict | None = None,
+    field_projection: dict | None = None,
+    not_after: str = "2026-11-26T00:00:00.000Z",
+) -> dict:
+    value = copy.deepcopy(_policy_vectors()["values"]["auth_input"]["value"])
+    value["action"] = action
+    value["resource"]["resource_type"] = S05_04_RESOURCE
+    value["data_scope"] = copy.deepcopy(data_scope)
+    value["data_scope_digest"] = (
+        None if data_scope is None else data_scope["scope_digest"]
+    )
+    value["field_projection"] = copy.deepcopy(field_projection)
+    value["field_projection_digest"] = (
+        None
+        if field_projection is None
+        else _domain_digest(
+            "omni.foundation.field-projection.v1", field_projection
+        )
+    )
+    value["not_after"] = not_after
+    return value
+
+
+def _s05_05_delegation_request(**overrides) -> dict:
+    value = copy.deepcopy(_policy_vectors()["values"]["delegation_input"])
+    request = {
+        "operation": "delegation_constraints_validate",
+        "effective_now": S05_04_NOW,
+        "resource_attribute_type_map": {},
+        **value,
+    }
+    request.update(overrides)
+    return request
+
+
+def _s05_05_authorization_request(**overrides) -> dict:
+    value = copy.deepcopy(_policy_vectors()["values"]["auth_input"])
+    request = {
+        "operation": "authorization_data_scope_validate",
+        "effective_now": S05_04_NOW,
+        "resource_attribute_type_map": {"owner_id": "STRING"},
+        **value,
+    }
+    request.update(overrides)
+    return request
+
+
+def _seal_head(head: dict) -> dict:
+    head["head_digest"] = _domain_digest(
+        "omni.foundation.policy-head.v1",
+        {
+            key: item
+            for key, item in head.items()
+            if key not in {"head_digest", "head_signatures"}
+        },
+    )
+    return head
+
+
+@pytest.mark.parametrize("vector_id", S05_05_VECTOR_IDS)
+def test_s05_05_frozen_operation_vectors_match_generated_golden(vector_id: str) -> None:
+    request, expected = _s05_05_vector_request(vector_id)
+    result = foundation_sdk.execute_policy_operation(_raw(request))
+    assert result["operation"] == request["operation"]
+    assert result["accepted"] is expected["accepted"], (vector_id, result)
+    assert result["error_code"] == expected["error_code"]
+    if expected["accepted"]:
+        assert result["canonical_hex"] == expected["canonical_hex"]
+        assert result["digest"] == expected.get("digest")
+        assert result["suppressed_effects"] == []
+    else:
+        assert result == _rejected_result(
+            request["operation"], expected["error_code"]
+        )
+    policy_module._validate_schema(result, "PolicyOperationResult")
+
+
+def test_s05_05_decision_feature_closure_is_a_subset_and_revision_uses_data_scope() -> None:
+    extra = _s05_04_compiled_bundle()
+    extra["rules"][0]["required_features"] = ["policy-ast-v1"]
+    _reseal_bundle_features(extra)
+    accepted = foundation_sdk.execute_policy_operation(
+        _raw(_s05_05_decision_request(extra))
+    )
+    assert accepted["accepted"] is True, accepted
+
+    missing = _s05_04_compiled_bundle()
+    missing["rules"][0]["conditions"] = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "source": "RESOURCE_ATTRIBUTE", "name": "owner_id"},
+            _literal("STRING", "u1"),
+        ],
+    }
+    missing["rules"][0]["required_features"] = []
+    missing["required_features"] = ["resource-attributes-v1"]
+    _reseal_bundle_features(missing)
+    missing_request = _s05_05_decision_request(missing)
+    missing_request["resource_attribute_type_map"] = {"owner_id": "STRING"}
+    missing_request["environment"]["resource_attribute"] = {"owner_id": "u1"}
+    assert foundation_sdk.execute_policy_operation(
+        _raw(missing_request)
+    ) == _rejected_result("policy_decision", "integrity_error")
+
+    revision = _s05_04_compiled_bundle()
+    scope = _data_scope(
+        expression={
+            "op": "EQ",
+            "args": [
+                {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+                _literal("STRING", "acme"),
+            ],
+        },
+        features=[],
+    )
+    scope["policy_revision"] = "2"
+    _reseal_data_scope(scope)
+    revision["rules"][0]["data_scope"] = scope
+    _reseal_bundle_features(revision)
+    assert foundation_sdk.execute_policy_operation(
+        _raw(_s05_05_decision_request(revision))
+    ) == _rejected_result("policy_decision", "revision_conflict")
+
+
+def test_s05_05_decision_projection_intersection_and_data_scope_set_semantics() -> None:
+    bundle = _s05_04_compiled_bundle()
+    tenant_scope = _data_scope(
+        expression={
+            "op": "EQ",
+            "args": [
+                {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+                _literal("STRING", "acme"),
+            ],
+        },
+        features=[],
+    )
+    caller_scope = _data_scope(
+        expression={
+            "op": "EQ",
+            "args": [
+                {"kind": "ATTR", "source": "CALLER", "name": "caller_id"},
+                _literal("STRING", "portal"),
+            ],
+        },
+        features=[],
+    )
+    caller_scope["scope_id"] = "scope-caller"
+    _reseal_data_scope(caller_scope)
+    third = copy.deepcopy(bundle["rules"][0])
+    third["rule_id"] = "direct-third"
+    bundle["rules"] = [bundle["rules"][0], bundle["rules"][1], third]
+    for rule, scope, fields in zip(
+        bundle["rules"],
+        (tenant_scope, tenant_scope, caller_scope),
+        (["alpha", "beta"], ["beta", "gamma"], ["beta", "delta"]),
+        strict=True,
+    ):
+        rule["effect"] = "ALLOW"
+        rule["data_scope"] = copy.deepcopy(scope)
+        rule["field_projection"] = {"fields": fields}
+        rule["required_features"] = []
+    _reseal_bundle_features(bundle)
+    result = foundation_sdk.execute_policy_operation(
+        _raw(_s05_05_decision_request(bundle))
+    )
+    assert result["accepted"] is True, result
+    assert result["decision"] == "ALLOW"
+    assert result["matched_rule_ids"] == [
+        "direct-approve",
+        "direct-read",
+        "direct-third",
+    ]
+    subject = _canonical_json(result)
+    assert subject["field_projection"] == {"fields": ["beta"]}
+    assert len(subject["data_scopes"]) == 2
+    assert [item["scope_id"] for item in subject["data_scopes"]] == [
+        "scope-caller",
+        "scope-test",
+    ]
+
+    disjoint = _s05_04_compiled_bundle()
+    for rule, fields in zip(
+        disjoint["rules"], (["alpha"], ["beta"]), strict=True
+    ):
+        rule["effect"] = "ALLOW"
+        rule["field_projection"] = {"fields": fields}
+        rule["required_features"] = []
+    _reseal_bundle_features(disjoint)
+    empty = foundation_sdk.execute_policy_operation(
+        _raw(_s05_05_decision_request(disjoint))
+    )
+    assert empty["accepted"] is True, empty
+    assert empty["decision"] == "ALLOW"
+    assert _canonical_json(empty)["field_projection"] == {"fields": []}
+
+
+def test_s05_05_decision_authorization_baseline_is_checked_per_allow_rule() -> None:
+    projection = {"fields": ["owner_id"]}
+    data_scope = copy.deepcopy(
+        _policy_vectors()["values"]["auth_input"]["value"]["data_scope"]
+    )
+    accepted = foundation_sdk.execute_policy_operation(
+        _raw(
+            _s05_05_decision_request(
+                authorization_baseline=_s05_05_baseline()
+            )
+        )
+    )
+    assert accepted["accepted"] is True, accepted
+
+    for baseline in (
+        _s05_05_baseline(action="urn:omni:action:acme.report:write"),
+        _s05_05_baseline(field_projection=projection),
+        _s05_05_baseline(data_scope=data_scope),
+        _s05_05_baseline(not_after="2026-11-25T23:59:59.999Z"),
+    ):
+        assert foundation_sdk.execute_policy_operation(
+            _raw(
+                _s05_05_decision_request(authorization_baseline=baseline)
+            )
+        ) == _rejected_result("policy_decision", "forbidden")
+
+    denied = _s05_04_compiled_bundle()
+    for rule in denied["rules"]:
+        rule["effect"] = "DENY"
+        rule["required_features"] = []
+    _reseal_bundle_features(denied)
+    no_allow = foundation_sdk.execute_policy_operation(
+        _raw(
+            _s05_05_decision_request(
+                denied,
+                authorization_baseline=_s05_05_baseline(
+                    action="urn:omni:action:acme.report:write"
+                ),
+            )
+        )
+    )
+    assert no_allow["accepted"] is True
+    assert no_allow["decision"] == "DENY"
+
+
+def test_s05_05_decision_error_precedence_and_fault_injection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    damaged = _s05_04_compiled_bundle()
+    damaged["content_digest"] = "sha256:" + "0" * 64
+    integrity = _s05_05_decision_request(
+        damaged, effective_now="2026-11-26T00:00:00.000Z"
+    )
+    assert foundation_sdk.execute_policy_operation(
+        _raw(integrity)
+    ) == _rejected_result("policy_decision", "integrity_error")
+
+    widening = _s05_05_decision_request(
+        authorization_baseline=_s05_05_baseline(
+            field_projection={"fields": ["owner_id"]}
+        ),
+        effective_now="2026-11-26T00:00:00.000Z",
+    )
+    assert foundation_sdk.execute_policy_operation(
+        _raw(widening)
+    ) == _rejected_result("policy_decision", "snapshot_stale")
+
+    runtime = _s05_04_compiled_bundle()
+    for rule in runtime["rules"]:
+        rule["effect"] = "ALLOW"
+        rule["required_features"] = []
+    runtime["rules"][0]["conditions"] = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "source": "RESOURCE_ATTRIBUTE", "name": "owner_id"},
+            _literal("STRING", "u1"),
+        ],
+    }
+    runtime["rules"][0]["required_features"] = ["resource-attributes-v1"]
+    _reseal_bundle_features(runtime)
+    runtime_request = _s05_05_decision_request(
+        runtime,
+        authorization_baseline=_s05_05_baseline(
+            field_projection={"fields": ["owner_id"]}
+        ),
+    )
+    runtime_request["resource_attribute_type_map"] = {"owner_id": "STRING"}
+    assert foundation_sdk.execute_policy_operation(
+        _raw(runtime_request)
+    ) == _rejected_result("policy_decision", "forbidden")
+
+    normal = _s05_05_decision_request()
+    monkeypatch.setattr(
+        policy_module,
+        "_TEST_RUNTIME_FAULT",
+        {"kind": "authorization_widening"},
+    )
+    assert foundation_sdk.execute_policy_operation(
+        _raw(normal)
+    ) == _rejected_result("policy_decision", "forbidden")
+    monkeypatch.setattr(policy_module, "_TEST_RUNTIME_FAULT", "other fault")
+    denied = foundation_sdk.execute_policy_operation(_raw(normal))
+    assert denied["accepted"] is True
+    assert denied["decision"] == "DENY"
+    assert denied["matched_rule_ids"] == []
+    assert _canonical_json(denied)["error"] == "injected runtime evaluation fault"
+
+
+def test_s05_05_delegation_time_window_boundaries() -> None:
+    assert foundation_sdk.execute_policy_operation(
+        _raw(_s05_05_delegation_request())
+    )["accepted"] is True
+    assert foundation_sdk.execute_policy_operation(
+        _raw(
+            _s05_05_delegation_request(not_before=S05_04_NOW)
+        )
+    )["accepted"] is True
+    for request in (
+        _s05_05_delegation_request(
+            not_before="2026-11-25T12:00:00.001Z"
+        ),
+        _s05_05_delegation_request(expires_at=S05_04_NOW),
+        _s05_05_delegation_request(
+            expires_at="2026-11-25T11:59:59.999Z"
+        ),
+    ):
+        assert foundation_sdk.execute_policy_operation(
+            _raw(request)
+        ) == _rejected_result(
+            "delegation_constraints_validate", "snapshot_stale"
+        )
+    assert foundation_sdk.execute_policy_operation(
+        _raw(
+            _s05_05_delegation_request(
+                not_before="2026-11-25T13:00:00.000Z",
+                expires_at=S05_04_NOW,
+            )
+        )
+    ) == _rejected_result("delegation_constraints_validate")
+
+
+def test_s05_05_delegation_attenuation_and_error_precedence() -> None:
+    base = _s05_05_delegation_request()
+    parent_constraint = copy.deepcopy(base["resource_constraints"])
+    extra = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "source": "CALLER", "name": "caller_id"},
+            _literal("STRING", "portal"),
+        ],
+    }
+    and_constraint = {
+        "op": "AND",
+        "args": _canonical_sorted(
+            [copy.deepcopy(parent_constraint), copy.deepcopy(extra)]
+        ),
+    }
+    or_constraint = {
+        "op": "OR",
+        "args": _canonical_sorted(
+            [copy.deepcopy(parent_constraint), copy.deepcopy(extra)]
+        ),
+    }
+    for request in (
+        {**base, "parent_resource_constraints": None},
+        {**base, "parent_resource_constraints": parent_constraint},
+        {
+            **base,
+            "parent_resource_constraints": parent_constraint,
+            "resource_constraints": and_constraint,
+        },
+    ):
+        assert foundation_sdk.execute_policy_operation(
+            _raw(request)
+        )["accepted"] is True
+
+    parent_scope = copy.deepcopy(base["data_scope"])
+    child_scope = copy.deepcopy(parent_scope)
+    child_scope["scope_id"] = "tenant-scope-child"
+    child_scope["expression"] = {
+        "op": "AND",
+        "args": _canonical_sorted(
+            [copy.deepcopy(parent_scope["expression"]), copy.deepcopy(extra)]
+        ),
+    }
+    _reseal_data_scope(child_scope)
+    narrowed = {
+        **base,
+        "parent_data_scope": parent_scope,
+        "data_scope": child_scope,
+        "data_scope_digest": child_scope["scope_digest"],
+    }
+    assert foundation_sdk.execute_policy_operation(
+        _raw(narrowed)
+    )["accepted"] is True
+
+    widened_scope = copy.deepcopy(child_scope)
+    widened_scope["resource_type"] = "urn:omni:resource:acme.report:other"
+    _reseal_data_scope(widened_scope)
+    for request in (
+        {
+            **base,
+            "parent_resource_constraints": parent_constraint,
+            "resource_constraints": or_constraint,
+        },
+        {
+            **base,
+            "parent_data_scope": parent_scope,
+            "data_scope": widened_scope,
+            "data_scope_digest": widened_scope["scope_digest"],
+        },
+    ):
+        assert foundation_sdk.execute_policy_operation(
+            _raw(request)
+        ) == _rejected_result(
+            "delegation_constraints_validate", "forbidden"
+        )
+
+    integrity = {
+        **base,
+        "data_scope_digest": "sha256:" + "0" * 64,
+        "parent_resource_constraints": parent_constraint,
+        "resource_constraints": or_constraint,
+    }
+    assert foundation_sdk.execute_policy_operation(
+        _raw(integrity)
+    ) == _rejected_result(
+        "delegation_constraints_validate", "integrity_error"
+    )
+    stale = {
+        **base,
+        "expires_at": S05_04_NOW,
+        "parent_resource_constraints": parent_constraint,
+        "resource_constraints": or_constraint,
+    }
+    assert foundation_sdk.execute_policy_operation(
+        _raw(stale)
+    ) == _rejected_result(
+        "delegation_constraints_validate", "snapshot_stale"
+    )
+
+
+def test_s05_05_authorization_integrity_and_forbidden_are_reachable() -> None:
+    accepted = foundation_sdk.execute_policy_operation(
+        _raw(_s05_05_authorization_request())
+    )
+    assert accepted["accepted"] is True, accepted
+
+    action = _s05_05_authorization_request()
+    action["value"]["action"] = "urn:omni:action:acme.report:write"
+    resource = _s05_05_authorization_request()
+    resource["resource_descriptor"]["resource_type"] = (
+        "urn:omni:resource:acme.report:other"
+    )
+    selector = _s05_05_authorization_request()
+    selector["expected_resource_instance_digest"] = "sha256:" + "9" * 64
+    data_scope = _s05_05_authorization_request()
+    data_scope["value"]["data_scope_digest"] = "sha256:" + "0" * 64
+    projection = _s05_05_authorization_request()
+    projection["value"]["field_projection"] = {"fields": ["secret"]}
+    projection["value"]["field_projection_digest"] = _domain_digest(
+        "omni.foundation.field-projection.v1", {"fields": ["secret"]}
+    )
+    type_map = _s05_05_authorization_request()
+    type_map["resource_attribute_type_map"]["unused"] = "NUMBER"
+    for request in (action, resource, selector, data_scope, projection, type_map):
+        assert foundation_sdk.execute_policy_operation(
+            _raw(request)
+        ) == _rejected_result(
+            "authorization_data_scope_validate", "integrity_error"
+        )
+
+    freshness = _s05_05_authorization_request()
+    freshness["effective_action"]["effective_category"] = "LOCAL_WRITE"
+    freshness["effective_action"]["action_descriptor_digest"] = _domain_digest(
+        "omni.foundation.effective-action-descriptor.v1",
+        {
+            key: item
+            for key, item in freshness["effective_action"].items()
+            if key != "action_descriptor_digest"
+        },
+    )
+    assert foundation_sdk.execute_policy_operation(
+        _raw(freshness)
+    ) == _rejected_result(
+        "authorization_data_scope_validate", "forbidden"
+    )
+
+    approval = _s05_05_authorization_request()
+    approval["effective_action"]["effective_category"] = "CRITICAL_APPROVAL"
+    approval["effective_action"]["action_descriptor_digest"] = _domain_digest(
+        "omni.foundation.effective-action-descriptor.v1",
+        {
+            key: item
+            for key, item in approval["effective_action"].items()
+            if key != "action_descriptor_digest"
+        },
+    )
+    approval["value"]["effective_freshness_class"] = "CRITICAL_APPROVAL"
+    approval["value"]["approval_required"] = False
+    assert foundation_sdk.execute_policy_operation(
+        _raw(approval)
+    ) == _rejected_result(
+        "authorization_data_scope_validate", "forbidden"
+    )
+
+    stale = copy.deepcopy(freshness)
+    stale["effective_now"] = stale["value"]["not_after"]
+    assert foundation_sdk.execute_policy_operation(
+        _raw(stale)
+    ) == _rejected_result(
+        "authorization_data_scope_validate", "snapshot_stale"
+    )
+
+    unknown = _s05_05_authorization_request()
+    unknown["value"]["data_scope"]["required_features"] = [
+        "not-a-catalog-feature-v1"
+    ]
+    assert foundation_sdk.execute_policy_operation(
+        _raw(unknown)
+    ) == _rejected_result("authorization_data_scope_validate")
+
+
+def test_s05_05_context_envelope_accepts_the_valid_authorization_data_scope() -> None:
+    value = copy.deepcopy(_policy_vectors()["values"]["auth_input"])
+    material = foundation_sdk.validate_authorization_scope(
+        value["value"],
+        effective_action=value["effective_action"],
+        resource_descriptor=value["resource_descriptor"],
+        declared_fields=value["declared_fields"],
+        expected_resource_instance_digest=value[
+            "expected_resource_instance_digest"
+        ],
+    )
+    assert material.digest == (
+        "sha256:9eaadc7b181de81c0bff355d6991d7403ddeed09f235503a833b7ee98c731c4a"
+    )
+    assert material.value["data_scope"]["scope_id"] == "owner-scope"
+
+
+def test_s05_05_head_revision_replay_and_strict_increment() -> None:
+    transition, _ = _s05_05_vector_request("policy.head.accept.transition")
+    previous = copy.deepcopy(transition["previous"])
+    value = copy.deepcopy(transition["value"])
+
+    assert foundation_sdk.execute_policy_operation(
+        _raw({"operation": "policy_head_validate", "value": value})
+    )["accepted"] is True
+    assert foundation_sdk.execute_policy_operation(
+        _raw(
+            {
+                "operation": "policy_head_validate",
+                "value": copy.deepcopy(previous),
+                "previous": copy.deepcopy(previous),
+            }
+        )
+    )["accepted"] is True
+
+    replay = copy.deepcopy(previous)
+    replay["head_signatures"] = ["D.E.F"]
+    assert foundation_sdk.execute_policy_operation(
+        _raw(
+            {
+                "operation": "policy_head_validate",
+                "value": replay,
+                "previous": previous,
+            }
+        )
+    ) == _rejected_result("policy_head_validate", "revision_conflict")
+
+    skipped = copy.deepcopy(value)
+    skipped["head_revision"] = "2"
+    _seal_head(skipped)
+    assert foundation_sdk.execute_policy_operation(
+        _raw(
+            {
+                "operation": "policy_head_validate",
+                "value": skipped,
+                "previous": previous,
+            }
+        )
+    ) == _rejected_result("policy_head_validate", "revision_conflict")
+
+    damaged = copy.deepcopy(value)
+    damaged["head_digest"] = "sha256:" + "0" * 64
+    assert foundation_sdk.execute_policy_operation(
+        _raw(
+            {
+                "operation": "policy_head_validate",
+                "value": damaged,
+                "previous": previous,
+            }
+        )
+    ) == _rejected_result("policy_head_validate", "integrity_error")
+
+    dependency = copy.deepcopy(value)
+    dependency["policy_dependencies"][0]["scope"]["scope_key"] = "tenant:acme"
+    assert foundation_sdk.execute_policy_operation(
+        _raw(
+            {
+                "operation": "policy_head_validate",
+                "value": dependency,
+                "previous": previous,
+            }
+        )
+    ) == _rejected_result("policy_head_validate", "integrity_error")
+
+
+def test_s05_05_work_units_add_the_new_operation_shapes() -> None:
+    decision = _s05_05_decision_request()
+    conditions = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+            _literal("STRING", "acme"),
+        ],
+    }
+    decision["value"]["rules"][0]["conditions"] = conditions
+    assert policy_module._work_units(decision, 100, 999) == (
+        100
+        + 1
+        + 2 * len(decision["value"]["rules"])
+        + 2 * len(decision["value"]["effective_actions"])
+        + len(decision["value"]["policy_dependencies"])
+        + sum(len(rule["actions"]) for rule in decision["value"]["rules"])
+    )
+    authorization = _s05_05_authorization_request()
+    assert policy_module._work_units(authorization, 100, 999) == 100 + 999
+
+
+def test_s05_05_delegation_rejects_a_negated_parent_and_a_drifting_scope_identity() -> None:
+    base = _s05_05_delegation_request()
+    operation = "delegation_constraints_validate"
+    parent_constraint = copy.deepcopy(base["resource_constraints"])
+    negated_constraint = {
+        "op": "AND",
+        "args": _canonical_sorted(
+            [
+                copy.deepcopy(parent_constraint),
+                {"op": "NOT", "args": [copy.deepcopy(parent_constraint)]},
+            ]
+        ),
+    }
+    assert foundation_sdk.execute_policy_operation(
+        _raw(
+            {
+                **base,
+                "parent_resource_constraints": parent_constraint,
+                "resource_constraints": negated_constraint,
+            }
+        )
+    ) == _rejected_result(operation, "forbidden")
+
+    parent_scope = copy.deepcopy(base["data_scope"])
+    negated_scope = copy.deepcopy(parent_scope)
+    negated_scope["scope_id"] = "tenant-scope-negated"
+    negated_scope["expression"] = {
+        "op": "AND",
+        "args": _canonical_sorted(
+            [
+                copy.deepcopy(parent_scope["expression"]),
+                {"op": "NOT", "args": [copy.deepcopy(parent_scope["expression"])]},
+            ]
+        ),
+    }
+    _reseal_data_scope(negated_scope)
+    identity_scope = copy.deepcopy(parent_scope)
+    identity_scope["scope_id"] = "tenant-scope-identity"
+    _reseal_data_scope(identity_scope)
+    for child in (negated_scope, identity_scope):
+        assert foundation_sdk.execute_policy_operation(
+            _raw(
+                {
+                    **base,
+                    "parent_data_scope": parent_scope,
+                    "data_scope": child,
+                    "data_scope_digest": child["scope_digest"],
+                }
+            )
+        ) == _rejected_result(operation, "forbidden")
+
+
+def test_s05_05_decision_baseline_rejects_a_negated_parent_and_a_drifting_scope_identity() -> None:
+    parent_expression = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+            _literal("STRING", "acme"),
+        ],
+    }
+
+    def scope(scope_id: str, expression: dict) -> dict:
+        return _reseal_data_scope(
+            {
+                "scope_id": scope_id,
+                "resource_type": S05_04_RESOURCE,
+                "expression": expression,
+                "required_features": [],
+                "attribute_schema_digest": "sha256:" + "1" * 64,
+                "policy_revision": "1",
+            }
+        )
+
+    parent = scope("parent-scope", copy.deepcopy(parent_expression))
+    negated = scope(
+        "child-scope",
+        {
+            "op": "AND",
+            "args": _canonical_sorted(
+                [
+                    copy.deepcopy(parent_expression),
+                    {"op": "NOT", "args": [copy.deepcopy(parent_expression)]},
+                ]
+            ),
+        },
+    )
+    identity = scope("child-scope", copy.deepcopy(parent_expression))
+
+    for child in (negated, identity):
+        bundle = _s05_04_compiled_bundle()
+        for rule in bundle["rules"]:
+            rule["data_scope"] = copy.deepcopy(child)
+            rule["required_features"] = _canonical_sorted(
+                list(set(rule["required_features"]) | set(child["required_features"]))
+            )
+        _reseal_bundle_features(bundle)
+        assert foundation_sdk.execute_policy_operation(
+            _raw(
+                _s05_05_decision_request(
+                    bundle,
+                    authorization_baseline=_s05_05_baseline(data_scope=parent),
+                )
+            )
+        ) == _rejected_result("policy_decision", "forbidden")
+
+
+def test_s05_05_decision_rejects_byte_identical_effective_actions_before_relations() -> None:
+    body = _s05_05_decision_request()
+    duplicated = copy.deepcopy(body)
+    duplicated["value"]["effective_actions"].append(
+        copy.deepcopy(duplicated["value"]["effective_actions"][0])
+    )
+    assert foundation_sdk.execute_policy_operation(
+        _raw(duplicated)
+    ) == _rejected_result("policy_decision", "invalid_request")
+
+    # A conflicting body for one action identity stays an integrity_error.
+    conflicting = copy.deepcopy(body)
+    other = copy.deepcopy(conflicting["value"]["effective_actions"][0])
+    other["effective_max_stale_ms"] = other["effective_max_stale_ms"] + 1
+    other["action_descriptor_digest"] = _domain_digest(
+        "omni.foundation.effective-action-descriptor.v1",
+        {key: item for key, item in other.items() if key != "action_descriptor_digest"},
+    )
+    conflicting["value"]["effective_actions"].append(other)
+    _reseal_bundle_features(conflicting["value"])
+    assert foundation_sdk.execute_policy_operation(
+        _raw(conflicting)
+    ) == _rejected_result("policy_decision", "integrity_error")
 

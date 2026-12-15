@@ -178,7 +178,7 @@ SOURCE_ROUTES: dict[str, dict[str, Any]] = {
     },
 }
 UNCOVERED = [
-    "S05-04 之外的 4 个 Policy operation、真实 Policy service/store 与业务 SQL/query executor",
+    "真实 Policy service/store、网络与业务 SQL/query executor",
     "TrustBundle、Fence、Approval 与 HTTP 实装",
     "真实 IdP、当前身份/撤销持久化和生产密钥管理",
     "extensions/evidence_extensions 的外部 namespace 注册权威校验",
@@ -1844,7 +1844,7 @@ def main() -> int:
             check_context_envelope_semantics(vectors, catalog)
     if str(HERE) not in sys.path:
         sys.path.insert(0, str(HERE))
-    policy_s05_04 = run_policy_stage("S05-04")
+    policy_s05_05 = run_policy_stage("S05-05")
     artifacts = prepare_artifacts(REPOSITORY)
     python_env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=str(REPOSITORY / "sdks/python/src"))
     comparisons: list[dict[str, Any]] = []
@@ -2153,14 +2153,14 @@ def main() -> int:
         "identity_context": {"vectors": len(identity_vectors), "accepted": identity_accepted, "rejected": len(identity_vectors) - identity_accepted},
         "context_envelope": {"vectors": len(context_vectors), "accepted": context_accepted, "rejected": len(context_vectors) - context_accepted},
         "problem": {"positives": problem["positive_count"], "negatives": problem["negative_invalid_request_count"]},
-        "policy_s05_04": {
-            "implemented_operation_count": policy_s05_04["implemented_operation_count"],
-            "runnable_operation_count": len(policy_s05_04["runnable_operations"]),
-            "case_count": policy_s05_04["stage_owned_case_count"],
-            "budget_case_count": policy_s05_04["budget_case_count"],
-            "fixture_count": policy_s05_04["fixture_count"],
-            "future_operation_count": policy_s05_04["future_operation_count"],
-            "side_effect_count": policy_s05_04["effects"]["side_effect_count"],
+        "policy_s05_05": {
+            "implemented_operation_count": policy_s05_05["implemented_operation_count"],
+            "runnable_operation_count": len(policy_s05_05["runnable_operations"]),
+            "case_count": policy_s05_05["stage_owned_case_count"],
+            "budget_case_count": policy_s05_05["budget_case_count"],
+            "fixture_count": policy_s05_05["fixture_count"],
+            "future_operation_count": policy_s05_05["future_operation_count"],
+            "side_effect_count": policy_s05_05["effects"]["side_effect_count"],
         },
         "report": str(args.output),
         "sha256": sha256(args.output),

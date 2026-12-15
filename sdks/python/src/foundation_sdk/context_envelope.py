@@ -6,6 +6,7 @@ import hashlib
 import math
 import re
 import threading
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -882,6 +883,53 @@ def _validate_effective_action_fact(value: Any, catalog_path: Path | None) -> di
     return effective
 
 
+def _validate_context_data_scope(
+    value: dict[str, Any],
+    catalog_path: Path | None,
+) -> dict[str, Any]:
+    """Validate one AuthorizationScope DataScope without a reader type map."""
+
+    from .policy import (
+        _canonical_sorted,
+        _elapsed_ms,
+        _enforce_local_budget,
+        _instruction_count,
+        _normalize_expr,
+        _source_features,
+        _walk_expr,
+    )
+
+    started = time.monotonic()
+    scope = copy.deepcopy(value)
+    required = _canonical_sorted(scope["required_features"])
+    features = set(_catalog(catalog_path).get("features", []))
+    if len(required) != len(set(required)) or any(item not in features for item in required):
+        raise _invalid("DataScope required_features contains an unsupported feature")
+    expression = _normalize_expr(scope["expression"], None, data_scope=True)
+    _walk_expr(expression, None, data_scope=True)
+    scope["expression"] = expression
+    scope["required_features"] = required
+    if set(required) != _source_features(expression):
+        raise _invalid(
+            "DataScope required_features do not match expression semantics",
+            "integrity_error",
+        )
+    body = {key: item for key, item in scope.items() if key != "scope_digest"}
+    if scope["scope_digest"] != domain_separated_digest(
+        "omni.foundation.data-scope.v1", body
+    ):
+        raise _invalid(
+            "DataScope scope_digest does not match its body",
+            "integrity_error",
+        )
+    _enforce_local_budget(
+        "DataScope",
+        _instruction_count(expression),
+        _elapsed_ms(started, time.monotonic),
+    )
+    return scope
+
+
 def validate_authorization_scope(
     value: Any,
     *,
@@ -902,8 +950,22 @@ def validate_authorization_scope(
         resource_descriptor=descriptor,
         expected_resource_instance_digest=expected_resource_instance_digest,
     )
-    if parsed["data_scope"] is not None or parsed["data_scope_digest"] is not None:
-        raise _invalid("DataScope is uncovered until S05 and must remain null")
+    if (parsed["data_scope"] is None) != (parsed["data_scope_digest"] is None):
+        raise _invalid("data_scope and data_scope_digest must be paired")
+    if parsed["data_scope"] is not None:
+        parsed["data_scope"] = _validate_context_data_scope(
+            parsed["data_scope"], catalog_path
+        )
+        if parsed["data_scope_digest"] != parsed["data_scope"]["scope_digest"]:
+            raise _invalid(
+                "data_scope_digest does not match data_scope.scope_digest",
+                "integrity_error",
+            )
+        if parsed["data_scope"]["resource_type"] != effective["resource_type"]:
+            raise _invalid(
+                "DataScope resource_type differs from effective action",
+                "integrity_error",
+            )
     _validate_projection_fields(parsed["field_projection"], declared_fields)
     if parsed["field_projection"] is None:
         if parsed["field_projection_digest"] is not None:

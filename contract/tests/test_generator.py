@@ -410,15 +410,15 @@ def test_unknown_result_sentinel_is_a_result_side_variant_only() -> None:
 
     assert GENERATOR_VERSION == "0.6.0"
     assert catalog["generator_version"] == GENERATOR_VERSION
-    assert catalog["catalog_version"] == "0.7.0"
-    assert catalog["schema_version"] == "0.7.0"
-    assert catalog["vector_version"] == "0.7.0"
+    assert catalog["catalog_version"] == "0.8.0"
+    assert catalog["schema_version"] == "0.8.0"
+    assert catalog["vector_version"] == "0.8.0"
     assert catalog["contract_version"] == "1.0"
     assert catalog["reader_minor"] == 0
     vector_digests = set()
     for path in sorted((GENERATED / "vectors").glob("*.json")):
         document = json.loads(path.read_bytes())
-        assert document["vector_version"] == "0.7.0", path
+        assert document["vector_version"] == "0.8.0", path
         assert document["contract_version"] == "1.0", path
         vector_digests.add(document["catalog_digest"])
     assert len(vector_digests) == 1

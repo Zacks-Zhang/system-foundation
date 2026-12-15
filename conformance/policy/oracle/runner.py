@@ -23,6 +23,7 @@ from reference_evaluator import (
     evaluate_priority,
     evaluate_raw_json,
     evaluate_s05_04_outcome,
+    evaluate_s05_05_outcome,
     parse_raw_json,
 )
 
@@ -45,12 +46,26 @@ STAGE_CASE_FILES = {
         "fragment-bundle.json",
         "bundle-self-provenance.json",
     ),
+    "S05-05": (
+        "ast-datascope.json",
+        "datascope-validate.json",
+        "rbac-provenance.json",
+        "fragment-bundle.json",
+        "bundle-self-provenance.json",
+        "decision-head.json",
+    ),
 }
 S05_04_OPERATIONS = {
     "policy_fragment_digest",
     "policy_bundle_compile",
     "policy_bundle_self_validate",
     "policy_bundle_provenance_validate",
+}
+S05_05_OPERATIONS = {
+    "authorization_data_scope_validate",
+    "delegation_constraints_validate",
+    "policy_decision",
+    "policy_head_validate",
 }
 S05_04_PROOF_DOMAIN = "omni.foundation.policy-provenance-proof.v1"
 S05_03_OPERATIONS = {
@@ -78,7 +93,8 @@ BUDGET_FIXTURE_CASE_IDS = {
 STAGE_02 = "S05-02"
 STAGE_03 = "S05-03"
 STAGE_04 = "S05-04"
-STAGES = (STAGE_02, STAGE_03, STAGE_04)
+STAGE_05 = "S05-05"
+STAGES = (STAGE_02, STAGE_03, STAGE_04, STAGE_05)
 UNKNOWN_OPERATION = "unknown"
 # S05-02 stage-owned case total: 85 = 26 accepted / 59 rejected after the 33 rework2
 # unknown/number/UNBOUND/budget/feature cases were merged; it moves together with
@@ -624,8 +640,6 @@ def run(
         "budget_results": budget_results,
         "adapter_contract": "raw UTF-8 bytes only; placeholders are not invoked",
         "UNCOVERED": [
-            "all Policy operation semantics",
-            "callable Contract, Python, and TypeScript dispatchers",
             "real Policy service, storage, network, and side effects",
         ],
     }
@@ -892,6 +906,10 @@ const dispatcher = await import(pathToFileURL(process.env.POLICY_ENTRY).href);
 // next to the public entry in the build output; the production dispatcher
 // reads no injected state.
 const runtimeFaultDispatcher = await import(new URL("./test-only-policy-fault.js", pathToFileURL(process.env.POLICY_ENTRY)).href);
+// A structured fault needs the policy_decision-only injection point that runs
+// after the authorization-widening rank; the factory stays unexported from the
+// package root and is imported from the built policy module here.
+const policyModule = await import(new URL("./policy.js", pathToFileURL(process.env.POLICY_ENTRY)).href);
 const events = [];
 let active = false;
 const trap = (effect, fn) => (...args) => {
@@ -942,9 +960,13 @@ try {
     }
     try {
       const raw = Buffer.from(item.raw, "base64");
-      result = item.fault === null || item.fault === undefined
-        ? dispatcher.executePolicyOperation(raw)
-        : runtimeFaultDispatcher.executePolicyOperationWithRuntimeFault(raw, item.fault);
+      if (item.fault === null || item.fault === undefined) {
+        result = dispatcher.executePolicyOperation(raw);
+      } else if (typeof item.fault === "string") {
+        result = runtimeFaultDispatcher.executePolicyOperationWithRuntimeFault(raw, item.fault);
+      } else {
+        result = policyModule.createPolicyOperationDispatcher(undefined, () => item.fault)(raw);
+      }
     } finally {
       performance.now = originalNow;
       active = false;
@@ -1060,6 +1082,10 @@ def _check_effect_probes(
 
 
 def _digest_subject(operation: str) -> str | None:
+    if operation in S05_05_OPERATIONS:
+        # The four S05-05 operations project their digest without a named
+        # subject field, so every product case of this stage expects null.
+        return None
     if operation == "data_scope_compile":
         return "DataScopePlan"
     if operation in {"data_scope_digest", "data_scope_validate"}:
@@ -1105,16 +1131,20 @@ def _project_result(
 
 def _schema_result(operation: str, expected: dict[str, Any]) -> dict[str, Any]:
     accepted = expected["accepted"]
+    decision = expected.get("decision")
+    typed_decision = operation == "policy_decision" and accepted
     return {
         "operation": operation,
         "accepted": accepted,
         "error_code": expected["error_code"],
         "canonical_hex": "00" if accepted else None,
         "digest": expected["digest"],
-        "value": None,
+        # The generated accepted PolicyDecisionResult carries the decision in
+        # both value and decision; every other operation keeps value null.
+        "value": decision if typed_decision else None,
         "proof_kind": expected.get("proof_kind"),
         "provenance_proof": expected.get("provenance_proof"),
-        "decision": None,
+        "decision": decision if typed_decision else None,
         "matched_rule_ids": expected["matched_rule_ids"],
         "suppressed_effects": expected["suppressed_effects"],
     }
@@ -1177,6 +1207,17 @@ def _validate_stage_expected(
         "external_send",
     ]:
         raise OracleError(f"rejected case has non-canonical suppressed effects: {case['case_id']}")
+    if case["operation"] in S05_05_OPERATIONS:
+        if case["operation"] == "policy_decision":
+            if expected["accepted"]:
+                if expected.get("decision") not in {"ALLOW", "DENY", "APPROVAL_REQUIRED"}:
+                    raise OracleError(f"accepted decision case must carry a typed decision: {case['case_id']}")
+            elif expected.get("decision") is not None or expected.get("matched_rule_ids") != []:
+                raise OracleError(f"rejected decision case must not carry a decision: {case['case_id']}")
+        elif expected.get("decision") is not None or expected.get("matched_rule_ids") != []:
+            raise OracleError(f"{case['operation']} case must not carry a decision: {case['case_id']}")
+        if expected.get("proof_kind") is not None or expected.get("provenance_proof") is not None:
+            raise OracleError(f"{case['operation']} case must not carry a proof: {case['case_id']}")
     if expected["side_effects"] != []:
         raise OracleError(f"case must prohibit side effects: {case['case_id']}")
 
@@ -1326,6 +1367,26 @@ def _stage_budget_metrics(
         )
     elif operation == "policy_composition_digest":
         relation_edges = len(request["policy_dependencies"])
+    elif operation == "policy_head_validate":
+        bundle = request.get("bundle")
+        if bundle is not None:
+            rule_count = len(bundle["rules"])
+            effective_action_count = len(bundle["effective_actions"])
+        # bundle.policy_dependencies must equal value.policy_dependencies and
+        # is therefore never counted as a second set of relation edges.
+        relation_edges = len(request["value"]["policy_dependencies"]) + sum(
+            len(request[member]["policy_dependencies"])
+            for member in ("previous", "checkpoint")
+            if request.get(member) is not None
+        )
+    elif operation in {
+        "authorization_data_scope_validate",
+        "delegation_constraints_validate",
+    }:
+        # Neither operation carries rules, effective actions or relation edges.
+        rule_count = 0
+        effective_action_count = 0
+        relation_edges = 0
     elif operation in S05_04_OPERATIONS:
         value = request["value"]
         if operation == "policy_fragment_digest":
@@ -1537,10 +1598,16 @@ def run_stage(stage: str, *, repository: Path | None = None, oracle_root: Path |
     for case, raw in zip(cases, raws, strict=True):
         # Budget and runtime-fault controls are dispatcher-only injections; the
         # reference model evaluates semantics of the plain raw request.
-        if case["operation"] not in S05_04_OPERATIONS or fixtures[case["fixture_id"]]["oracle_controls"]:
+        if (
+            case["operation"] not in S05_04_OPERATIONS
+            and case["operation"] not in S05_05_OPERATIONS
+        ) or fixtures[case["fixture_id"]]["oracle_controls"]:
             reference_results.append(None)
             continue
-        reference = evaluate_s05_04_outcome(raw, supported_features, request_validator)
+        if case["operation"] in S05_05_OPERATIONS:
+            reference = evaluate_s05_05_outcome(raw, supported_features, request_validator)
+        else:
+            reference = evaluate_s05_04_outcome(raw, supported_features, request_validator)
         if reference["accepted"] != case["expected"]["accepted"] or (
             reference["error_code"] or None
         ) != case["expected"]["error_code"]:
@@ -1742,7 +1809,6 @@ def run_stage(stage: str, *, repository: Path | None = None, oracle_root: Path |
         "adapter_contract": "public raw UTF-8 bytes through Contract, Python, and TypeScript package roots",
         "UNCOVERED": [
             "real Policy service, storage, network, PEP and business query executor",
-            f"the remaining {len(future_operations)} Policy operations assigned to later S05 stages",
         ],
     }
 

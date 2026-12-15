@@ -466,7 +466,7 @@ def test_actual_catalog_inventory_and_source_bindings_are_derived():
         "component_count": 67,
         "component_defs_count": 57,
         "component_id_count": 0,
-        "component_ref_count": 1814,
+        "component_ref_count": 1890,
         "draft_2020_12_validated": True,
         "document_root_refs_validated": True,
     }

@@ -1018,9 +1018,6 @@ export function validateAuthorizationScope(value: unknown, options: ScopeValidat
       throw invalidRequest("INSTANCE selector requires resource-instance-digest-v1");
     }
   }
-  if (scope.data_scope !== null || scope.data_scope_digest !== null) {
-    throw invalidRequest("DataScope is uncovered until S05 and must remain null");
-  }
   const declaredFields = options.declaredFields;
   if (!Array.isArray(declaredFields) || declaredFields.some((field) => typeof field !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(field))) {
     throw invalidRequest("declared fields contain an invalid field name");

@@ -19,6 +19,7 @@ import {
 } from "../dist/_generated/index.js";
 import { parseJson, topLevelOperationIdentity } from "../dist/raw.js";
 import { executePolicyOperationWithRuntimeFault } from "../dist/test-only-policy-fault.js";
+import { createPolicyOperationDispatcher } from "../dist/policy.js";
 
 const effects = [
   "business_write",
@@ -27,7 +28,7 @@ const effects = [
   "success_audit",
   "external_send",
 ];
-const STAGE = "S05-04";
+const STAGE = "S05-05";
 const stageOperations = generatedCatalog.policy_operation_registry.stage_allowlists[STAGE];
 const policyVectors = JSON.parse(readFileSync(new URL("../../../contract/generated/vectors/policy.json", import.meta.url), "utf8"));
 
@@ -138,12 +139,12 @@ function assertRejected(result, operation, errorCode) {
   assert.equal(validateResult(result), true, JSON.stringify(validateResult.errors));
 }
 
-test("public request and result schemas cover an exact fourteen-operation stage allowlist", () => {
+test("public request and result schemas cover an exact eighteen-operation stage allowlist", () => {
   const fromInventory = generatedCatalog.policy_operation_inventory
-    .filter((entry) => ["S05-02", "S05-03", STAGE].includes(entry.implemented_in_stage))
+    .filter((entry) => ["S05-02", "S05-03", "S05-04", STAGE].includes(entry.implemented_in_stage))
     .map((entry) => entry.operation)
     .sort();
-  assert.equal(stageOperations.length, 14);
+  assert.equal(stageOperations.length, 18);
   assert.deepEqual(stageOperations, fromInventory);
   assert.deepEqual(
     generatedCatalog.policy_operation_registry.stage_allowlists["S05-02"].every((operation) => stageOperations.includes(operation)),
@@ -196,6 +197,10 @@ test("package root exposes the raw-byte dispatcher but no operation helpers", ()
     "policyBundleCompile",
     "policyBundleSelfValidate",
     "policyBundleProvenanceValidate",
+    "authorizationDataScopeValidate",
+    "delegationConstraintsValidate",
+    "policyDecision",
+    "policyHeadValidate",
   ]) assert.equal(Object.hasOwn(packageRoot, forbidden), false, forbidden);
   assert.throws(() => executePolicyOperation({"not": "bytes"}), TypeError);
 });
@@ -727,7 +732,7 @@ test("PolicyExpr local deadline accepts 10 ms and rejects 11 ms", (context) => {
   assertRejected(execute(request), "policy_expr_validate", "invalid_request");
 });
 
-test("duplicate raw members and future operations fail closed with zero side effects", () => {
+test("duplicate raw members and malformed operation bodies fail closed with zero side effects", () => {
   const duplicate = executePolicyOperation(bytes(
     '{"operation":"policy_scope_validate","operation":"policy_expr_validate","value":{}}',
   ));
@@ -745,14 +750,13 @@ test("duplicate raw members and future operations fail closed with zero side eff
   assert.equal(nestedDuplicate.error_code, "invalid_request");
   assert.equal(validateResult(nestedDuplicate), true, JSON.stringify(validateResult.errors));
 
-  const future = execute({ operation: "policy_decision", value: {} });
-  assertRejected(future, "policy_decision", "invalid_request");
-  for (const operation of generatedCatalog.policy_operation_inventory
-    .filter((entry) => !["S05-02", STAGE].includes(entry.implemented_in_stage))
-    .map((entry) => entry.operation)) {
+  // Every routed operation keeps its own identity when the body is malformed;
+  // S05-05 leaves no unrouted inventory operation behind.
+  for (const operation of generatedCatalog.policy_operation_inventory.map((entry) => entry.operation)) {
     assertRejected(execute({ operation, value: {} }), operation, "invalid_request");
   }
-  assert.equal(generatedCatalog.policy_operation_inventory.filter((entry) => !["S05-02", STAGE].includes(entry.implemented_in_stage)).length, 8);
+  assert.equal(generatedCatalog.policy_operation_inventory.length, 18);
+  assert.equal(stageOperations.length, 18);
 });
 
 const unknownSentinel = {
@@ -2548,14 +2552,21 @@ test("S05-04 policy_bundle_provenance_validate re-derives DIRECT and ROLE_BINDIN
   assertRejected(execute(missingName), "policy_bundle_provenance_validate", "integrity_error");
 });
 
-test("S05-04 removed alias and future operations stay unrouted with the unknown sentinel", () => {
+test("S05-04 removed alias stays unrouted while S05-05 operations keep their identity", () => {
   const fixture = compileFixture();
   const alias = bytes({ ...fixture, operation: "policy_bundle_validate" });
   const aliasResult = executePolicyOperation(alias);
   assertRejected(aliasResult, "unknown", "invalid_request");
-  // Future inventory operations keep their identity; names outside the
-  // inventory fall back to the unknown sentinel.
-  for (const operation of ["policy_decision", "policy_head_validate"]) {
+  // The four S05-05 operations are routed and keep their identity when the
+  // body does not match their own request schema; names outside the inventory
+  // fall back to the unknown sentinel.
+  for (const operation of [
+    "policy_decision",
+    "policy_head_validate",
+    "delegation_constraints_validate",
+    "authorization_data_scope_validate",
+  ]) {
+    assert.equal(stageOperations.includes(operation), true, operation);
     assertRejected(executePolicyOperation(bytes({ ...fixture, operation })), operation, "invalid_request");
   }
   assertRejected(executePolicyOperation(bytes({ ...fixture, operation: "not_an_operation" })), "unknown", "invalid_request");
@@ -2818,4 +2829,690 @@ test("S05-04 provenance budget counts bundle.policy_dependencies and flattened R
   assert.equal(provenanceWorkUnits(over), limits.work_units + 2);
   assert.equal(bundleWorkUnits(over, []), limits.work_units - 1);
   assertRejected(execute(over), "policy_bundle_provenance_validate", "invalid_request");
+});
+
+// ---- S05-05: authorization data scope, delegation constraints, policy head and decision ----
+
+const S05_05_OPERATIONS = [
+  "authorization_data_scope_validate",
+  "delegation_constraints_validate",
+  "policy_decision",
+  "policy_head_validate",
+];
+
+function vectorOf(vectorId) {
+  const vector = policyVectors.vectors.find((entry) => entry.vector_id === vectorId);
+  assert.ok(vector, vectorId);
+  return vector;
+}
+
+function vectorPayload(vectorId) {
+  const vector = vectorOf(vectorId);
+  const payload = vector.input.value_ref
+    ? structuredClone(policyVectors.values[vector.input.value_ref])
+    : structuredClone(vector.input.value);
+  for (const mutation of vector.input.mutations ?? []) {
+    let target = payload;
+    for (let index = 0; index < mutation.path.length - 1; index += 1) target = target[mutation.path[index]];
+    target[mutation.path.at(-1)] = structuredClone(mutation.value);
+  }
+  return payload;
+}
+
+// The wire vectors carry pre-dispatcher payloads; the public request is the
+// flattened PolicyOperationRequest of the same operation.
+function publicRequest(vectorId) {
+  const { operation } = vectorOf(vectorId);
+  const payload = vectorPayload(vectorId);
+  if (operation === "policy_decision") {
+    const { resource_attribute_types, ...rest } = payload;
+    return {
+      operation,
+      ...rest,
+      resource_attribute_type_map: resource_attribute_types ?? {},
+      max_duration_ms: 10,
+      max_instructions: 4096,
+    };
+  }
+  if (operation === "delegation_constraints_validate") {
+    return {
+      operation,
+      effective_now: "2026-11-25T12:00:00.000Z",
+      resource_attribute_type_map: {},
+      ...payload,
+    };
+  }
+  if (operation === "authorization_data_scope_validate") {
+    return {
+      operation,
+      effective_now: "2026-11-25T12:00:00.000Z",
+      resource_attribute_type_map: { owner_id: "STRING" },
+      ...payload,
+    };
+  }
+  return { operation, ...payload };
+}
+
+function decisionSubject(result) {
+  return JSON.parse(Buffer.from(result.canonical_hex, "hex").toString("utf8"));
+}
+
+function resealedAction(action) {
+  const body = structuredClone(action);
+  delete body.action_descriptor_digest;
+  return { ...action, action_descriptor_digest: domainDigest("omni.foundation.effective-action-descriptor.v1", body) };
+}
+
+function resealedHead(head) {
+  const body = structuredClone(head);
+  delete body.head_digest;
+  delete body.head_signatures;
+  return { ...head, head_digest: domainDigest("omni.foundation.policy-head.v1", body) };
+}
+
+function normalizeExpressionForSeal(expression) {
+  if (expression === null || typeof expression !== "object") return expression;
+  if (!Array.isArray(expression.args)) return structuredClone(expression);
+  return {
+    op: expression.op,
+    args: expression.args.map((argument) => {
+      if (typeof argument.op === "string") return normalizeExpressionForSeal(argument);
+      if (argument.kind === "LITERAL" && argument.type === "STRING_SET") {
+        return { ...structuredClone(argument), value: canonicalSort(argument.value) };
+      }
+      return structuredClone(argument);
+    }),
+  };
+}
+
+// Re-seals a PolicyBundle after a rule member changed: the content digest is
+// taken over the same normalized body the dispatcher rebuilds.
+function resealBundle(bundle) {
+  const rules = bundle.rules.map((rule) => ({
+    ...structuredClone(rule),
+    actions: canonicalSort(rule.actions),
+    resource_types: canonicalSort(rule.resource_types),
+    conditions: rule.conditions === null ? null : normalizeExpressionForSeal(rule.conditions),
+    data_scope: rule.data_scope === null
+      ? null
+      : {
+        ...structuredClone(rule.data_scope),
+        expression: normalizeExpressionForSeal(rule.data_scope.expression),
+        required_features: canonicalSort(rule.data_scope.required_features),
+      },
+    field_projection: rule.field_projection === null
+      ? null
+      : { fields: canonicalSort(rule.field_projection.fields) },
+    module_ids: rule.module_ids === undefined ? [] : canonicalSort(rule.module_ids),
+    required_features: canonicalSort(rule.required_features),
+  }));
+  const effectiveActions = bundle.effective_actions.map((descriptor) => descriptor.approval_request_field_projection === null
+    ? structuredClone(descriptor)
+    : {
+      ...structuredClone(descriptor),
+      approval_request_field_projection: { fields: canonicalSort(descriptor.approval_request_field_projection.fields) },
+    });
+  const requiredFeatures = canonicalSort([...new Set(rules.flatMap((rule) => rule.required_features))]);
+  const normalized = {
+    ...structuredClone(bundle),
+    rules: canonicalSort(rules),
+    effective_actions: canonicalSort(effectiveActions),
+    required_features: requiredFeatures,
+  };
+  delete normalized.content_digest;
+  delete normalized.content_signatures;
+  return {
+    ...bundle,
+    required_features: requiredFeatures,
+    content_digest: domainDigest("omni.foundation.policy-bundle.v1", normalized),
+  };
+}
+
+function scopedExpression(expression, overrides = {}) {
+  return sealedDataScope({
+    attribute_schema_digest: `sha256:${"1".repeat(64)}`,
+    expression,
+    policy_revision: "1",
+    required_features: [],
+    resource_type: "urn:omni:resource:acme.report:report",
+    scope_id: "scope",
+    ...overrides,
+  });
+}
+
+function authorizationBaseline(overrides = {}) {
+  const scope = structuredClone(policyVectors.values.auth_input.value);
+  return {
+    ...scope,
+    data_scope: null,
+    data_scope_digest: null,
+    field_projection: null,
+    field_projection_digest: null,
+    ...overrides,
+  };
+}
+
+test("S05-05 wire vectors reproduce the vector outcome, canonical bytes and digest", () => {
+  let checked = 0;
+  for (const vector of policyVectors.vectors) {
+    if (!S05_05_OPERATIONS.includes(vector.operation)) continue;
+    checked += 1;
+    const request = publicRequest(vector.vector_id);
+    assert.equal(validateRequest(request), true, JSON.stringify(validateRequest.errors));
+    const result = execute(request);
+    assert.equal(result.operation, vector.operation, vector.vector_id);
+    assert.equal(result.accepted, vector.expected.accepted, vector.vector_id);
+    if (vector.expected.accepted) {
+      assert.equal(result.error_code, null, vector.vector_id);
+      assert.equal(result.canonical_hex, vector.expected.canonical_hex, vector.vector_id);
+      assert.equal(result.digest, vector.expected.digest ?? null, vector.vector_id);
+      assert.deepEqual(result.suppressed_effects, [], vector.vector_id);
+    } else {
+      assert.equal(result.error_code, vector.expected.error_code, vector.vector_id);
+      assert.deepEqual(result.suppressed_effects, effects, vector.vector_id);
+    }
+    assert.equal(validateResult(result), true, JSON.stringify(validateResult.errors));
+  }
+  assert.equal(checked, 22);
+});
+
+test("policy_decision keeps the wire rank order of integrity, stale, forbidden and runtime", () => {
+  const allow = publicRequest("policy.decision.accept.allow");
+  const baseline = authorizationBaseline();
+  const accepted = execute({ ...allow, authorization_baseline: baseline });
+  assert.equal(accepted.accepted, true, JSON.stringify(accepted));
+  assert.equal(accepted.decision, "ALLOW");
+  assert.equal(accepted.value, "ALLOW");
+  assert.deepEqual(accepted.matched_rule_ids, decisionSubject(accepted).matched_rule_ids);
+  assert.equal(validateResult(accepted), true, JSON.stringify(validateResult.errors));
+
+  // rank 10 is a half-open window: not_before is inclusive, valid_until is exclusive.
+  assert.equal(execute({ ...allow, effective_now: allow.value.not_before }).accepted, true);
+  assertRejected(execute({ ...allow, effective_now: allow.value.valid_until }), "policy_decision", "snapshot_stale");
+
+  // rank 7 outranks rank 10.
+  const tampered = structuredClone(allow);
+  tampered.value.content_digest = `sha256:${"0".repeat(64)}`;
+  assertRejected(
+    execute({ ...tampered, effective_now: allow.value.valid_until }),
+    "policy_decision",
+    "integrity_error",
+  );
+
+  // rank 10 outranks rank 11.
+  const widened = { ...allow, authorization_baseline: { ...baseline, action: "urn:omni:action:acme.report:write" } };
+  assertRejected(execute(widened), "policy_decision", "forbidden");
+  assertRejected(
+    execute({ ...widened, effective_now: allow.value.valid_until }),
+    "policy_decision",
+    "snapshot_stale",
+  );
+
+  // rank 11 outranks rank 12: a widened baseline wins over an evaluation error.
+  const runtime = publicRequest("policy.decision.accept.error-deny");
+  assert.equal(execute(runtime).accepted, true);
+  assert.equal(decisionSubject(execute(runtime)).error, "attribute value is missing: RESOURCE_ATTRIBUTE.owner_id");
+  assertRejected(
+    execute({ ...runtime, authorization_baseline: { ...baseline, action: "urn:omni:action:acme.report:write" } }),
+    "policy_decision",
+    "forbidden",
+  );
+});
+
+test("policy_decision compares the effective authorization with the baseline on five dimensions", () => {
+  const allow = publicRequest("policy.decision.accept.allow");
+  const baseline = authorizationBaseline();
+  assert.equal(execute({ ...allow, authorization_baseline: baseline }).accepted, true);
+
+  const widened = [
+    { action: "urn:omni:action:acme.report:write" },
+    { resource: { resource_type: "urn:omni:resource:acme.report:other", selector: { kind: "COLLECTION", resource_instance_digest: null } } },
+    { field_projection: { fields: ["owner_id"] }, field_projection_digest: domainDigest("omni.foundation.field-projection.v1", { fields: ["owner_id"] }) },
+    { not_after: "2026-11-25T00:00:00.000Z" },
+  ];
+  for (const override of widened) {
+    const request = { ...allow, authorization_baseline: { ...baseline, ...override } };
+    assert.equal(validateRequest(request), true, JSON.stringify(validateRequest.errors));
+    assertRejected(execute(request), "policy_decision", "forbidden");
+  }
+
+  // A baseline DataScope may only be narrowed through an AND root.
+  const parent = scopedExpression({
+    op: "EQ",
+    args: [
+      { kind: "ATTR", source: "TENANT", name: "tenant_id" },
+      { kind: "LITERAL", type: "STRING", value: "acme" },
+    ],
+  }, { scope_id: "parent" });
+  const narrowed = scopedExpression({
+    op: "AND",
+    args: canonicalSort([
+      {
+        op: "EQ",
+        args: [
+          { kind: "ATTR", source: "TENANT", name: "tenant_id" },
+          { kind: "LITERAL", type: "STRING", value: "acme" },
+        ],
+      },
+      {
+        op: "EQ",
+        args: [
+          { kind: "ATTR", source: "CALLER", name: "caller_id" },
+          { kind: "LITERAL", type: "STRING", value: "portal" },
+        ],
+      },
+    ]),
+  }, { scope_id: "child" });
+  const withRuleScope = (dataScope) => {
+    const request = structuredClone(allow);
+    for (const rule of request.value.rules) {
+      if (rule.effect !== "ALLOW") continue;
+      rule.data_scope = dataScope;
+      rule.required_features = canonicalSort([...new Set([...rule.required_features, ...dataScope.required_features])]);
+    }
+    request.value = resealBundle(request.value);
+    return request;
+  };
+  // The re-sealed bundle is accepted on its own before any baseline is added.
+  assert.equal(execute(withRuleScope(narrowed)).accepted, true, JSON.stringify(execute(withRuleScope(narrowed))));
+  const parentBaseline = { ...baseline, data_scope: parent, data_scope_digest: parent.scope_digest };
+  // A canonically equal child and an AND-root narrowing both stay inside the baseline.
+  assert.equal(execute({ ...withRuleScope(parent), authorization_baseline: parentBaseline }).accepted, true);
+  assert.equal(execute({ ...withRuleScope(narrowed), authorization_baseline: parentBaseline }).accepted, true);
+  // A rule without a DataScope cannot satisfy a baseline that carries one.
+  assertRejected(execute({ ...allow, authorization_baseline: parentBaseline }), "policy_decision", "forbidden");
+  // An OR root never attenuates the parent.
+  const widenedScope = scopedExpression({
+    op: "OR",
+    args: canonicalSort([
+      {
+        op: "EQ",
+        args: [
+          { kind: "ATTR", source: "TENANT", name: "tenant_id" },
+          { kind: "LITERAL", type: "STRING", value: "acme" },
+        ],
+      },
+      {
+        op: "EQ",
+        args: [
+          { kind: "ATTR", source: "CALLER", name: "caller_id" },
+          { kind: "LITERAL", type: "STRING", value: "portal" },
+        ],
+      },
+    ]),
+  }, { scope_id: "wide" });
+  assertRejected(
+    execute({ ...withRuleScope(widenedScope), authorization_baseline: parentBaseline }),
+    "policy_decision",
+    "forbidden",
+  );
+  // S1 fail-closed: the AND-root branch may not change a non-expression member.
+  const drifted = scopedExpression(narrowed.expression, { scope_id: "drift", resource_type: "urn:omni:resource:acme.report:other" });
+  assertRejected(
+    execute({ ...withRuleScope(drifted), authorization_baseline: parentBaseline }),
+    "policy_decision",
+    "forbidden",
+  );
+});
+
+test("policy_decision consumes the injected fault after rank 11 and keeps the package root closed", () => {
+  const allow = publicRequest("policy.decision.accept.allow");
+  const widening = createPolicyOperationDispatcher(() => undefined, () => ({ kind: "authorization_widening" }));
+  assertRejected(widening(bytes(allow)), "policy_decision", "forbidden");
+
+  const other = createPolicyOperationDispatcher(() => undefined, () => "combined authorizer failure");
+  const denied = other(bytes(allow));
+  assert.equal(denied.accepted, true);
+  assert.equal(denied.decision, "DENY");
+  assert.equal(denied.value, "DENY");
+  assert.deepEqual(denied.matched_rule_ids, []);
+  assert.deepEqual(denied.suppressed_effects, []);
+  assert.equal(validateResult(denied), true, JSON.stringify(validateResult.errors));
+  const subject = decisionSubject(denied);
+  assert.equal(subject.error, "injected runtime evaluation fault");
+  assert.deepEqual(subject.data_scopes, []);
+  assert.equal(subject.field_projection, null);
+
+  // An earlier rejection is never masked by the injected fault.
+  assertRejected(
+    widening(bytes({ ...allow, effective_now: allow.value.valid_until })),
+    "policy_decision",
+    "snapshot_stale",
+  );
+
+  // The unchanged string entry reaches the same rank-12 shape for a decision.
+  const legacy = executePolicyOperationWithRuntimeFault(bytes(allow), "injected");
+  assert.equal(legacy.accepted, true);
+  assert.equal(legacy.decision, "DENY");
+  assert.equal(decisionSubject(legacy).error, "injected runtime evaluation fault");
+
+  // Non-decision operations keep the pre-semantics injection point.
+  const fragmentValue = fragmentRequest(fragment(callerScope(), [fragmentRule()]));
+  assertRejected(
+    executePolicyOperationWithRuntimeFault(bytes(fragmentValue), "injected"),
+    "policy_fragment_digest",
+    "internal",
+  );
+  assert.equal(widening(bytes(fragmentValue)).accepted, true);
+  assert.equal(Object.hasOwn(packageRoot, "createPolicyOperationDispatcher"), false);
+  assert.equal(Object.hasOwn(packageRoot, "executePolicyOperationWithRuntimeFault"), false);
+});
+
+test("policy_head_validate accepts an idempotent replay and rejects rollback and gaps", () => {
+  const transition = publicRequest("policy.head.accept.transition");
+  const accepted = execute(transition);
+  assert.equal(accepted.accepted, true, JSON.stringify(accepted));
+  assert.equal(accepted.digest, transition.value.head_digest);
+
+  // previous = null imposes no transition constraint.
+  const withoutPrevious = execute({
+    operation: "policy_head_validate",
+    value: transition.value,
+    bundle: transition.bundle,
+    checkpoint: transition.checkpoint,
+  });
+  assert.equal(withoutPrevious.accepted, true, JSON.stringify(withoutPrevious));
+
+  // Same head_revision with a complete canonical match is an idempotent replay.
+  const replay = execute({ ...transition, previous: structuredClone(transition.value) });
+  assert.equal(replay.accepted, true, JSON.stringify(replay));
+
+  // Same head_revision with any different member is a revision conflict.
+  const drifted = resealedHead({ ...structuredClone(transition.value), updated_at: "2026-11-25T00:00:01.000Z" });
+  assertRejected(execute({ ...transition, previous: drifted }), "policy_head_validate", "revision_conflict");
+
+  // A gap (previous + 2) and a rollback are both revision conflicts.
+  const skipped = resealedHead({ ...structuredClone(transition.value), head_revision: "2" });
+  assertRejected(execute({ ...transition, previous: skipped }), "policy_head_validate", "revision_conflict");
+  assertRejected(
+    execute(publicRequest("policy.head.reject-rollback")),
+    "policy_head_validate",
+    "revision_conflict",
+  );
+
+  // A checkpoint mismatch is rank 6 and outranks every transition check.
+  const checkpoint = structuredClone(transition);
+  checkpoint.checkpoint.composition_digest = `sha256:${"0".repeat(64)}`;
+  assertRejected(execute(checkpoint), "policy_head_validate", "integrity_error");
+});
+
+test("authorization_data_scope_validate reaches integrity_error and forbidden without context_mismatch", () => {
+  const request = publicRequest("policy.authorization.accept.data-scope");
+  const accepted = execute(request);
+  assert.equal(accepted.accepted, true, JSON.stringify(accepted));
+  assert.equal(accepted.digest, domainDigest("omni.foundation.authorization-scope.v1", request.value));
+
+  const mutate = (change) => {
+    const mutated = structuredClone(request);
+    change(mutated);
+    return mutated;
+  };
+  const integrityCases = [
+    (candidate) => { candidate.value.action = "urn:omni:action:acme.report:write"; },
+    (candidate) => { candidate.value.resource.resource_type = "urn:omni:resource:acme.report:other"; },
+    (candidate) => { candidate.resource_descriptor.resource_type = "urn:omni:resource:acme.report:other"; },
+    (candidate) => { candidate.value.resource.selector.resource_instance_digest = `sha256:${"0".repeat(64)}`; },
+    (candidate) => { candidate.expected_resource_instance_digest = null; },
+    (candidate) => { candidate.value.data_scope_digest = `sha256:${"0".repeat(64)}`; },
+    (candidate) => { candidate.value.data_scope = null; },
+    (candidate) => { candidate.value.field_projection_digest = `sha256:${"0".repeat(64)}`; },
+    (candidate) => { candidate.value.field_projection.fields = ["secret"]; },
+    (candidate) => { candidate.resource_attribute_type_map = { owner_id: "STRING", extra: "STRING" }; },
+    (candidate) => { candidate.effective_action.action_descriptor_digest = `sha256:${"0".repeat(64)}`; },
+  ];
+  for (const change of integrityCases) {
+    const candidate = mutate(change);
+    assert.equal(validateRequest(candidate), true, JSON.stringify(validateRequest.errors));
+    assertRejected(execute(candidate), "authorization_data_scope_validate", "integrity_error");
+  }
+
+  // rank 10: the deadline is a half-open window.
+  assertRejected(
+    execute({ ...request, effective_now: request.value.not_after }),
+    "authorization_data_scope_validate",
+    "snapshot_stale",
+  );
+
+  // rank 11: freshness must not be lowered and CRITICAL_APPROVAL must require approval.
+  const lowered = mutate((candidate) => { candidate.value.effective_freshness_class = "PUBLIC_NONSECURITY"; });
+  assertRejected(execute(lowered), "authorization_data_scope_validate", "forbidden");
+  const critical = mutate((candidate) => {
+    candidate.effective_action = resealedAction({ ...candidate.effective_action, effective_category: "CRITICAL_APPROVAL" });
+    candidate.value.effective_freshness_class = "CRITICAL_APPROVAL";
+  });
+  assertRejected(execute(critical), "authorization_data_scope_validate", "forbidden");
+  const approved = mutate((candidate) => {
+    candidate.effective_action = resealedAction({ ...candidate.effective_action, effective_category: "CRITICAL_APPROVAL" });
+    candidate.value.effective_freshness_class = "CRITICAL_APPROVAL";
+    candidate.value.approval_required = true;
+  });
+  assert.equal(execute(approved).accepted, true, JSON.stringify(execute(approved)));
+
+  // rank 6 outranks rank 10 and rank 10 outranks rank 11.
+  assertRejected(
+    execute({ ...mutate((candidate) => { candidate.value.data_scope = null; }), effective_now: request.value.not_after }),
+    "authorization_data_scope_validate",
+    "integrity_error",
+  );
+  assertRejected(
+    execute({ ...lowered, effective_now: request.value.not_after }),
+    "authorization_data_scope_validate",
+    "snapshot_stale",
+  );
+});
+
+test("delegation_constraints_validate enforces the optional window and the attenuation rules", () => {
+  const request = publicRequest("policy.delegation.accept.constraints");
+  const accepted = execute(request);
+  assert.equal(accepted.accepted, true, JSON.stringify(accepted));
+  assert.equal(accepted.digest, null);
+  assert.equal(accepted.canonical_hex, vectorOf("policy.delegation.accept.constraints").expected.canonical_hex);
+
+  // Both window members are optional and the window is half-open.
+  assert.equal(execute({ ...request, not_before: "2026-11-25T00:00:00.000Z" }).accepted, true);
+  assertRejected(
+    execute({ ...request, not_before: "2026-11-26T00:00:00.000Z" }),
+    "delegation_constraints_validate",
+    "snapshot_stale",
+  );
+  assertRejected(
+    execute({ ...request, expires_at: "2026-11-25T12:00:00.000Z" }),
+    "delegation_constraints_validate",
+    "snapshot_stale",
+  );
+  assertRejected(
+    execute({ ...request, not_before: "2026-11-26T00:00:00.000Z", expires_at: "2026-11-25T00:00:00.000Z" }),
+    "delegation_constraints_validate",
+    "invalid_request",
+  );
+
+  const parentExpression = {
+    op: "EQ",
+    args: [
+      { kind: "ATTR", source: "TENANT", name: "tenant_id" },
+      { kind: "LITERAL", type: "STRING", value: "acme" },
+    ],
+  };
+  const extraPredicate = {
+    op: "EQ",
+    args: [
+      { kind: "ATTR", source: "CALLER", name: "caller_id" },
+      { kind: "LITERAL", type: "STRING", value: "portal" },
+    ],
+  };
+  const parentScope = scopedExpression(parentExpression, { scope_id: "parent" });
+  const andScope = scopedExpression({ op: "AND", args: canonicalSort([parentExpression, extraPredicate]) }, { scope_id: "child" });
+  const orScope = scopedExpression({ op: "OR", args: canonicalSort([parentExpression, extraPredicate]) }, { scope_id: "wide" });
+  const driftedScope = scopedExpression(andScope.expression, { scope_id: "drift", resource_type: "urn:omni:resource:acme.report:other" });
+  const equalScope = scopedExpression(parentExpression, { scope_id: "equal" });
+
+  const withChild = (dataScope) => ({
+    ...request,
+    data_scope: dataScope,
+    data_scope_digest: dataScope === null ? null : dataScope.scope_digest,
+  });
+
+  assert.equal(execute({ ...withChild(structuredClone(parentScope)), parent_data_scope: parentScope }).accepted, true);
+  // A different scope_id with the same expression is not a canonical match.
+  assertRejected(
+    execute({ ...withChild(equalScope), parent_data_scope: parentScope }),
+    "delegation_constraints_validate",
+    "forbidden",
+  );
+  assert.equal(execute({ ...withChild(andScope), parent_data_scope: parentScope }).accepted, true);
+  assertRejected(
+    execute({ ...withChild(orScope), parent_data_scope: parentScope }),
+    "delegation_constraints_validate",
+    "forbidden",
+  );
+  assertRejected(
+    execute({ ...withChild(driftedScope), parent_data_scope: parentScope }),
+    "delegation_constraints_validate",
+    "forbidden",
+  );
+  assertRejected(
+    execute({ ...withChild(null), parent_data_scope: parentScope }),
+    "delegation_constraints_validate",
+    "forbidden",
+  );
+
+  // parent_resource_constraints participates in rank 11 even when it is absent.
+  assert.equal(execute({ ...request, resource_constraints: extraPredicate }).accepted, true);
+  assert.equal(
+    execute({ ...request, resource_constraints: extraPredicate, parent_resource_constraints: parentExpression }).accepted,
+    false,
+  );
+  assertRejected(
+    execute({ ...request, resource_constraints: extraPredicate, parent_resource_constraints: parentExpression }),
+    "delegation_constraints_validate",
+    "forbidden",
+  );
+  assertRejected(
+    execute({ ...request, resource_constraints: null, parent_resource_constraints: parentExpression }),
+    "delegation_constraints_validate",
+    "forbidden",
+  );
+  assert.equal(
+    execute({
+      ...request,
+      resource_constraints: { op: "AND", args: canonicalSort([parentExpression, extraPredicate]) },
+      parent_resource_constraints: parentExpression,
+    }).accepted,
+    true,
+  );
+
+  // rank 10 outranks rank 11 and rank 6 outranks rank 10.
+  assertRejected(
+    execute({ ...withChild(orScope), parent_data_scope: parentScope, expires_at: "2026-11-25T12:00:00.000Z" }),
+    "delegation_constraints_validate",
+    "snapshot_stale",
+  );
+  assertRejected(
+    execute({ ...request, data_scope_digest: `sha256:${"0".repeat(64)}`, expires_at: "2026-11-25T12:00:00.000Z" }),
+    "delegation_constraints_validate",
+    "integrity_error",
+  );
+});
+
+test("delegation_constraints_validate rejects a negated parent and a drifting scope identity", () => {
+  const request = publicRequest("policy.delegation.accept.constraints");
+  const parentExpression = {
+    op: "EQ",
+    args: [
+      { kind: "ATTR", source: "TENANT", name: "tenant_id" },
+      { kind: "LITERAL", type: "STRING", value: "acme" },
+    ],
+  };
+  const negatedExpression = {
+    op: "AND",
+    args: canonicalSort([parentExpression, { op: "NOT", args: [structuredClone(parentExpression)] }]),
+  };
+  const parentScope = scopedExpression(parentExpression, { scope_id: "parent" });
+  const negatedScope = scopedExpression(negatedExpression, { scope_id: "child" });
+  const identityScope = scopedExpression(parentExpression, { scope_id: "child" });
+
+  // Negating the parent beside its own conjunction is never an attenuation.
+  assertRejected(
+    execute({
+      ...request,
+      resource_constraints: negatedExpression,
+      parent_resource_constraints: parentExpression,
+    }),
+    "delegation_constraints_validate",
+    "forbidden",
+  );
+  assertRejected(
+    execute({
+      ...request,
+      data_scope: negatedScope,
+      data_scope_digest: negatedScope.scope_digest,
+      parent_data_scope: parentScope,
+    }),
+    "delegation_constraints_validate",
+    "forbidden",
+  );
+  // An equal expression never exempts the DataScope identity of the child.
+  assertRejected(
+    execute({
+      ...request,
+      data_scope: identityScope,
+      data_scope_digest: identityScope.scope_digest,
+      parent_data_scope: parentScope,
+    }),
+    "delegation_constraints_validate",
+    "forbidden",
+  );
+});
+
+test("policy_decision rejects a negated baseline scope, a drifting scope identity and byte-identical effective actions", () => {
+  const allow = publicRequest("policy.decision.accept.allow");
+  const baseline = authorizationBaseline();
+  const parentExpression = {
+    op: "EQ",
+    args: [
+      { kind: "ATTR", source: "TENANT", name: "tenant_id" },
+      { kind: "LITERAL", type: "STRING", value: "acme" },
+    ],
+  };
+  const parent = scopedExpression(parentExpression, { scope_id: "parent" });
+  const negatedScope = scopedExpression({
+    op: "AND",
+    args: canonicalSort([parentExpression, { op: "NOT", args: [structuredClone(parentExpression)] }]),
+  }, { scope_id: "child" });
+  const identityScope = scopedExpression(parentExpression, { scope_id: "child" });
+  const withRuleScope = (dataScope) => {
+    const request = structuredClone(allow);
+    for (const rule of request.value.rules) {
+      if (rule.effect !== "ALLOW") continue;
+      rule.data_scope = dataScope;
+      rule.required_features = canonicalSort([...new Set([...rule.required_features, ...dataScope.required_features])]);
+    }
+    request.value = resealBundle(request.value);
+    return request;
+  };
+  const parentBaseline = { ...baseline, data_scope: parent, data_scope_digest: parent.scope_digest };
+
+  assertRejected(
+    execute({ ...withRuleScope(negatedScope), authorization_baseline: parentBaseline }),
+    "policy_decision",
+    "forbidden",
+  );
+  assertRejected(
+    execute({ ...withRuleScope(identityScope), authorization_baseline: parentBaseline }),
+    "policy_decision",
+    "forbidden",
+  );
+
+  // A byte-identical element of a logical unordered set is a structural rejection.
+  const duplicated = structuredClone(allow);
+  duplicated.value.effective_actions.push(structuredClone(duplicated.value.effective_actions[0]));
+  assertRejected(execute(duplicated), "policy_decision", "invalid_request");
+
+  // A conflicting body for one action identity stays the rank 8 relation.
+  const conflicting = structuredClone(allow);
+  const other = structuredClone(conflicting.value.effective_actions[0]);
+  other.effective_max_stale_ms += 1;
+  conflicting.value.effective_actions.push(resealedAction(other));
+  conflicting.value = resealBundle(conflicting.value);
+  assertRejected(execute(conflicting), "policy_decision", "integrity_error");
 });

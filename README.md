@@ -2,7 +2,7 @@
 
 system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权、日志与审计，以及业务模块强制接入使用的 Foundation SDK。Foundation 不承载知识库、模型、Agent 等具体业务概念。
 
-> 当前交付为 S05-04 的 Policy operation 机器契约与阶段化 registry。本片冻结 67 个 schema、18 个 operation 的 registry、92 条 inventory-only Policy vectors 和 test-only oracle，同时保留 S02–S04 公共行为。S05-04 的累计 callable/public allowlist 为 14 个 operation（由 registry 的 `stage_allowlists["S05-04"]` 派生），其余 4 个未来 operation 仍以 `invalid_request` 拒绝；S05-02/03/04 的 Policy 语义由 test-only oracle 覆盖，真实 Policy 服务、真实 Foundation Core、生产 TrustBundle/bootstrap、持久 Replay/Nonce 和完整 SDK 仍为 UNCOVERED。
+> 当前交付为 S05-05 的 Policy operation 机器契约与阶段化 registry。本片冻结 67 个 schema、18 个 operation 的 registry、92 条 inventory-only Policy vectors 和 test-only oracle，同时保留 S02–S04 公共行为。S05-05 的累计 callable/public allowlist 为全部 18 个 operation（由 registry 的 `stage_allowlists["S05-05"]` 派生），不再存在以 `invalid_request` 拒绝的未来 operation；S05-02/03/04/05 的 Policy 语义由 test-only oracle 覆盖，真实 Policy 服务、真实 Foundation Core、生产 TrustBundle/bootstrap、持久 Replay/Nonce 和完整 SDK 仍为 UNCOVERED。
 
 ## 当前内容
 
@@ -14,11 +14,11 @@ system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权�
 - [Python SDK](sdks/python/README.md)：Python 3.12 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力。
 - [TypeScript SDK](sdks/typescript/README.md)：Node.js 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力；当前不包含 Web 运行时。
 - [L0 conformance](conformance/README.md)：按 catalog source/operation 路由，比较 Python、TypeScript 与 source expected 三方结果，并验证 wheel、sdist 和 npm tarball 的内容及隔离安装。
-- [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts、S02–S04 与 S05-04 机器契约、无数据迁移的前提和未覆盖边界。
+- [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts、S02–S04 与 S05-05 机器契约、无数据迁移的前提和未覆盖边界。
 
-当前 Wire source SHA-256 为 `sha256:cf308a03461eed97891f97f4adc4d969cc1ffdc28af5a10bdabf562572b113a2`，catalog identity 为 `sha256:31382a3d840af0601716260a087802512ea5e514787f3e3fe8427a243a0e3568`，catalog 文件 SHA-256 为 `sha256:f0003099c3782c3761ccd953e0af79cb7ce3c0fdf644f80ee20e51aa97dede07`，OpenAPI SHA-256 为 `sha256:e822e65d2ee897b80a6cb629d5377a7cc1c7581e9ea9f0cfd6934e1a9935c46b`，Policy inventory 向量 SHA-256 为 `sha256:b6e1a2f8c8873674ab7f8db398a4214ab85dd83752772cef0fca969c4d50addb`；catalog/schema/vector 版本为 `0.7.0`，Contract `1.0` 与 `min_reader_minor=0` 不变。
+当前 Wire source SHA-256 为 `sha256:f61861277cf5b2030b3d983a3702f453a9459586fcb1773d9fec57d9193dd0a2`，catalog identity 为 `sha256:f3bfa5a643de294a1b8834405248edbdfde174153a90d55c814fc2b543131e02`，catalog 文件 SHA-256 为 `sha256:2dfce45cbcffb2fc63c2c05217bc6e4ee6084bc8d3adb121e7962e9ae43e3f3b`，OpenAPI SHA-256 为 `sha256:b26f0a42043e40a246e6a627e08dc1c9c6261511c407103efc3e87d4f96fd0f1`，Policy inventory 向量 SHA-256 为 `sha256:65fd1eced519feacc85ef463a63927766091ca95535aec87fffb02fa2387bc21`；catalog/schema/vector 版本为 `0.8.0`，Contract `1.0` 与 `min_reader_minor=0` 不变。
 
-按当前机器源复算，可运行向量仍为九份合计 395 条（98 accepted / 297 rejected）；另有一份 92 条 Policy inventory-only 文件（32 accepted / 60 rejected），不计作 callable 实现。S05-04 在 67 个 schema 与 18-operation registry 之上，从 `stage_allowlists["S05-04"]` 派生累计 14 个 callable Policy operation（S05-02 六项有界 AST/DataScope、S05-03 四项 RBAC source/provenance 摘要、S05-04 四项 fragment/bundle/typed validation proof），其余 4 个未来 operation 仍以 `invalid_request` 拒绝。S05-02/03/04 的 Policy 语义由 test-only oracle 覆盖；真实 Policy 服务、持久存储、业务 SQL、网络与副作用仍为 UNCOVERED。
+按当前机器源复算，可运行向量仍为九份合计 395 条（98 accepted / 297 rejected）；另有一份 92 条 Policy inventory-only 文件（32 accepted / 60 rejected），不计作 callable 实现。S05-05 在 67 个 schema 与 18-operation registry 之上，从 `stage_allowlists["S05-05"]` 派生累计 18 个 callable Policy operation（S05-02 六项有界 AST/DataScope、S05-03 四项 RBAC source/provenance 摘要、S05-04 四项 fragment/bundle/typed validation proof 与 S05-05 四项 authorization/delegation/decision/head），不再有未来 operation。test-only oracle 累计执行 314 条 stage-owned case、534 条 fixture 与 16 条预算 case（`delegation_constraints_validate` 必选 13 条、`policy_decision` 必选 32 条）；S05-02/03/04/05 的 Policy 语义由 test-only oracle 覆盖；真实 Policy 服务、持久存储、业务 SQL、网络与副作用仍为 UNCOVERED。
 
 F3（OP447）在 Wire 机器块 `catalog.s04.v1.features` 登记 `policy-ast-v1` 与 `policy-rbac-v1`（五项按字母序）。Contract、Python SDK 与 TypeScript SDK 的规则 feature 闭合推导据此加入 marker：`rule_origin == "ROLE_BINDING"` 推导 `policy-rbac-v1`，`conditions` 或 `data_scope` 非 null 时再推导 `policy-ast-v1`，`DIRECT` 规则推导集合不变；含 RBAC 规则的 fragment 与 bundle 因此可以通过闭合检查并进入 bundle 编译与验证。已知缺口 OP451 仍存在：S05-03 编译器写入的 `required_features` 与三端 marker 推导只在 marker 层面一致，未逐项一致，本 PR 不修改编译器。
 
@@ -76,7 +76,7 @@ uv run --project contract --frozen pytest contract/tests
 
 Wire Markdown 机器块是唯一机器输入；`contract/generated` 和 Wire 中标记包围的生成片段均由生成器维护。`--check` 检测 source/artifact drift、漏文件和手改，不写回。Workload 与 RegistrationFacts canonical bytes/digest、四态读取和仅 ACTIVE 执行、RFC 8785、重复键、domain separator、版本/feature、S04 scope/request/async/replay/nonce 和 Problem 的正负语义测试均由该项目执行，`scripts/check_docs.py` 不再维护另一套近似实现。
 
-局部 OpenAPI 包含 67 个共享 components，以及 Manifest 提交/读取和 Workload Registration 的四条实际路径。S05 Policy request/result 只以闭合 types 存在，不增加 Policy 路径；累计 14 个 callable operation 由三端 raw-byte dispatcher 提供，不声明生产 Policy 服务。全部 components 通过 Draft 2020-12 与 OpenAPI 校验；Context、Policy、Trust 和 Fence 的生产 HTTP/MCP/WebSocket 行为仍为 UNCOVERED。
+局部 OpenAPI 包含 67 个共享 components，以及 Manifest 提交/读取和 Workload Registration 的四条实际路径。S05 Policy request/result 只以闭合 types 存在，不增加 Policy 路径；累计 18 个 callable operation 由三端 raw-byte dispatcher 提供（由 registry 的 `stage_allowlists["S05-05"]` 派生，`future_operation_count=0`），不声明生产 Policy 服务。全部 components 通过 Draft 2020-12 与 OpenAPI 校验；Context、Policy、Trust 和 Fence 的生产 HTTP/MCP/WebSocket 行为仍为 UNCOVERED。
 
 ## Python SDK 验证与构建
 

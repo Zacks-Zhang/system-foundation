@@ -22,8 +22,8 @@
     },
     "fixtures": {
       "type": "array",
-      "minItems": 511,
-      "maxItems": 511,
+      "minItems": 534,
+      "maxItems": 534,
       "items": {
         "$ref": "#/$defs/Fixture"
       }
@@ -209,9 +209,25 @@
       ],
       "properties": {
         "injected_runtime_fault": {
-          "enum": [
-            "combined authorizer failure before decision evaluation",
-            "internal evaluator fault after schema and child validation"
+          "anyOf": [
+            {
+              "enum": [
+                "combined authorizer failure before decision evaluation",
+                "internal evaluator fault after schema and child validation"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "authorization_widening"
+                }
+              }
+            }
           ]
         }
       }
