@@ -41,6 +41,7 @@ include = [
   "/src/foundation_sdk/identity_context.py",
   "/src/foundation_sdk/manifest.py",
   "/src/foundation_sdk/policy.py",
+  "/src/foundation_sdk/snapshot.py",
   "/src/foundation_sdk/workload_jws.py",
   "/src/foundation_sdk/py.typed",
   "/src/foundation_sdk/_generated",
