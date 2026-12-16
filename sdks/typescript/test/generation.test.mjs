@@ -38,9 +38,9 @@ test("generated schemas cover the complete catalog and preserve RegistrationFact
     .filter((artifact) => artifact.kind === "json-schema")
     .map((artifact) => artifact.path)
     .sort();
-  assert.equal(schemaPaths.length, 67);
+  assert.equal(schemaPaths.length, 84);
   assert.deepEqual(Object.keys(schemasByPath).sort(), schemaPaths);
-  assert.equal(Object.keys(schemasByTitle).length, 67);
+  assert.equal(Object.keys(schemasByTitle).length, 84);
   assert.equal(schemasByTitle.Manifest.title, "Manifest");
   assert.equal(schemasByTitle.ManifestSet.title, "ManifestSet");
   assert.equal(schemasByTitle.EffectiveActionDescriptor.title, "EffectiveActionDescriptor");
@@ -127,8 +127,8 @@ test("OpenAPI components are self-contained without root $id fields", async () =
     "utf8",
   ));
   const components = document.components.schemas;
-  assert.equal(Object.keys(components).length, 67);
-  assert.equal(Object.values(components).filter((schema) => Object.hasOwn(schema, "$defs")).length, 57);
+  assert.equal(Object.keys(components).length, 84);
+  assert.equal(Object.values(components).filter((schema) => Object.hasOwn(schema, "$defs")).length, 74);
   assert.equal(Object.values(components).filter((schema) => Object.hasOwn(schema, "$id")).length, 0);
 });
 

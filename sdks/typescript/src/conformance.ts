@@ -85,6 +85,7 @@ import {
 import type { CompatibilityInput, MapErrorInput } from "./semantics.js";
 import { parseTestTime, TestOnlyTrustView } from "./test-only-trust.js";
 import { registrationFactsDigest, validateRegistrationFacts } from "./index.js";
+import { executeSnapshotOperation, SNAPSHOT_OPERATIONS } from "./snapshot.js";
 
 interface Expected {
   readonly accepted: boolean;
@@ -950,11 +951,33 @@ const contextOperations: Readonly<Record<string, OperationDefinition>> = {
   },
 };
 
+const SNAPSHOT_SIGNED_OPERATIONS = new Set([
+  "bootstrap_pin_validate", "identity_snapshot_validate", "policy_attestation_validate",
+  "registration_snapshot_validate", "root_rotation_verify", "snapshot_head_validate", "trust_bundle_validate",
+]);
+
+const snapshotOperations: Readonly<Record<string, OperationDefinition>> = Object.fromEntries(
+  [...SNAPSHOT_OPERATIONS].map((operation) => [
+    operation,
+    {
+      extraFields: operation === "revocation_page_apply" ? ["next_cursor"] : SNAPSHOT_SIGNED_OPERATIONS.has(operation) ? ["verified_kid"] : [],
+      execute: (vector) => {
+        const material = executeSnapshotOperation(operation, vector.input);
+        return accepted(vector, material.canonical, material.digest, {
+          ...(SNAPSHOT_SIGNED_OPERATIONS.has(operation) ? { verified_kid: material.verifiedKid } : {}),
+          ...(operation === "revocation_page_apply" ? { next_cursor: material.nextCursor } : {}),
+        });
+      },
+    } satisfies OperationDefinition,
+  ]),
+);
+
 export const VECTOR_OPERATIONS: Readonly<Record<string, OperationDefinition>> = Object.freeze({
   ...legacyOperations,
   ...manifestOperations,
   ...identityOperations,
   ...contextOperations,
+  ...snapshotOperations,
 });
 
 export function runVector(value: unknown): ProbeResult {

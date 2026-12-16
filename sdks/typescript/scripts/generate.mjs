@@ -363,13 +363,17 @@ function render(inputs) {
   for (const root of inputs.roots) {
     sections.push(`export const ${root.constant} = ${JSON.stringify(root.schema, null, 2)} as const;`);
   }
+  // Per-schema constants keep their literal types; the lookup tables are annotated
+  // explicitly so the compiler never serializes one combined type for every schema
+  // (TS7056 once the inlined S06 schemas made that inferred type exceed the limit).
+  const titleUnion = inputs.roots.map((root) => JSON.stringify(root.title)).join(" | ");
+  sections.push(`export type SchemaTitle = ${titleUnion};`);
   sections.push(
-    `export const schemasByPath = {\n${inputs.roots.map((root) => `  ${JSON.stringify(root.path)}: ${root.constant},`).join("\n")}\n} as const;`,
+    `export const schemasByPath: Readonly<Record<string, Record<string, unknown>>> = {\n${inputs.roots.map((root) => `  ${JSON.stringify(root.path)}: ${root.constant},`).join("\n")}\n};`,
   );
   sections.push(
-    `export const schemasByTitle = {\n${inputs.roots.map((root) => `  ${JSON.stringify(root.title)}: ${root.constant},`).join("\n")}\n} as const;`,
+    `export const schemasByTitle: Readonly<Record<SchemaTitle, Record<string, unknown>>> = {\n${inputs.roots.map((root) => `  ${JSON.stringify(root.title)}: ${root.constant},`).join("\n")}\n};`,
   );
-  sections.push("export type SchemaTitle = keyof typeof schemasByTitle;");
   for (const root of inputs.roots) {
     const context = { root, name: root.title };
     sections.push(`export type ${root.title} = ${typeFromSchema(root.schema, context, inputs.registry)};`);

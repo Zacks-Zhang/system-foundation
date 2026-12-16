@@ -265,3 +265,28 @@ export type {
   UrnKind,
 } from "./manifest.js";
 export type * from "./_generated/index.js";
+export {
+  SNAPSHOT_OPERATIONS,
+  applyRevocationPage,
+  attestationRequestDigest,
+  bootstrapRequestDigest,
+  componentDigests,
+  executeSnapshotOperation,
+  loadSnapshot,
+  matchOrgUnit,
+  parseSnapshotTime,
+  registrationCoverageDigest,
+  snapshotContentDigest,
+  snapshotDomains,
+  trustRootDigest,
+  validateBootstrapPin,
+  validateIdentitySnapshot,
+  validatePolicyAttestation,
+  validateRegistrationSnapshot,
+  validateRevocation,
+  validateSnapshotHead,
+  validateTrustBundle,
+  verifyCompactJws,
+  verifyRootRotation,
+} from "./snapshot.js";
+export type { SnapshotLoad, SnapshotMaterial } from "./snapshot.js";
