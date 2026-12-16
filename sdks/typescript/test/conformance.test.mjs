@@ -49,6 +49,13 @@ function projectionFields(operation) {
   if (operation === "async_context_validate" || operation === "async_context_restore") {
     return [...baseFields, "record_digest", "verified_kid"].sort();
   }
+  // S06 snapshot projections mirror conformance/l0.py _projection_fields exactly.
+  const snapshotSignedOperations = new Set([
+    "bootstrap_pin_validate", "identity_snapshot_validate", "policy_attestation_validate",
+    "registration_snapshot_validate", "root_rotation_verify", "snapshot_head_validate", "trust_bundle_validate",
+  ]);
+  if (snapshotSignedOperations.has(operation)) return [...baseFields, "verified_kid"].sort();
+  if (operation === "revocation_page_apply") return [...baseFields, "next_cursor"].sort();
   return [...baseFields].sort();
 }
 

@@ -276,5 +276,13 @@ test("production exports include Descriptor JWS without authorization or product
   assert.equal(typeof sdk.signWorkloadRegistrationDescriptor, "function");
   assert.equal(typeof sdk.verifyWorkloadRegistrationDescriptor, "function");
   const forbidden = /grant|permit|lifecycle|bootstrap|keyprovider|trustbundle|testonly|\bpep\b/i;
-  for (const name of Object.keys(sdk)) assert.doesNotMatch(name, forbidden);
+  // S06 ships validation/projection entries for the frozen BootstrapTrustPin and
+  // TrustBundle contract objects (no KMS, no real bootstrap); only these exact
+  // names are exempt, every other bootstrap/trustbundle-like export stays rejected.
+  const s06ContractValidationEntries = new Set(["bootstrapRequestDigest", "validateBootstrapPin", "validateTrustBundle"]);
+  for (const name of s06ContractValidationEntries) assert.equal(typeof sdk[name], "function");
+  for (const name of Object.keys(sdk)) {
+    if (s06ContractValidationEntries.has(name)) continue;
+    assert.doesNotMatch(name, forbidden);
+  }
 });

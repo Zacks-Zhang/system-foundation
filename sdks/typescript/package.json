@@ -36,6 +36,8 @@
     "dist/raw.d.ts",
     "dist/semantics.js",
     "dist/semantics.d.ts",
+    "dist/snapshot.js",
+    "dist/snapshot.d.ts",
     "dist/_generated/index.js",
     "dist/_generated/index.d.ts",
     "README.md"
