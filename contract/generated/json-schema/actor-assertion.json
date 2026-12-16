@@ -605,7 +605,7 @@
   ],
   "title": "ActorAssertion",
   "type": "object",
-  "x-catalog-digest": "sha256:f3bfa5a643de294a1b8834405248edbdfde174153a90d55c814fc2b543131e02",
+  "x-catalog-digest": "sha256:39f5beda9201e51b2cc8483d94c47029580ae7a00968bfdbddaa32fad112a1d6",
   "x-contract-version": "1.0",
   "x-source-id": "schema.actor-assertion.v1"
 }
