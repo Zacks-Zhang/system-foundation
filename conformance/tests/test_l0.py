@@ -24,6 +24,10 @@ from l0 import (
     IDENTITY_SOURCE_ID,
     REPLAY_FIELDS,
     REPOSITORY,
+    SNAPSHOT_OPERATIONS,
+    SNAPSHOT_SIGNED_OPERATIONS,
+    SNAPSHOT_SOURCE_ID,
+    SOURCE_ROUTES,
     ComparisonError,
     _recompute_catalog_digest,
     _identity_normalize,
@@ -31,9 +35,12 @@ from l0 import (
     check_identity_context_semantics,
     check_manifest_semantics,
     check_registration_facts_semantics,
+    check_snapshot_semantics,
     compare_problem_results,
     compare_probe_results,
     inspect_catalog,
+    _commands,
+    _projection_fields,
 )
 from policy.oracle import runner
 from policy.semantic_oracle.reference import evaluate, load_feature_catalog
@@ -454,19 +461,19 @@ def test_catalog_identity_digest_matches_the_frozen_source_and_artifacts():
 
 def test_actual_catalog_inventory_and_source_bindings_are_derived():
     inspected = inspect_catalog()
-    assert inspected["schema_count"] == 67
-    assert inspected["object_schema_count"] == 63
-    assert inspected["title_count"] == 67
-    assert inspected["vector_file_count"] == 10
-    assert inspected["artifact_count"] == 78
+    assert inspected["schema_count"] == 84
+    assert inspected["object_schema_count"] == 80
+    assert inspected["title_count"] == 84
+    assert inspected["vector_file_count"] == 11
+    assert inspected["artifact_count"] == 96
     assert len(inspected["artifact_digests"]) == inspected["artifact_count"]
     assert inspected["source"]["sha256"] == inspected["source"]["actual_sha256"]
     assert inspected["catalog_digest"] == inspected["catalog"]["catalog_digest"]
     assert inspected["openapi_summary"] == {
-        "component_count": 67,
-        "component_defs_count": 57,
+        "component_count": 84,
+        "component_defs_count": 74,
         "component_id_count": 0,
-        "component_ref_count": 1890,
+        "component_ref_count": 2744,
         "draft_2020_12_validated": True,
         "document_root_refs_validated": True,
     }
@@ -874,6 +881,98 @@ def test_identity_projection_rejects_rejected_side_effects(tmp_path, operation, 
     vector = vector_for(proxy, operation=operation, constrain_optional=False)
     vector["expected"] = {"accepted": False, "error_code": "invalid_request"}
     assert_comparison_nonzero(tmp_path, [vector], [proxy], [deepcopy(proxy)], match="must be empty")
+
+
+def _actual_snapshot_vectors():
+    inspected = inspect_catalog()
+    artifact = next(
+        item for item in inspected["vector_artifacts"]
+        if item["source_id"] == SNAPSHOT_SOURCE_ID
+    )
+    document = json.loads(
+        (inspected["catalog_path"].parent / artifact["path"]).read_text(encoding="utf-8")
+    )
+    assert document["test_only"] is True
+    assert document["production_trust_bundle"] == "UNCOVERED"
+    return document["vectors"]
+
+
+def test_snapshot_semantic_inventory_is_exact():
+    vectors = _actual_snapshot_vectors()
+    accepted = sum(vector["expected"]["accepted"] for vector in vectors)
+    assert (len(vectors), accepted, len(vectors) - accepted) == (83, 19, 64)
+    operation_counts = {}
+    for vector in vectors:
+        operation_counts[vector["operation"]] = operation_counts.get(vector["operation"], 0) + 1
+    assert set(operation_counts) == set(SNAPSHOT_OPERATIONS)
+    assert len(operation_counts) == 16
+    check_snapshot_semantics(vectors)
+    # A four-state regression (T01) stays intact next to the S06 inventory.
+    registration_document = json.loads((REPOSITORY / "contract/generated/vectors/registration-facts.json").read_text(encoding="utf-8"))
+    registration = registration_document["vectors"]
+    states = {
+        (vector["input"].get("value") or {}).get("manifest", {}).get("state")
+        for vector in registration
+    } - {None}
+    assert {"ACCEPTED", "ACTIVE", "DISABLED", "REVOKED"} <= states
+    assert len(registration) == 25
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    ["missing_negative", "wrong_code", "accepted_with_output", "rejected_with_output", "unrouted_operation"],
+)
+def test_snapshot_semantic_inventory_fails_closed(mutation):
+    vectors = deepcopy(_actual_snapshot_vectors())
+    by_id = {vector["vector_id"]: vector for vector in vectors}
+    if mutation == "missing_negative":
+        vectors[:] = [vector for vector in vectors if vector["vector_id"] != "snapshot.bootstrap.reject.self-signed-root"]
+    elif mutation == "wrong_code":
+        by_id["snapshot.load.reject.offline-restart-without-anchor"]["expected"]["error_code"] = "invalid_request"
+    elif mutation == "accepted_with_output":
+        by_id["snapshot.trust-bundle.accept.current"]["expected"].pop("verified_kid")
+    elif mutation == "rejected_with_output":
+        by_id["snapshot.org-unit.reject.cross-tenant"]["expected"]["digest"] = "sha256:" + "0" * 64
+    else:
+        vectors.append({**deepcopy(by_id["snapshot.trust-bundle.accept.current"]), "vector_id": "snapshot.extra", "operation": "policy_bundle_validate"})
+    with pytest.raises(ComparisonError):
+        check_snapshot_semantics(vectors)
+
+
+@pytest.mark.parametrize(
+    "operation,extra",
+    [(operation, ("verified_kid",)) for operation in sorted(SNAPSHOT_SIGNED_OPERATIONS)]
+    + [(operation, ()) for operation in sorted(SNAPSHOT_OPERATIONS - SNAPSHOT_SIGNED_OPERATIONS - {"revocation_page_apply"})]
+    + [("revocation_page_apply", ("next_cursor",))],
+)
+def test_snapshot_operation_projections_are_closed(operation, extra):
+    value = item("snapshot.accept", accepted=True)
+    if extra == ("verified_kid",):
+        value["verified_kid"] = "attest-key-1"
+    elif extra == ("next_cursor",):
+        value["canonical_hex"] = None
+        value["digest"] = None
+        value["next_cursor"] = "rev:caller:acme:portal:2"
+    vector = vector_for(value, operation=operation, constrain_optional=False)
+    comparison = compare_probe_results([vector], [value], deepcopy([value]))[0]
+    assert tuple(comparison["python"]) == FIELDS + extra
+    assert _projection_fields(operation) == FIELDS + extra
+
+
+def test_snapshot_route_executes_both_language_probes():
+    inspected = inspect_catalog()
+    artifact = next(item for item in inspected["vector_artifacts"] if item["source_id"] == SNAPSHOT_SOURCE_ID)
+    route = SOURCE_ROUTES[SNAPSHOT_SOURCE_ID]
+    assert route["adapter"] == "snapshot"
+    assert route["operations"] == set(SNAPSHOT_OPERATIONS)
+    python_command, typescript_command = _commands(
+        route["adapter"],
+        catalog_path=inspected["catalog_path"],
+        vector_path=inspected["catalog_path"].parent / artifact["path"],
+        artifacts={"typescript_probe": REPOSITORY / "sdks/typescript/dist/conformance.js"},
+    )
+    assert python_command[1].endswith("sdks/python/examples/snapshot.py")
+    assert typescript_command[1].endswith("dist/conformance.js")
 
 
 def _actual_context_vectors():

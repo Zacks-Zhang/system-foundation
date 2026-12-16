@@ -119,15 +119,15 @@ export FC04A_TS_TARBALL=/path/foundation-sdk-core-0.1.0.tgz
 
 ## Catalog、schema 与路由
 
-当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:f3bfa5a643de294a1b8834405248edbdfde174153a90d55c814fc2b543131e02`、catalog 文件 SHA-256 `sha256:2dfce45cbcffb2fc63c2c05217bc6e4ee6084bc8d3adb121e7962e9ae43e3f3b`、Wire SHA-256 `sha256:f61861277cf5b2030b3d983a3702f453a9459586fcb1773d9fec57d9193dd0a2`、OpenAPI SHA-256 `sha256:b26f0a42043e40a246e6a627e08dc1c9c6261511c407103efc3e87d4f96fd0f1`。catalog/schema/vector 版本为 `0.8.0`。Catalog 包含 67 个 JSON Schema、10 个向量文件和 1 个 OpenAPI，共 78 个制品；67 个 schema 均有唯一 title，其中 63 个是顶层 object。
+当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:4bd04588108c340e0aff7fcb8410556f51ef15a73cbc87a15cf010de70c3f0ca`、catalog 文件 SHA-256 `sha256:883faf41e98acf631e5fffd8a1b154e08be050e417ac80757e329c53f91cd4ef`、Wire SHA-256 `sha256:06210416acec0aa8e0c258173e63530afdbf91ab52ca0f2294040345343682d9`、OpenAPI SHA-256 `sha256:02503c834f49372ca5da4386393271be10c607668ffe7ce1a9ee65f807fa25d8`。catalog/schema/vector 版本为 `0.8.0`。Catalog 包含 84 个 JSON Schema、11 个向量文件和 1 个 OpenAPI，共 96 个制品；84 个 schema 均有唯一 title，其中 80 个是顶层 object。
 
 Runner 会独立校验：
 
 - Wire source 的实际 SHA-256 与 catalog `source.sha256` 一致。
 - catalog artifact identities 经 RFC 8785 JCS 和 SHA-256 重算后等于声明的 catalog digest。
-- 78 个制品的实际摘要、唯一 path/source ID、67 个 schema 的 catalog binding、OpenAPI `info` 与全部 component binding。
-- OpenAPI 的 67 个 components 逐个通过 `Draft202012Validator.check_schema`；其中 57 个包含非空本地 `$defs`，所有 components 均不得保留 `$id`，全部根 `$ref` 必须可解析。
-- 10 个向量文件 envelope 的 catalog/contract/vector version 与 `source_id`；九份运行向量的跨文件 ID 全局唯一，Policy inventory 单独验证 92 条和空 runner allowlist。
+- 96 个制品的实际摘要、唯一 path/source ID、84 个 schema 的 catalog binding、OpenAPI `info` 与全部 component binding。
+- OpenAPI 的 84 个 components 逐个通过 `Draft202012Validator.check_schema`；其中 74 个包含非空本地 `$defs`，所有 components 均不得保留 `$id`，全部根 `$ref` 必须可解析。
+- 11 个向量文件 envelope 的 catalog/contract/vector version 与 `source_id`；十份运行向量的跨文件 ID 全局唯一，Policy inventory 单独验证 92 条和空 runner allowlist。
 
 路由只按 catalog `source_id` 和 operation capability 选择，未知 source、operation 或错配组合立即失败：
 
@@ -138,13 +138,14 @@ Runner 会独立校验：
 | `vectors.manifest.v1` | `examples/manifest` 公共入口，Python/Node 双探针 |
 | `vectors.identity-context.v1` | `examples/identity-context` 公共入口，Python/Node 双探针 |
 | `vectors.context-envelope.v1` | Python `examples/context-envelope` 公共入口；Node `dist/conformance.js` |
+| `vectors.snapshot.v1` | Python `examples/snapshot` 公共入口；Node `dist/conformance.js`（S06 snapshot 适配器，16 个 operation） |
 | 其余四个已知历史 source | `foundation_sdk.conformance_probe` / `dist/conformance.js` |
 
-输出按 operation 闭合：普通 operation 为五字段；JWS 为七字段；`manifest_submission` 增加 `status`；`approval_request_derive` 增加 operation/payload 双 digest；`actor_context_validate`、`actor_assertion_verify` 和 `delegation_validate` 使用各自身份投影；`context_envelope_validate` 增加 `jti`、raw envelope digest、request binding digest、scope digest 和实际 `kid`；`replay_consume` 增加 `jti`；`async_context_validate` 与 `async_context_restore` 增加 record digest 和实际 `kid`；Problem 使用独立四字段响应投影。拒绝结果不得保留 canonical bytes、digest、派生 digest、scope、jti 或验签投影。
+输出按 operation 闭合：普通 operation 为五字段；JWS 为七字段；`manifest_submission` 增加 `status`；`approval_request_derive` 增加 operation/payload 双 digest；`actor_context_validate`、`actor_assertion_verify` 和 `delegation_validate` 使用各自身份投影；`context_envelope_validate` 增加 `jti`、raw envelope digest、request binding digest、scope digest 和实际 `kid`；`replay_consume` 增加 `jti`；`async_context_validate` 与 `async_context_restore` 增加 record digest 和实际 `kid`；S06 的 7 个签名类 operation（`trust_bundle_validate`、`bootstrap_pin_validate`、`root_rotation_verify`、`identity_snapshot_validate`、`registration_snapshot_validate`、`snapshot_head_validate`、`policy_attestation_validate`）增加实际 `verified_kid`，`revocation_page_apply` 增加 `next_cursor`，其余 8 个 S06 operation 为五字段；该投影由 `l0.py._projection_fields`、Python `examples/snapshot.py` 与 TypeScript `conformance.ts` 三方逐字共享；Problem 使用独立四字段响应投影。拒绝结果不得保留 canonical bytes、digest、派生 digest、scope、jti 或验签投影。
 
 ## 实际计数
 
-当前 9 个文件共执行 395 条唯一向量，其中 98 accepted、297 rejected。
+当前 10 个文件共执行 478 条唯一向量，其中 117 accepted、361 rejected。
 
 | 域 | 向量 | accepted | rejected |
 | --- | ---: | ---: | ---: |
@@ -153,9 +154,12 @@ Runner 会独立校验：
 | S02 Manifest/Resource/Action/URN | 103 | 27 | 76 |
 | S03 Principal/Execution/Assertion/Delegation | 64 | 14 | 50 |
 | S04 ContextEnvelope/Scope/Invocation/RequestBinding/Replay-Nonce/Async | 58 | 16 | 42 |
+| S06 Trust/Identity/Registration/Snapshot | 83 | 19 | 64 |
 | S05-01 Policy inventory-only | 92 | 32 | 60 |
 
-S05-01 inventory 不计入上述 395 条运行向量。92 条 inventory 实际覆盖 16 个 unique historical operations；S05-02 另执行 85 条 runnable cases（26 accepted / 59 rejected）：5 条 DataScope validate Q1 cases 与 3 条 rework2 DataScope cases 位于 `datascope-validate.json`，77 条 rework2 identity/number/UNBOUND/budget cases 位于 `ast-datascope.json`。S05-03 的 `run-policy-oracle.sh --stage S05-03` 累计执行 170 条 runnable cases（85 + 85：54 accepted / 116 rejected）；S05-04 的 `run-policy-oracle.sh --stage S05-04` 累计执行 255 条 runnable cases（170 + 85：70 accepted / 185 rejected），其 implemented、cumulative、callable allowlist 与 runnable operation 集都必须精确等于十四项（manifest allowlist 必须等于 catalog `stage_allowlists["S05-04"]`）；另外 4 项只作为 future-rejection 探针，不得计入实现数。S05-05 的 `run-policy-oracle.sh --stage S05-05` 累计执行 314 条 stage-owned cases（255 + 59）、131 条 reference-evaluated cases、16 条 budget cases 与 534 条 fixtures，其 implemented、cumulative、callable allowlist 与 runnable operation 集都必须精确等于十八项（manifest allowlist 必须等于 catalog `stage_allowlists["S05-05"]`），且 `future_operation_count=0`。S05-06 的 `run-policy-oracle.sh --stage S05-06` 不新增 case，复用并原样重跑同一批 314 条 stage-owned cases、131 条 reference-evaluated cases、16 条 budget cases 与 534 条 fixtures，其 manifest allowlist 必须等于 catalog `stage_allowlists["S05-06"]`，`future_operation_count` 仍为 0。`--stage S05-02`、`--stage S05-03` 与 `--stage S05-04` 仍可运行且既有 case 结果不变。
+S05-01 inventory 不计入上述 478 条运行向量。92 条 inventory 实际覆盖 16 个 unique historical operations；S05-02 另执行 85 条 runnable cases（26 accepted / 59 rejected）：5 条 DataScope validate Q1 cases 与 3 条 rework2 DataScope cases 位于 `datascope-validate.json`，77 条 rework2 identity/number/UNBOUND/budget cases 位于 `ast-datascope.json`。S05-03 的 `run-policy-oracle.sh --stage S05-03` 累计执行 170 条 runnable cases（85 + 85：54 accepted / 116 rejected）；S05-04 的 `run-policy-oracle.sh --stage S05-04` 累计执行 255 条 runnable cases（170 + 85：70 accepted / 185 rejected），其 implemented、cumulative、callable allowlist 与 runnable operation 集都必须精确等于十四项（manifest allowlist 必须等于 catalog `stage_allowlists["S05-04"]`）；另外 4 项只作为 future-rejection 探针，不得计入实现数。S05-05 的 `run-policy-oracle.sh --stage S05-05` 累计执行 314 条 stage-owned cases（255 + 59）、131 条 reference-evaluated cases、16 条 budget cases 与 534 条 fixtures，其 implemented、cumulative、callable allowlist 与 runnable operation 集都必须精确等于十八项（manifest allowlist 必须等于 catalog `stage_allowlists["S05-05"]`），且 `future_operation_count=0`。S05-06 的 `run-policy-oracle.sh --stage S05-06` 不新增 case，复用并原样重跑同一批 314 条 stage-owned cases、131 条 reference-evaluated cases、16 条 budget cases 与 534 条 fixtures，其 manifest allowlist 必须等于 catalog `stage_allowlists["S05-06"]`，`future_operation_count` 仍为 0。`--stage S05-02`、`--stage S05-03` 与 `--stage S05-04` 仍可运行且既有 case 结果不变。
+
+S06 的 83 条通过 `vectors.snapshot.v1`（`kind: vectors`、`test_only: true`、`production_trust_bundle: UNCOVERED`）以 snapshot 适配器执行：Python 探针为 `sdks/python/examples/snapshot.py --catalog … --vector contract/generated/vectors/snapshot.json`，Node 探针为 `node sdks/typescript/dist/conformance.js --catalog … --vector …`；`bash conformance/run-l0.sh` 会对每条向量执行双语言探针、按闭合投影逐字段比对并与 Wire expected 对照。`check_snapshot_semantics` 在执行前固定 83=19/64 的清单、16 个 operation 的完整覆盖、accepted/rejected 投影形状，以及规划点名的负向路径（digest-only/缺 JWK/缺 thumbprint/self-signed 与 test-only 根、root revision 回退、OrgUnit 禁用不匹配、1000+ 撤销后 tombstone 丢失、coverage 不完整、同 revision 复用旧 attestation、离线重启不得 ready）。向量中的密钥、根与 TrustBundle 全部为 test_only 材料；真实 bootstrap、fresh 在线 attestation、生产 KMS 与 root 保护仍为 UNCOVERED，不得用 fixture 冒充。
 
 历史回归继续覆盖 JCS、兼容性、Problem、RegistrationFacts 和 Descriptor JWS。S02 保留 Manifest、effective category、审批提升、URN/namespace 和 submission 行为；S03 保留 UTC 毫秒、registered crit/base64、四种 RegistrationFacts 状态、identity trust 三元事实、逐 proof workload 绑定、Principal/Execution/ActorContext、ActorAssertion、ExternalSubject、FieldProjection 与 Delegation 的既有验证。`registration_revision` 首值、并发和恢复分配规则仍未选择。
 

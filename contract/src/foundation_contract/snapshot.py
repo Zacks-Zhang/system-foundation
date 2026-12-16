@@ -452,7 +452,7 @@ def validate_bootstrap_pin(
     roots = {root["root_id"]: root for root in bundle["roots"]}
     pinned = roots.get(pin["root_id"])
     if pinned is None:
-        raise _invalid("pinned root is absent from the TrustBundle; self-signed, test-only or unknown roots are rejected", "unauthenticated")
+        raise _invalid("pinned root is absent from the TrustBundle; self-signed, fixture or unknown roots are rejected", "unauthenticated")
     if _revision(pinned["root_revision"], "root_revision") < _revision(pin["min_root_revision"], "min_root_revision"):
         raise _invalid("pinned root revision is below min_root_revision", "revision_conflict")
     recomputed = trust_root_digest({

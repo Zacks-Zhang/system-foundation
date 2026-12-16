@@ -123,6 +123,29 @@ MANIFEST_SOURCE_ID = "vectors.manifest.v1"
 IDENTITY_SOURCE_ID = "vectors.identity-context.v1"
 CONTEXT_ENVELOPE_SOURCE_ID = "vectors.context-envelope.v1"
 POLICY_INVENTORY_SOURCE_ID = "vectors.policy.v1"
+SNAPSHOT_SOURCE_ID = "vectors.snapshot.v1"
+# S06 (Wire 6.2-6.6): the projection contract is shared verbatim by the
+# TypeScript probe (conformance.ts) and the Python probe (examples/snapshot.py).
+SNAPSHOT_SIGNED_OPERATIONS = {
+    "bootstrap_pin_validate",
+    "identity_snapshot_validate",
+    "policy_attestation_validate",
+    "registration_snapshot_validate",
+    "root_rotation_verify",
+    "snapshot_head_validate",
+    "trust_bundle_validate",
+}
+SNAPSHOT_OPERATIONS = SNAPSHOT_SIGNED_OPERATIONS | {
+    "attestation_request_digest",
+    "bootstrap_request_digest",
+    "identity_org_unit_match",
+    "registration_coverage_digest",
+    "revocation_page_apply",
+    "revocation_validate",
+    "snapshot_content_digest",
+    "snapshot_load",
+    "trust_root_digest",
+}
 HISTORICAL_SOURCE_IDS = {
     "vectors.compatibility.v1",
     "vectors.jcs.v1",
@@ -176,10 +199,14 @@ SOURCE_ROUTES: dict[str, dict[str, Any]] = {
         "adapter": "standard",
         "operations": {"descriptor", "digest", "digest_without_separator"},
     },
+    SNAPSHOT_SOURCE_ID: {
+        "adapter": "snapshot",
+        "operations": set(SNAPSHOT_OPERATIONS),
+    },
 }
 UNCOVERED = [
     "真实 Policy service/store、网络与业务 SQL/query executor",
-    "TrustBundle、Fence、Approval 与 HTTP 实装",
+    "真实 TrustBundle 发布/bootstrap/fresh 在线 attestation、Fence、Approval 与 HTTP 实装（S06 只交付契约级校验与 test_only 向量）",
     "真实 IdP、当前身份/撤销持久化和生产密钥管理",
     "extensions/evidence_extensions 的外部 namespace 注册权威校验",
     "HTTP、Event、Audit、Usage 全量路径与真实组件",
@@ -255,6 +282,10 @@ def _projection_fields(operation: str) -> tuple[str, ...]:
         return FIELDS + REPLAY_FIELDS
     if operation in {"async_context_validate", "async_context_restore"}:
         return FIELDS + ASYNC_CONTEXT_FIELDS
+    if operation in SNAPSHOT_SIGNED_OPERATIONS:
+        return FIELDS + ("verified_kid",)
+    if operation == "revocation_page_apply":
+        return FIELDS + ("next_cursor",)
     if operation in CONTEXT_ENVELOPE_OPERATIONS:
         return FIELDS
     if operation == "problem":
@@ -266,6 +297,7 @@ def _projection_fields(operation: str) -> tuple[str, ...]:
     supported.update(SOURCE_ROUTES["vectors.registration-facts.v1"]["operations"])
     supported.update(IDENTITY_OPERATIONS)
     supported.update(CONTEXT_ENVELOPE_OPERATIONS)
+    supported.update(SNAPSHOT_OPERATIONS)
     if operation not in supported:
         raise ComparisonError(f"unsupported probe operation: {operation}")
     return FIELDS
@@ -370,6 +402,12 @@ def _validate_semantics(item: dict[str, Any], vector: dict[str, Any]) -> None:
     elif operation in {"async_context_validate", "async_context_restore"}:
         if not all(isinstance(item[field], str) and item[field] for field in ASYNC_CONTEXT_FIELDS):
             raise ComparisonError(f"accepted AsyncContextRecord lacks verified bindings: {vector_id}")
+    elif operation in SNAPSHOT_SIGNED_OPERATIONS:
+        if not isinstance(item["verified_kid"], str) or not item["verified_kid"]:
+            raise ComparisonError(f"accepted S06 verification lacks verified_kid: {vector_id}")
+    elif operation == "revocation_page_apply":
+        if not isinstance(item["next_cursor"], str) or not item["next_cursor"]:
+            raise ComparisonError(f"accepted S06 revocation page lacks next_cursor: {vector_id}")
     elif operation == "replay_consume" and item["jti"] is not None:
         if not isinstance(item["jti"], str) or not item["jti"]:
             raise ComparisonError(f"accepted replay record has an invalid jti: {vector_id}")
@@ -742,6 +780,44 @@ def check_manifest_semantics(vectors: list[dict[str, Any]]) -> None:
         ):
             if not isinstance(value, str) or not MILLISECOND_UTC.fullmatch(value):
                 raise ComparisonError(f"Accepted namespace {field} lacks three millisecond digits: {vector['vector_id']}")
+
+
+def check_snapshot_semantics(vectors: list[dict[str, Any]]) -> None:
+    """Pin the S06 trust/identity/registration/snapshot boundaries before either SDK runs."""
+    operation_counts: dict[str, int] = {}
+    accepted_counts: dict[str, int] = {}
+    for vector in vectors:
+        operation = vector["operation"]
+        if operation not in SNAPSHOT_OPERATIONS:
+            raise ComparisonError(f"S06 inventory carries an unrouted operation: {operation}")
+        operation_counts[operation] = operation_counts.get(operation, 0) + 1
+        if vector["expected"]["accepted"]:
+            accepted_counts[operation] = accepted_counts.get(operation, 0) + 1
+            outputs = {"verified_kid"} if operation in SNAPSHOT_SIGNED_OPERATIONS else {"next_cursor"} if operation == "revocation_page_apply" else set()
+            if set(vector["expected"]) != {"accepted", "error_code"} | outputs | ({"canonical_hex", "digest"} if operation != "revocation_page_apply" else set()):
+                raise ComparisonError(f"S06 accepted vector projection differs: {vector['vector_id']}")
+        elif set(vector["expected"]) != {"accepted", "error_code"}:
+            raise ComparisonError(f"S06 rejected vector carries derived outputs: {vector['vector_id']}")
+    if set(operation_counts) != set(SNAPSHOT_OPERATIONS):
+        raise ComparisonError("S06 inventory must exercise all sixteen operations")
+    required_negatives = {
+        "snapshot.bootstrap.reject.digest-only-pin": "invalid_request",
+        "snapshot.bootstrap.reject.missing-jwk": "invalid_request",
+        "snapshot.bootstrap.reject.missing-thumbprint": "invalid_request",
+        "snapshot.bootstrap.reject.self-signed-root": "unauthenticated",
+        "snapshot.bootstrap.reject.test-only-fixture-root": "unauthenticated",
+        "snapshot.bootstrap.reject.root-revision-below-min": "revision_conflict",
+        "snapshot.org-unit.reject.disabled-org-unit": "forbidden",
+        "snapshot.registration.reject.tombstone-missing-after-1000-revocations": "integrity_error",
+        "snapshot.registration.reject.coverage-missing-workload": "integrity_error",
+        "snapshot.attestation.reject.same-attestation-replayed": "snapshot_stale",
+        "snapshot.load.reject.offline-restart-without-anchor": "snapshot_stale",
+    }
+    by_id = {vector["vector_id"]: vector for vector in vectors}
+    for vector_id, code in required_negatives.items():
+        vector = by_id.get(vector_id)
+        if vector is None or vector["expected"]["accepted"] or vector["expected"]["error_code"] != code:
+            raise ComparisonError(f"S06 required negative vector differs: {vector_id}")
 
 
 def check_identity_context_semantics(vectors: list[dict[str, Any]]) -> None:
@@ -1689,6 +1765,9 @@ def _load_vectors(catalog_path: Path, artifact: dict[str, Any], catalog: dict[st
     if artifact["source_id"] == CONTEXT_ENVELOPE_SOURCE_ID:
         if document.get("test_only") is not True or document.get("production_trust_bundle") != "UNCOVERED":
             raise ComparisonError("Context Envelope vectors must be test-only with production TrustBundle UNCOVERED")
+    if artifact["source_id"] == SNAPSHOT_SOURCE_ID:
+        if document.get("test_only") is not True or document.get("production_trust_bundle") != "UNCOVERED":
+            raise ComparisonError("S06 snapshot vectors must be test-only with production TrustBundle UNCOVERED")
     return vectors
 
 
@@ -1714,6 +1793,9 @@ def _commands(
         typescript = ["node", str(artifacts["typescript_probe"]), *common]
     elif route == "context":
         python = [sys.executable, str(REPOSITORY / "sdks/python/examples/context-envelope.py"), *common]
+        typescript = ["node", str(artifacts["typescript_probe"]), *common]
+    elif route == "snapshot":
+        python = [sys.executable, str(REPOSITORY / "sdks/python/examples/snapshot.py"), *common]
         typescript = ["node", str(artifacts["typescript_probe"]), *common]
     elif route == "problem":
         python = [sys.executable, str(HERE / "problem_probe.py"), "--vector", str(vector_path)]
@@ -1842,6 +1924,8 @@ def main() -> int:
             check_identity_context_semantics(vectors)
         if artifact["source_id"] == CONTEXT_ENVELOPE_SOURCE_ID:
             check_context_envelope_semantics(vectors, catalog)
+        if artifact["source_id"] == SNAPSHOT_SOURCE_ID:
+            check_snapshot_semantics(vectors)
     if str(HERE) not in sys.path:
         sys.path.insert(0, str(HERE))
     policy_s05_05 = run_policy_stage("S05-05")
@@ -1929,9 +2013,13 @@ def main() -> int:
         raise ComparisonError("RegistrationFacts inventory differs from 25=7/18")
     if (len(context_vectors), context_accepted, len(context_vectors) - context_accepted) != (58, 16, 42):
         raise ComparisonError("ContextEnvelope inventory differs from 58=16/42")
-    if (len(all_vectors), accepted_count, rejected_count) != (395, 98, 297):
+    snapshot_vectors = vector_documents[SNAPSHOT_SOURCE_ID][1]
+    snapshot_accepted = sum(vector["expected"]["accepted"] for vector in snapshot_vectors)
+    if (len(snapshot_vectors), snapshot_accepted, len(snapshot_vectors) - snapshot_accepted) != (83, 19, 64):
+        raise ComparisonError("S06 snapshot inventory differs from 83=19/64")
+    if (len(all_vectors), accepted_count, rejected_count) != (478, 117, 361):
         raise ComparisonError(
-            f"catalog vector inventory differs from 395=98/297: {len(all_vectors)}={accepted_count}/{rejected_count}"
+            f"catalog vector inventory differs from 478=117/361: {len(all_vectors)}={accepted_count}/{rejected_count}"
         )
     if len(comparisons) != len(all_vectors):
         raise ComparisonError(f"expected {len(all_vectors)} executed comparisons, got {len(comparisons)}")
@@ -1997,6 +2085,11 @@ def main() -> int:
                 REPOSITORY / "sdks/python/examples/identity-context.py",
                 REPOSITORY / "sdks/typescript/examples/identity-context.mjs",
                 REPOSITORY / "sdks/python/examples/context-envelope.py",
+                REPOSITORY / "sdks/python/examples/snapshot.py",
+                REPOSITORY / "contract/src/foundation_contract/snapshot.py",
+                REPOSITORY / "sdks/python/src/foundation_sdk/snapshot.py",
+                REPOSITORY / "sdks/typescript/src/snapshot.ts",
+                REPOSITORY / "sdks/typescript/examples/snapshot.mjs",
                 report_schema_path,
             ]),
         },
