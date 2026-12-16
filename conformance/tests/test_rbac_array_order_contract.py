@@ -292,7 +292,7 @@ REVIEWED_CONTRACT_JSON = """{
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
-          "lines": "1341",
+          "lines": "3384",
           "quote": "canonical JCS 字节排序并去重",
           "quote_sha256": "1a7b2e068878bd520e720f01aefff0ca345f0234b30177e04218106419eb5fc1"
         }
@@ -334,13 +334,13 @@ REVIEWED_CONTRACT_JSON = """{
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
-          "lines": "1325",
+          "lines": "3368",
           "quote": "数量由 `op` 固定",
           "quote_sha256": "893797975d570a7d24ae794f10cb6282aaa8e5f6abeb207e483955ffb4f0102f"
         },
         {
           "file": "docs/design/foundation/wire-contract.md",
-          "lines": "1350",
+          "lines": "3393",
           "quote": "EQ",
           "quote_sha256": "18558cfbecef7f60340e1cc4976baa3ab6722350137755039d3fe4ea9b435bee"
         }
@@ -395,7 +395,7 @@ REVIEWED_CONTRACT_JSON = """{
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
-          "lines": "1335",
+          "lines": "3378",
           "quote": "非空、无序去重的 string[]",
           "quote_sha256": "d673c647b4303ec790cad82916859a917ccb5a35f59ecc14207b8082dc4c3671"
         }
@@ -436,7 +436,7 @@ REVIEWED_CONTRACT_JSON = """{
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
-          "lines": "1407",
+          "lines": "3450",
           "quote": "无序唯一",
           "quote_sha256": "f0c95a664a3d60b28b51443ee197693a946c4b8b1222b111813f67532fa4a0d5"
         }
