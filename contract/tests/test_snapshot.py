@@ -1,0 +1,334 @@
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from foundation_contract.errors import ContractError
+from foundation_contract.snapshot import (
+    SNAPSHOT_OPERATIONS,
+    apply_revocation_page,
+    attestation_request_digest,
+    bootstrap_request_digest,
+    execute_snapshot_operation,
+    load_snapshot,
+    match_org_unit,
+    parse_snapshot_time,
+    registration_coverage_digest,
+    snapshot_content_digest,
+    trust_root_digest,
+    validate_bootstrap_pin,
+    validate_identity_snapshot,
+    validate_policy_attestation,
+    validate_registration_snapshot,
+    validate_revocation,
+    validate_snapshot_head,
+    validate_trust_bundle,
+    verify_root_rotation,
+)
+
+REPOSITORY = Path(__file__).resolve().parents[2]
+CATALOG = REPOSITORY / "contract/generated/catalog.json"
+DOCUMENT = json.loads((REPOSITORY / "contract/generated/vectors/snapshot.json").read_bytes())
+VECTORS = {vector["vector_id"]: vector for vector in DOCUMENT["vectors"]}
+from foundation_contract.generator import _blocks
+
+WIRE = (REPOSITORY / "docs/design/foundation/wire-contract.md").read_text(encoding="utf-8")
+VALUES = next(
+    block["payload"]["values"]
+    for _, block in _blocks(WIRE)
+    if block["source_id"] == "vectors.snapshot.v1"
+)
+NOW = parse_snapshot_time("2026-12-10T00:04:00.000Z")
+
+
+def _run(vector_id: str) -> dict[str, Any]:
+    vector = VECTORS[vector_id]
+    try:
+        material = execute_snapshot_operation(vector["operation"], vector["input"], catalog_path=CATALOG)
+    except ContractError as error:
+        return {"accepted": False, "error_code": error.error_code}
+    result: dict[str, Any] = {
+        "accepted": True,
+        "error_code": None,
+        "canonical_hex": material.canonical.hex() if material.canonical else None,
+        "digest": material.digest,
+    }
+    if material.verified_kid is not None:
+        result["verified_kid"] = material.verified_kid
+    if material.next_cursor is not None:
+        result["next_cursor"] = material.next_cursor
+    return result
+
+
+def _rejects(vector_id: str, code: str) -> None:
+    result = _run(vector_id)
+    assert result == {"accepted": False, "error_code": code}, vector_id
+
+
+def _accepts(vector_id: str) -> dict[str, Any]:
+    result = _run(vector_id)
+    expected = VECTORS[vector_id]["expected"]
+    assert all(result.get(key) == value for key, value in expected.items()), vector_id
+    return result
+
+
+def test_snapshot_vector_inventory_is_closed_and_test_only() -> None:
+    assert DOCUMENT["source_id"] == "vectors.snapshot.v1"
+    assert DOCUMENT["test_only"] is True
+    assert DOCUMENT["production_trust_bundle"] == "UNCOVERED"
+    assert len(DOCUMENT["vectors"]) == 83
+    assert {vector["operation"] for vector in DOCUMENT["vectors"]} == SNAPSHOT_OPERATIONS
+    assert len(SNAPSHOT_OPERATIONS) == 16
+
+
+@pytest.mark.parametrize("vector_id", sorted(VECTORS), ids=lambda value: value.removeprefix("snapshot."))
+def test_every_snapshot_vector_matches_the_contract_dispatcher(vector_id: str) -> None:
+    expected = VECTORS[vector_id]["expected"]
+    result = _run(vector_id)
+    assert result["accepted"] is expected["accepted"], vector_id
+    assert result["error_code"] == expected["error_code"], vector_id
+    if expected["accepted"]:
+        assert all(result.get(key) == value for key, value in expected.items()), vector_id
+    else:
+        assert set(result) == {"accepted", "error_code"}, vector_id
+
+
+# ---- brief failure paths (each one has an explicit vector) --------------------
+def test_digest_only_missing_jwk_and_missing_thumbprint_pins_are_rejected() -> None:
+    _rejects("snapshot.bootstrap.reject.digest-only-pin", "invalid_request")
+    _rejects("snapshot.bootstrap.reject.missing-jwk", "invalid_request")
+    _rejects("snapshot.bootstrap.reject.missing-thumbprint", "invalid_request")
+    _rejects("snapshot.trust-root-digest.reject.digest-only-pin", "invalid_request")
+    with pytest.raises(ContractError) as kind:
+        trust_root_digest({**VALUES["trust_pin_digest_only"]})
+    assert kind.value.error_code == "invalid_request"
+
+
+def test_self_signed_and_test_only_roots_never_authorize_bootstrap() -> None:
+    _rejects("snapshot.bootstrap.reject.self-signed-root", "unauthenticated")
+    _rejects("snapshot.bootstrap.reject.test-only-fixture-root", "unauthenticated")
+    _rejects("snapshot.bootstrap.reject.possession-proof-by-old-root", "unauthenticated")
+    _rejects("snapshot.root-rotation.reject.self-signed-only", "unauthenticated")
+    _accepts("snapshot.bootstrap.accept.pinned-root")
+
+
+def test_root_revision_rollback_is_rejected() -> None:
+    _rejects("snapshot.bootstrap.reject.root-revision-below-min", "revision_conflict")
+    _rejects("snapshot.root-rotation.reject.new-revision-regression", "integrity_error")
+    with pytest.raises(ContractError) as kind:
+        verify_root_rotation(
+            VALUES["rotation_proof_revision_regression"],
+            old_root_public_jwk=VALUES["root_pinned"]["public_key_jwk"],
+            new_root_public_jwk=VALUES["root_current"]["public_key_jwk"],
+            effective_now=NOW,
+            catalog_path=CATALOG,
+        )
+    assert kind.value.error_code == "integrity_error"
+
+
+def test_disabled_org_unit_never_matches_even_when_membership_keeps_the_id() -> None:
+    _rejects("snapshot.org-unit.reject.disabled-org-unit", "forbidden")
+    _rejects("snapshot.org-unit.reject.cross-tenant", "forbidden")
+    _rejects("snapshot.org-unit.reject.missing-org-unit", "forbidden")
+    _rejects("snapshot.org-unit.reject.disabled-membership", "forbidden")
+    _rejects("snapshot.org-unit.reject.expired-window", "forbidden")
+    _accepts("snapshot.org-unit.accept.active-engineering")
+    snapshot = copy.deepcopy(VALUES["identity_snapshot"])
+    for unit in snapshot["org_units"]:
+        if unit["org_unit_id"] == "ou-acme-eng":
+            unit["state"] = "DISABLED"
+            unit["revision"] = "3"
+    snapshot["identity_epoch"] = "4"
+    with pytest.raises(ContractError) as kind:
+        match_org_unit(
+            snapshot, membership_id="m-1", org_unit_ids=["ou-acme-eng"], tenant_id="acme", effective_now=NOW,
+            catalog_path=CATALOG,
+        )
+    assert kind.value.error_code == "forbidden"
+
+
+def test_tombstone_survives_a_truncated_page_and_coverage_must_be_complete() -> None:
+    _rejects("snapshot.registration.reject.tombstone-missing-after-1000-revocations", "integrity_error")
+    _accepts("snapshot.load.accept.tombstone-from-registration-snapshot-after-1000-revocations")
+    _rejects("snapshot.registration.reject.coverage-missing-workload", "integrity_error")
+    _rejects("snapshot.registration.reject.extra-entry", "integrity_error")
+    _rejects("snapshot.registration.reject.duplicate-entry", "integrity_error")
+    _rejects("snapshot.registration.reject.descriptor-digest-mismatch", "integrity_error")
+    _rejects("snapshot.revocation-page.reject.gap-flag", "revocation_gap")
+
+
+def test_same_revision_cannot_reuse_an_old_attestation() -> None:
+    _rejects("snapshot.attestation.reject.same-attestation-replayed", "snapshot_stale")
+    _rejects("snapshot.attestation.reject.issued-at-not-advancing", "snapshot_stale")
+    _rejects("snapshot.attestation.reject.issued-at-in-future", "snapshot_stale")
+    _rejects("snapshot.attestation.reject.age-exceeds-max-stale", "snapshot_stale")
+    _rejects("snapshot.attestation.reject.fence-key-signature", "unauthenticated")
+    _rejects("snapshot.attestation.reject.request-id-mismatch", "context_mismatch")
+    _rejects("snapshot.attestation.reject.component-digest-mismatch", "integrity_error")
+    _accepts("snapshot.attestation.accept.fresh")
+
+
+def test_offline_restart_without_a_current_anchor_is_never_ready() -> None:
+    _rejects("snapshot.load.reject.offline-restart-without-anchor", "snapshot_stale")
+    _rejects("snapshot.load.reject.missing-monotonic-anchor", "snapshot_stale")
+    _rejects("snapshot.load.reject.warm-start-page-gap", "revocation_gap")
+    _rejects("snapshot.load.reject.attestation-binds-old-content", "context_mismatch")
+    _accepts("snapshot.load.accept.first-start-ready")
+    _accepts("snapshot.load.accept.online-refresh-after-restart")
+    inputs = copy.deepcopy(VECTORS["snapshot.load.accept.online-refresh-after-restart"]["input"])
+    inputs["process"] = {"restarted": True, "monotonic_anchor": False}
+    with pytest.raises(ContractError) as kind:
+        load_snapshot(
+            snapshot_head=inputs["snapshot_head"], snapshot_content=inputs["snapshot_content"],
+            policy_attestation=inputs["policy_attestation"], attestation_request=inputs["attestation_request"],
+            persisted_state=inputs["persisted_state"], trust_bundle=inputs["trust_bundle"], effective_now=NOW,
+            process=inputs["process"], catalog_path=CATALOG,
+        )
+    assert kind.value.error_code == "snapshot_stale"
+
+
+def test_registration_facts_four_states_are_not_regressed() -> None:
+    facts = json.loads((REPOSITORY / "contract/generated/vectors/registration-facts.json").read_bytes())
+    states = {
+        (vector["input"].get("value") or {}).get("manifest", {}).get("state")
+        for vector in facts["vectors"]
+    } - {None}
+    assert {"ACCEPTED", "ACTIVE", "DISABLED", "REVOKED"} <= states
+    pending = [v for v in facts["vectors"] if (v["input"].get("value") or {}).get("manifest", {}).get("state") == "PENDING"]
+    assert pending and all(v["expected"]["accepted"] is False for v in pending)
+    assert len(facts["vectors"]) == 25
+
+
+def test_every_snapshot_operation_is_routed_through_the_contract_dispatcher() -> None:
+    assert {
+        "trust_root_digest", "trust_bundle_validate", "bootstrap_pin_validate", "bootstrap_request_digest",
+        "attestation_request_digest", "root_rotation_verify", "identity_org_unit_match", "identity_snapshot_validate",
+        "revocation_validate", "revocation_page_apply", "registration_coverage_digest", "registration_snapshot_validate",
+        "snapshot_content_digest", "snapshot_head_validate", "policy_attestation_validate", "snapshot_load",
+    } == SNAPSHOT_OPERATIONS
+    with pytest.raises(ContractError) as kind:
+        execute_snapshot_operation("policy_bundle_validate", {}, catalog_path=CATALOG)
+    assert kind.value.error_code == "invalid_request"
+
+
+# ---- semantic branches beyond the vectors -------------------------------------
+def _pin_inputs(bundle_ref: str = "trust_bundle", pin_ref: str = "trust_pin") -> dict[str, Any]:
+    return {"trust_bundle": VALUES[bundle_ref], "pin": VALUES[pin_ref]}
+
+
+def test_pin_rejects_kind_markers_and_thumbprint_mismatch() -> None:
+    pin = {**VALUES["trust_pin"], "kind": "SHA256_DIGEST"}
+    with pytest.raises(ContractError) as kind:
+        validate_bootstrap_pin(pin, trust_bundle=VALUES["trust_bundle"], effective_now=NOW, catalog_path=CATALOG)
+    assert kind.value.error_code == "invalid_request"
+    forged = {**VALUES["trust_pin"], "public_key_thumbprint": VALUES["root_current"]["public_key_thumbprint"] if "public_key_thumbprint" in VALUES["root_current"] else "A" * 43}
+    with pytest.raises(ContractError) as kind:
+        validate_bootstrap_pin(forged, trust_bundle=VALUES["trust_bundle"], effective_now=NOW, catalog_path=CATALOG)
+    assert kind.value.error_code in {"invalid_request", "integrity_error"}
+
+
+def test_trust_bundle_rejects_key_usage_escalation_and_expired_windows() -> None:
+    _rejects("snapshot.trust-bundle.reject.key-usage-exceeds-root", "integrity_error")
+    _rejects("snapshot.trust-bundle.reject.root-digest-mismatch", "integrity_error")
+    _rejects("snapshot.trust-bundle.reject.valid-until-passed", "snapshot_stale")
+    _rejects("snapshot.trust-bundle.reject.unknown-kid", "unauthenticated")
+    _rejects("snapshot.trust-bundle.reject.attestation-key-signs-content", "unauthenticated")
+    _accepts("snapshot.trust-bundle.accept.current")
+
+
+def test_revocation_page_replay_is_idempotent_and_gaps_never_advance() -> None:
+    page = VALUES["revocation_page"]
+    inputs = {"trust_bundle": VALUES["trust_bundle"], "effective_now": NOW}
+    replay = apply_revocation_page(page, highest_cursor="rev:caller:acme:portal:2", highest_digest=None, **inputs, catalog_path=CATALOG)
+    assert replay.next_cursor == "rev:caller:acme:portal:2"
+    genesis = apply_revocation_page(page, highest_cursor=None, highest_digest=None, **inputs, catalog_path=CATALOG)
+    assert genesis.next_cursor == "rev:caller:acme:portal:2"
+    with pytest.raises(ContractError) as kind:
+        apply_revocation_page(VALUES["revocation_page_from3"], highest_cursor="rev:caller:acme:portal:1", highest_digest=None, **inputs, catalog_path=CATALOG)
+    assert kind.value.error_code == "revocation_gap"
+    with pytest.raises(ContractError) as kind:
+        apply_revocation_page(VALUES["revocation_page_same_seq"], highest_cursor="rev:caller:acme:portal:1", highest_digest=VALUES["revocation_manifest"]["revocation_digest"], **inputs, catalog_path=CATALOG)
+    assert kind.value.error_code == "integrity_error"
+    with pytest.raises(ContractError) as kind:
+        apply_revocation_page(VALUES["revocation_page_empty_5"], highest_cursor="rev:caller:acme:portal:2", highest_digest=None, **inputs, catalog_path=CATALOG)
+    assert kind.value.error_code == "cursor_stale"
+
+
+def test_revocation_subject_rules_and_cursor_scope() -> None:
+    _rejects("snapshot.revocation.reject.session-carries-digest", "invalid_request")
+    _rejects("snapshot.revocation.reject.manifest-without-digest", "invalid_request")
+    _rejects("snapshot.revocation.reject.cursor-scope-mismatch", "invalid_request")
+    _rejects("snapshot.revocation.reject.digest-tampered", "integrity_error")
+    _accepts("snapshot.revocation.accept.manifest")
+    with pytest.raises(ContractError) as kind:
+        validate_revocation(VALUES["revocation_manifest"], expected_scope=VALUES["scope_tenant"], catalog_path=CATALOG)
+    assert kind.value.error_code == "invalid_request"
+
+
+def test_request_digests_reject_embedded_digest_and_foreign_fields() -> None:
+    _rejects("snapshot.bootstrap-request-digest.reject.body-contains-request-digest", "invalid_request")
+    _rejects("snapshot.attestation-request-digest.reject.body-contains-request-digest", "invalid_request")
+    _rejects("snapshot.attestation-request-digest.reject.extra-issuer-field", "invalid_request")
+    assert bootstrap_request_digest(VALUES["bootstrap_request"], catalog_path=CATALOG).digest == _run("snapshot.bootstrap-request-digest.accept")["digest"]
+    assert attestation_request_digest(VALUES["attestation_request"], catalog_path=CATALOG).digest == _run("snapshot.attestation-request-digest.accept")["digest"]
+
+
+def test_coverage_digest_is_order_independent_and_rejects_duplicates() -> None:
+    ordered = registration_coverage_digest(VALUES["coverage_subjects"]).digest
+    shuffled = registration_coverage_digest(VALUES["coverage_subjects_unordered"]).digest
+    assert ordered == shuffled
+    with pytest.raises(ContractError) as kind:
+        registration_coverage_digest(VALUES["coverage_subjects_duplicate"])
+    assert kind.value.error_code == "invalid_request"
+    with pytest.raises(ContractError):
+        registration_coverage_digest(VALUES["coverage_subjects_missing_digest"])
+
+
+def test_head_binding_and_persisted_monotonicity() -> None:
+    _rejects("snapshot.head.reject.registration-snapshot-digest-mismatch", "integrity_error")
+    _rejects("snapshot.head.reject.composition-digest-mismatch", "integrity_error")
+    _rejects("snapshot.head.reject.persisted-head-higher", "snapshot_stale")
+    _rejects("snapshot.head.reject.invalid-signature", "unauthenticated")
+    _accepts("snapshot.head.accept.bound-to-content")
+    with pytest.raises(ContractError) as kind:
+        validate_snapshot_head(
+            VALUES["snapshot_head"], snapshot_content=VALUES["snapshot_content"], trust_bundle=VALUES["trust_bundle"],
+            effective_now=NOW, persisted_head={**VALUES["persisted_head_higher"], "snapshot_id": "snap-1", "head_digest": "sha256:" + "0" * 64},
+            catalog_path=CATALOG,
+        )
+    assert kind.value.error_code in {"snapshot_stale", "integrity_error"}
+
+
+def test_snapshot_content_is_the_closed_five_member_object() -> None:
+    assert snapshot_content_digest(VALUES["snapshot_content"]).digest == _run("snapshot.snapshot-content.accept")["digest"]
+    _rejects("snapshot.snapshot-content.reject.missing-revocation-page", "invalid_request")
+    with pytest.raises(ContractError):
+        snapshot_content_digest({**VALUES["snapshot_content"], "extra": {}})
+
+
+def test_identity_snapshot_rejects_duplicates_dangling_units_and_bad_signatures() -> None:
+    _rejects("snapshot.identity.reject.duplicate-caller-id", "integrity_error")
+    _rejects("snapshot.identity.reject.membership-references-missing-org-unit", "integrity_error")
+    _rejects("snapshot.identity.reject.same-revision-different-state", "integrity_error")
+    _rejects("snapshot.identity.reject.invalid-signature", "unauthenticated")
+    _accepts("snapshot.identity.accept.current")
+    # Far-future effective_now expires the snapshot window and its signing keys together.
+    with pytest.raises(ContractError) as kind:
+        validate_identity_snapshot(VALUES["identity_snapshot"], trust_bundle=VALUES["trust_bundle"], effective_now=parse_snapshot_time("2027-01-01T00:00:00.000Z"), catalog_path=CATALOG)
+    assert kind.value.error_code in {"snapshot_stale", "unauthenticated"}
+
+
+def test_registration_snapshot_requires_an_attestation_purpose_signature() -> None:
+    inputs = VECTORS["snapshot.registration.accept.complete-coverage"]["input"]
+    with pytest.raises(ContractError) as kind:
+        validate_registration_snapshot(
+            VALUES["registration_snapshot_bad_signature"], requesting_workload_id=inputs["requesting_workload_id"],
+            manifest_digests=inputs["manifest_digests"], view_artifact_digests=inputs["view_artifact_digests"],
+            trust_bundle=VALUES["trust_bundle"], effective_now=NOW, catalog_path=CATALOG,
+        )
+    assert kind.value.error_code == "unauthenticated"
+

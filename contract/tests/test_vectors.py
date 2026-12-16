@@ -39,6 +39,7 @@ from foundation_contract.identity_context import (
     verify_actor_assertion,
 )
 from foundation_contract.jsonio import canonicalize, canonicalize_json
+from foundation_contract.snapshot import SNAPSHOT_OPERATIONS, execute_snapshot_operation
 from foundation_contract.manifest import (
     check_manifest_submission,
     derive_approval_request,
@@ -143,6 +144,19 @@ def _run_vector(vector: dict, vectors: dict) -> None:
         material = run()
         assert material.canonical.hex() == expected["canonical_hex"]
         assert material.digest == expected["digest"]
+    elif operation in SNAPSHOT_OPERATIONS:
+        run = lambda: execute_snapshot_operation(operation, vector["input"])
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        material = run()
+        if "canonical_hex" in expected:
+            assert material.canonical.hex() == expected["canonical_hex"]
+            assert material.digest == expected["digest"]
+        if "verified_kid" in expected:
+            assert material.verified_kid == expected["verified_kid"]
+        if "next_cursor" in expected:
+            assert material.next_cursor == expected["next_cursor"]
     elif operation == "actor_context_validate":
         run = lambda: validate_actor_context(_value(vector))
         if not expected["accepted"]:
@@ -672,6 +686,7 @@ def test_legacy_70_vectors_retain_exact_canonical_bytes(vectors: dict) -> None:
                 "namespace.",
                 "identity.",
                 "context.",
+                "snapshot.",
             )
         )
     }
@@ -714,6 +729,7 @@ def test_t01_170_vectors_are_preserved(vectors: dict) -> None:
                 "namespace.",
                 "identity.",
                 "context.",
+                "snapshot.",
             )
         )
     }
