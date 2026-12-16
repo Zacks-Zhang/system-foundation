@@ -259,7 +259,7 @@
   ],
   "title": "PolicyDependency",
   "type": "object",
-  "x-catalog-digest": "sha256:f3bfa5a643de294a1b8834405248edbdfde174153a90d55c814fc2b543131e02",
+  "x-catalog-digest": "sha256:4bd04588108c340e0aff7fcb8410556f51ef15a73cbc87a15cf010de70c3f0ca",
   "x-contract-version": "1.0",
   "x-source-id": "schema.policy-dependency.v1"
 }
