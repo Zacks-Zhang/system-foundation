@@ -293,7 +293,7 @@ const unknownFeature = invoke({
 });
 const removedAlias = invoke({ operation: "policy_bundle_validate", value: bundle });
 
-// S05-05: decision (with an authorization baseline), head transition,
+// S05-06: decision (with an authorization baseline), head transition,
 // delegation constraints and authorization data scope.
 const decisionRequest = {
   operation: "policy_decision",

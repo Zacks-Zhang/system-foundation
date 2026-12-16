@@ -1,6 +1,6 @@
 # Foundation Contract
 
-本包从 `docs/design/foundation/wire-contract.md` 的 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量。当前交付是 S05-05 累计十八项 public operation（S05-02 六项有界 AST/DataScope、S05-03 四项 RBAC source/provenance 摘要、S05-04 四项 fragment/bundle/typed validation proof 与 S05-05 四项 authorization/delegation/decision/head），并保留 T01/S02–S04 全部行为；它不是完整 Policy 实现、真实 Foundation Core、生产许可或 SDK GA。
+本包从 `docs/design/foundation/wire-contract.md` 的 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量。当前交付是 S05-06 累计十八项 public operation（S05-02 六项有界 AST/DataScope、S05-03 四项 RBAC source/provenance 摘要、S05-04 四项 fragment/bundle/typed validation proof 与 S05-05 四项 authorization/delegation/decision/head），并保留 T01/S02–S04 全部行为；它不是完整 Policy 实现、真实 Foundation Core、生产许可或 SDK GA。
 
 ## 安装与生成
 
@@ -42,7 +42,7 @@ S05-04 的四个 operation 使用同一 raw-byte dispatcher、聚合预算与错
 
 92 条 Policy vectors 仍由 `vectors/policy.json` 以 `inventory_only=true` 冻结，`runnable_operations=[]`；S05-02 的 85 条可执行 case 位于 `conformance/policy/oracle/cases/datascope-validate.json` 与 `ast-datascope.json`，S05-03 的 85 条可执行 case 位于 `cases/rbac-provenance.json`（28 accepted / 57 rejected），S05-04 的 85 条可执行 case 位于 `cases/fragment-bundle.json`（45）与 `cases/bundle-self-provenance.json`（40）（合计 16 accepted / 69 rejected，含 fragment/bundle/self/provenance 正反例、self/provenance 类型互斥、旧 alias 拒绝、feature 闭合、missing/stale effective_now、双缺陷优先级、四项 operation 的 request-bytes/deadline limit+1 与 runtime fault），S05-05 的 59 条可执行 case 位于 `cases/decision-head.json`（`policy_decision` 31、`delegation_constraints_validate` 12、`policy_head_validate` 8、`authorization_data_scope_validate` 8），均不计入历史 inventory。
 
-测试继续执行 6 个 raw JSON 基础 case、6 个错误优先级 case、4 个完整 raw 请求的 plus-one 预算 case，并执行 S05-02 的 85 条 stage-owned case（DataScope validate、AST/DataScope、raw identity/`unknown` 哨兵、number/BOM、UNBOUND 签名、instruction 预算与 feature 优先级）、S05-03 的 85 条 stage-owned case（source/composition/inputs digest、RBAC compile、scope/revision/relation 拒绝、inactive history、time window、aggregate budget 与双缺陷优先级）与 S05-04 的 85 条 stage-owned case（fragment digest、bundle compile、self/provenance typed proof、完整 proof 深比较、feature/time/alias 拒绝与 aggregate budget）。S05-05 累计执行 314 条 stage-owned case（255 + 59），fixture 索引为 534 条并由 `fixture-index.schema.json` 钉 `minItems=maxItems=534`，预算 case 仍为 16 条且本阶段不新增 budget fixture。case fixture hash 绑定实际送入三端 dispatcher 的顶层 request bytes；accepted request 通过 generated request schema，accepted/rejected expected 分别通过对应 generated result schema。预算 case 从 bytes 重算 1,048,576-byte、8,192-node、16,384-work-unit 和 50-ms 边界；node plus-one 的 work 为 8,201，work plus-one 为 16,385。真实 Policy service、业务查询、持久状态、审计、Grant/Permit 和网络副作用仍为 UNCOVERED。
+测试继续执行 6 个 raw JSON 基础 case、6 个错误优先级 case、4 个完整 raw 请求的 plus-one 预算 case，并执行 S05-02 的 85 条 stage-owned case（DataScope validate、AST/DataScope、raw identity/`unknown` 哨兵、number/BOM、UNBOUND 签名、instruction 预算与 feature 优先级）、S05-03 的 85 条 stage-owned case（source/composition/inputs digest、RBAC compile、scope/revision/relation 拒绝、inactive history、time window、aggregate budget 与双缺陷优先级）与 S05-04 的 85 条 stage-owned case（fragment digest、bundle compile、self/provenance typed proof、完整 proof 深比较、feature/time/alias 拒绝与 aggregate budget）。S05-05 累计执行 314 条 stage-owned case（255 + 59），S05-06 不新增 case 并原样重跑同一批 314 条，fixture 索引为 534 条并由 `fixture-index.schema.json` 钉 `minItems=maxItems=534`，预算 case 仍为 16 条且本阶段不新增 budget fixture。case fixture hash 绑定实际送入三端 dispatcher 的顶层 request bytes；accepted request 通过 generated request schema，accepted/rejected expected 分别通过对应 generated result schema。预算 case 从 bytes 重算 1,048,576-byte、8,192-node、16,384-work-unit 和 50-ms 边界；node plus-one 的 work 为 8,201，work plus-one 为 16,385。真实 Policy service、业务查询、持久状态、审计、Grant/Permit 和网络副作用仍为 UNCOVERED。
 
 ## S05-05 Policy operation runtime
 
@@ -56,6 +56,12 @@ S05-05 在同一 raw-byte dispatcher、聚合预算与错误优先级上新增�
 - D3-B 求值预算：instruction 或 duration 超限时立即停止继续求值，不得返回部分 ALLOW；但必须以超限前已收集的匹配完成 rank 11 判定——存在 ALLOW 命中且其有效授权相对 `authorization_baseline` 扩大时为 rank 11 `forbidden`（rejected、零副作用），否则为 rank 12 `RUNTIME_EVALUATION_ERROR`（`DENY`、accepted_decision）。rank 11 不得因预算超限被跳过；duration 超限在完整求值后才发现时，匹配已完整，rank 11 按完整匹配判定。Wire §7.3「运行期任何超限立即 `DENY`，不能截断表达式、跳过规则或返回部分结果」的解释边界是：不得产生部分 ALLOW、不得为给出 allow 而截断表达式；rank 11 使用已收集匹配判定不属于「跳过规则以返回部分结果」。
 
 S05-05 的必选 case 集按 operation 为 `delegation_constraints_validate` 13 条、`policy_decision` 32 条、`authorization_data_scope_validate` 7 条与 `policy_head_validate` 8 条。oracle 的 `injected_runtime_fault` 注入点位于 rank 11 求值之后，fault 可以是结构化对象以表达「扩大结果」；Contract 与 Python 读取模块私有 `_TEST_RUNTIME_FAULT`，TypeScript 在写集内 `sdks/typescript/src/policy.ts` 的 `createPolicyOperationDispatcher` 上扩展 rank-11 之后的注入点且不从 `index.ts` 导出，既有字符串 fault 仍走不进入发布包的 `sdks/typescript/src/test-only-policy-fault.ts`。
+
+## S05-06 最终闭合门禁
+
+S05-06 不新增 operation、不改 Wire、不改任何生成物：它把三端 `CURRENT_STAGE` 推进到 `S05-06`，`stage_allowlists["S05-06"]`、public router allowlist、callable dispatcher 与 runnable case 集仍精确等于累计十八项，`future_operation_count=0`，catalog `policy_operation_inventory` 的 `implemented_operations` 保持为空。S05-06 拥有 0 条新 case，复用并原样重跑 S05-02 至 S05-05 累计的 314 条 stage-owned case；`conformance/policy/oracle/case-manifest.json` 的 `stage` 推进到 `S05-06`，runner 的阶段映射同步新增 `S05-06`。
+
+制品级 oracle 在隔离安装后执行同一批 case：Python wheel、Python sdist 与 TS tarball 各自在独立环境中运行 296 条公开请求 case，并与 case 的 `expected` 逐条比对（accepted、error_code、canonical 摘要、digest、proof、decision、matched rule ids 与 suppressed effects）。其余 18 条 case 依赖 harness 注入控制（deadline 时钟、命名 runtime fault、预算测量），这些控制项按设计不进入公开请求，发布制品无法复现，因此仍只由源码级 oracle 覆盖，并在隔离报告中逐条登记。
 
 ## S04 对象与 schema
 
@@ -178,7 +184,7 @@ Policy 唯一公共入口为 `foundation_contract.execute_policy_operation(raw_b
 - `registration_revision` 的首次分配值、并发与恢复分配规则仍是 UNCOVERED；示例中的显式 revision 只证明语法与摘要，不选择首值。
 - ContextEnvelope 与 AsyncContextRecord 的生产 TrustBundle bootstrap/key 当前状态、真实 workload issuer 解析与持久恢复仍为 UNCOVERED；本片使用注入 test-only trust view 完成真实 Ed25519 验签。
 - 完整 `ApprovalOperation`、ApprovalCase/Grant/Permit、Policy/Trust/Fence 仍是后续领域；本片只提供申请操作所需的 operation/payload 派生入口。
-- S05-05 累计覆盖十八项操作（六项有界 AST/DataScope、四项 RBAC source/provenance 摘要、四项 fragment/bundle/typed validation proof 与四项 authorization/delegation/decision/head）。Policy service、持久 State、真实 PEP 与业务 SQL/query executor 不属于本片。
+- S05-06 累计覆盖十八项操作（六项有界 AST/DataScope、四项 RBAC source/provenance 摘要、四项 fragment/bundle/typed validation proof 与四项 authorization/delegation/decision/head）。Policy service、持久 State、真实 PEP 与业务 SQL/query executor 不属于本片。
 - `SERVER_SESSION` 作为独立 principal 形态、真实 Trust/Fence、HTTP/MCP/WebSocket 服务、Event/Audit/Usage 全量对象和真实组件不属于本片。
 - ReplayStore/NonceStore 仅为进程内测试 adapter；跨实例/重启持久化、原子数据库边界、灾备水位与恢复证明仍为 UNCOVERED。
 - 真实 Foundation/IdP/Postgres/Collector、真实副作用、完整 L2/L3、生产门禁与 Core/SDK GA 均未覆盖；测试 schema/vector 不能当作生产实现或互操作证据。

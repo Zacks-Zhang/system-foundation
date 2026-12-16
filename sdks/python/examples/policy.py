@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the eighteen routed Policy operations (S05-02 to S05-05) through the public dispatcher."""
+"""Exercise the eighteen routed Policy operations (S05-02 to S05-06) through the public dispatcher."""
 
 from __future__ import annotations
 

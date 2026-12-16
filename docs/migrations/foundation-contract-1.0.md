@@ -164,3 +164,17 @@ ContextEnvelope/AsyncContextRecord 已完成本地真实 JWS 验签，但生产 
 - 产品 oracle 累计执行 314 条 stage-owned case，fixture 索引 534 条并由 schema 钉 `minItems=maxItems=534`，预算 case 仍为 16 条；既有 14 个已实现 operation 的向量、错误优先级、错误码与 closed result shape 不变。
 
 回滚方式：整体 revert 对应 PR，并从同一 Wire 源重新生成全部产物；不得只还原 catalog digest、部分 schema 或单一语言实现。
+
+## S05-06：最终闭合门禁（无机器契约变更）
+
+本次变更不修订 Wire 机器块，不迁移已发布数据，也不建立兼容层，因此没有需要迁移的机器契约：schema、catalog、OpenAPI、向量与 Python/TypeScript generated 输出逐字节不变，`contract_version` 仍为 `1.0`，`min_reader_minor`/catalog `reader_minor` 仍为 `0`，`catalog_version`、`schema_version` 与 `vector_version` 仍为 `0.8.0`，Wire source SHA-256 仍为 `f61861277cf5b2030b3d983a3702f453a9459586fcb1773d9fec57d9193dd0a2`，catalog identity 仍为 `sha256:f3bfa5a643de294a1b8834405248edbdfde174153a90d55c814fc2b543131e02`。消费者无需重新生成任何产物，也无需重新绑定任何哈希。
+
+对消费者的影响：
+
+- 累计可路由 operation 仍为 18 项，`stage_allowlists["S05-06"]`、public router allowlist、callable dispatcher 与 manifest allowlist 都精确等于同一组十八项，`future_operation_count=0`；不新增 operation、不新增 alias、不新增 stub，也不引入第 19 个路由。
+- 三端 `CURRENT_STAGE` 从 `S05-05` 推进到 `S05-06`。由于 S05-05 与 S05-06 的 allowlist 是同一组十八项，三端的路由集合、结果、错误优先级与错误码均不变；这是阶段标签推进，不是行为变更。
+- product oracle 的阶段映射与 `case-manifest.json` 的 `stage` 推进到 `S05-06`。S05-06 拥有 0 条新 case，复用并原样重跑前序阶段累计 314 条 stage-owned case、131 条 reference-evaluated case、16 条 budget case 与 534 条 fixture；fixture 索引与 `fixture-index.schema.json` 的 `minItems=maxItems=534` 不变。
+- 发布制品的覆盖口径扩大：`conformance/isolation.py` 的制品级 oracle 让隔离安装后的 Python wheel、Python sdist 与 TS tarball 各自执行同一批 296 条公开请求 case 并与 case 预期逐条比对；其余 18 条依赖 harness 注入控制的 case 仍只由源码级 oracle 覆盖并被显式登记。
+- CI 的 conformance job 新增 `bash conformance/run-policy-oracle.sh --stage S05-06`。
+
+回滚方式：整体 revert 对应 PR；由于机器契约未变，回滚不需要重新生成任何产物。

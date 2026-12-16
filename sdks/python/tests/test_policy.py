@@ -54,12 +54,12 @@ def _data_scope(*, expression: dict, features: list[str]) -> dict:
 
 def test_public_dispatcher_is_raw_byte_only_and_stage_bounded() -> None:
     allowed = set(
-        _catalog()["policy_operation_registry"]["stage_allowlists"]["S05-05"]
+        _catalog()["policy_operation_registry"]["stage_allowlists"]["S05-06"]
     )
     target = {
         item["operation"] for item in _catalog()["policy_operation_inventory"]
     }
-    assert policy_module.CURRENT_STAGE == "S05-05"
+    assert policy_module.CURRENT_STAGE == "S05-06"
     assert len(allowed) == 18
     assert set(policy_module._stage_operations()) == allowed
     assert target == allowed

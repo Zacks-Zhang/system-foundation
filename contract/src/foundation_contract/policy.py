@@ -16,7 +16,7 @@ from .errors import ContractError
 from .jsonio import NUMBER_TOKEN, canonicalize, contains_unsafe_number, parse_json
 
 GENERATED = files("foundation_contract").joinpath("..", "..", "generated")
-CURRENT_STAGE = "S05-05"
+CURRENT_STAGE = "S05-06"
 REJECTED_EFFECTS = [
     "business_write",
     "grant_consumption",

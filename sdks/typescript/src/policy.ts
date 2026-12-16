@@ -18,7 +18,7 @@ type RecordValue = Record<string, unknown>;
 type PolicyValueType = "STRING" | "NUMBER" | "BOOLEAN" | "TIME" | "STRING_SET";
 type ExpressionValueType = PolicyValueType | "UNBOUND";
 
-const CURRENT_STAGE = "S05-05";
+const CURRENT_STAGE = "S05-06";
 const STAGE_OPERATIONS = new Set<string>(
   generatedCatalog.policy_operation_registry.stage_allowlists[CURRENT_STAGE],
 );

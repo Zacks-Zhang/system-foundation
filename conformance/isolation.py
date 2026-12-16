@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import base64
 from datetime import datetime, timezone
 from email.parser import BytesParser
 import hashlib
@@ -10,6 +11,7 @@ import os
 from pathlib import Path, PurePosixPath
 import platform
 import re
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -17,10 +19,16 @@ from typing import Any
 import zipfile
 
 from common import ARTIFACT_ENV, artifact_metadata, prepare_artifacts, run, sha256
+from policy.oracle.runner import OracleError, project_oracle_result, stage_oracle_cases
 
 
 HERE = Path(__file__).resolve().parent
 REPOSITORY = HERE.parent
+# The artifact-level Policy oracle runs the current stage's stage-owned cases
+# through every published archive, so the wheel, the sdist and the npm tarball
+# execute the same oracle as the checkout.
+POLICY_ORACLE_STAGES = ("S05-02", "S05-03", "S05-04", "S05-05", "S05-06")
+DEFAULT_POLICY_ORACLE_STAGE = "S05-06"
 PYTHON_DEPENDENCIES = sorted([
     "cryptography==46.0.3",
     "jsonschema==4.26.0",
@@ -1587,9 +1595,171 @@ console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: ver
 '''
 
 
+POLICY_ORACLE_CONSUMER = r'''
+import base64
+import json
+import sys
+
+from foundation_sdk import execute_policy_operation
+
+payload = json.load(sys.stdin)
+results = [
+    execute_policy_operation(base64.b64decode(item["raw"], validate=True))
+    for item in payload
+]
+print(json.dumps(results, ensure_ascii=False, separators=(",", ":")))
+'''
+
+
+POLICY_ORACLE_NODE_CONSUMER = r'''
+import fs from "node:fs";
+
+const dispatcher = await import("@foundation/sdk-core");
+const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+const results = payload.map((item) => dispatcher.executePolicyOperation(Buffer.from(item.raw, "base64")));
+process.stdout.write(JSON.stringify(results));
+'''
+
+
+def _policy_oracle_plan(stage: str) -> dict[str, Any]:
+    """The stage-owned oracle cases and the payload the consumers execute.
+
+    A case whose fixture carries oracle controls expects a deadline clock
+    injection, a named runtime fault or a budget measurement.  Those are
+    harness injections that never enter the public request, so a published
+    archive cannot reproduce them and the artifact-level oracle compares the
+    remaining public-request cases only.  The excluded cases stay in the
+    report instead of disappearing silently.
+    """
+
+    stage_cases = stage_oracle_cases(stage, repository=REPOSITORY)
+    cases = [item for item in stage_cases if not item["oracle_controls"]]
+    excluded = [
+        {
+            "case_id": item["case"]["case_id"],
+            "controls": sorted(item["oracle_controls"]),
+        }
+        for item in stage_cases
+        if item["oracle_controls"]
+    ]
+    payload = json.dumps(
+        [
+            {
+                "case_id": item["case"]["case_id"],
+                "raw": base64.b64encode(item["raw"]).decode("ascii"),
+            }
+            for item in cases
+        ],
+        separators=(",", ":"),
+    )
+    return {
+        "stage": stage,
+        "cases": cases,
+        "excluded": excluded,
+        "stage_case_count": len(stage_cases),
+        "payload": payload,
+    }
+
+
+def _run_policy_oracle_consumer(
+    command: list[str], *, cwd: Path, env: dict[str, str], payload: str
+) -> list[Any]:
+    completed = subprocess.run(
+        command, cwd=cwd, env=env, input=payload, text=True, capture_output=True
+    )
+    if completed.returncode:
+        raise RuntimeError(
+            f"policy oracle consumer exited {completed.returncode}: {' '.join(command)}\n"
+            f"stdout: {completed.stdout.strip()}\nstderr: {completed.stderr.strip()}"
+        )
+    try:
+        results = json.loads(completed.stdout)
+    except json.JSONDecodeError as error:
+        raise RuntimeError(
+            f"policy oracle consumer did not return JSON: {completed.stdout.strip()!r}"
+        ) from error
+    if not isinstance(results, list):
+        raise RuntimeError("policy oracle consumer did not return a result list")
+    return results
+
+
+def _policy_oracle_findings(
+    artifact: str, cases: list[dict[str, Any]], results: list[Any]
+) -> list[dict[str, str]]:
+    findings: list[dict[str, str]] = []
+    if len(results) != len(cases):
+        findings.append(
+            _finding(
+                artifact,
+                "policy_oracle_result_count",
+                "policy-oracle",
+                f"expected {len(cases)} results, got {len(results)}",
+            )
+        )
+        return findings
+    for item, result in zip(cases, results, strict=True):
+        case = item["case"]
+        if not isinstance(result, dict):
+            findings.append(
+                _finding(
+                    artifact,
+                    "policy_oracle_result_invalid",
+                    case["case_id"],
+                    f"dispatcher returned a non-object result: {result!r}",
+                )
+            )
+            continue
+        try:
+            projected = project_oracle_result(
+                case["operation"], result, case["expected"], []
+            )
+        except (OracleError, TypeError, ValueError) as error:
+            findings.append(
+                _finding(
+                    artifact,
+                    "policy_oracle_result_invalid",
+                    case["case_id"],
+                    f"{error}: {result!r}",
+                )
+            )
+            continue
+        if projected != case["expected"]:
+            findings.append(
+                _finding(
+                    artifact,
+                    "policy_oracle_mismatch",
+                    case["case_id"],
+                    f"expected={case['expected']!r} actual={projected!r}",
+                )
+            )
+    return findings
+
+
+def _policy_oracle_summary(
+    plan: dict[str, Any], results: list[Any], findings: list[dict[str, str]]
+) -> dict[str, Any]:
+    accepted = sum(
+        1
+        for item, result in zip(plan["cases"], results, strict=False)
+        if isinstance(result, dict) and result.get("accepted") is True
+    )
+    return {
+        "stage": plan["stage"],
+        "case_count": len(plan["cases"]),
+        "stage_case_count": plan["stage_case_count"],
+        "excluded_control_case_count": len(plan["excluded"]),
+        "excluded_control_cases": plan["excluded"],
+        "accepted": accepted,
+        "rejected": len(plan["cases"]) - accepted,
+        "operations": sorted({item["case"]["operation"] for item in plan["cases"]}),
+        "finding_count": len(findings),
+        "findings": findings,
+    }
+
+
 def _python_install(
     artifact: str, path: Path, golden: Path, manifest: Path, identity: Path, context: Path,
-    temporary: Path,
+    oracle: dict[str, Any], temporary: Path,
 ) -> dict[str, Any]:
     directory = temporary / artifact
     directory.mkdir()
@@ -1606,11 +1776,27 @@ def _python_install(
         cwd=directory,
         env=environment,
     )
-    return {"artifact": artifact, "sha256": sha256(path), "install_command": " ".join(command), "consumer": json.loads(output)}
+    oracle_consumer = directory / "policy_oracle_consumer.py"
+    oracle_consumer.write_text(POLICY_ORACLE_CONSUMER, encoding="utf-8")
+    oracle_results = _run_policy_oracle_consumer(
+        [str(python), "-I", str(oracle_consumer)],
+        cwd=directory,
+        env=environment,
+        payload=oracle["payload"],
+    )
+    oracle_findings = _policy_oracle_findings(artifact, oracle["cases"], oracle_results)
+    return {
+        "artifact": artifact,
+        "sha256": sha256(path),
+        "install_command": " ".join(command),
+        "consumer": json.loads(output),
+        "policy_oracle": _policy_oracle_summary(oracle, oracle_results, oracle_findings),
+    }
 
 
 def _node_install(
-    path: Path, golden: Path, manifest: Path, identity: Path, context: Path, temporary: Path
+    path: Path, golden: Path, manifest: Path, identity: Path, context: Path,
+    oracle: dict[str, Any], temporary: Path
 ) -> dict[str, Any]:
     directory = temporary / "typescript_tarball"
     directory.mkdir()
@@ -1626,20 +1812,38 @@ def _node_install(
         cwd=directory,
         env=environment,
     )
-    return {"artifact": "typescript_tarball", "sha256": sha256(path), "install_command": " ".join(command), "consumer": json.loads(output)}
+    oracle_consumer = directory / "policy_oracle_consumer.mjs"
+    oracle_consumer.write_text(POLICY_ORACLE_NODE_CONSUMER, encoding="utf-8")
+    oracle_results = _run_policy_oracle_consumer(
+        ["node", str(oracle_consumer)],
+        cwd=directory,
+        env=environment,
+        payload=oracle["payload"],
+    )
+    oracle_findings = _policy_oracle_findings("typescript_tarball", oracle["cases"], oracle_results)
+    return {
+        "artifact": "typescript_tarball",
+        "sha256": sha256(path),
+        "install_command": " ".join(command),
+        "consumer": json.loads(output),
+        "policy_oracle": _policy_oracle_summary(oracle, oracle_results, oracle_findings),
+    }
 
 
-def verify_installations(artifacts: dict[str, object]) -> list[dict[str, Any]]:
+def verify_installations(
+    artifacts: dict[str, object], policy_stage: str = DEFAULT_POLICY_ORACLE_STAGE
+) -> list[dict[str, Any]]:
     golden = REPOSITORY / "contract/generated/vectors/workload-registration-jws.json"
     manifest = REPOSITORY / "contract/generated/vectors/manifest.json"
     identity = REPOSITORY / "contract/generated/vectors/identity-context.json"
     context = REPOSITORY / "contract/generated/vectors/context-envelope.json"
+    oracle = _policy_oracle_plan(policy_stage)
     with tempfile.TemporaryDirectory(prefix="fc04b-isolated-consumers-") as directory:
         temporary = Path(directory)
         return [
-            _python_install("python_wheel", Path(artifacts["python_wheel"]), golden, manifest, identity, context, temporary),
-            _python_install("python_sdist", Path(artifacts["python_sdist"]), golden, manifest, identity, context, temporary),
-            _node_install(Path(artifacts["typescript_tarball"]), golden, manifest, identity, context, temporary),
+            _python_install("python_wheel", Path(artifacts["python_wheel"]), golden, manifest, identity, context, oracle, temporary),
+            _python_install("python_sdist", Path(artifacts["python_sdist"]), golden, manifest, identity, context, oracle, temporary),
+            _node_install(Path(artifacts["typescript_tarball"]), golden, manifest, identity, context, oracle, temporary),
         ]
 
 
@@ -1659,6 +1863,12 @@ def _schema_metadata(catalog: dict[str, Any]) -> list[dict[str, Any]]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Inspect FC-04B production sources and actual isolated archives")
     parser.add_argument("--output", type=Path, default=HERE / "reports/isolation-report.json")
+    parser.add_argument(
+        "--policy-stage",
+        choices=POLICY_ORACLE_STAGES,
+        default=DEFAULT_POLICY_ORACLE_STAGE,
+        help="Policy oracle stage executed against every published archive",
+    )
     args = parser.parse_args()
     started = datetime.now(timezone.utc)
     artifacts = prepare_artifacts(REPOSITORY)
@@ -1666,7 +1876,15 @@ def main() -> int:
     archive_result = inspect_artifacts(artifacts)
     findings = [*source_result["findings"], *archive_result["findings"]]
     failed = bool(findings)
-    installations = [] if failed else verify_installations(artifacts)
+    installations = [] if failed else verify_installations(artifacts, args.policy_stage)
+    oracle_findings = [
+        finding
+        for installation in installations
+        for finding in installation["policy_oracle"]["findings"]
+    ]
+    if oracle_findings:
+        findings = [*findings, *oracle_findings]
+        failed = True
     catalog_path = REPOSITORY / "contract/generated/catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     manifest_document = json.loads((REPOSITORY / "contract/generated/vectors/manifest.json").read_text(encoding="utf-8"))
@@ -1717,6 +1935,17 @@ def main() -> int:
         "artifacts": artifact_metadata(artifacts),
         "build": artifacts["build"],
         "install_verification": installations,
+        "policy_oracle": {
+            "stage": args.policy_stage,
+            "selection_rule": "stage-owned cases of the requested stage whose fixture carries no oracle control, executed by every published archive; harness-injected deadline, runtime-fault and budget cases stay in the source-tree oracle because their controls never enter the public request",
+            "artifacts": [
+                {
+                    "artifact": installation["artifact"],
+                    **installation["policy_oracle"],
+                }
+                for installation in installations
+            ],
+        },
         "inventory": archive_result["inventory"],
         "findings": findings,
         "deployment": {"status": "UNCOVERED", "manifests": [], "reason": "No deployment manifest or production startup definition exists in this repository snapshot; this L0 report is not production admission"},
@@ -1726,7 +1955,7 @@ def main() -> int:
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"status": report["status"], "findings": len(findings), "isolated_consumers": len(installations), "context": {"vectors": len(context_document["vectors"]), "accepted": context_accepted, "rejected": len(context_document["vectors"]) - context_accepted}, "report": str(args.output), "sha256": sha256(args.output)}, ensure_ascii=False))
+    print(json.dumps({"status": report["status"], "findings": len(findings), "isolated_consumers": len(installations), "policy_oracle": {"stage": args.policy_stage, "case_count": report["policy_oracle"]["artifacts"][0]["case_count"] if installations else 0, "mismatches": len(oracle_findings)}, "context": {"vectors": len(context_document["vectors"]), "accepted": context_accepted, "rejected": len(context_document["vectors"]) - context_accepted}, "report": str(args.output), "sha256": sha256(args.output)}, ensure_ascii=False))
     return 1 if failed else 0
 
 
