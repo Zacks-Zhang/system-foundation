@@ -1002,7 +1002,7 @@
               "$ref": "#/$defs/digest"
             },
             "revocation_cursor": {
-              "pattern": "^rev:(?:global|tenant:[a-z][a-z0-9-]{0,55}|caller:[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9_-]{0,127}):[1-9][0-9]*$",
+              "pattern": "^(?!.*[\\r\\n])rev:(?:global|tenant:[a-z][a-z0-9-]{0,55}|caller:[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9_-]{0,127}):[1-9][0-9]*$",
               "type": "string"
             },
             "schema": {
@@ -3251,7 +3251,7 @@
                     "type": "string"
                   },
                   "cursor": {
-                    "pattern": "^rev:(?:global|tenant:[a-z][a-z0-9-]{0,55}|caller:[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9_-]{0,127}):[1-9][0-9]*$",
+                    "pattern": "^(?!.*[\\r\\n])rev:(?:global|tenant:[a-z][a-z0-9-]{0,55}|caller:[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9_-]{0,127}):[1-9][0-9]*$",
                     "type": "string"
                   },
                   "effective_at": {
@@ -3260,7 +3260,7 @@
                   "previous_cursor": {
                     "anyOf": [
                       {
-                        "pattern": "^rev:(?:global|tenant:[a-z][a-z0-9-]{0,55}|caller:[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9_-]{0,127}):[1-9][0-9]*$",
+                        "pattern": "^(?!.*[\\r\\n])rev:(?:global|tenant:[a-z][a-z0-9-]{0,55}|caller:[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9_-]{0,127}):[1-9][0-9]*$",
                         "type": "string"
                       },
                       {
@@ -3420,14 +3420,14 @@
               "type": "array"
             },
             "from_cursor": {
-              "pattern": "^rev:(?:global|tenant:[a-z][a-z0-9-]{0,55}|caller:[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9_-]{0,127}):[1-9][0-9]*$",
+              "pattern": "^(?!.*[\\r\\n])rev:(?:global|tenant:[a-z][a-z0-9-]{0,55}|caller:[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9_-]{0,127}):[1-9][0-9]*$",
               "type": "string"
             },
             "gap": {
               "type": "boolean"
             },
             "next_cursor": {
-              "pattern": "^rev:(?:global|tenant:[a-z][a-z0-9-]{0,55}|caller:[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9_-]{0,127}):[1-9][0-9]*$",
+              "pattern": "^(?!.*[\\r\\n])rev:(?:global|tenant:[a-z][a-z0-9-]{0,55}|caller:[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9_-]{0,127}):[1-9][0-9]*$",
               "type": "string"
             },
             "page_digest": {
@@ -3621,7 +3621,7 @@
                         "type": "string"
                       },
                       "x": {
-                        "pattern": "^[A-Za-z0-9_-]{43}$",
+                        "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
                         "type": "string"
                       }
                     },
@@ -3756,7 +3756,7 @@
                         "type": "string"
                       },
                       "x": {
-                        "pattern": "^[A-Za-z0-9_-]{43}$",
+                        "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
                         "type": "string"
                       }
                     },
@@ -3996,7 +3996,7 @@
           "$ref": "#/$defs/digest"
         },
         "revocation_cursor": {
-          "pattern": "^rev:(?:global|tenant:[a-z][a-z0-9-]{0,55}|caller:[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9_-]{0,127}):[1-9][0-9]*$",
+          "pattern": "^(?!.*[\\r\\n])rev:(?:global|tenant:[a-z][a-z0-9-]{0,55}|caller:[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9_-]{0,127}):[1-9][0-9]*$",
           "type": "string"
         },
         "schema": {
@@ -4197,7 +4197,7 @@
                     "type": "string"
                   },
                   "x": {
-                    "pattern": "^[A-Za-z0-9_-]{43}$",
+                    "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
                     "type": "string"
                   }
                 },
@@ -4332,7 +4332,7 @@
                     "type": "string"
                   },
                   "x": {
-                    "pattern": "^[A-Za-z0-9_-]{43}$",
+                    "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
                     "type": "string"
                   }
                 },
@@ -4475,7 +4475,7 @@
   ],
   "title": "BootstrapResponse",
   "type": "object",
-  "x-catalog-digest": "sha256:39f5beda9201e51b2cc8483d94c47029580ae7a00968bfdbddaa32fad112a1d6",
+  "x-catalog-digest": "sha256:4bd04588108c340e0aff7fcb8410556f51ef15a73cbc87a15cf010de70c3f0ca",
   "x-contract-version": "1.0",
   "x-source-id": "schema.bootstrap-response.v1"
 }

@@ -1,6 +1,6 @@
 {
   "artifact_type": "foundation-contract-vectors",
-  "catalog_digest": "sha256:39f5beda9201e51b2cc8483d94c47029580ae7a00968bfdbddaa32fad112a1d6",
+  "catalog_digest": "sha256:4bd04588108c340e0aff7fcb8410556f51ef15a73cbc87a15cf010de70c3f0ca",
   "contract_version": "1.0",
   "source_id": "vectors.workload-registration.v1",
   "vector_version": "0.8.0",
