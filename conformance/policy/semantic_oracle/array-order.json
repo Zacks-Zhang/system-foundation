@@ -6,7 +6,7 @@
   "source": {
     "document": "docs/design/foundation/wire-contract.md",
     "sha256": "cdd4943b217a3625e3a50993d1c15e60bafb2f936ebce2b56054d7ff113184b7",
-    "baseline_commit": "8d0f18d3bda8a4a4563f1a000e2ff3bd36cbe549",
+    "baseline_commit": "67448f7239c532a513edc94fb37a7f85d7d5e7a5",
     "coverage_boundary": [
       "RbacCompileInput",
       "PolicyRbacInput",
