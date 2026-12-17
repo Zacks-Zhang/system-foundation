@@ -900,7 +900,7 @@ def _actual_snapshot_vectors():
 def test_snapshot_semantic_inventory_is_exact():
     vectors = _actual_snapshot_vectors()
     accepted = sum(vector["expected"]["accepted"] for vector in vectors)
-    assert (len(vectors), accepted, len(vectors) - accepted) == (83, 19, 64)
+    assert (len(vectors), accepted, len(vectors) - accepted) == (90, 19, 71)
     operation_counts = {}
     for vector in vectors:
         operation_counts[vector["operation"]] = operation_counts.get(vector["operation"], 0) + 1

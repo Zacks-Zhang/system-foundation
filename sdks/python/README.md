@@ -2,12 +2,12 @@
 
 本包提供 Python 3.12 的生成类型、JCS/摘要、Manifest/Resource/Action/URN、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation，以及 ContextEnvelope、AuthorizationScope、ActionInvocation、RequestBinding、Replay/Nonce 与 AsyncContextRecord 语义。当前不是完整 SDK GA，不包含真实 IdP/Fence/Core、生产 TrustBundle、持久 replay 或本地 PEP。
 
-当前 catalog 包含 84 份 JSON Schema、96 个 artifacts、478 条运行向量（117 accepted / 361 rejected），并另有 92 条 inventory-only Policy vectors（32 accepted / 60 rejected）。
+当前 catalog 包含 84 份 JSON Schema、96 个 artifacts、485 条运行向量（117 accepted / 368 rejected），并另有 92 条 inventory-only Policy vectors（32 accepted / 60 rejected）。
 
-- Catalog digest：`sha256:4bd04588108c340e0aff7fcb8410556f51ef15a73cbc87a15cf010de70c3f0ca`
-- Catalog file SHA-256：`883faf41e98acf631e5fffd8a1b154e08be050e417ac80757e329c53f91cd4ef`
-- Identity vector file SHA-256（`contract/generated/vectors/identity-context.json`）：`81f7ea5d86aeaf79e4d0f31cd21037432ce345c0537b5f54e69a0419a27a80ea`
-- Context vector file SHA-256（`contract/generated/vectors/context-envelope.json`）：`ce0b48b04aa9ae53cbc153d7de72b55f0f6a9eca38470035b95758c9e3328601`
+- Catalog digest：`sha256:81c3454a0bb2f1a5c229adac5509f4f00ce27187977b3ef5ce0affe47fcc1bfd`
+- Catalog file SHA-256：`89ba9c1ae73125ab4b5fd23ce0b1c04bed4531db36f283e23981a9ccee3227a5`
+- Identity vector file SHA-256（`contract/generated/vectors/identity-context.json`）：`d7fa548984883f2ffd828d57bac96185c7559b105284c3d53fdbffd9234c2f1e`
+- Context vector file SHA-256（`contract/generated/vectors/context-envelope.json`）：`73caba4c55054bf7a5db3c577e5e2415829d6206d6c97e26008e937b379ab49e`
 
 ## 安装与生成
 
@@ -250,6 +250,8 @@ uv run --project sdks/python --frozen python sdks/python/examples/context-envelo
 - `validate_policy_attestation` 绑定 `request_id`/`workload_id`/`nonce`/`request_digest`、五项 `component_digests` 与 `SnapshotContent`；未来 `issued_at`、`age >= max_stale_ms`、超 `valid_until`、同 revision 复用旧 `attestation_id` 或 `issued_at` 不前进均为 `snapshot_stale`。
 - `load_snapshot` 冷启动在完整 RegistrationSnapshot 下允许 `gap: true` 截断尾页（当前状态以 RegistrationSnapshot 为准）；暖启动遇 gap 为 `revocation_gap`；进程无当前 monotonic anchor（离线重启）为 `snapshot_stale`，不得 ready。
 
+- `load_snapshot` 先验证外部 TrustBundle 与 `SnapshotContent.trust_bundle` 规范相等，再验签 attestation/head/identity/registration，并绑定 attestation head、执行 S05 PolicyBundle 自校验与 Manifest descriptor digest 重算；`validate_revocation` 对 CONTENT JWS 做真实 Ed25519 验签；`apply_revocation_page` 在页跨过本地最高位置时仍比较对应 digest。
+
 可执行示例与 L0 探针：
 
 ```bash
@@ -257,7 +259,7 @@ uv run --project sdks/python --frozen python sdks/python/examples/snapshot.py
 uv run --project sdks/python --frozen python sdks/python/examples/snapshot.py --catalog contract/generated/catalog.json --vector contract/generated/vectors/snapshot.json
 ```
 
-示例用运行时生成的 test-only 临时 Ed25519 密钥构造完整快照并驱动全部验签入口；探针输出闭合投影（7 个签名类 operation 含 `verified_kid`，`revocation_page_apply` 含 `next_cursor`）。真实 bootstrap、fresh 在线 attestation、生产 KMS、Fence（S07）、HTTP/Event/Audit/Usage（S08）与完整 L2/L3 仍为 **UNCOVERED**。
+示例用运行时生成的 test-only 临时 Ed25519 密钥构造完整快照并驱动全部验签入口；探针输出闭合投影（8 个签名类 operation 含 `verified_kid`，`revocation_page_apply` 含 `next_cursor`）。真实 bootstrap、fresh 在线 attestation、生产 KMS、Fence（S07）、HTTP/Event/Audit/Usage（S08）与完整 L2/L3 仍为 **UNCOVERED**。
 
 ## 验证与未覆盖边界
 

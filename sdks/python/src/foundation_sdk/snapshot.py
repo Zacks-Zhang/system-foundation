@@ -626,7 +626,14 @@ def _check_subject(record: dict[str, Any]) -> None:
             raise _invalid("previous_cursor must be the immediately preceding cursor of the same scope", "integrity_error")
 
 
-def validate_revocation(value: Any, *, expected_scope: Any, catalog_path: Any = None) -> SnapshotMaterial:
+def validate_revocation(
+    value: Any,
+    *,
+    expected_scope: Any,
+    trust_bundle: Any,
+    effective_now: datetime,
+    catalog_path: Any = None,
+) -> SnapshotMaterial:
     record = _validate(value, "Revocation", catalog_path)
     _check_subject(record)
     if not _same_scope(record["scope"], _scope(expected_scope)):
@@ -634,7 +641,14 @@ def validate_revocation(value: Any, *, expected_scope: Any, catalog_path: Any = 
     body = _without(record, "revocation_digest", "signatures")
     if _digest(REVOCATION_DOMAIN, body) != record["revocation_digest"]:
         raise _invalid("revocation_digest does not match the revocation preimage", "integrity_error")
-    return SnapshotMaterial(_canonical(body), record["revocation_digest"])
+    bundle = _validate(trust_bundle, "TrustBundle", catalog_path)
+    roots = {root["root_id"]: root for root in bundle["roots"]}
+    payload = _canonical(body)
+    verified_kid = _verify_bundle_signatures(
+        record["signatures"], payload=payload, domain=REVOCATION_DOMAIN, typ=REVOCATION_TYP,
+        usage="CONTENT", keys=bundle["keys"], roots=roots, effective_now=effective_now,
+    )
+    return SnapshotMaterial(payload, record["revocation_digest"], verified_kid)
 
 
 def _validate_page(page: dict[str, Any], bundle: dict[str, Any], effective_now: datetime, catalog_path: Any) -> None:
@@ -653,7 +667,10 @@ def _validate_page(page: dict[str, Any], bundle: dict[str, Any], effective_now: 
     previous: str | None = f"rev:{scope_key}:{from_sequence - 1}" if from_sequence > 1 else None
     expected_sequence = from_sequence
     for entry in page["entries"]:
-        validate_revocation(entry, expected_scope=page["scope"], catalog_path=catalog_path)
+        validate_revocation(
+            entry, expected_scope=page["scope"], trust_bundle=bundle, effective_now=effective_now,
+            catalog_path=catalog_path,
+        )
         _, sequence = _cursor(entry["cursor"])
         if sequence != expected_sequence or entry["previous_cursor"] != previous:
             raise _invalid("revocation page entries are not continuous from from_cursor", "integrity_error")
@@ -702,10 +719,13 @@ def apply_revocation_page(
         if from_sequence in {highest_sequence, highest_sequence + 1}:
             return SnapshotMaterial(None, None, None, highest_cursor)
         raise _invalid("an empty page from a cursor other than the local position leaves the local cursor stale", "cursor_stale")
-    if next_sequence <= highest_sequence:
+    # Wire 6.5: an entry at the locally stored highest sequence must carry the locally
+    # recorded digest, including when the page starts earlier and advances past it.
+    if highest_digest is not None:
         for entry in page["entries"]:
-            if _cursor(entry["cursor"])[1] == highest_sequence and highest_digest is not None and entry["revocation_digest"] != highest_digest:
+            if _cursor(entry["cursor"])[1] == highest_sequence and entry["revocation_digest"] != highest_digest:
                 raise _invalid("replayed revocation carries a different digest", "integrity_error")
+    if next_sequence <= highest_sequence:
         return SnapshotMaterial(None, None, None, highest_cursor)
     if from_sequence > highest_sequence + 1:
         raise _invalid("revocation page skips sequences after the local cursor", "revocation_gap")
@@ -736,7 +756,14 @@ def _entry_digest_matches(entry: dict[str, Any], catalog_path: Any) -> bool:
     if not isinstance(descriptor, dict):
         return False
     if entry["subject_type"] == "MANIFEST":
-        return descriptor.get("manifest_digest") == entry["subject_digest"]
+        if descriptor.get("manifest_digest") != entry["subject_digest"]:
+            return False
+        from .manifest import manifest_digest
+
+        try:
+            return manifest_digest(descriptor) == entry["subject_digest"]
+        except ContractError:
+            return False
     if entry["subject_type"] == "MICROFRONTEND":
         return descriptor.get("artifact_digest") == entry["subject_digest"]
     preimage = {field: descriptor.get(field) for field in DESCRIPTOR_PREIMAGE_FIELDS}
@@ -938,7 +965,7 @@ def validate_policy_attestation(
         extra={"attestation_id": attestation["attestation_id"]},
     )
     request_digest = _digest(ATTESTATION_REQUEST_DOMAIN, request)
-    for field in ("request_id", "workload_id", "nonce"):
+    for field in ("request_id", "workload_id", "nonce", "snapshot_id"):
         if attestation[field] != request[field]:
             raise _invalid(f"attestation {field} does not bind the AttestationRequest", "context_mismatch")
     if attestation["request_digest"] != request_digest:
@@ -973,6 +1000,20 @@ def validate_policy_attestation(
     return SnapshotMaterial(payload, attestation["attestation_digest"], verified_kid)
 
 
+def _validate_policy_bundle(bundle: Any, catalog_path: Any) -> None:
+    """Run the owned S05 PolicyBundle self-validation on the snapshot's PolicyBundle."""
+
+    from .policy import execute_policy_operation
+
+    result = execute_policy_operation(_canonical({"operation": "policy_bundle_self_validate", "value": bundle}))
+    if not result.get("accepted"):
+        code = result.get("error_code")
+        raise _invalid(
+            "PolicyBundle failed S05 self-validation",
+            code if code in {"invalid_request", "integrity_error"} else "integrity_error",
+        )
+
+
 def load_snapshot(
     *,
     snapshot_head: Any,
@@ -995,17 +1036,26 @@ def load_snapshot(
     # effective_now below; persisted windows and anchors are never reused as freshness.
     if not isinstance(persisted_state, dict) or set(persisted_state) != PERSISTED_STATE_FIELDS:
         raise _invalid("persisted_state must carry exactly the seven highest watermarks")
+    content = snapshot_content
+    snapshot_content_digest(content)
+    # The externally supplied TrustBundle is validated first and must be the very same trust
+    # material as the snapshot's own bundle before it is used to verify anything.
+    validate_trust_bundle(trust_bundle, effective_now=effective_now, catalog_path=catalog_path)
+    if not _same(trust_bundle, content["trust_bundle"]):
+        raise _invalid("external TrustBundle differs from SnapshotContent.trust_bundle", "integrity_error")
     attestation = validate_policy_attestation(
-        policy_attestation, attestation_request=attestation_request, snapshot_content=snapshot_content,
+        policy_attestation, attestation_request=attestation_request, snapshot_content=content,
         trust_bundle=trust_bundle, effective_now=effective_now, catalog_path=catalog_path,
     )
     head_material = validate_snapshot_head(
-        snapshot_head, snapshot_content=snapshot_content, trust_bundle=trust_bundle, effective_now=effective_now,
+        snapshot_head, snapshot_content=content, trust_bundle=trust_bundle, effective_now=effective_now,
         catalog_path=catalog_path,
     )
+    # The attestation's embedded head and the separately delivered SnapshotHead must be one object.
+    if not _same(policy_attestation["head"], snapshot_head):
+        raise _invalid("PolicyAttestation head differs from the supplied SnapshotHead", "integrity_error")
     head = snapshot_head
-    content = snapshot_content
-    validate_trust_bundle(content["trust_bundle"], effective_now=effective_now, catalog_path=catalog_path)
+    _validate_policy_bundle(content["policy_bundle"], catalog_path)
     validate_identity_snapshot(content["identity_snapshot"], trust_bundle=trust_bundle, effective_now=effective_now, catalog_path=catalog_path)
     page = _validate(content["revocation_page"], "RevocationPage", catalog_path)
     _validate_page(page, content["trust_bundle"], effective_now, catalog_path)
@@ -1081,7 +1131,10 @@ def execute_snapshot_operation(operation: str, inputs: Mapping[str, Any], *, cat
     elif operation == "identity_snapshot_validate":
         material = validate_identity_snapshot(value, trust_bundle=inputs["trust_bundle"], effective_now=now, catalog_path=catalog_path)
     elif operation == "revocation_validate":
-        material = validate_revocation(value, expected_scope=inputs["expected_scope"], catalog_path=catalog_path)
+        material = validate_revocation(
+            value, expected_scope=inputs["expected_scope"], trust_bundle=inputs["trust_bundle"],
+            effective_now=now, catalog_path=catalog_path,
+        )
     elif operation == "revocation_page_apply":
         material = apply_revocation_page(
             value, highest_cursor=inputs["highest_cursor"], highest_digest=inputs["highest_digest"],

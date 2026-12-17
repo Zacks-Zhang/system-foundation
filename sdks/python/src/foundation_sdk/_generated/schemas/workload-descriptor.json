@@ -234,7 +234,7 @@
   ],
   "title": "WorkloadDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:4bd04588108c340e0aff7fcb8410556f51ef15a73cbc87a15cf010de70c3f0ca",
+  "x-catalog-digest": "sha256:81c3454a0bb2f1a5c229adac5509f4f00ce27187977b3ef5ce0affe47fcc1bfd",
   "x-contract-version": "1.0",
   "x-source-id": "schema.workload-descriptor.v1"
 }

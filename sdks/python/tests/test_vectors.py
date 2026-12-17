@@ -97,7 +97,8 @@ def _context_probe(repository_root: Path):
 _CONTEXT_PROBE = _context_probe(Path(__file__).resolve().parents[3])
 _SNAPSHOT_SIGNED_OPERATIONS = {
     "bootstrap_pin_validate", "identity_snapshot_validate", "policy_attestation_validate",
-    "registration_snapshot_validate", "root_rotation_verify", "snapshot_head_validate", "trust_bundle_validate",
+    "registration_snapshot_validate", "revocation_validate", "root_rotation_verify", "snapshot_head_validate",
+    "trust_bundle_validate",
 }
 
 
@@ -262,9 +263,9 @@ def test_all_vectors_and_rejection_zero_side_effects(
     monkeypatch.setattr("http.client.HTTPConnection.request", forbidden_effect)
     monkeypatch.setattr("http.client.HTTPSConnection.request", forbidden_effect)
     results = {vector_id: _run_vector(vector) for vector_id, vector in vectors.items()}
-    assert len(results) == 478
+    assert len(results) == 485
     assert sum(result["accepted"] for result in results.values()) == 117
-    assert sum(not result["accepted"] for result in results.values()) == 361
+    assert sum(not result["accepted"] for result in results.values()) == 368
     registration = [
         result for vector_id, result in results.items()
         if vector_id.startswith("registration.")
@@ -356,7 +357,7 @@ def test_probe_cli_emits_stable_json_for_every_file(
             assert set(result) >= {"vector_id", "canonical_hex", "digest", "accepted", "error_code"}
             _assert_result(vector, result, vectors)
             seen.append(result["vector_id"])
-    assert len(seen) == 478
+    assert len(seen) == 485
     assert "manifest.reject.event-schema-empty-node" in seen
     assert set(seen) == set(vectors)
 

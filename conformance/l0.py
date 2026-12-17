@@ -131,6 +131,7 @@ SNAPSHOT_SIGNED_OPERATIONS = {
     "identity_snapshot_validate",
     "policy_attestation_validate",
     "registration_snapshot_validate",
+    "revocation_validate",
     "root_rotation_verify",
     "snapshot_head_validate",
     "trust_bundle_validate",
@@ -812,6 +813,14 @@ def check_snapshot_semantics(vectors: list[dict[str, Any]]) -> None:
         "snapshot.registration.reject.coverage-missing-workload": "integrity_error",
         "snapshot.attestation.reject.same-attestation-replayed": "snapshot_stale",
         "snapshot.load.reject.offline-restart-without-anchor": "snapshot_stale",
+        # S06 review rework regressions: B-01 load-chain binding, B-03 revocation signatures, I-01 overlap digest.
+        "snapshot.revocation.reject.tampered-signature": "unauthenticated",
+        "snapshot.load.reject.external-trust-bundle-invalid": "integrity_error",
+        "snapshot.load.reject.external-trust-bundle-divergent": "integrity_error",
+        "snapshot.load.reject.snapshot-head-divergence": "integrity_error",
+        "snapshot.load.reject.policy-bundle-self-validation": "integrity_error",
+        "snapshot.load.reject.manifest-descriptor-digest-mismatch": "integrity_error",
+        "snapshot.revocation-page.reject.overlap-highest-digest-mismatch": "integrity_error",
     }
     by_id = {vector["vector_id"]: vector for vector in vectors}
     for vector_id, code in required_negatives.items():
@@ -2015,11 +2024,11 @@ def main() -> int:
         raise ComparisonError("ContextEnvelope inventory differs from 58=16/42")
     snapshot_vectors = vector_documents[SNAPSHOT_SOURCE_ID][1]
     snapshot_accepted = sum(vector["expected"]["accepted"] for vector in snapshot_vectors)
-    if (len(snapshot_vectors), snapshot_accepted, len(snapshot_vectors) - snapshot_accepted) != (83, 19, 64):
-        raise ComparisonError("S06 snapshot inventory differs from 83=19/64")
-    if (len(all_vectors), accepted_count, rejected_count) != (478, 117, 361):
+    if (len(snapshot_vectors), snapshot_accepted, len(snapshot_vectors) - snapshot_accepted) != (90, 19, 71):
+        raise ComparisonError("S06 snapshot inventory differs from 90=19/71")
+    if (len(all_vectors), accepted_count, rejected_count) != (485, 117, 368):
         raise ComparisonError(
-            f"catalog vector inventory differs from 478=117/361: {len(all_vectors)}={accepted_count}/{rejected_count}"
+            f"catalog vector inventory differs from 485=117/368: {len(all_vectors)}={accepted_count}/{rejected_count}"
         )
     if len(comparisons) != len(all_vectors):
         raise ComparisonError(f"expected {len(all_vectors)} executed comparisons, got {len(comparisons)}")

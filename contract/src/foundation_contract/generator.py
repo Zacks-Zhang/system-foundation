@@ -101,7 +101,7 @@ SNAPSHOT_OUTPUTS = {
     "root_rotation_verify": {"canonical_hex", "digest", "verified_kid"},
     "identity_org_unit_match": {"canonical_hex", "digest"},
     "identity_snapshot_validate": {"canonical_hex", "digest", "verified_kid"},
-    "revocation_validate": {"canonical_hex", "digest"},
+    "revocation_validate": {"canonical_hex", "digest", "verified_kid"},
     "revocation_page_apply": {"next_cursor"},
     "registration_coverage_digest": {"canonical_hex", "digest"},
     "registration_snapshot_validate": {"canonical_hex", "digest", "verified_kid"},
@@ -120,7 +120,7 @@ SNAPSHOT_BINDINGS = {
     "root_rotation_verify": ({"old_root_public_jwk", "new_root_public_jwk", "effective_now"}, set()),
     "identity_org_unit_match": ({"membership_id", "org_unit_ids", "tenant_id", "effective_now"}, set()),
     "identity_snapshot_validate": ({"trust_bundle", "effective_now"}, set()),
-    "revocation_validate": ({"expected_scope"}, set()),
+    "revocation_validate": ({"expected_scope", "trust_bundle", "effective_now"}, set()),
     "revocation_page_apply": ({"highest_cursor", "highest_digest", "trust_bundle", "effective_now"}, set()),
     "registration_coverage_digest": (set(), set()),
     "registration_snapshot_validate": (

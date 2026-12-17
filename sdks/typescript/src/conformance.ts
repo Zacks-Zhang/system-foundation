@@ -953,7 +953,8 @@ const contextOperations: Readonly<Record<string, OperationDefinition>> = {
 
 const SNAPSHOT_SIGNED_OPERATIONS = new Set([
   "bootstrap_pin_validate", "identity_snapshot_validate", "policy_attestation_validate",
-  "registration_snapshot_validate", "root_rotation_verify", "snapshot_head_validate", "trust_bundle_validate",
+  "registration_snapshot_validate", "revocation_validate", "root_rotation_verify", "snapshot_head_validate",
+  "trust_bundle_validate",
 ]);
 
 const snapshotOperations: Readonly<Record<string, OperationDefinition>> = Object.fromEntries(

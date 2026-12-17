@@ -33,7 +33,7 @@ const input = (id) => structuredClone(vectors.get(id).input);
 const NOW = parseSnapshotTime("2026-12-10T00:04:00.000Z");
 const SIGNED = new Set([
   "bootstrap_pin_validate", "identity_snapshot_validate", "policy_attestation_validate", "registration_snapshot_validate",
-  "root_rotation_verify", "snapshot_head_validate", "trust_bundle_validate",
+  "revocation_validate", "root_rotation_verify", "snapshot_head_validate", "trust_bundle_validate",
 ]);
 
 function run(id) {
@@ -68,7 +68,7 @@ test("the S06 vector inventory is closed and explicitly test-only", () => {
   assert.equal(document.source_id, "vectors.snapshot.v1");
   assert.equal(document.test_only, true);
   assert.equal(document.production_trust_bundle, "UNCOVERED");
-  assert.equal(document.vectors.length, 83);
+  assert.equal(document.vectors.length, 90);
   assert.deepEqual(new Set(document.vectors.map((vector) => vector.operation)), new Set(SNAPSHOT_OPERATIONS));
   assert.equal(SNAPSHOT_OPERATIONS.size, 16);
 });
@@ -234,5 +234,32 @@ test("coverage digests are order independent and reject duplicates", () => {
   assert.equal(registrationCoverageDigest(ordered.value).digest, base);
   assertContractError(() => registrationCoverageDigest(input("snapshot.registration-coverage.reject.duplicate-subject").value), "invalid_request");
   assertContractError(() => registrationCoverageDigest(input("snapshot.registration-coverage.reject.missing-digest").value), "invalid_request");
+});
+
+
+
+test("S06 review regressions: B-01 load chain, B-03 revocation signatures, I-01 overlap digest", () => {
+  for (const vectorId of [
+    "snapshot.load.reject.external-trust-bundle-invalid",
+    "snapshot.load.reject.external-trust-bundle-divergent",
+    "snapshot.load.reject.snapshot-head-divergence",
+    "snapshot.load.reject.policy-bundle-self-validation",
+    "snapshot.load.reject.manifest-descriptor-digest-mismatch",
+  ]) {
+    rejects(vectorId, "integrity_error");
+  }
+  accepts("snapshot.load.accept.first-start-ready");
+  const inputs = input("snapshot.load.accept.first-start-ready");
+  inputs.trust_bundle = {
+    ...inputs.trust_bundle, trust_domain: "evil-domain",
+    content_digest: "sha256:" + "0".repeat(64), trust_revision: "999",
+  };
+  assert.throws(
+    () => executeSnapshotOperation("snapshot_load", inputs),
+    (error) => error instanceof Error && error.error_code === "integrity_error",
+  );
+  rejects("snapshot.revocation.reject.tampered-signature", "unauthenticated");
+  assert.equal(run("snapshot.revocation.accept.manifest").verified_kid, "revoke-key-1");
+  rejects("snapshot.revocation-page.reject.overlap-highest-digest-mismatch", "integrity_error");
 });
 

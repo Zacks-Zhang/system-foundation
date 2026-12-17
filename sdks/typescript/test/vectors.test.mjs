@@ -68,9 +68,9 @@ test("RegistrationFacts binding grammar precedes integrity comparisons", () => {
   }
 });
 
-test("catalog supplies all 478 vectors and preserves the T01 regression subset", (context) => {
-  assert.equal(vectors.length, 478);
-  assert.equal(vectorById.size, 478);
+test("catalog supplies all 485 vectors and preserves the T01 regression subset", (context) => {
+  assert.equal(vectors.length, 485);
+  assert.equal(vectorById.size, 485);
   assert.match(catalog.catalog_digest, /^sha256:[0-9a-f]{64}$/);
   assert.ok(policyVectorSet);
   assert.equal(policyVectorSet.document.inventory_only, true);
@@ -82,7 +82,7 @@ test("catalog supplies all 478 vectors and preserves the T01 regression subset",
   assert.equal(jws.filter((vector) => vector.expected.accepted).length, 6);
   assert.equal(jws.filter((vector) => !vector.expected.accepted).length, 69);
   assert.equal(vectors.filter((vector) => vector.expected.accepted).length, 117);
-  assert.equal(vectors.filter((vector) => !vector.expected.accepted).length, 361);
+  assert.equal(vectors.filter((vector) => !vector.expected.accepted).length, 368);
   assert.deepEqual(
     Object.fromEntries(["invalid_request", "unauthenticated", "integrity_error"].map((code) => [
       code,
@@ -90,7 +90,7 @@ test("catalog supplies all 478 vectors and preserves the T01 regression subset",
     ])),
     { invalid_request: 49, unauthenticated: 11, integrity_error: 9 },
   );
-  assert.equal(vectors.length - jws.length, 403);
+  assert.equal(vectors.length - jws.length, 410);
   assert.deepEqual(Object.fromEntries(vectorSets.map(({ document }) => [
     document.source_id,
     {
@@ -106,7 +106,7 @@ test("catalog supplies all 478 vectors and preserves the T01 regression subset",
     "vectors.manifest.v1": { count: 103, accepted: 27, rejected: 76 },
     "vectors.problem.v1": { count: 15, accepted: 5, rejected: 10 },
     "vectors.registration-facts.v1": { count: 25, accepted: 7, rejected: 18 },
-    "vectors.snapshot.v1": { count: 83, accepted: 19, rejected: 64 },
+    "vectors.snapshot.v1": { count: 90, accepted: 19, rejected: 71 },
     "vectors.workload-registration-jws.v1": { count: 75, accepted: 6, rejected: 69 },
     "vectors.workload-registration.v1": { count: 28, accepted: 11, rejected: 17 },
   });
@@ -150,7 +150,7 @@ test("catalog supplies all 478 vectors and preserves the T01 regression subset",
     [...new Set(vectors.map((vector) => vector.operation))].sort(),
     Object.keys(VECTOR_OPERATIONS).sort(),
   );
-  context.diagnostic("catalog loaded: 478 vectors (117 accepted, 361 rejected); legacy 170 (41 accepted, 129 rejected); Manifest 103 (27 accepted, 76 rejected); context 58 (16 accepted, 42 rejected); identity 64 (14 accepted, 50 rejected); JWS 75 (6 accepted, 69 rejected); RegistrationFacts 25 (7 accepted, 18 rejected)");
+  context.diagnostic("catalog loaded: 485 vectors (117 accepted, 368 rejected); legacy 170 (41 accepted, 129 rejected); Manifest 103 (27 accepted, 76 rejected); context 58 (16 accepted, 42 rejected); identity 64 (14 accepted, 50 rejected); JWS 75 (6 accepted, 69 rejected); RegistrationFacts 25 (7 accepted, 18 rejected)");
   for (const vector of vectors) {
     assert.deepEqual(vector.forbidden_side_effects, forbiddenSideEffects, vector.vector_id);
     assert.equal(Object.hasOwn(vector.expected, "accepted"), true, vector.vector_id);
@@ -165,7 +165,8 @@ test("catalog supplies all 478 vectors and preserves the T01 regression subset",
 
 const snapshotSignedOperations = new Set([
   "bootstrap_pin_validate", "identity_snapshot_validate", "policy_attestation_validate",
-  "registration_snapshot_validate", "root_rotation_verify", "snapshot_head_validate", "trust_bundle_validate",
+  "registration_snapshot_validate", "revocation_validate", "root_rotation_verify", "snapshot_head_validate",
+  "trust_bundle_validate",
 ]);
 
 test("operation result projections are closed and rejected derived fields are empty", () => {

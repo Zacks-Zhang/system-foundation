@@ -35,7 +35,7 @@ VECTORS = {vector["vector_id"]: vector for vector in DOCUMENT["vectors"]}
 NOW = parse_snapshot_time("2026-12-10T00:04:00.000Z")
 SIGNED = {
     "bootstrap_pin_validate", "identity_snapshot_validate", "policy_attestation_validate", "registration_snapshot_validate",
-    "root_rotation_verify", "snapshot_head_validate", "trust_bundle_validate",
+    "revocation_validate", "root_rotation_verify", "snapshot_head_validate", "trust_bundle_validate",
 }
 
 
@@ -236,4 +236,33 @@ def test_coverage_digest_is_order_independent() -> None:
     with pytest.raises(ContractError):
         registration_coverage_digest(VALUES["coverage_subjects_duplicate"])
     assert snapshot_content_digest(VALUES["snapshot_content"]).digest == VECTORS["snapshot.snapshot-content.accept"]["expected"]["digest"]
+
+
+
+def test_s06_review_regressions_b01_b03_i01() -> None:
+    # B-01: external TrustBundle validation and identity, head binding, PolicyBundle self-validation
+    # and Manifest descriptor digest recomputation all reject tampered load probes.
+    for vector_id in (
+        "snapshot.load.reject.external-trust-bundle-invalid",
+        "snapshot.load.reject.external-trust-bundle-divergent",
+        "snapshot.load.reject.snapshot-head-divergence",
+        "snapshot.load.reject.policy-bundle-self-validation",
+        "snapshot.load.reject.manifest-descriptor-digest-mismatch",
+    ):
+        _rejects(vector_id, "integrity_error")
+    _accepts("snapshot.load.accept.first-start-ready")
+    inputs = copy.deepcopy(VECTORS["snapshot.load.accept.first-start-ready"]["input"])
+    inputs["trust_bundle"] = {
+        **inputs["trust_bundle"], "trust_domain": "evil-domain",
+        "content_digest": "sha256:" + "0" * 64, "trust_revision": "999",
+    }
+    with pytest.raises(ContractError) as kind:
+        execute_snapshot_operation("snapshot_load", inputs)
+    assert kind.value.error_code == "integrity_error"
+    # B-03: a tampered revocation JWS is rejected; the intact one reports the verifying kid.
+    _rejects("snapshot.revocation.reject.tampered-signature", "unauthenticated")
+    accepted = _run("snapshot.revocation.accept.manifest")
+    assert accepted["verified_kid"] == "revoke-key-1"
+    # I-01: overlapping page advancing past the local cursor with a different digest is rejected.
+    _rejects("snapshot.revocation-page.reject.overlap-highest-digest-mismatch", "integrity_error")
 

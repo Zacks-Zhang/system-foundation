@@ -9,6 +9,8 @@ import { generatedCatalog, schemasByTitle } from "./_generated/index.js";
 import type { ErrorCode } from "./_generated/index.js";
 import { ContractError, invalidRequest } from "./errors.js";
 import { canonicalize } from "./json.js";
+import { manifestDigest } from "./manifest.js";
+import { executePolicyOperation } from "./policy.js";
 import { parseJson } from "./raw.js";
 import { descriptorDigest, validateCompactShape } from "./semantics.js";
 
@@ -45,6 +47,7 @@ export const POLICY_ATTESTATION_DOMAIN = "omni.foundation.policy-attestation.v1"
 
 const TRUST_BUNDLE_TYP = "omni-trust-bundle+jws";
 const IDENTITY_SNAPSHOT_TYP = "omni-identity-snapshot+jws";
+const REVOCATION_TYP = "omni-revocation+jws";
 const REVOCATION_PAGE_TYP = "omni-revocation-page+jws";
 const REGISTRATION_SNAPSHOT_TYP = "omni-registration-snapshot+jws";
 const SNAPSHOT_HEAD_TYP = "omni-snapshot-head+jws";
@@ -578,13 +581,19 @@ function checkSubject(record: RecordValue): void {
   }
 }
 
-export function validateRevocation(value: unknown, options: { expectedScope: unknown }): SnapshotMaterial {
+export function validateRevocation(value: unknown, options: { expectedScope: unknown; trustBundle: unknown; effectiveNow: Date }): SnapshotMaterial {
   const record = validate(value, "Revocation");
   checkSubject(record);
   if (!same(record.scope, validate(options.expectedScope, "PolicyScope"))) throw invalidRequest("revocation scope differs from the expected scope");
   const body = without(record, "revocation_digest", "signatures");
   if (domainDigest(REVOCATION_DOMAIN, body) !== record.revocation_digest) throw fail("integrity_error", "revocation_digest does not match the revocation preimage");
-  return { canonical: canonicalize(body), digest: String(record.revocation_digest), verifiedKid: null, nextCursor: null };
+  const bundle = validate(options.trustBundle, "TrustBundle");
+  const roots = new Map((bundle.roots as RecordValue[]).map((root) => [String(root.root_id), root]));
+  const payload = canonicalize(body);
+  const verifiedKid = verifyBundleSignatures(record.signatures, {
+    payload, domain: REVOCATION_DOMAIN, typ: REVOCATION_TYP, usage: "CONTENT", keys: bundle.keys as RecordValue[], roots, now: options.effectiveNow,
+  });
+  return { canonical: payload, digest: String(record.revocation_digest), verifiedKid, nextCursor: null };
 }
 
 function validatePage(page: RecordValue, bundle: RecordValue, now: Date): void {
@@ -599,7 +608,7 @@ function validatePage(page: RecordValue, bundle: RecordValue, now: Date): void {
   let previous: string | null = from.sequence > 1n ? `rev:${key}:${from.sequence - 1n}` : null;
   let expected = from.sequence;
   for (const entry of entries) {
-    validateRevocation(entry, { expectedScope: page.scope });
+    validateRevocation(entry, { expectedScope: page.scope, trustBundle: bundle, effectiveNow: now });
     const position = cursor(entry.cursor);
     if (position.sequence !== expected || entry.previous_cursor !== previous) throw fail("integrity_error", "revocation page entries are not continuous from from_cursor");
     previous = String(entry.cursor);
@@ -638,12 +647,16 @@ export function applyRevocationPage(value: unknown, options: { highestCursor: un
     }
     throw fail("cursor_stale", "an empty page from a cursor other than the local position leaves the local cursor stale");
   }
-  if (nextSequence <= highest.sequence) {
+  // Wire 6.5: an entry at the locally stored highest sequence must carry the locally
+  // recorded digest, including when the page starts earlier and advances past it.
+  if (options.highestDigest !== null) {
     for (const entry of entries) {
-      if (cursor(entry.cursor).sequence === highest.sequence && options.highestDigest !== null && entry.revocation_digest !== options.highestDigest) {
+      if (cursor(entry.cursor).sequence === highest.sequence && entry.revocation_digest !== options.highestDigest) {
         throw fail("integrity_error", "replayed revocation carries a different digest");
       }
     }
+  }
+  if (nextSequence <= highest.sequence) {
     return { canonical: null, digest: null, verifiedKid: null, nextCursor: String(options.highestCursor) };
   }
   if (fromSequence > highest.sequence + 1n) throw fail("revocation_gap", "revocation page skips sequences after the local cursor");
@@ -674,7 +687,14 @@ export function registrationCoverageDigest(value: unknown): SnapshotMaterial {
 function entryDigestMatches(entry: RecordValue): boolean {
   const descriptor = entry.descriptor;
   if (!isRecord(descriptor)) return false;
-  if (entry.subject_type === "MANIFEST") return descriptor.manifest_digest === entry.subject_digest;
+  if (entry.subject_type === "MANIFEST") {
+    if (descriptor.manifest_digest !== entry.subject_digest) return false;
+    try {
+      return manifestDigest(descriptor) === entry.subject_digest;
+    } catch {
+      return false;
+    }
+  }
   if (entry.subject_type === "MICROFRONTEND") return descriptor.artifact_digest === entry.subject_digest;
   const preimage = Object.fromEntries(DESCRIPTOR_PREIMAGE_FIELDS.map((field) => [field, descriptor[field]]));
   try {
@@ -847,7 +867,7 @@ export function validatePolicyAttestation(value: unknown, options: {
     payload, domain: POLICY_ATTESTATION_DOMAIN, typ: POLICY_ATTESTATION_TYP, usage: "ATTESTATION", keys: bundle.keys as RecordValue[], roots, now: options.effectiveNow,
     extra: { attestation_id: attestation.attestation_id },
   });
-  for (const field of ["request_id", "workload_id", "nonce"] as const) {
+  for (const field of ["request_id", "workload_id", "nonce", "snapshot_id"] as const) {
     if (!same(attestation[field], request[field])) throw fail("context_mismatch", `attestation ${field} does not bind the AttestationRequest`);
   }
   if (attestation.request_digest !== domainDigest(ATTESTATION_REQUEST_DOMAIN, request)) {
@@ -881,6 +901,14 @@ export function validatePolicyAttestation(value: unknown, options: {
   return { canonical: payload, digest: String(attestation.attestation_digest), verifiedKid, nextCursor: null };
 }
 
+function validatePolicyBundle(bundle: unknown): void {
+  const result = executePolicyOperation(canonicalize({ operation: "policy_bundle_self_validate", value: bundle }));
+  if (!result.accepted) {
+    const code = result.error_code === "invalid_request" || result.error_code === "integrity_error" ? result.error_code : "integrity_error";
+    throw fail(code, "PolicyBundle failed S05 self-validation");
+  }
+}
+
 export function loadSnapshot(options: {
   snapshotHead: unknown; snapshotContent: unknown; policyAttestation: unknown; attestationRequest: unknown; persistedState: unknown;
   trustBundle: unknown; effectiveNow: Date; process: unknown;
@@ -896,11 +924,21 @@ export function loadSnapshot(options: {
   }
   const request = validate(options.attestationRequest, "AttestationRequest");
   const content = options.snapshotContent as RecordValue;
+  snapshotContentDigest(content);
+  // The externally supplied TrustBundle is validated first and must be the very same trust
+  // material as the snapshot's own bundle before it is used to verify anything.
+  validateTrustBundle(options.trustBundle, { effectiveNow: options.effectiveNow });
+  if (!same(options.trustBundle, content.trust_bundle)) {
+    throw fail("integrity_error", "external TrustBundle differs from SnapshotContent.trust_bundle");
+  }
   // A restarted process becomes ready only through the fresh attestation validated at effectiveNow.
   validatePolicyAttestation(options.policyAttestation, { attestationRequest: request, snapshotContent: content, trustBundle: options.trustBundle, effectiveNow: options.effectiveNow });
   const headMaterial = validateSnapshotHead(options.snapshotHead, { snapshotContent: content, trustBundle: options.trustBundle, effectiveNow: options.effectiveNow });
+  if (!same((options.policyAttestation as RecordValue).head, options.snapshotHead)) {
+    throw fail("integrity_error", "PolicyAttestation head differs from the supplied SnapshotHead");
+  }
   const head = options.snapshotHead as RecordValue;
-  validateTrustBundle(content.trust_bundle, { effectiveNow: options.effectiveNow });
+  validatePolicyBundle(content.policy_bundle);
   validateIdentitySnapshot(content.identity_snapshot, { trustBundle: options.trustBundle, effectiveNow: options.effectiveNow });
   const page = validate(content.revocation_page, "RevocationPage");
   validatePage(page, content.trust_bundle as RecordValue, options.effectiveNow);
@@ -960,7 +998,7 @@ export function executeSnapshotOperation(operation: string, input: unknown): Sna
     case "identity_snapshot_validate":
       return validateIdentitySnapshot(value, bundle());
     case "revocation_validate":
-      return validateRevocation(value, { expectedScope: input.expected_scope });
+      return validateRevocation(value, { expectedScope: input.expected_scope, trustBundle: input.trust_bundle, effectiveNow: now! });
     case "revocation_page_apply":
       return applyRevocationPage(value, { highestCursor: input.highest_cursor ?? null, highestDigest: input.highest_digest ?? null, trustBundle: input.trust_bundle, effectiveNow: now! });
     case "registration_coverage_digest":

@@ -121,24 +121,36 @@ const registration = signed({
   },
   entries: [{ ...workloadSubject, state: "ACTIVE", revision: "4", not_before: ISSUED, valid_until: VALID_UNTIL, descriptor }],
 }, "omni.foundation.registration-snapshot.v1", "snapshot_digest", "signatures", "omni-registration-snapshot+jws", attestKey, "attest-key");
-const dependency = {
-  scope: { scope_type: "GLOBAL", tenant_id: null, caller_id: null, scope_key: "global" }, revision: "1",
-  digest: digest("omni.foundation.policy-fragment.v1", { scope: "global" }),
-  rbac_input_digest: digest("omni.foundation.rbac-input.v1", { role_definitions: [], role_bindings: [] }),
-};
-const policyBundle = {
-  policy_revision: "1", policy_dependencies: [dependency],
-  composition_digest: digest("omni.foundation.policy-composition.v1", { scope: SCOPE, policy_dependencies: [dependency] }),
-  manifest_set_digest: manifestDigest, content_digest: digest("omni.foundation.policy-bundle.v1", { scope: SCOPE }), effective_actions: [],
-};
+const rbacInputDigest = digest("omni.foundation.rbac-input.v1", { role_definitions: [], role_bindings: [] });
+const dependencies = [
+  { scope_type: "GLOBAL", tenant_id: null, caller_id: null, scope_key: "global" },
+  { scope_type: "TENANT", tenant_id: "acme", caller_id: null, scope_key: "tenant:acme" },
+  SCOPE,
+].map((scope) => ({
+  scope, revision: "1",
+  digest: digest("omni.foundation.policy-fragment.v1", { scope: scope.scope_key }),
+  rbac_input_digest: rbacInputDigest,
+}));
+const policyBundle = signed({
+  schema: "omni.foundation.policy-bundle.v1", contract_version: "1.0", bundle_id: "bundle-example", scope: SCOPE,
+  policy_revision: "1", created_at: ISSUED, not_before: ISSUED, valid_until: VALID_UNTIL, max_stale_ms: 300000,
+  default_effect: "DENY", rbac_compiler_owner: "foundation", rbac_compiler_version: "rbac-to-policy.v1",
+  rbac_compiler_revision: "1", rbac_input_digest: rbacInputDigest, policy_dependencies: dependencies,
+  composition_digest: digest("omni.foundation.policy-composition.v1", {
+    scope: SCOPE, rbac_compiler_owner: "foundation", rbac_compiler_revision: "1",
+    rbac_compiler_version: "rbac-to-policy.v1", policy_dependencies: dependencies,
+  }),
+  rules: [], effective_actions: [], required_features: [],
+  manifest_set_digest: digest("omni.foundation.manifest-set.v1", []),
+}, "omni.foundation.policy-bundle.v1", "content_digest", "content_signatures", "omni-policy-bundle+jws", contentKey, "content-key");
 const content = { policy_bundle: policyBundle, trust_bundle: trustBundle, identity_snapshot: identity, registration_snapshot: registration, revocation_page: page };
 const snapshotDigest = snapshotContentDigest(content).digest;
 const head = signed({
   schema: "omni.foundation.snapshot-head.v1", contract_version: "1.0", scope: SCOPE, snapshot_id: "snap-example",
-  identity_revision: "1", identity_epoch: "1", policy_revision: "1", policy_head_revision: "1", policy_dependencies: [dependency],
+  identity_revision: "1", identity_epoch: "1", policy_revision: "1", policy_head_revision: "1", policy_dependencies: dependencies,
   policy_composition_digest: policyBundle.composition_digest, trust_revision: "1", registration_revision: "1",
   registration_snapshot_digest: registration.snapshot_digest, revocation_cursor: page.next_cursor,
-  manifest_set_digest: manifestDigest, snapshot_digest: snapshotDigest,
+  manifest_set_digest: policyBundle.manifest_set_digest, snapshot_digest: snapshotDigest,
 }, "omni.foundation.snapshot-head.v1", "head_digest", "head_signatures", "omni-snapshot-head+jws", attestKey, "attest-key");
 const request = {
   schema: "omni.foundation.attestation-request.v1", contract_version: "1.0", snapshot_id: "snap-example", workload_id: "wl-api",

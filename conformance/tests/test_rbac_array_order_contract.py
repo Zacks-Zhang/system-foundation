@@ -24,10 +24,10 @@ WIRE_PATH = REPOSITORY / "docs/design/foundation/wire-contract.md"
 WIRE_LINES = tuple(WIRE_PATH.read_text(encoding="utf-8").splitlines())
 
 BASELINE_COMMIT = "8d0f18d3bda8a4a4563f1a000e2ff3bd36cbe549"
-WIRE_SHA256 = "06210416acec0aa8e0c258173e63530afdbf91ab52ca0f2294040345343682d9"
-MANIFEST_SHA256 = "5a1b2b0113ed53a26320dd532bbc37c9f573d9aeb091fcba6dc5e1ccd94037d0"
+WIRE_SHA256 = "cdd4943b217a3625e3a50993d1c15e60bafb2f936ebce2b56054d7ff113184b7"
+MANIFEST_SHA256 = "685c0a52ded0da04704e4d4f6790fb4c77f0cbfff66574418a9ac2cf135896b2"
 SCHEMA_SHA256 = "9afec8f6980230366ea08e6e750bf13341901ba9549a978749a439f9d08a64fa"
-INVENTORY_SHA256 = "fc4ae3e48c0aa3be68cd41a4b1500ab8dc159a3348b1dba8d0548323a9561c75"
+INVENTORY_SHA256 = "68ce1f76093a23718e35392ae3c8a431118d9af617a079e6c72d0c2dd8175210"
 
 ORDERED = "ORDERED_PRESERVE"
 UNORDERED = "UNORDERED_SORT"
@@ -292,7 +292,7 @@ REVIEWED_CONTRACT_JSON = """{
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
-          "lines": "3384",
+          "lines": "3404",
           "quote": "canonical JCS 字节排序并去重",
           "quote_sha256": "1a7b2e068878bd520e720f01aefff0ca345f0234b30177e04218106419eb5fc1"
         }
@@ -334,13 +334,13 @@ REVIEWED_CONTRACT_JSON = """{
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
-          "lines": "3368",
+          "lines": "3388",
           "quote": "数量由 `op` 固定",
           "quote_sha256": "893797975d570a7d24ae794f10cb6282aaa8e5f6abeb207e483955ffb4f0102f"
         },
         {
           "file": "docs/design/foundation/wire-contract.md",
-          "lines": "3393",
+          "lines": "3413",
           "quote": "EQ",
           "quote_sha256": "18558cfbecef7f60340e1cc4976baa3ab6722350137755039d3fe4ea9b435bee"
         }
@@ -395,7 +395,7 @@ REVIEWED_CONTRACT_JSON = """{
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
-          "lines": "3378",
+          "lines": "3398",
           "quote": "非空、无序去重的 string[]",
           "quote_sha256": "d673c647b4303ec790cad82916859a917ccb5a35f59ecc14207b8082dc4c3671"
         }
@@ -436,7 +436,7 @@ REVIEWED_CONTRACT_JSON = """{
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
-          "lines": "3450",
+          "lines": "3470",
           "quote": "无序唯一",
           "quote_sha256": "f0c95a664a3d60b28b51443ee197693a946c4b8b1222b111813f67532fa4a0d5"
         }
@@ -1248,7 +1248,7 @@ REVIEWED_CONTRACT_JSON = """{
 }"""
 REVIEWED_CONTRACT = json.loads(REVIEWED_CONTRACT_JSON)
 REVIEWED_CONTRACT_SHA256 = (
-    "8b85cca5dcde5f0cb6189c13f164338f2993cd37fd607a0f81987b8a761ebf63"
+    "058d1571466635c136c9b6cc6b743e8d0fb35341627652b6ae2f362f59c4023f"
 )
 EXPECTED_CLASSIFICATIONS = {
     rule["path_id"]: rule["classification"] for rule in REVIEWED_CONTRACT["arrays"]

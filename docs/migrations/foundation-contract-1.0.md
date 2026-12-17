@@ -181,16 +181,18 @@ ContextEnvelope/AsyncContextRecord 已完成本地真实 JWS 验签，但生产 
 
 ## S06 Trust / Identity / Registration / Snapshot 初始全集补齐
 
-S06 继续在未冻结的 Contract 1.0 初始全集中补齐，不迁移已发布数据，也不建立兼容读取层、默认值或下线别名。新增 17 个闭合对象：`TrustBundle`、`TrustRoot`、`RootRotationProof`、`SigningKey`、`IssuerTrust`、`BootstrapTrustPin`、`BootstrapRequest`、`BootstrapResponse`、`IdentitySnapshot`（含七类身份记录的 `$defs`）、`Revocation`、`RevocationPage`、`RegistrationSnapshot`、`RegistrationStateRecord`、`SnapshotHead`、`SnapshotContent`、`AttestationRequest`、`PolicyAttestation`；新增语言中立向量文件 `vectors/snapshot.json`（83 条：19 accepted / 64 rejected，`test_only: true`、`production_trust_bundle: UNCOVERED`）。
+S06 继续在未冻结的 Contract 1.0 初始全集中补齐，不迁移已发布数据，也不建立兼容读取层、默认值或下线别名。新增 17 个闭合对象：`TrustBundle`、`TrustRoot`、`RootRotationProof`、`SigningKey`、`IssuerTrust`、`BootstrapTrustPin`、`BootstrapRequest`、`BootstrapResponse`、`IdentitySnapshot`（含七类身份记录的 `$defs`）、`Revocation`、`RevocationPage`、`RegistrationSnapshot`、`RegistrationStateRecord`、`SnapshotHead`、`SnapshotContent`、`AttestationRequest`、`PolicyAttestation`；新增语言中立向量文件 `vectors/snapshot.json`（90 条：19 accepted / 71 rejected，`test_only: true`、`production_trust_bundle: UNCOVERED`）。
 
-版本与兼容：`contract_version` 保持 `1.0`，`min_reader_minor`/`reader_minor` 保持 `0`，feature 集不变；`catalog_version`/`schema_version`/`vector_version` 本片保持 `0.8.0`（catalog 块位于 S06 写集之外，是否推进版本由规范 owner/T05 统一决定），catalog identity 与目录文件摘要因新增 18 个制品而更新为 `sha256:4bd04588108c340e0aff7fcb8410556f51ef15a73cbc87a15cf010de70c3f0ca` / `883faf41e98acf631e5fffd8a1b154e08be050e417ac80757e329c53f91cd4ef`，并合法传递到既有 schema/向量制品的 `x-catalog-digest` 与 `catalog_digest` 字段（语义字节不变）。新增对象的 digest domain 全部沿用 Wire 1.3 已分配表；`OrgUnitRecord` 选择器投影使用独立域 `omni.foundation.org-unit-record.v1`，只用于 SDK 投影应答，不改变任何线对象 digest，已登记待规范 owner 在 1.3 表补记。
+版本与兼容：`contract_version` 保持 `1.0`，`min_reader_minor`/`reader_minor` 保持 `0`，feature 集不变；`catalog_version`/`schema_version`/`vector_version` 本片保持 `0.8.0`（catalog 块位于 S06 写集之外，是否推进版本由规范 owner/T05 统一决定），catalog identity 与目录文件摘要因新增 18 个制品而更新为 `sha256:81c3454a0bb2f1a5c229adac5509f4f00ce27187977b3ef5ce0affe47fcc1bfd` / `89ba9c1ae73125ab4b5fd23ce0b1c04bed4531db36f283e23981a9ccee3227a5`，并合法传递到既有 schema/向量制品的 `x-catalog-digest` 与 `catalog_digest` 字段（语义字节不变）。新增对象的 digest domain 全部沿用 Wire 1.3 已分配表；`OrgUnitRecord` 选择器投影使用独立域 `omni.foundation.org-unit-record.v1`，只用于 SDK 投影应答，不改变任何线对象 digest，已登记待规范 owner 在 1.3 表补记。
 
 对消费者的影响：
 
 - 新增 16 个 snapshot operation 的公共 API 与 L0 探针（`execute_snapshot_operation`、`validate_trust_bundle`/`validateTrustBundle` 等，Python 与 TypeScript 同名对齐）；既有 Policy、Manifest、身份与 Context 公共入口不变。
-- 既有 70 条历史字节级向量与 T01 的 170 条历史集合保持不变；S06 向量以独立 source `vectors.snapshot.v1` 执行，总运行向量 395 → 478（117 accepted / 361 rejected）。
-- Wire 追加 6.2–6.6 机器块使 Wire source SHA-256 变为 `06210416acec0aa8e0c258173e63530afdbf91ab52ca0f2294040345343682d9`，S05 数组顺序复核锚点（`array-order.json` 的 source sha/baseline commit/5 条行号/库存摘要、复核快照行号、设计矩阵 `source_lines` 与相关测试常量）随之同源重锚；S05-06 policy oracle 314 条 stage-owned case 语义与预期不变。
+- 既有 70 条历史字节级向量与 T01 的 170 条历史集合保持不变；S06 向量以独立 source `vectors.snapshot.v1` 执行，总运行向量 395 → 485（117 accepted / 368 rejected）。
+- Wire 追加 6.2–6.6 机器块使 Wire source SHA-256 变为 `cdd4943b217a3625e3a50993d1c15e60bafb2f936ebce2b56054d7ff113184b7`，S05 数组顺序复核锚点（`array-order.json` 的 source sha/baseline commit/5 条行号/库存摘要、复核快照行号、设计矩阵 `source_lines` 与相关测试常量）随之同源重锚；S05-06 policy oracle 314 条 stage-owned case 语义与预期不变。
 - `conformance/README.md`、Contract/Python/TypeScript README、根 README、CHANGELOG 与本文在同一 PR 内同步；`sdks/python/pyproject.toml` 的 sdist include 清单补入 `snapshot.py`，npm tarball 清单补入 `dist/snapshot.js` 与 `dist/snapshot.d.ts`。
+
+复核返修（B-01/B-03/I-01）：三端补齐 snapshot_load 的外部 TrustBundle 同源校验、attestation head/PolicyBundle/Manifest descriptor 校验、revocation_validate 的 CONTENT JWS 验签，以及 apply_revocation_page 跨最高位置的 digest 冲突检查；S06 向量由 83 条增至 90 条（19 accepted / 71 rejected），总运行向量由 478 条增至 485 条（117 accepted / 368 rejected）。契约 schema、Wire 散文语义、版本与兼容策略不变；B-02 与 I-02 仍未修改。
 
 回滚方式：整体 revert 本 PR，并从同一 Wire 源重新生成全部产物（`foundation-contract generate`、`foundation-sdk-generate --catalog …`、`npm run generate --prefix sdks/typescript`）；不得只还旧 catalog digest、部分 schema 或单一语言实现，也不得删除既有断言或向量。
 

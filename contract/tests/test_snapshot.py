@@ -80,7 +80,7 @@ def test_snapshot_vector_inventory_is_closed_and_test_only() -> None:
     assert DOCUMENT["source_id"] == "vectors.snapshot.v1"
     assert DOCUMENT["test_only"] is True
     assert DOCUMENT["production_trust_bundle"] == "UNCOVERED"
-    assert len(DOCUMENT["vectors"]) == 83
+    assert len(DOCUMENT["vectors"]) == 90
     assert {vector["operation"] for vector in DOCUMENT["vectors"]} == SNAPSHOT_OPERATIONS
     assert len(SNAPSHOT_OPERATIONS) == 16
 
@@ -265,7 +265,10 @@ def test_revocation_subject_rules_and_cursor_scope() -> None:
     _rejects("snapshot.revocation.reject.digest-tampered", "integrity_error")
     _accepts("snapshot.revocation.accept.manifest")
     with pytest.raises(ContractError) as kind:
-        validate_revocation(VALUES["revocation_manifest"], expected_scope=VALUES["scope_tenant"], catalog_path=CATALOG)
+        validate_revocation(
+            VALUES["revocation_manifest"], expected_scope=VALUES["scope_tenant"],
+            trust_bundle=VALUES["trust_bundle"], effective_now=NOW, catalog_path=CATALOG,
+        )
     assert kind.value.error_code == "invalid_request"
 
 
@@ -331,4 +334,49 @@ def test_registration_snapshot_requires_an_attestation_purpose_signature() -> No
             trust_bundle=VALUES["trust_bundle"], effective_now=NOW, catalog_path=CATALOG,
         )
     assert kind.value.error_code == "unauthenticated"
+
+
+
+def test_s06_review_regressions_b01_b03_i01() -> None:
+    # B-01: the load chain validates the external TrustBundle, requires it to be identical to
+    # SnapshotContent.trust_bundle, binds the attestation head to the supplied head, runs the
+    # S05 PolicyBundle self-validation and recomputes Manifest descriptor digests.
+    _rejects("snapshot.load.reject.external-trust-bundle-invalid", "integrity_error")
+    _rejects("snapshot.load.reject.external-trust-bundle-divergent", "integrity_error")
+    _rejects("snapshot.load.reject.snapshot-head-divergence", "integrity_error")
+    _rejects("snapshot.load.reject.policy-bundle-self-validation", "integrity_error")
+    _rejects("snapshot.load.reject.manifest-descriptor-digest-mismatch", "integrity_error")
+    _accepts("snapshot.load.accept.first-start-ready")
+    inputs = copy.deepcopy(VECTORS["snapshot.load.accept.first-start-ready"]["input"])
+    inputs["trust_bundle"] = {
+        **inputs["trust_bundle"], "trust_domain": "evil-domain",
+        "content_digest": "sha256:" + "0" * 64, "trust_revision": "999",
+    }
+    with pytest.raises(ContractError) as kind:
+        execute_snapshot_operation("snapshot_load", inputs, catalog_path=CATALOG)
+    assert kind.value.error_code == "integrity_error"
+    # B-03: the public revocation validator verifies the CONTENT signature with the bundle key.
+    _rejects("snapshot.revocation.reject.tampered-signature", "unauthenticated")
+    _accepts("snapshot.revocation.accept.manifest")
+    tampered = copy.deepcopy(VALUES["revocation_manifest"])
+    header, payload, signature = tampered["signatures"][0].split(".")
+    replacement = "B" if signature[0] != "B" else "C"
+    tampered["signatures"] = [header + "." + payload + "." + replacement + signature[1:]]
+    with pytest.raises(ContractError) as kind:
+        validate_revocation(
+            tampered, expected_scope=VALUES["scope_caller"], trust_bundle=VALUES["trust_bundle"],
+            effective_now=NOW, catalog_path=CATALOG,
+        )
+    assert kind.value.error_code == "unauthenticated"
+    # I-01: a page that overlaps the local highest position and advances past it still compares
+    # the digest recorded at that sequence.
+    _rejects("snapshot.revocation-page.reject.overlap-highest-digest-mismatch", "integrity_error")
+    _accepts("snapshot.revocation-page.accept.continuous-from-genesis")
+    with pytest.raises(ContractError) as kind:
+        apply_revocation_page(
+            VALUES["revocation_page"], highest_cursor="rev:caller:acme:portal:1",
+            highest_digest="sha256:" + "9" * 64, trust_bundle=VALUES["trust_bundle"], effective_now=NOW,
+            catalog_path=CATALOG,
+        )
+    assert kind.value.error_code == "integrity_error"
 
