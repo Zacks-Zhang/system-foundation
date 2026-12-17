@@ -1,6 +1,6 @@
 # Foundation Contract
 
-本包从 `docs/design/foundation/wire-contract.md` 的 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量。当前交付是 S05-06 累计十八项 public operation（S05-02 六项有界 AST/DataScope、S05-03 四项 RBAC source/provenance 摘要、S05-04 四项 fragment/bundle/typed validation proof 与 S05-05 四项 authorization/delegation/decision/head），并保留 T01/S02–S04 全部行为；它不是完整 Policy 实现、真实 Foundation Core、生产许可或 SDK GA。
+本包从 `docs/design/foundation/wire-contract.md` 的 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量。当前交付还包含 S06 Trust/Identity/Registration/Snapshot 领域（17 个新对象、83 条新向量与 `foundation_contract.snapshot` 语义）。S05-06 累计十八项 public operation（S05-02 六项有界 AST/DataScope、S05-03 四项 RBAC source/provenance 摘要、S05-04 四项 fragment/bundle/typed validation proof 与 S05-05 四项 authorization/delegation/decision/head），并保留 T01/S02–S04 全部行为；它不是完整 Policy 实现、真实 Foundation Core、生产许可或 SDK GA。
 
 ## 安装与生成
 
@@ -65,7 +65,7 @@ S05-06 不新增 operation、不改 Wire、不改任何生成物：它把三端 
 
 ## S04 对象与 schema
 
-生成 catalog 当前包含 67 个 schema、10 个向量文件和 78 个 artifacts（连同 catalog 共 79 个生成文件）。S04 在 T01/S02/S03 基线上新增：
+生成 catalog 当前包含 84 个 schema、11 个向量文件和 96 个 artifacts（连同 catalog 共 97 个生成文件）。S04 在 T01/S02/S03 基线上新增：
 
 - ContextEnvelope、AuthorizationScope、ResourceFacts、ActionInvocation；
 - RequestBinding、SemanticHeaders、HTTPBody；
@@ -140,7 +140,7 @@ Policy 唯一公共入口为 `foundation_contract.execute_policy_operation(raw_b
 
 ## 向量与回归
 
-`contract/generated/vectors/` 当前执行九份共 395 条运行向量（98 accepted / 297 rejected），并冻结第十份 92 条 inventory-only Policy vectors（32/60）。T01、RegistrationFacts、S02、S03 与 S04 的既有操作名和期望保持；Policy inventory 只用于追踪，不进入运行器。
+`contract/generated/vectors/` 当前执行十份共 478 条运行向量（117 accepted / 361 rejected；含 S06 的 83 条 19/64），并冻结另一份 92 条 inventory-only Policy vectors（32/60）。T01、RegistrationFacts、S02、S03 与 S04 的既有操作名和期望保持；Policy inventory 只用于追踪，不进入运行器。
 
 下游 runner 的输入和输出形状固定如下；`value_ref` 已由生成器展开为 `value`，跨语言实现不需要读取 Wire 的引用语法：
 
@@ -178,6 +178,15 @@ Policy 唯一公共入口为 `foundation_contract.execute_policy_operation(raw_b
 `approval_request_derive` 的 `canonical_hex` 是固定三字段 `ApprovalRequestOperation` 的 JCS 字节；payload canonical bytes 由完整 ApprovalOperation 重算，向量用 `payload_digest` 给出答案。拒绝向量不得返回任何 canonical/digest/status 字段。`manifest.reject.event-schema-empty-node` 明确覆盖空 JSON Schema 节点 `{}`，Contract 要求每个事件 schema 节点声明 `type`。`HookDescriptor.expression` 在 S02 只接受 `{operator:"TRUE"}`，不是完整 PolicyExpr；完整表达式归 S05。
 
 每个 Machine vector 都带相同的 `forbidden_side_effects` 列表。Contract 测试直接调用上述实现并独立重算 accepted canonical bytes/digests；拒绝向量不得携带伪造派生输出。identity-context 向量制品显式标注 `test_only`，其 key/trust fixture 不构成生产 TrustBundle。S04 Envelope 与 Async record 向量使用真实 Ed25519 test-only key/trust fixture，执行签名 payload、protected header、原始 JWS bytes 与 record body 的验签；fixture 标记 `test_only:true`，生产 trust 明确为 `UNVERIFIED/UNCOVERED`，workload/key 当前状态与持久恢复仍不在本 Contract 片验证。Python/TypeScript/conformance 必须执行同一 catalog 操作后，S04 才可声明跨语言绿色。
+
+
+## S06 Trust / Identity / Registration / Snapshot
+
+S06 在 Wire 第 6.2–6.6 章追加 17 个闭合 `json-schema` 机器块与 `vectors.snapshot.v1` 向量块，由生成器产出 `contract/generated/json-schema/` 下 17 个新对象与 `vectors/snapshot.json`（83 条，19 accepted / 64 rejected，`test_only: true`、`production_trust_bundle: UNCOVERED`）。catalog 因此从 67 个 schema、10 个向量文件、78 个制品扩为 **84 个 schema、11 个向量文件、96 个制品**；`contract_version` 仍为 `1.0`，`catalog_version`/`schema_version`/`vector_version` 仍为 `0.8.0`，`min_reader_minor` 仍为 `0`。
+
+新增对象：`TrustBundle`、`TrustRoot`、`RootRotationProof`、`SigningKey`、`IssuerTrust`、`BootstrapTrustPin`、`BootstrapRequest`、`BootstrapResponse`、`IdentitySnapshot`（七类身份记录位于 `$defs`）、`Revocation`、`RevocationPage`、`RegistrationSnapshot`、`RegistrationStateRecord`、`SnapshotHead`、`SnapshotContent`、`AttestationRequest`、`PolicyAttestation`。digest 域沿用 Wire 1.3 表；`OrgUnitRecord` 选择器投影使用独立域 `omni.foundation.org-unit-record.v1`（仅用于 SDK 投影应答，不改变线对象 digest）。
+
+`contract/src/foundation_contract/snapshot.py` 提供 16 个 operation 的语义实现与统一派发 `execute_snapshot_operation`：闭合结构校验、domain-separated digest、Ed25519 Compact JWS 验签（content/ATTESTATION 用途、attestation `attestation_id` 与 rotation proof `rotation_digest` header 绑定）、自包含 bootstrap pin 校验与 pin→rotation→当前根授权链、OrgUnit 选择器（ACTIVE + 同 tenant + 窗口内）、撤销 tombstone/游标连续/gap/幂等重放、RegistrationSnapshot 主体集合与覆盖重算、SnapshotHead↔SnapshotContent 绑定、PolicyAttestation 请求绑定与新鲜度（`max_stale_ms`/`valid_until`/未来 `issued_at`/同 revision 刷新必须产生新 `attestation_id` 且 `issued_at` 前进）、以及 `snapshot_load` 冷启动（完整 RegistrationSnapshot 下允许 `gap: true` 尾页）与暖启动（`gap: true` 或游标不连续 → `revocation_gap`）语义。真实 bootstrap、fresh 在线 attestation、生产 KMS 与 root 保护仍为 UNCOVERED。
 
 ## 未覆盖边界
 
