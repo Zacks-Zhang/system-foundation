@@ -189,7 +189,7 @@ S06 继续在未冻结的 Contract 1.0 初始全集中补齐，不迁移已发�
 
 - 新增 16 个 snapshot operation 的公共 API 与 L0 探针（`execute_snapshot_operation`、`validate_trust_bundle`/`validateTrustBundle` 等，Python 与 TypeScript 同名对齐）；既有 Policy、Manifest、身份与 Context 公共入口不变。
 - 既有 70 条历史字节级向量与 T01 的 170 条历史集合保持不变；S06 向量以独立 source `vectors.snapshot.v1` 执行，总运行向量 395 → 489（119 accepted / 370 rejected）。
-- Wire 追加 6.2–6.6 机器块使 Wire source SHA-256 变为 `07495ae3acca5258f38ff1075e3a708f38092ff0177d84a8778b61c07590e948`，S05 数组顺序复核锚点（`array-order.json` 的 source sha/baseline commit/5 条行号/库存摘要、复核快照行号、设计矩阵 `source_lines` 与相关测试常量）随之同源重锚；S05-06 policy oracle 314 条 stage-owned case 语义与预期不变。
+- Wire 追加 6.2–6.6 机器块使 Wire source SHA-256 变为 `07495ae3acca5258f38ff1075e3a708f38092ff0177d84a8778b61c07590e948`，S05 数组顺序复核锚点（`array-order.json` 的 source sha/baseline commit/受影响 source_refs 行号/库存摘要、复核快照行号、设计矩阵 `source_lines` 与相关测试常量）随之同源重锚；S05-06 policy oracle 314 条 stage-owned case 语义与预期不变。
 - `conformance/README.md`、Contract/Python/TypeScript README、根 README、CHANGELOG 与本文在同一 PR 内同步；`sdks/python/pyproject.toml` 的 sdist include 清单补入 `snapshot.py`，npm tarball 清单补入 `dist/snapshot.js` 与 `dist/snapshot.d.ts`。
 
 复核返修（B-01/B-03/I-01）：三端补齐 snapshot_load 的外部 TrustBundle 同源校验、attestation head/PolicyBundle/Manifest descriptor 校验、revocation_validate 的 CONTENT JWS 验签，以及 apply_revocation_page 跨最高位置的 digest 冲突检查；S06 向量由 83 条增至 90 条（19 accepted / 71 rejected），总运行向量由 478 条增至 485 条（117 accepted / 368 rejected）。该轮未修改当时待裁决的 B-02 与 I-02；二者随后已按用户决定 A/A 完成返修。
