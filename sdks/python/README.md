@@ -4,10 +4,10 @@
 
 当前 catalog 包含 84 份 JSON Schema、96 个 artifacts、493 条运行向量（122 accepted / 371 rejected），并另有 92 条 inventory-only Policy vectors（32 accepted / 60 rejected）。
 
-- Catalog digest：`sha256:fd4bfc4080865aec3483ac8144b461e3aff821047f72755b43e1234ee3010bb9`
-- Catalog file SHA-256：`6ca7ab1f2f425b14e9b9ea74a29347acebf08d7e77b2f209a64adb74fdac559f`
-- Identity vector file SHA-256（`contract/generated/vectors/identity-context.json`）：`2dde39b7b57b6a3b923731826c340066d7baffa5054c71fa16ba5cf01c756b67`
-- Context vector file SHA-256（`contract/generated/vectors/context-envelope.json`）：`27dcab2b3205d4423c4a1d07aa9e9e72a3752eede464c455cfa4ca6f96c6d8a3`
+- Catalog digest：`sha256:347219a1bebe35aeef629869a6951c059d012d730a24772b9f69d7764591bc60`
+- Catalog file SHA-256：`fd3daffe3a860f2296bebd053bcd930e63652874bd025f992d31a4fbbb26c6f5`
+- Identity vector file SHA-256（`contract/generated/vectors/identity-context.json`）：`5728a8ef9cce2f4cc677bf6e6085a807b5721e978e4b77f80926778bfc5afc0e`
+- Context vector file SHA-256（`contract/generated/vectors/context-envelope.json`）：`c9581184e68872cd3e688e99fb1062893214f84a2094b67e4be898b3a47589cd`
 
 ## 安装与生成
 
