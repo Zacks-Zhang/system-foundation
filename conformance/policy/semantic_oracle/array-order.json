@@ -5,8 +5,8 @@
   "authoritative_rule": "An array is unordered only when the Wire Contract explicitly says so; every other array preserves declaration order.",
   "source": {
     "document": "docs/design/foundation/wire-contract.md",
-    "sha256": "07495ae3acca5258f38ff1075e3a708f38092ff0177d84a8778b61c07590e948",
-    "baseline_commit": "8ed00a55790a97b0db51506912499f7b280dae9a",
+    "sha256": "4efe33396aad8e464d717f9cce457af12a474773e5e27e83650bf44bf781c03a",
+    "baseline_commit": "bedacbc54008fc9cce7978de0f95857da8d61e73",
     "coverage_boundary": [
       "RbacCompileInput",
       "PolicyRbacInput",
@@ -27,7 +27,7 @@
     "total": 26,
     "ordered": 4,
     "unordered": 22,
-    "inventory_sha256": "077f61441274d81a878e7e41c57547ae169e7b82136c978d2a1234f9d533ed8c",
+    "inventory_sha256": "c23624d0ae956901843dce9765364ccda521c3f55fe9e609344dd70cebc2610a",
     "digest_projections": 9
   },
   "arrays": [
@@ -289,7 +289,7 @@
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
-          "lines": "3417",
+          "lines": "3427",
           "quote": "canonical JCS 字节排序并去重",
           "quote_sha256": "1a7b2e068878bd520e720f01aefff0ca345f0234b30177e04218106419eb5fc1"
         }
@@ -331,13 +331,13 @@
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
-          "lines": "3401",
+          "lines": "3411",
           "quote": "数量由 `op` 固定",
           "quote_sha256": "893797975d570a7d24ae794f10cb6282aaa8e5f6abeb207e483955ffb4f0102f"
         },
         {
           "file": "docs/design/foundation/wire-contract.md",
-          "lines": "3426",
+          "lines": "3436",
           "quote": "EQ",
           "quote_sha256": "18558cfbecef7f60340e1cc4976baa3ab6722350137755039d3fe4ea9b435bee"
         }
@@ -392,7 +392,7 @@
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
-          "lines": "3411",
+          "lines": "3421",
           "quote": "非空、无序去重的 string[]",
           "quote_sha256": "d673c647b4303ec790cad82916859a917ccb5a35f59ecc14207b8082dc4c3671"
         }
@@ -433,7 +433,7 @@
       "source_refs": [
         {
           "file": "docs/design/foundation/wire-contract.md",
-          "lines": "3483",
+          "lines": "3493",
           "quote": "无序唯一",
           "quote_sha256": "f0c95a664a3d60b28b51443ee197693a946c4b8b1222b111813f67532fa4a0d5"
         }
