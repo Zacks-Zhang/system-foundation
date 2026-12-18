@@ -906,8 +906,15 @@ def _check_head_binding(head: dict[str, Any], content: dict[str, Any]) -> None:
     for field, expected in expectations.items():
         if not _same(head[field], expected):
             raise _invalid(f"SnapshotHead {field} differs from SnapshotContent", "integrity_error")
-    if not _same_scope(head["scope"], registration["scope"]) or not _same_scope(head["scope"], page["scope"]):
-        raise _invalid("SnapshotHead scope differs from the registration or revocation scope", "integrity_error")
+    if (
+        not _same_scope(head["scope"], policy["scope"])
+        or not _same_scope(head["scope"], registration["scope"])
+        or not _same_scope(head["scope"], page["scope"])
+    ):
+        raise _invalid(
+            "SnapshotHead scope differs from the PolicyBundle, registration, or revocation scope",
+            "integrity_error",
+        )
     if not _same(head["policy_dependencies"], policy["policy_dependencies"]):
         raise _invalid("SnapshotHead policy_dependencies differ from the PolicyBundle", "integrity_error")
 

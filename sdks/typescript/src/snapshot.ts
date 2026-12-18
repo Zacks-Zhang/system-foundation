@@ -826,8 +826,8 @@ function checkHeadBinding(head: RecordValue, content: RecordValue): void {
   for (const [field, expected] of Object.entries(expectations)) {
     if (!same(head[field], expected)) throw fail("integrity_error", `SnapshotHead ${field} differs from SnapshotContent`);
   }
-  if (!same(head.scope, registration.scope) || !same(head.scope, page.scope)) {
-    throw fail("integrity_error", "SnapshotHead scope differs from the registration or revocation scope");
+  if (!same(head.scope, policy.scope) || !same(head.scope, registration.scope) || !same(head.scope, page.scope)) {
+    throw fail("integrity_error", "SnapshotHead scope differs from the PolicyBundle, registration, or revocation scope");
   }
   if (!same(head.policy_dependencies, policy.policy_dependencies)) throw fail("integrity_error", "SnapshotHead policy_dependencies differ from the PolicyBundle");
 }

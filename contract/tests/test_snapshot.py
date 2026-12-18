@@ -561,6 +561,57 @@ def test_e47_i01_gap_page_checks_overlapping_digest_before_gap() -> None:
             trust_bundle=inputs["trust_bundle"], effective_now=NOW, catalog_path=CATALOG,
         )
     assert kind.value.error_code == "revocation_gap"
+
+
+def _e47_set_policy_scope(inputs: dict[str, Any], scope: dict[str, Any]) -> None:
+    policy = inputs["snapshot_content"]["policy_bundle"]
+    dependencies = copy.deepcopy(policy["policy_dependencies"])
+    policy["scope"] = copy.deepcopy(scope)
+    if scope["scope_type"] == "GLOBAL":
+        dependencies = dependencies[:1]
+    elif scope["scope_type"] == "TENANT":
+        dependencies = dependencies[:2]
+    else:
+        dependencies[2]["scope"] = copy.deepcopy(scope)
+    policy["policy_dependencies"] = dependencies
+    policy["rbac_input_digest"] = _e47_digest(
+        "omni.foundation.policy-rbac-inputs.v1",
+        [
+            {"scope": dependency["scope"], "role_definitions": [], "role_bindings": []}
+            for dependency in dependencies
+        ],
+    )
+    policy["composition_digest"] = _e47_digest(
+        "omni.foundation.policy-composition.v1",
+        {
+            "scope": policy["scope"],
+            "rbac_compiler_owner": policy["rbac_compiler_owner"],
+            "rbac_compiler_revision": policy["rbac_compiler_revision"],
+            "rbac_compiler_version": policy["rbac_compiler_version"],
+            "policy_dependencies": dependencies,
+        },
+    )
+    inputs["snapshot_head"]["policy_dependencies"] = copy.deepcopy(dependencies)
+    inputs["snapshot_head"]["policy_composition_digest"] = policy["composition_digest"]
+    _e47_resign_policy(inputs)
+
+
+@pytest.mark.parametrize(
+    ("scope", "suffix"),
+    [
+        ({"scope_type": "TENANT", "tenant_id": "acme", "caller_id": None, "scope_key": "tenant:acme"}, "tenant"),
+        ({"scope_type": "GLOBAL", "tenant_id": None, "caller_id": None, "scope_key": "global"}, "global"),
+        ({"scope_type": "CALLER", "tenant_id": "acme", "caller_id": "admin", "scope_key": "caller:acme:admin"}, "caller"),
+    ],
+)
+def test_e47_b01c_snapshot_load_rejects_cross_scope_policy_bundle(scope: dict[str, Any], suffix: str) -> None:
+    assert _e47_load_result(lambda inputs: _e47_set_policy_scope(inputs, scope), suffix) == {
+        "accepted": False, "error_code": "integrity_error",
+    }
+
+
+def test_e47_b01c_snapshot_load_keeps_matching_scope_accepted() -> None:
+    assert _e47_load_result(lambda _: None, "same-scope") == {"accepted": True, "error_code": None}
     # B-03: the public revocation validator verifies the CONTENT signature with the bundle key.
     _rejects("snapshot.revocation.reject.tampered-signature", "unauthenticated")
     _accepts("snapshot.revocation.accept.manifest")

@@ -458,3 +458,45 @@ test("e47 I-01 gap page checks an overlapping digest before returning revocation
   }), "revocation_gap");
 });
 
+function e47SetPolicyScope(inputs, scope) {
+  const policy = inputs.snapshot_content.policy_bundle;
+  const dependencies = structuredClone(policy.policy_dependencies);
+  policy.scope = structuredClone(scope);
+  if (scope.scope_type === "GLOBAL") dependencies.splice(1);
+  else if (scope.scope_type === "TENANT") dependencies.splice(2);
+  else dependencies[2].scope = structuredClone(scope);
+  policy.policy_dependencies = dependencies;
+  policy.rbac_input_digest = e47Digest(
+    "omni.foundation.policy-rbac-inputs.v1",
+    dependencies.map((dependency) => ({
+      scope: dependency.scope, role_definitions: [], role_bindings: [],
+    })),
+  );
+  policy.composition_digest = e47Digest("omni.foundation.policy-composition.v1", {
+    scope: policy.scope,
+    rbac_compiler_owner: policy.rbac_compiler_owner,
+    rbac_compiler_revision: policy.rbac_compiler_revision,
+    rbac_compiler_version: policy.rbac_compiler_version,
+    policy_dependencies: dependencies,
+  });
+  inputs.snapshot_head.policy_dependencies = structuredClone(dependencies);
+  inputs.snapshot_head.policy_composition_digest = policy.composition_digest;
+  e47ResignPolicy(inputs);
+}
+
+for (const [suffix, scope] of [
+  ["tenant", { scope_type: "TENANT", tenant_id: "acme", caller_id: null, scope_key: "tenant:acme" }],
+  ["global", { scope_type: "GLOBAL", tenant_id: null, caller_id: null, scope_key: "global" }],
+  ["caller", { scope_type: "CALLER", tenant_id: "acme", caller_id: "admin", scope_key: "caller:acme:admin" }],
+]) {
+  test(`e47 B-01C snapshot load rejects cross-scope PolicyBundle (${suffix})`, () => {
+    assert.deepEqual(e47LoadResult((inputs) => e47SetPolicyScope(inputs, scope), suffix), {
+      accepted: false, error_code: "integrity_error",
+    });
+  });
+}
+
+test("e47 B-01C snapshot load keeps matching PolicyBundle scope accepted", () => {
+  assert.deepEqual(e47LoadResult(() => undefined, "same-scope"), { accepted: true, error_code: null });
+});
+
