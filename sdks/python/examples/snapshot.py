@@ -222,7 +222,7 @@ def _example() -> None:
             snapshot_head=head, snapshot_content=content, policy_attestation=attestation, attestation_request=request,
             persisted_state={"highest_policy_revision": None, "highest_policy_head_revision": None, "highest_identity_revision": None,
                              "highest_identity_epoch": None, "highest_trust_revision": None, "highest_registration_revision": None,
-                             "highest_revocation_cursor": None},
+                             "highest_revocation_cursor": None, "highest_revocation_digest": None},
             trust_bundle=trust_bundle, effective_now=NOW, process={"restarted": False, "monotonic_anchor": True},
         ).digest,
         "UNCOVERED": [

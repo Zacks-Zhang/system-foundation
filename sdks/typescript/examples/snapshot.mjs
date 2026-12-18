@@ -172,7 +172,7 @@ const ready = loadSnapshot({
   snapshotHead: head, snapshotContent: content, policyAttestation: attestation, attestationRequest: request,
   persistedState: {
     highest_policy_revision: null, highest_policy_head_revision: null, highest_identity_revision: null, highest_identity_epoch: null,
-    highest_trust_revision: null, highest_registration_revision: null, highest_revocation_cursor: null,
+    highest_trust_revision: null, highest_registration_revision: null, highest_revocation_cursor: null, highest_revocation_digest: null,
   },
   trustBundle, effectiveNow: NOW, process: { restarted: false, monotonic_anchor: true },
 });
