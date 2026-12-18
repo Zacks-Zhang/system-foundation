@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
 
 import pytest
+import rfc8785
 
 from foundation_contract.errors import ContractError
 from foundation_contract.snapshot import (
+    ORG_UNIT_RECORD_DOMAIN,
     SNAPSHOT_OPERATIONS,
     apply_revocation_page,
     attestation_request_digest,
@@ -80,7 +83,7 @@ def test_snapshot_vector_inventory_is_closed_and_test_only() -> None:
     assert DOCUMENT["source_id"] == "vectors.snapshot.v1"
     assert DOCUMENT["test_only"] is True
     assert DOCUMENT["production_trust_bundle"] == "UNCOVERED"
-    assert len(DOCUMENT["vectors"]) == 90
+    assert len(DOCUMENT["vectors"]) == 94
     assert {vector["operation"] for vector in DOCUMENT["vectors"]} == SNAPSHOT_OPERATIONS
     assert len(SNAPSHOT_OPERATIONS) == 16
 
@@ -149,6 +152,23 @@ def test_disabled_org_unit_never_matches_even_when_membership_keeps_the_id() -> 
             catalog_path=CATALOG,
         )
     assert kind.value.error_code == "forbidden"
+
+
+def test_org_unit_selector_digest_domain_is_registered_and_used() -> None:
+    assert ORG_UNIT_RECORD_DOMAIN == "omni.foundation.org-unit-record.v1"
+    row = next(line for line in WIRE.splitlines() if line.startswith("| OrgUnitRecord selector projection |"))
+    assert "`omni.foundation.org-unit-record.v1`" in row
+    assert "`identity_org_unit_match`" in row and "不得替换其他对象域" in row
+    snapshot = VALUES["identity_snapshot"]
+    unit = next(item for item in snapshot["org_units"] if item["org_unit_id"] == "ou-acme-eng")
+    material = match_org_unit(
+        snapshot, membership_id="m-1", org_unit_ids=["ou-acme-eng"], tenant_id="acme",
+        effective_now=NOW, catalog_path=CATALOG,
+    )
+    expected = "sha256:" + hashlib.sha256(
+        ORG_UNIT_RECORD_DOMAIN.encode("ascii") + b"\x00" + rfc8785.dumps(unit)
+    ).hexdigest()
+    assert material.digest == expected == VECTORS["snapshot.org-unit.accept.active-engineering"]["expected"]["digest"]
 
 
 def test_tombstone_survives_a_truncated_page_and_coverage_must_be_complete() -> None:
@@ -256,6 +276,22 @@ def test_revocation_page_replay_is_idempotent_and_gaps_never_advance() -> None:
     with pytest.raises(ContractError) as kind:
         apply_revocation_page(VALUES["revocation_page_empty_5"], highest_cursor="rev:caller:acme:portal:2", highest_digest=None, **inputs, catalog_path=CATALOG)
     assert kind.value.error_code == "cursor_stale"
+
+
+def test_revocation_page_uses_inclusive_start_and_empty_page_semantics() -> None:
+    inputs = {"trust_bundle": VALUES["trust_bundle"], "effective_now": NOW}
+    cur2 = "rev:caller:acme:portal:2"
+    _accepts("snapshot.revocation-page.accept.continuous-from-genesis")
+    non_genesis = apply_revocation_page(
+        VALUES["revocation_page_from3"], highest_cursor=cur2, highest_digest=None, **inputs, catalog_path=CATALOG,
+    )
+    assert non_genesis.next_cursor == "rev:caller:acme:portal:4"
+    empty = apply_revocation_page(
+        VALUES["revocation_page_empty_2"], highest_cursor=cur2, highest_digest=None, **inputs, catalog_path=CATALOG,
+    )
+    assert empty.next_cursor == cur2
+    _rejects("snapshot.revocation-page.reject.previous-cursor-equals-from-cursor", "integrity_error")
+    _rejects("snapshot.revocation-page.reject.empty-page-next-cursor-mismatch", "integrity_error")
 
 
 def test_revocation_subject_rules_and_cursor_scope() -> None:

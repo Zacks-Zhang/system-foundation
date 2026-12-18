@@ -821,6 +821,9 @@ def check_snapshot_semantics(vectors: list[dict[str, Any]]) -> None:
         "snapshot.load.reject.policy-bundle-self-validation": "integrity_error",
         "snapshot.load.reject.manifest-descriptor-digest-mismatch": "integrity_error",
         "snapshot.revocation-page.reject.overlap-highest-digest-mismatch": "integrity_error",
+        # B-02 inclusive start: old page-boundary semantics and empty-page cursor mismatch.
+        "snapshot.revocation-page.reject.previous-cursor-equals-from-cursor": "integrity_error",
+        "snapshot.revocation-page.reject.empty-page-next-cursor-mismatch": "integrity_error",
     }
     by_id = {vector["vector_id"]: vector for vector in vectors}
     for vector_id, code in required_negatives.items():
@@ -2024,11 +2027,11 @@ def main() -> int:
         raise ComparisonError("ContextEnvelope inventory differs from 58=16/42")
     snapshot_vectors = vector_documents[SNAPSHOT_SOURCE_ID][1]
     snapshot_accepted = sum(vector["expected"]["accepted"] for vector in snapshot_vectors)
-    if (len(snapshot_vectors), snapshot_accepted, len(snapshot_vectors) - snapshot_accepted) != (90, 19, 71):
-        raise ComparisonError("S06 snapshot inventory differs from 90=19/71")
-    if (len(all_vectors), accepted_count, rejected_count) != (485, 117, 368):
+    if (len(snapshot_vectors), snapshot_accepted, len(snapshot_vectors) - snapshot_accepted) != (94, 21, 73):
+        raise ComparisonError("S06 snapshot inventory differs from 94=21/73")
+    if (len(all_vectors), accepted_count, rejected_count) != (489, 119, 370):
         raise ComparisonError(
-            f"catalog vector inventory differs from 485=117/368: {len(all_vectors)}={accepted_count}/{rejected_count}"
+            f"catalog vector inventory differs from 489=119/370: {len(all_vectors)}={accepted_count}/{rejected_count}"
         )
     if len(comparisons) != len(all_vectors):
         raise ComparisonError(f"expected {len(all_vectors)} executed comparisons, got {len(comparisons)}")

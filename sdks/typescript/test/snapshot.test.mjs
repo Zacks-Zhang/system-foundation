@@ -24,6 +24,7 @@ import {
   verifyRootRotation,
 } from "../dist/index.js";
 import { runVector } from "../dist/conformance.js";
+import { ORG_UNIT_RECORD_DOMAIN } from "../dist/snapshot.js";
 import { assertContractError } from "./helpers.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -68,7 +69,7 @@ test("the S06 vector inventory is closed and explicitly test-only", () => {
   assert.equal(document.source_id, "vectors.snapshot.v1");
   assert.equal(document.test_only, true);
   assert.equal(document.production_trust_bundle, "UNCOVERED");
-  assert.equal(document.vectors.length, 90);
+  assert.equal(document.vectors.length, 94);
   assert.deepEqual(new Set(document.vectors.map((vector) => vector.operation)), new Set(SNAPSHOT_OPERATIONS));
   assert.equal(SNAPSHOT_OPERATIONS.size, 16);
 });
@@ -148,6 +149,32 @@ test("a disabled org unit is never matched", () => {
     }),
     "forbidden",
   );
+});
+
+test("org-unit selector digest uses the registered domain", () => {
+  assert.equal(ORG_UNIT_RECORD_DOMAIN, "omni.foundation.org-unit-record.v1");
+  const orgUnit = input("snapshot.org-unit.accept.active-engineering");
+  const result = matchOrgUnit(orgUnit.value_ref ?? input("snapshot.identity.accept.current").value, {
+    membershipId: "m-1", orgUnitIds: ["ou-acme-eng"], tenantId: "acme", effectiveNow: NOW,
+  });
+  assert.equal(result.digest, vectors.get("snapshot.org-unit.accept.active-engineering").expected.digest);
+});
+
+test("revocation page uses inclusive start and empty-page cursor rules", () => {
+  const nonGenesis = input("snapshot.revocation-page.accept.non-genesis");
+  const nonGenesisResult = applyRevocationPage(nonGenesis.value, {
+    highestCursor: nonGenesis.highest_cursor, highestDigest: nonGenesis.highest_digest,
+    trustBundle: nonGenesis.trust_bundle, effectiveNow: NOW,
+  });
+  assert.equal(nonGenesisResult.nextCursor, "rev:caller:acme:portal:4");
+  const empty = input("snapshot.revocation-page.accept.empty-page-at-local");
+  const emptyResult = applyRevocationPage(empty.value, {
+    highestCursor: empty.highest_cursor, highestDigest: empty.highest_digest,
+    trustBundle: empty.trust_bundle, effectiveNow: NOW,
+  });
+  assert.equal(emptyResult.nextCursor, "rev:caller:acme:portal:2");
+  rejects("snapshot.revocation-page.reject.previous-cursor-equals-from-cursor", "integrity_error");
+  rejects("snapshot.revocation-page.reject.empty-page-next-cursor-mismatch", "integrity_error");
 });
 
 test("tombstones and coverage come from the registration snapshot, never from a truncated page", () => {

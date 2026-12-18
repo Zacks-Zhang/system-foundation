@@ -2854,6 +2854,7 @@
           "type": "string"
         },
         "entries": {
+          "description": "Contiguous entries starting at from_cursor; the first previous_cursor is null at sequence 1 and the preceding scope cursor otherwise.",
           "items": {
             "additionalProperties": false,
             "properties": {
@@ -3031,6 +3032,7 @@
           "type": "array"
         },
         "from_cursor": {
+          "description": "Inclusive start: cursor of the first returned entry; genesis pages start at sequence 1 and empty pages return this cursor as next_cursor.",
           "pattern": "^(?!.*[\\r\\n])rev:(?:global|tenant:[a-z][a-z0-9-]{0,55}|caller:[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9_-]{0,127}):[1-9][0-9]*$",
           "type": "string"
         },
@@ -3038,6 +3040,7 @@
           "type": "boolean"
         },
         "next_cursor": {
+          "description": "Cursor of the last returned entry; equals from_cursor when entries is empty.",
           "pattern": "^(?!.*[\\r\\n])rev:(?:global|tenant:[a-z][a-z0-9-]{0,55}|caller:[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9_-]{0,127}):[1-9][0-9]*$",
           "type": "string"
         },
@@ -3494,7 +3497,7 @@
   ],
   "title": "SnapshotContent",
   "type": "object",
-  "x-catalog-digest": "sha256:81c3454a0bb2f1a5c229adac5509f4f00ce27187977b3ef5ce0affe47fcc1bfd",
+  "x-catalog-digest": "sha256:74c5b206ed74dfe95abee5bc2224626c2c5afe60207ed1fa623bed20fd64e597",
   "x-contract-version": "1.0",
   "x-source-id": "schema.snapshot-content.v1"
 }

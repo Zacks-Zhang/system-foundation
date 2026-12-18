@@ -274,7 +274,7 @@
   ],
   "title": "ApiDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:81c3454a0bb2f1a5c229adac5509f4f00ce27187977b3ef5ce0affe47fcc1bfd",
+  "x-catalog-digest": "sha256:74c5b206ed74dfe95abee5bc2224626c2c5afe60207ed1fa623bed20fd64e597",
   "x-contract-version": "1.0",
   "x-source-id": "schema.api-descriptor.v1"
 }

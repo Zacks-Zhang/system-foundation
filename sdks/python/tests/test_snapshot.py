@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import subprocess
 import sys
@@ -8,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import rfc8785
 
 from foundation_sdk import (
     ContractError,
@@ -27,6 +29,7 @@ from foundation_sdk import (
     validate_trust_bundle,
     verify_root_rotation,
 )
+from foundation_sdk.snapshot import ORG_UNIT_RECORD_DOMAIN
 
 REPOSITORY = Path(__file__).resolve().parents[3]
 CATALOG = REPOSITORY / "contract/generated/catalog.json"
@@ -169,6 +172,19 @@ def test_disabled_org_unit_is_not_matched() -> None:
     assert kind.value.error_code == "forbidden"
 
 
+def test_org_unit_selector_digest_domain_is_registered_and_used() -> None:
+    assert ORG_UNIT_RECORD_DOMAIN == "omni.foundation.org-unit-record.v1"
+    snapshot = VALUES["identity_snapshot"]
+    unit = next(item for item in snapshot["org_units"] if item["org_unit_id"] == "ou-acme-eng")
+    material = match_org_unit(
+        snapshot, membership_id="m-1", org_unit_ids=["ou-acme-eng"], tenant_id="acme", effective_now=NOW,
+    )
+    expected = "sha256:" + hashlib.sha256(
+        ORG_UNIT_RECORD_DOMAIN.encode("ascii") + b"\x00" + rfc8785.dumps(unit)
+    ).hexdigest()
+    assert material.digest == expected == VECTORS["snapshot.org-unit.accept.active-engineering"]["expected"]["digest"]
+
+
 def test_tombstone_and_coverage_are_enforced_by_the_registration_snapshot() -> None:
     _rejects("snapshot.registration.reject.tombstone-missing-after-1000-revocations", "integrity_error")
     _rejects("snapshot.registration.reject.coverage-missing-workload", "integrity_error")
@@ -229,6 +245,22 @@ def test_trust_bundle_identity_head_and_page_negative_paths() -> None:
     with pytest.raises(ContractError) as kind:
         validate_snapshot_head(VALUES["snapshot_head"], snapshot_content=VALUES["snapshot_content"], trust_bundle=VALUES["trust_bundle"], effective_now=NOW, persisted_head=VALUES["persisted_head_higher"])
     assert kind.value.error_code == "snapshot_stale"
+
+
+def test_revocation_page_uses_inclusive_start_and_empty_page_semantics() -> None:
+    inputs = {"trust_bundle": VALUES["trust_bundle"], "effective_now": NOW}
+    cur2 = "rev:caller:acme:portal:2"
+    _accepts("snapshot.revocation-page.accept.continuous-from-genesis")
+    non_genesis = apply_revocation_page(
+        VALUES["revocation_page_from3"], highest_cursor=cur2, highest_digest=None, **inputs,
+    )
+    assert non_genesis.next_cursor == "rev:caller:acme:portal:4"
+    empty = apply_revocation_page(
+        VALUES["revocation_page_empty_2"], highest_cursor=cur2, highest_digest=None, **inputs,
+    )
+    assert empty.next_cursor == cur2
+    _rejects("snapshot.revocation-page.reject.previous-cursor-equals-from-cursor", "integrity_error")
+    _rejects("snapshot.revocation-page.reject.empty-page-next-cursor-mismatch", "integrity_error")
 
 
 def test_coverage_digest_is_order_independent() -> None:

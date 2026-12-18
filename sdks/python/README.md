@@ -2,12 +2,12 @@
 
 本包提供 Python 3.12 的生成类型、JCS/摘要、Manifest/Resource/Action/URN、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation，以及 ContextEnvelope、AuthorizationScope、ActionInvocation、RequestBinding、Replay/Nonce 与 AsyncContextRecord 语义。当前不是完整 SDK GA，不包含真实 IdP/Fence/Core、生产 TrustBundle、持久 replay 或本地 PEP。
 
-当前 catalog 包含 84 份 JSON Schema、96 个 artifacts、485 条运行向量（117 accepted / 368 rejected），并另有 92 条 inventory-only Policy vectors（32 accepted / 60 rejected）。
+当前 catalog 包含 84 份 JSON Schema、96 个 artifacts、489 条运行向量（119 accepted / 370 rejected），并另有 92 条 inventory-only Policy vectors（32 accepted / 60 rejected）。
 
-- Catalog digest：`sha256:81c3454a0bb2f1a5c229adac5509f4f00ce27187977b3ef5ce0affe47fcc1bfd`
-- Catalog file SHA-256：`89ba9c1ae73125ab4b5fd23ce0b1c04bed4531db36f283e23981a9ccee3227a5`
-- Identity vector file SHA-256（`contract/generated/vectors/identity-context.json`）：`d7fa548984883f2ffd828d57bac96185c7559b105284c3d53fdbffd9234c2f1e`
-- Context vector file SHA-256（`contract/generated/vectors/context-envelope.json`）：`73caba4c55054bf7a5db3c577e5e2415829d6206d6c97e26008e937b379ab49e`
+- Catalog digest：`sha256:74c5b206ed74dfe95abee5bc2224626c2c5afe60207ed1fa623bed20fd64e597`
+- Catalog file SHA-256：`b4da39fb0933ce9af73ea4ab7b0109e84994607b715153bb83d310f54c7ab81b`
+- Identity vector file SHA-256（`contract/generated/vectors/identity-context.json`）：`eb3b74a2aaf4753fe7b50df953f5e3dc413863c4a2d4d750cde135a2ae0c1b90`
+- Context vector file SHA-256（`contract/generated/vectors/context-envelope.json`）：`d9f9250aaaebd8133864ceab2d0b4f75e1eb640a398368a0b2f3242455134ed3`
 
 ## 安装与生成
 
@@ -244,8 +244,8 @@ uv run --project sdks/python --frozen python sdks/python/examples/context-envelo
 `foundation_sdk.snapshot` 与 Contract 同一冻结契约，提供 `validate_trust_bundle`、`validate_bootstrap_pin`、`verify_root_rotation`、`match_org_unit`、`validate_identity_snapshot`、`validate_revocation`、`apply_revocation_page`、`registration_coverage_digest`、`validate_registration_snapshot`、`snapshot_content_digest`、`validate_snapshot_head`、`validate_policy_attestation`、`load_snapshot` 与统一派发 `execute_snapshot_operation`（16 个 operation），均经包根导出。全部入口先做闭合 schema 校验，再校验 domain-separated digest 并用 TrustBundle 内的 ACTIVE key 执行真实 Ed25519 验签；policy-attestation 只接受 `ATTESTATION` 用途 key（与内容签名、fence key 分离）。
 
 - 自包含 `BootstrapTrustPin` 必须同时带齐 `root_id`、`public_key_jwk`、`root_digest`、`public_key_thumbprint`、`min_root_revision`、`trust_domain`；digest-only、缺 JWK、缺 thumbprint 为 `invalid_request`；自签根、未知根、fixture 根与无持有证明的轮换为 `unauthenticated`；`root_revision` 低于下限为 `revision_conflict`。
-- `match_org_unit` 同时要求 membership 与 `OrgUnitRecord` 为 ACTIVE、同 tenant 且在 `effective_now` 窗口内；禁用/缺失/跨 tenant/过期均返回 `forbidden`。
-- `apply_revocation_page` 校验 page digest、scope、条目连续性与签名；`gap: true` 或跳号为 `revocation_gap`，同序号不同 digest 为 `integrity_error`，空页位置不符为 `cursor_stale`；幂等重放返回本地最高游标。
+- `match_org_unit` 同时要求 membership 与 `OrgUnitRecord` 为 ACTIVE、同 tenant 且在 `effective_now` 窗口内；禁用/缺失/跨 tenant/过期均返回 `forbidden`。它使用 Wire 1.3 已登记的 `omni.foundation.org-unit-record.v1` 对匹配到的完整 `OrgUnitRecord` 计算摘要，不作为线对象自身 digest，也不得替换其他对象域。
+- `apply_revocation_page` 校验 page digest、scope、条目连续性与签名；`from_cursor` 是首条返回 entry 自身 cursor（inclusive start），genesis 页从 sequence 1 开始，首条 `previous_cursor` 按序列规则为 null 或前一条 cursor，空页 `next_cursor=from_cursor`；`gap: true` 或跳号为 `revocation_gap`，同序号不同 digest 为 `integrity_error`，空页位置不符为 `cursor_stale`；幂等重放返回本地最高游标。
 - `validate_registration_snapshot` 按 `policy_bundle` 引用的 Manifest digest、请求 workload 与 view 制品 digest 重算所需主体集合并与 coverage 逐项比对；缺失、多余、重复条目或丢失 REVOKED tombstone 均为 `integrity_error`。
 - `validate_policy_attestation` 绑定 `request_id`/`workload_id`/`nonce`/`request_digest`、五项 `component_digests` 与 `SnapshotContent`；未来 `issued_at`、`age >= max_stale_ms`、超 `valid_until`、同 revision 复用旧 `attestation_id` 或 `issued_at` 不前进均为 `snapshot_stale`。
 - `load_snapshot` 冷启动在完整 RegistrationSnapshot 下允许 `gap: true` 截断尾页（当前状态以 RegistrationSnapshot 为准）；暖启动遇 gap 为 `revocation_gap`；进程无当前 monotonic anchor（离线重启）为 `snapshot_stale`，不得 ready。
