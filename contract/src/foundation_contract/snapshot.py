@@ -26,6 +26,7 @@ from .semantics import descriptor_digest, domain_separated_digest
 from .workload_jws import _decode_base64url, _public_jwk
 
 TRUST_BUNDLE_DOMAIN = "omni.foundation.trust-bundle.v1"
+POLICY_BUNDLE_DOMAIN = "omni.foundation.policy-bundle.v1"
 TRUST_ROOT_PIN_DOMAIN = "omni.foundation.trust-root-pin.v1"
 ROOT_ROTATION_DOMAIN = "omni.foundation.root-rotation-proof.v1"
 BOOTSTRAP_REQUEST_DOMAIN = "omni.foundation.bootstrap-request.v1"
@@ -42,6 +43,7 @@ ATTESTATION_REQUEST_DOMAIN = "omni.foundation.attestation-request.v1"
 POLICY_ATTESTATION_DOMAIN = "omni.foundation.policy-attestation.v1"
 
 TRUST_BUNDLE_TYP = "omni-trust-bundle+jws"
+POLICY_BUNDLE_TYP = "omni-policy-bundle+jws"
 IDENTITY_SNAPSHOT_TYP = "omni-identity-snapshot+jws"
 REVOCATION_TYP = "omni-revocation+jws"
 REVOCATION_PAGE_TYP = "omni-revocation-page+jws"
@@ -700,11 +702,25 @@ def apply_revocation_page(
     page = _validate(value, "RevocationPage", catalog_path)
     bundle = _validate(trust_bundle, "TrustBundle", catalog_path)
     _validate_page(page, bundle, effective_now, catalog_path)
-    if page["gap"]:
-        raise _invalid("revocation page declares a gap; entries are not applied after the local cursor", "revocation_gap")
     scope_key = _scope_key(page["scope"])
     from_sequence = _cursor(page["from_cursor"])[1]
     next_sequence = _cursor(page["next_cursor"])[1]
+    if page["gap"]:
+        # A gap page is never applied, but a conflicting replayed entry is an integrity
+        # failure even when the page also declares a gap.
+        if highest_cursor is not None and highest_digest is not None and page["entries"]:
+            if isinstance(highest_digest, str) and DIGEST.fullmatch(highest_digest):
+                try:
+                    highest_key, highest_sequence = _cursor(highest_cursor)
+                except ContractError:
+                    highest_key, highest_sequence = None, -1
+                if highest_key == scope_key and any(
+                    _cursor(entry["cursor"])[1] == highest_sequence
+                    and entry["revocation_digest"] != highest_digest
+                    for entry in page["entries"]
+                ):
+                    raise _invalid("replayed revocation carries a different digest", "integrity_error")
+        raise _invalid("revocation page declares a gap; entries are not applied after the local cursor", "revocation_gap")
     if highest_cursor is None:
         if highest_digest is not None:
             raise _invalid("highest_digest without highest_cursor", "integrity_error")
@@ -1003,8 +1019,14 @@ def validate_policy_attestation(
     return SnapshotMaterial(payload, attestation["attestation_digest"], verified_kid)
 
 
-def _validate_policy_bundle(bundle: Any, catalog_path: Any) -> None:
-    """Run the owned S05 PolicyBundle self-validation on the snapshot's PolicyBundle."""
+def _validate_policy_bundle(
+    bundle: Any,
+    *,
+    trust_bundle: dict[str, Any],
+    attestation: dict[str, Any],
+    effective_now: datetime,
+) -> None:
+    """Self-validate and independently authenticate one snapshot PolicyBundle."""
 
     from .policy import execute_policy_operation
 
@@ -1015,6 +1037,26 @@ def _validate_policy_bundle(bundle: Any, catalog_path: Any) -> None:
             "PolicyBundle failed S05 self-validation",
             code if code in {"invalid_request", "integrity_error"} else "integrity_error",
         )
+    canonical_hex = result.get("canonical_hex")
+    if not isinstance(canonical_hex, str):
+        raise _invalid("PolicyBundle self-validation returned no canonical preimage", "integrity_error")
+    normalized = parse_json(bytes.fromhex(canonical_hex))
+    if not isinstance(normalized, dict):
+        raise _invalid("normalized PolicyBundle is not an object", "integrity_error")
+    body = _without(normalized, "content_digest", "content_signatures")
+    if _digest(POLICY_BUNDLE_DOMAIN, body) != bundle["content_digest"]:
+        raise _invalid("content_digest does not match the PolicyBundle preimage", "integrity_error")
+    roots = {root["root_id"]: root for root in trust_bundle["roots"]}
+    _verify_bundle_signatures(
+        bundle["content_signatures"], payload=_canonical(body), domain=POLICY_BUNDLE_DOMAIN,
+        typ=POLICY_BUNDLE_TYP, usage="CONTENT", keys=trust_bundle["keys"], roots=roots,
+        effective_now=effective_now,
+    )
+    _window(effective_now, bundle["not_before"], bundle["valid_until"], "policy bundle")
+    issued = parse_snapshot_time(attestation["issued_at"], "attestation issued_at")
+    age = max(0, int((effective_now - issued).total_seconds() * 1000))
+    if age >= min(attestation["max_stale_ms"], bundle["max_stale_ms"]):
+        raise _invalid("attestation age reaches the effective policy freshness budget", "snapshot_stale")
 
 
 def load_snapshot(
@@ -1058,7 +1100,10 @@ def load_snapshot(
     if not _same(policy_attestation["head"], snapshot_head):
         raise _invalid("PolicyAttestation head differs from the supplied SnapshotHead", "integrity_error")
     head = snapshot_head
-    _validate_policy_bundle(content["policy_bundle"], catalog_path)
+    _validate_policy_bundle(
+        content["policy_bundle"], trust_bundle=trust_bundle, attestation=policy_attestation,
+        effective_now=effective_now,
+    )
     validate_identity_snapshot(content["identity_snapshot"], trust_bundle=trust_bundle, effective_now=effective_now, catalog_path=catalog_path)
     page = _validate(content["revocation_page"], "RevocationPage", catalog_path)
     _validate_page(page, content["trust_bundle"], effective_now, catalog_path)

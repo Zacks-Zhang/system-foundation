@@ -4,10 +4,14 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { ed25519 } from "@noble/curves/ed25519.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 
 import {
   SNAPSHOT_OPERATIONS,
   applyRevocationPage,
+  canonicalize,
   executeSnapshotOperation,
   loadSnapshot,
   matchOrgUnit,
@@ -288,5 +292,169 @@ test("S06 review regressions: B-01 load chain, B-03 revocation signatures, I-01 
   rejects("snapshot.revocation.reject.tampered-signature", "unauthenticated");
   assert.equal(run("snapshot.revocation.accept.manifest").verified_kid, "revoke-key-1");
   rejects("snapshot.revocation-page.reject.overlap-highest-digest-mismatch", "integrity_error");
+});
+
+// e47: fixed TEST ONLY keys from vectors.snapshot.v1; never production material.
+const E47_CONTENT_SEED = Buffer.from("czA2LWNvbnRlbnQta2V5LTAwMDAwMDAwMDAwMDAwMDM", "base64url");
+const E47_ATTEST_SEED = Buffer.from("czA2LWF0dGVzdC1rZXktMDAwMDAwMDAwMDAwMDAwMDQ", "base64url");
+const E47_POLICY_DOMAIN = "omni.foundation.policy-bundle.v1";
+const E47_POLICY_TYP = "omni-policy-bundle+jws";
+
+function e47Base64(bytes) {
+  return Buffer.from(bytes).toString("base64url");
+}
+
+function e47Digest(domain, value) {
+  const domainBytes = utf8ToBytes(domain);
+  const valueBytes = canonicalize(value);
+  const input = new Uint8Array(domainBytes.length + 1 + valueBytes.length);
+  input.set(domainBytes);
+  input[domainBytes.length] = 0;
+  input.set(valueBytes, domainBytes.length + 1);
+  return `sha256:${bytesToHex(sha256(input))}`;
+}
+
+function e47Sign(seed, kid, typ, domain, payload, extra = {}) {
+  const header = {
+    alg: "EdDSA", kid, typ, contract_version: "1.0", digest_domain: domain, ...extra,
+  };
+  const headerSegment = e47Base64(canonicalize(header));
+  const payloadSegment = e47Base64(payload);
+  const signingInput = utf8ToBytes(`${headerSegment}.${payloadSegment}`);
+  return `${headerSegment}.${payloadSegment}.${e47Base64(ed25519.sign(signingInput, seed))}`;
+}
+
+function e47PolicyBody(policy) {
+  return Object.fromEntries(Object.entries(policy).filter(([key]) => !["content_digest", "content_signatures"].includes(key)));
+}
+
+function e47ResignPolicy(inputs, {
+  seed = E47_CONTENT_SEED, kid = "content-key-1", typ = E47_POLICY_TYP,
+} = {}) {
+  const policy = inputs.snapshot_content.policy_bundle;
+  const body = e47PolicyBody(policy);
+  policy.content_digest = e47Digest(E47_POLICY_DOMAIN, body);
+  policy.content_signatures = [e47Sign(seed, kid, typ, E47_POLICY_DOMAIN, canonicalize(body))];
+}
+
+function e47Rewrap(inputs, suffix) {
+  const snapshotId = `snap-e47-${suffix}`;
+  const attestationId = `att-e47-${suffix}`;
+  inputs.snapshot_head.snapshot_id = snapshotId;
+  inputs.attestation_request.snapshot_id = snapshotId;
+  inputs.policy_attestation.snapshot_id = snapshotId;
+  inputs.policy_attestation.attestation_id = attestationId;
+  const content = inputs.snapshot_content;
+  const contentDigest = e47Digest("omni.foundation.snapshot-content.v1", content);
+  inputs.attestation_request.known_content_digest = contentDigest;
+  const attestation = inputs.policy_attestation;
+  attestation.component_digests.policy_bundle_digest = content.policy_bundle.content_digest;
+  attestation.content_digest = contentDigest;
+  const head = inputs.snapshot_head;
+  head.snapshot_digest = contentDigest;
+  const headBody = Object.fromEntries(Object.entries(head).filter(([key]) => !["head_digest", "head_signatures"].includes(key)));
+  head.head_digest = e47Digest("omni.foundation.snapshot-head.v1", headBody);
+  head.head_signatures = [
+    e47Sign(E47_ATTEST_SEED, "attest-key-1", "omni-snapshot-head+jws", "omni.foundation.snapshot-head.v1", canonicalize(headBody)),
+  ];
+  attestation.request_digest = e47Digest("omni.foundation.attestation-request.v1", inputs.attestation_request);
+  attestation.head = structuredClone(head);
+  const attestationBody = Object.fromEntries(Object.entries(attestation).filter(([key]) => !["attestation_digest", "signatures"].includes(key)));
+  attestation.attestation_digest = e47Digest("omni.foundation.policy-attestation.v1", attestationBody);
+  attestation.signatures = [
+    e47Sign(
+      E47_ATTEST_SEED, "attest-key-1", "omni-policy-attestation+jws", "omni.foundation.policy-attestation.v1",
+      canonicalize(attestationBody), { attestation_id: attestationId },
+    ),
+  ];
+}
+
+function e47LoadResult(mutate, suffix) {
+  const inputs = structuredClone(vectors.get("snapshot.load.accept.first-start-ready").input);
+  mutate(inputs);
+  e47Rewrap(inputs, suffix);
+  try {
+    loadSnapshot({
+      snapshotHead: inputs.snapshot_head, snapshotContent: inputs.snapshot_content,
+      policyAttestation: inputs.policy_attestation, attestationRequest: inputs.attestation_request,
+      persistedState: inputs.persisted_state, trustBundle: inputs.trust_bundle,
+      effectiveNow: NOW, process: inputs.process,
+    });
+  } catch (error) {
+    assert.ok(error && typeof error.error_code === "string");
+    return { accepted: false, error_code: error.error_code };
+  }
+  return { accepted: true, error_code: null };
+}
+
+function e47TamperPolicySignature(inputs) {
+  const signatures = inputs.snapshot_content.policy_bundle.content_signatures;
+  const signature = signatures[0];
+  signatures[0] = signature.slice(0, -1) + (signature.endsWith("A") ? "B" : "A");
+}
+
+function e47WrongPurposePolicySignature(inputs) {
+  e47ResignPolicy(inputs, { seed: E47_ATTEST_SEED, kid: "attest-key-1" });
+}
+
+function e47WrongKidPolicySignature(inputs) {
+  e47ResignPolicy(inputs, { kid: "attest-key-1" });
+}
+
+function e47EmptyPolicySignatures(inputs) {
+  inputs.snapshot_content.policy_bundle.content_signatures = [];
+}
+
+function e47MultiplePolicySignatures(inputs) {
+  e47ResignPolicy(inputs);
+  const policy = inputs.snapshot_content.policy_bundle;
+  policy.content_signatures.unshift(e47Sign(
+    E47_ATTEST_SEED, "attest-key-1", E47_POLICY_TYP, E47_POLICY_DOMAIN, canonicalize(e47PolicyBody(policy)),
+  ));
+}
+
+function e47ExpiredPolicy(inputs, validUntil = "2026-12-10T00:03:00.000Z") {
+  inputs.snapshot_content.policy_bundle.valid_until = validUntil;
+  e47ResignPolicy(inputs);
+}
+
+function e47FuturePolicy(inputs) {
+  inputs.snapshot_content.policy_bundle.not_before = "2026-12-10T00:05:00.000Z";
+  e47ResignPolicy(inputs);
+}
+
+function e47PolicyStaleBudgetAtEquality(inputs) {
+  inputs.snapshot_content.policy_bundle.max_stale_ms = 240000;
+  e47ResignPolicy(inputs);
+}
+
+test("e47 B-01A snapshot load verifies PolicyBundle content signatures", () => {
+  assert.deepEqual(e47LoadResult(e47TamperPolicySignature, "tampered"), { accepted: false, error_code: "unauthenticated" });
+  assert.deepEqual(e47LoadResult(e47WrongPurposePolicySignature, "purpose"), { accepted: false, error_code: "unauthenticated" });
+  assert.deepEqual(e47LoadResult(e47WrongKidPolicySignature, "kid"), { accepted: false, error_code: "unauthenticated" });
+  assert.deepEqual(e47LoadResult(e47EmptyPolicySignatures, "empty"), { accepted: false, error_code: "invalid_request" });
+  assert.deepEqual(e47LoadResult(e47MultiplePolicySignatures, "multi"), { accepted: true, error_code: null });
+  assert.deepEqual(e47LoadResult(() => undefined, "valid"), { accepted: true, error_code: null });
+});
+
+test("e47 B-01B snapshot load enforces PolicyBundle window and stale budget", () => {
+  assert.deepEqual(e47LoadResult(e47FuturePolicy, "future"), { accepted: false, error_code: "snapshot_stale" });
+  assert.deepEqual(e47LoadResult(e47ExpiredPolicy, "expired"), { accepted: false, error_code: "snapshot_stale" });
+  assert.deepEqual(e47LoadResult((inputs) => e47ExpiredPolicy(inputs, "2026-12-10T00:04:00.000Z"), "boundary"), {
+    accepted: false, error_code: "snapshot_stale",
+  });
+  assert.deepEqual(e47LoadResult(e47PolicyStaleBudgetAtEquality, "age"), { accepted: false, error_code: "snapshot_stale" });
+});
+
+test("e47 I-01 gap page checks an overlapping digest before returning revocation_gap", () => {
+  const gap = input("snapshot.revocation-page.reject.gap-flag");
+  assertContractError(() => applyRevocationPage(gap.value, {
+    highestCursor: "rev:caller:acme:portal:1", highestDigest: "sha256:" + "9".repeat(64),
+    trustBundle: gap.trust_bundle, effectiveNow: NOW,
+  }), "integrity_error");
+  assertContractError(() => applyRevocationPage(gap.value, {
+    highestCursor: "rev:caller:acme:portal:1", highestDigest: gap.value.entries[0].revocation_digest,
+    trustBundle: gap.trust_bundle, effectiveNow: NOW,
+  }), "revocation_gap");
 });
 

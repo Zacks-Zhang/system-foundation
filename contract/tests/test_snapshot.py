@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import base64
 import hashlib
 import json
 from pathlib import Path
@@ -8,6 +9,7 @@ from typing import Any
 
 import pytest
 import rfc8785
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from foundation_contract.errors import ContractError
 from foundation_contract.snapshot import (
@@ -391,6 +393,174 @@ def test_s06_review_regressions_b01_b03_i01() -> None:
     with pytest.raises(ContractError) as kind:
         execute_snapshot_operation("snapshot_load", inputs, catalog_path=CATALOG)
     assert kind.value.error_code == "integrity_error"
+
+
+# e47: fixed TEST ONLY keys from vectors.snapshot.v1; never production material.
+_E47_CONTENT_SEED = base64.urlsafe_b64decode("czA2LWNvbnRlbnQta2V5LTAwMDAwMDAwMDAwMDAwMDM=")
+_E47_ATTEST_SEED = base64.urlsafe_b64decode("czA2LWF0dGVzdC1rZXktMDAwMDAwMDAwMDAwMDAwMDQ=")
+_E47_POLICY_DOMAIN = "omni.foundation.policy-bundle.v1"
+_E47_POLICY_TYP = "omni-policy-bundle+jws"
+
+
+def _e47_b64(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def _e47_sign(seed: bytes, kid: str, typ: str, domain: str, payload: bytes, extra: dict[str, str] | None = None) -> str:
+    header = {
+        "alg": "EdDSA", "kid": kid, "typ": typ,
+        "contract_version": "1.0", "digest_domain": domain,
+        **(extra or {}),
+    }
+    signing_input = _e47_b64(rfc8785.dumps(header)) + "." + _e47_b64(payload)
+    key = Ed25519PrivateKey.from_private_bytes(seed)
+    return signing_input + "." + _e47_b64(key.sign(signing_input.encode("ascii")))
+
+
+def _e47_digest(domain: str, value: Any) -> str:
+    return "sha256:" + hashlib.sha256(domain.encode("ascii") + b"\x00" + rfc8785.dumps(value)).hexdigest()
+
+
+def _e47_resign_policy(
+    inputs: dict[str, Any], *, seed: bytes = _E47_CONTENT_SEED, kid: str = "content-key-1", typ: str = _E47_POLICY_TYP,
+) -> None:
+    policy = inputs["snapshot_content"]["policy_bundle"]
+    body = {key: value for key, value in policy.items() if key not in {"content_digest", "content_signatures"}}
+    policy["content_digest"] = _e47_digest(_E47_POLICY_DOMAIN, body)
+    policy["content_signatures"] = [
+        _e47_sign(seed, kid, typ, _E47_POLICY_DOMAIN, rfc8785.dumps(body))
+    ]
+
+
+def _e47_rewrap(inputs: dict[str, Any], suffix: str) -> None:
+    snapshot_id = "snap-e47-" + suffix
+    attestation_id = "att-e47-" + suffix
+    inputs["snapshot_head"]["snapshot_id"] = snapshot_id
+    inputs["attestation_request"]["snapshot_id"] = snapshot_id
+    inputs["policy_attestation"]["snapshot_id"] = snapshot_id
+    inputs["policy_attestation"]["attestation_id"] = attestation_id
+    content = inputs["snapshot_content"]
+    content_digest = _e47_digest("omni.foundation.snapshot-content.v1", content)
+    inputs["attestation_request"]["known_content_digest"] = content_digest
+    attestation = inputs["policy_attestation"]
+    attestation["component_digests"]["policy_bundle_digest"] = content["policy_bundle"]["content_digest"]
+    attestation["content_digest"] = content_digest
+    head = inputs["snapshot_head"]
+    head["snapshot_digest"] = content_digest
+    head_body = {key: value for key, value in head.items() if key not in {"head_digest", "head_signatures"}}
+    head["head_digest"] = _e47_digest("omni.foundation.snapshot-head.v1", head_body)
+    head["head_signatures"] = [
+        _e47_sign(
+            _E47_ATTEST_SEED, "attest-key-1", "omni-snapshot-head+jws",
+            "omni.foundation.snapshot-head.v1", rfc8785.dumps(head_body),
+        )
+    ]
+    attestation["request_digest"] = _e47_digest("omni.foundation.attestation-request.v1", inputs["attestation_request"])
+    attestation["head"] = copy.deepcopy(head)
+    attestation_body = {
+        key: value for key, value in attestation.items() if key not in {"attestation_digest", "signatures"}
+    }
+    attestation["attestation_digest"] = _e47_digest("omni.foundation.policy-attestation.v1", attestation_body)
+    attestation["signatures"] = [
+        _e47_sign(
+            _E47_ATTEST_SEED, "attest-key-1", "omni-policy-attestation+jws",
+            "omni.foundation.policy-attestation.v1", rfc8785.dumps(attestation_body), {"attestation_id": attestation_id},
+        )
+    ]
+
+
+def _e47_load_result(mutate: Any, suffix: str) -> dict[str, Any]:
+    inputs = copy.deepcopy(VECTORS["snapshot.load.accept.first-start-ready"]["input"])
+    mutate(inputs)
+    _e47_rewrap(inputs, suffix)
+    try:
+        load_snapshot(
+            snapshot_head=inputs["snapshot_head"], snapshot_content=inputs["snapshot_content"],
+            policy_attestation=inputs["policy_attestation"], attestation_request=inputs["attestation_request"],
+            persisted_state=inputs["persisted_state"], trust_bundle=inputs["trust_bundle"],
+            effective_now=NOW, process=inputs["process"], catalog_path=CATALOG,
+        )
+    except ContractError as error:
+        return {"accepted": False, "error_code": error.error_code}
+    return {"accepted": True, "error_code": None}
+
+
+def _e47_tamper_policy_signature(inputs: dict[str, Any]) -> None:
+    signature = inputs["snapshot_content"]["policy_bundle"]["content_signatures"][0]
+    inputs["snapshot_content"]["policy_bundle"]["content_signatures"][0] = signature[:-1] + (
+        "A" if signature[-1] != "A" else "B"
+    )
+
+
+def _e47_wrong_purpose_policy_signature(inputs: dict[str, Any]) -> None:
+    _e47_resign_policy(inputs, seed=_E47_ATTEST_SEED, kid="attest-key-1")
+
+
+def _e47_wrong_kid_policy_signature(inputs: dict[str, Any]) -> None:
+    _e47_resign_policy(inputs, kid="attest-key-1")
+
+
+def _e47_empty_policy_signatures(inputs: dict[str, Any]) -> None:
+    inputs["snapshot_content"]["policy_bundle"]["content_signatures"] = []
+
+
+def _e47_multiple_policy_signatures(inputs: dict[str, Any]) -> None:
+    _e47_resign_policy(inputs)
+    policy = inputs["snapshot_content"]["policy_bundle"]
+    body = {key: value for key, value in policy.items() if key not in {"content_digest", "content_signatures"}}
+    policy["content_signatures"].insert(
+        0, _e47_sign(_E47_ATTEST_SEED, "attest-key-1", _E47_POLICY_TYP, _E47_POLICY_DOMAIN, rfc8785.dumps(body)),
+    )
+
+
+def _e47_expired_policy(inputs: dict[str, Any], valid_until: str = "2026-12-10T00:03:00.000Z") -> None:
+    inputs["snapshot_content"]["policy_bundle"]["valid_until"] = valid_until
+    _e47_resign_policy(inputs)
+
+
+def _e47_future_policy(inputs: dict[str, Any]) -> None:
+    inputs["snapshot_content"]["policy_bundle"]["not_before"] = "2026-12-10T00:05:00.000Z"
+    _e47_resign_policy(inputs)
+
+
+def _e47_policy_stale_budget_at_equality(inputs: dict[str, Any]) -> None:
+    inputs["snapshot_content"]["policy_bundle"]["max_stale_ms"] = 240000
+    _e47_resign_policy(inputs)
+
+
+def test_e47_b01a_snapshot_load_verifies_policy_content_signatures() -> None:
+    assert _e47_load_result(_e47_tamper_policy_signature, "tampered") == {"accepted": False, "error_code": "unauthenticated"}
+    assert _e47_load_result(_e47_wrong_purpose_policy_signature, "purpose") == {"accepted": False, "error_code": "unauthenticated"}
+    assert _e47_load_result(_e47_wrong_kid_policy_signature, "kid") == {"accepted": False, "error_code": "unauthenticated"}
+    assert _e47_load_result(_e47_empty_policy_signatures, "empty") == {"accepted": False, "error_code": "invalid_request"}
+    assert _e47_load_result(_e47_multiple_policy_signatures, "multi") == {"accepted": True, "error_code": None}
+    assert _e47_load_result(lambda _: None, "valid") == {"accepted": True, "error_code": None}
+
+
+def test_e47_b01b_snapshot_load_enforces_policy_window_and_stale_budget() -> None:
+    assert _e47_load_result(_e47_future_policy, "future") == {"accepted": False, "error_code": "snapshot_stale"}
+    assert _e47_load_result(_e47_expired_policy, "expired") == {"accepted": False, "error_code": "snapshot_stale"}
+    assert _e47_load_result(lambda inputs: _e47_expired_policy(inputs, "2026-12-10T00:04:00.000Z"), "boundary") == {
+        "accepted": False, "error_code": "snapshot_stale",
+    }
+    assert _e47_load_result(_e47_policy_stale_budget_at_equality, "age") == {"accepted": False, "error_code": "snapshot_stale"}
+
+
+def test_e47_i01_gap_page_checks_overlapping_digest_before_gap() -> None:
+    inputs = copy.deepcopy(VECTORS["snapshot.revocation-page.reject.gap-flag"]["input"])
+    with pytest.raises(ContractError) as kind:
+        apply_revocation_page(
+            inputs["value"], highest_cursor="rev:caller:acme:portal:1", highest_digest="sha256:" + "9" * 64,
+            trust_bundle=inputs["trust_bundle"], effective_now=NOW, catalog_path=CATALOG,
+        )
+    assert kind.value.error_code == "integrity_error"
+    same_digest = inputs["value"]["entries"][0]["revocation_digest"]
+    with pytest.raises(ContractError) as kind:
+        apply_revocation_page(
+            inputs["value"], highest_cursor="rev:caller:acme:portal:1", highest_digest=same_digest,
+            trust_bundle=inputs["trust_bundle"], effective_now=NOW, catalog_path=CATALOG,
+        )
+    assert kind.value.error_code == "revocation_gap"
     # B-03: the public revocation validator verifies the CONTENT signature with the bundle key.
     _rejects("snapshot.revocation.reject.tampered-signature", "unauthenticated")
     _accepts("snapshot.revocation.accept.manifest")

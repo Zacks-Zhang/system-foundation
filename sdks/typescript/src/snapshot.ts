@@ -31,6 +31,7 @@ type SnapshotSchemaTitle =
   | "TrustBundle";
 
 export const TRUST_BUNDLE_DOMAIN = "omni.foundation.trust-bundle.v1";
+export const POLICY_BUNDLE_DOMAIN = "omni.foundation.policy-bundle.v1";
 export const TRUST_ROOT_PIN_DOMAIN = "omni.foundation.trust-root-pin.v1";
 export const ROOT_ROTATION_DOMAIN = "omni.foundation.root-rotation-proof.v1";
 export const BOOTSTRAP_REQUEST_DOMAIN = "omni.foundation.bootstrap-request.v1";
@@ -46,6 +47,7 @@ export const ATTESTATION_REQUEST_DOMAIN = "omni.foundation.attestation-request.v
 export const POLICY_ATTESTATION_DOMAIN = "omni.foundation.policy-attestation.v1";
 
 const TRUST_BUNDLE_TYP = "omni-trust-bundle+jws";
+const POLICY_BUNDLE_TYP = "omni-policy-bundle+jws";
 const IDENTITY_SNAPSHOT_TYP = "omni-identity-snapshot+jws";
 const REVOCATION_TYP = "omni-revocation+jws";
 const REVOCATION_PAGE_TYP = "omni-revocation-page+jws";
@@ -626,11 +628,27 @@ export function applyRevocationPage(value: unknown, options: { highestCursor: un
   const page = validate(value, "RevocationPage");
   const bundle = validate(options.trustBundle, "TrustBundle");
   validatePage(page, bundle, options.effectiveNow);
-  if (page.gap === true) throw fail("revocation_gap", "revocation page declares a gap; entries are not applied after the local cursor");
   const key = scopeKey(page.scope as RecordValue);
   const fromSequence = cursor(page.from_cursor).sequence;
   const nextSequence = cursor(page.next_cursor).sequence;
   const entries = page.entries as RecordValue[];
+  if (page.gap === true) {
+    // A gap page is never applied, but a conflicting replayed entry is an integrity
+    // failure even when the page also declares a gap.
+    if (typeof options.highestCursor === "string" && typeof options.highestDigest === "string" && DIGEST.test(options.highestDigest) && entries.length > 0) {
+      try {
+        const highest = cursor(options.highestCursor);
+        if (highest.scopeKey === key && entries.some((entry) => (
+          cursor(entry.cursor).sequence === highest.sequence && entry.revocation_digest !== options.highestDigest
+        ))) {
+          throw fail("integrity_error", "replayed revocation carries a different digest");
+        }
+      } catch (error) {
+        if (error instanceof ContractError && error.error_code === "integrity_error") throw error;
+      }
+    }
+    throw fail("revocation_gap", "revocation page declares a gap; entries are not applied after the local cursor");
+  }
   if (options.highestCursor === null) {
     if (options.highestDigest !== null) throw fail("integrity_error", "highest_digest without highest_cursor");
     if (fromSequence !== 1n) throw fail("revocation_gap", "revocation page does not start at genesis");
@@ -901,12 +919,35 @@ export function validatePolicyAttestation(value: unknown, options: {
   return { canonical: payload, digest: String(attestation.attestation_digest), verifiedKid, nextCursor: null };
 }
 
-function validatePolicyBundle(bundle: unknown): void {
+function validatePolicyBundle(bundle: unknown, options: {
+  trustBundle: RecordValue; attestation: RecordValue; effectiveNow: Date;
+}): void {
   const result = executePolicyOperation(canonicalize({ operation: "policy_bundle_self_validate", value: bundle }));
   if (!result.accepted) {
     const code = result.error_code === "invalid_request" || result.error_code === "integrity_error" ? result.error_code : "integrity_error";
     throw fail(code, "PolicyBundle failed S05 self-validation");
   }
+  if (typeof result.canonical_hex !== "string" || !/^(?:[0-9a-f]{2})*$/.test(result.canonical_hex)) {
+    throw fail("integrity_error", "PolicyBundle self-validation returned no canonical preimage");
+  }
+  const normalized = parseJson(Uint8Array.from(Buffer.from(result.canonical_hex, "hex")));
+  if (!isRecord(normalized) || !isRecord(bundle)) {
+    throw fail("integrity_error", "normalized PolicyBundle is not an object");
+  }
+  const body = without(normalized, "content_digest", "content_signatures");
+  if (domainDigest(POLICY_BUNDLE_DOMAIN, body) !== bundle.content_digest) {
+    throw fail("integrity_error", "content_digest does not match the PolicyBundle preimage");
+  }
+  const roots = new Map((options.trustBundle.roots as RecordValue[]).map((root) => [String(root.root_id), root]));
+  verifyBundleSignatures(bundle.content_signatures, {
+    payload: canonicalize(body), domain: POLICY_BUNDLE_DOMAIN, typ: POLICY_BUNDLE_TYP, usage: "CONTENT",
+    keys: options.trustBundle.keys as RecordValue[], roots, now: options.effectiveNow,
+  });
+  window(options.effectiveNow, bundle.not_before, bundle.valid_until, "policy bundle");
+  const issued = parseSnapshotTime(options.attestation.issued_at, "attestation issued_at");
+  const age = Math.max(0, options.effectiveNow.getTime() - issued.getTime());
+  const budget = Math.min(Number(options.attestation.max_stale_ms), Number(bundle.max_stale_ms));
+  if (age >= budget) throw fail("snapshot_stale", "attestation age reaches the effective policy freshness budget");
 }
 
 export function loadSnapshot(options: {
@@ -938,7 +979,10 @@ export function loadSnapshot(options: {
     throw fail("integrity_error", "PolicyAttestation head differs from the supplied SnapshotHead");
   }
   const head = options.snapshotHead as RecordValue;
-  validatePolicyBundle(content.policy_bundle);
+  validatePolicyBundle(content.policy_bundle, {
+    trustBundle: options.trustBundle as RecordValue, attestation: options.policyAttestation as RecordValue,
+    effectiveNow: options.effectiveNow,
+  });
   validateIdentitySnapshot(content.identity_snapshot, { trustBundle: options.trustBundle, effectiveNow: options.effectiveNow });
   const page = validate(content.revocation_page, "RevocationPage");
   validatePage(page, content.trust_bundle as RecordValue, options.effectiveNow);
