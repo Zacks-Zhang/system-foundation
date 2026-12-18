@@ -352,6 +352,8 @@ def _resolve_key(kid: Any, *, usage: str, keys: Sequence[dict[str, Any]], roots:
     root = roots.get(key["root_id"])
     if root is None or usage not in key["usages"] or usage not in root["usages"]:
         raise _invalid(f"trust key {kid!r} is not authorized for {usage}", "unauthenticated")
+    if usage == "ATTESTATION" and key["usages"] != ["ATTESTATION"]:
+        raise _invalid(f"trust key {kid!r} is not dedicated to ATTESTATION", "unauthenticated")
     if key["state"] != "ACTIVE" or root["state"] == "REVOKED":
         raise _invalid(f"trust key {kid!r} or its root is not active", "unauthenticated")
     start = parse_snapshot_time(key["not_before"], "key not_before")

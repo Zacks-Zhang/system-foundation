@@ -765,3 +765,34 @@ test("e48 I05 revocation effective_at uses the fixed 5000ms window", () => {
   }
 });
 
+const E49_REVOKE_SEED = Buffer.from("czA2LXJldm9rZS1rZXktMDAwMDAwMDAwMDAwMDAwMDY", "base64url");
+
+test("e49 F01 load rejects a shared CONTENT+ATTESTATION signing key", () => {
+  const inputs = input("snapshot.load.accept.first-start-ready");
+  const attestation = inputs.policy_attestation;
+  e48Resign(attestation, {
+    domain: "omni.foundation.policy-attestation.v1", digestField: "attestation_digest",
+    signatureField: "signatures", typ: "omni-policy-attestation+jws",
+    seed: E49_REVOKE_SEED, kid: "revoke-key-1", extra: { attestation_id: attestation.attestation_id },
+  });
+  assertContractError(() => e48Load(inputs), "unauthenticated");
+  accepts("snapshot.load.accept.first-start-ready");
+});
+
+test("e49 F01 load rejects a shared ATTESTATION+FENCE_ATTESTATION signing key", () => {
+  const inputs = input("snapshot.load.accept.first-start-ready");
+  const bundle = structuredClone(inputs.trust_bundle);
+  const key = bundle.keys.find((item) => item.kid === "attest-key-1");
+  key.usages = ["ATTESTATION", "FENCE_ATTESTATION"];
+  e48Resign(bundle, {
+    domain: E48_TRUST_DOMAIN, digestField: "content_digest", signatureField: "content_signatures",
+    typ: "omni-trust-bundle+jws",
+  });
+  inputs.trust_bundle = bundle;
+  inputs.snapshot_content.trust_bundle = structuredClone(bundle);
+  inputs.policy_attestation.component_digests.trust_bundle_digest = bundle.content_digest;
+  e47Rewrap(inputs, "e49-f01-fence");
+  assertContractError(() => e48Load(inputs), "unauthenticated");
+  accepts("snapshot.load.accept.first-start-ready");
+});
+

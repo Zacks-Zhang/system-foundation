@@ -946,3 +946,51 @@ def test_e48_i05_revocation_effective_at_uses_the_fixed_5000ms_window(
                 effective_now=NOW, catalog_path=CATALOG,
             )
         assert kind.value.error_code == "integrity_error"
+
+
+_E49_REVOKE_SEED = base64.urlsafe_b64decode(
+    "czA2LXJldm9rZS1rZXktMDAwMDAwMDAwMDAwMDAwMDY="
+)
+
+
+def _e49_load(inputs: dict[str, Any]) -> None:
+    load_snapshot(
+        snapshot_head=inputs["snapshot_head"], snapshot_content=inputs["snapshot_content"],
+        policy_attestation=inputs["policy_attestation"], attestation_request=inputs["attestation_request"],
+        persisted_state=inputs["persisted_state"], trust_bundle=inputs["trust_bundle"],
+        effective_now=NOW, process=inputs["process"], catalog_path=CATALOG,
+    )
+
+
+def test_e49_f01_load_rejects_shared_content_and_attestation_key() -> None:
+    inputs = copy.deepcopy(VECTORS["snapshot.load.accept.first-start-ready"]["input"])
+    attestation = inputs["policy_attestation"]
+    _e48_resign(
+        attestation, domain=_E48_ATTESTATION_DOMAIN, digest_field="attestation_digest",
+        signature_field="signatures", typ="omni-policy-attestation+jws",
+        seed=_E49_REVOKE_SEED, kid="revoke-key-1",
+        extra={"attestation_id": attestation["attestation_id"]},
+    )
+    with pytest.raises(ContractError) as kind:
+        _e49_load(inputs)
+    assert kind.value.error_code == "unauthenticated"
+    _accepts("snapshot.load.accept.first-start-ready")
+
+
+def test_e49_f01_load_rejects_shared_attestation_and_fence_key() -> None:
+    inputs = copy.deepcopy(VECTORS["snapshot.load.accept.first-start-ready"]["input"])
+    bundle = copy.deepcopy(inputs["trust_bundle"])
+    key = next(item for item in bundle["keys"] if item["kid"] == "attest-key-1")
+    key["usages"] = ["ATTESTATION", "FENCE_ATTESTATION"]
+    _e48_resign(
+        bundle, domain=_E48_TRUST_DOMAIN, digest_field="content_digest",
+        signature_field="content_signatures", typ="omni-trust-bundle+jws",
+    )
+    inputs["trust_bundle"] = bundle
+    inputs["snapshot_content"]["trust_bundle"] = copy.deepcopy(bundle)
+    inputs["policy_attestation"]["component_digests"]["trust_bundle_digest"] = bundle["content_digest"]
+    _e47_rewrap(inputs, "e49-f01-fence")
+    with pytest.raises(ContractError) as kind:
+        _e49_load(inputs)
+    assert kind.value.error_code == "unauthenticated"
+    _accepts("snapshot.load.accept.first-start-ready")

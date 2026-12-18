@@ -343,8 +343,12 @@ function resolveKey(kid: unknown, usage: string, keys: readonly RecordValue[], r
   if (matches.length !== 1) throw fail("unauthenticated", `JWS kid ${kid} does not resolve to exactly one trust key`);
   const key = matches[0]!;
   const root = roots.get(String(key.root_id));
-  if (root === undefined || !Array.isArray(key.usages) || !key.usages.includes(usage) || !Array.isArray(root.usages) || !root.usages.includes(usage)) {
+  const keyUsages = key.usages;
+  if (root === undefined || !Array.isArray(keyUsages) || !keyUsages.includes(usage) || !Array.isArray(root.usages) || !root.usages.includes(usage)) {
     throw fail("unauthenticated", `trust key ${kid} is not authorized for ${usage}`);
+  }
+  if (usage === "ATTESTATION" && (keyUsages.length !== 1 || keyUsages[0] !== "ATTESTATION")) {
+    throw fail("unauthenticated", `trust key ${kid} is not dedicated to ATTESTATION`);
   }
   if (key.state !== "ACTIVE" || root.state === "REVOKED") throw fail("unauthenticated", `trust key ${kid} or its root is not active`);
   window(now, key.not_before, key.valid_until, `key ${kid}`, "unauthenticated");
