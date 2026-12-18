@@ -21,6 +21,8 @@ type SnapshotSchemaTitle =
   | "AttestationRequest"
   | "BootstrapRequest"
   | "IdentitySnapshot"
+  | "Manifest"
+  | "MicrofrontendDescriptor"
   | "PolicyAttestation"
   | "PolicyScope"
   | "RegistrationSnapshot"
@@ -29,7 +31,8 @@ type SnapshotSchemaTitle =
   | "RootRotationProof"
   | "SnapshotContent"
   | "SnapshotHead"
-  | "TrustBundle";
+  | "TrustBundle"
+  | "WorkloadRegistrationDescriptor";
 
 export const TRUST_BUNDLE_DOMAIN = "omni.foundation.trust-bundle.v1";
 export const POLICY_BUNDLE_DOMAIN = "omni.foundation.policy-bundle.v1";
@@ -65,6 +68,11 @@ const COMPONENT_DIGEST_FIELDS = ["policy_bundle_digest", "trust_bundle_digest", 
 const COVERAGE_FIELDS = ["requesting_workload_id", "required_subjects_digest", "policy_manifest_count", "workload_count", "portal_view_count"];
 const PERSISTED_STATE_FIELDS = ["highest_policy_revision", "highest_policy_head_revision", "highest_identity_revision", "highest_identity_epoch", "highest_trust_revision", "highest_registration_revision", "highest_revocation_cursor", "highest_revocation_digest"];
 const DIGEST_ADDRESSED_SUBJECTS = new Set(["MANIFEST", "WORKLOAD", "MICROFRONTEND"]);
+const REGISTRATION_DESCRIPTOR_TYPES: Record<string, string> = {
+  MANIFEST: "Manifest",
+  WORKLOAD: "WorkloadRegistrationDescriptor",
+  MICROFRONTEND: "MicrofrontendDescriptor",
+};
 const UTC_TIME = /^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/;
 const DIGEST = /^(?!.*[\r\n])sha256:[0-9a-f]{64}$/;
 const THUMBPRINT = /^[A-Za-z0-9_-]{43}$/;
@@ -756,6 +764,7 @@ function entryDigestMatches(entry: RecordValue): boolean {
   const descriptor = entry.descriptor;
   if (!isRecord(descriptor)) return false;
   if (entry.subject_type === "MANIFEST") {
+    if (descriptor.schema !== "omni.foundation.manifest.v1") return false;
     if (descriptor.manifest_digest !== entry.subject_digest) return false;
     try {
       return manifestDigest(descriptor) === entry.subject_digest;
@@ -763,13 +772,37 @@ function entryDigestMatches(entry: RecordValue): boolean {
       return false;
     }
   }
-  if (entry.subject_type === "MICROFRONTEND") return descriptor.artifact_digest === entry.subject_digest;
+  if (entry.subject_type === "MICROFRONTEND") return !("schema" in descriptor) && descriptor.artifact_digest === entry.subject_digest;
   if (descriptor.descriptor_digest !== entry.subject_digest) return false;
+  if (descriptor.schema !== "omni.foundation.workload-registration-descriptor.v1") return false;
   const preimage = Object.fromEntries(DESCRIPTOR_PREIMAGE_FIELDS.map((field) => [field, descriptor[field]]));
   try {
     return descriptorDigest(preimage) === entry.subject_digest;
   } catch {
     return false;
+  }
+}
+
+function requireRegistrationDescriptorVariants(value: unknown): void {
+  if (!isRecord(value) || !Array.isArray(value.entries)) return;
+  for (const entry of value.entries) {
+    if (!isRecord(entry) || typeof entry.subject_type !== "string") continue;
+    const expected = REGISTRATION_DESCRIPTOR_TYPES[entry.subject_type];
+    const descriptor = entry.descriptor;
+    if (expected === undefined || !isRecord(descriptor)) continue;
+    let actual: string | undefined;
+    for (const candidate of new Set(Object.values(REGISTRATION_DESCRIPTOR_TYPES))) {
+      try {
+        validate(descriptor, candidate as SnapshotSchemaTitle);
+      } catch {
+        continue;
+      }
+      actual = candidate;
+      break;
+    }
+    if (actual !== undefined && actual !== expected) {
+      throw fail("integrity_error", `${entry.subject_type} descriptor must be ${expected}, not ${actual}`);
+    }
   }
 }
 
@@ -804,6 +837,7 @@ function checkRegistrationRevocationBinding(entries: RecordValue[], page: Record
 export function validateRegistrationSnapshot(value: unknown, options: {
   requestingWorkloadId: unknown; manifestDigests: unknown; viewArtifactDigests: unknown; trustBundle: unknown; effectiveNow: Date; revocationPage?: unknown;
 }): SnapshotMaterial {
+  requireRegistrationDescriptorVariants(value);
   const snapshot = validate(value, "RegistrationSnapshot");
   requireValidScope(snapshot.scope as RecordValue);
   if (typeof options.requestingWorkloadId !== "string" || !ID.test(options.requestingWorkloadId)) throw invalidRequest("requesting_workload_id is not an id");
@@ -885,6 +919,7 @@ export function validateRegistrationSnapshot(value: unknown, options: {
 
 // ---- snapshot ----------------------------------------------------------------
 export function snapshotContentDigest(value: unknown): SnapshotMaterial {
+  if (isRecord(value)) requireRegistrationDescriptorVariants(value.registration_snapshot);
   const content = validate(value, "SnapshotContent");
   const policy = content.policy_bundle as RecordValue;
   requireValidScope(policy.scope as RecordValue);

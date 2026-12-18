@@ -57,6 +57,11 @@ COMPONENT_DIGEST_FIELDS = {"policy_bundle_digest", "trust_bundle_digest", "ident
 COVERAGE_FIELDS = {"requesting_workload_id", "required_subjects_digest", "policy_manifest_count", "workload_count", "portal_view_count"}
 PERSISTED_STATE_FIELDS = {"highest_policy_revision", "highest_policy_head_revision", "highest_identity_revision", "highest_identity_epoch", "highest_trust_revision", "highest_registration_revision", "highest_revocation_cursor", "highest_revocation_digest"}
 DIGEST_ADDRESSED_SUBJECTS = {"MANIFEST", "WORKLOAD", "MICROFRONTEND"}
+REGISTRATION_DESCRIPTOR_TYPES = {
+    "MANIFEST": "Manifest",
+    "WORKLOAD": "WorkloadRegistrationDescriptor",
+    "MICROFRONTEND": "MicrofrontendDescriptor",
+}
 UTC_TIME = re.compile(r"(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", re.ASCII)
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}", re.ASCII)
 THUMBPRINT = re.compile(r"[A-Za-z0-9_-]{43}", re.ASCII)
@@ -810,11 +815,38 @@ def registration_coverage_digest(value: Any) -> SnapshotMaterial:
     return SnapshotMaterial(_canonical(ordered), _digest(REGISTRATION_COVERAGE_DOMAIN, ordered))
 
 
+def _require_registration_descriptor_variants(value: Any) -> None:
+    if not isinstance(value, dict) or not isinstance(value.get("entries"), list):
+        return
+    for entry in value["entries"]:
+        if not isinstance(entry, dict):
+            continue
+        expected = REGISTRATION_DESCRIPTOR_TYPES.get(entry.get("subject_type"))
+        descriptor = entry.get("descriptor")
+        if expected is None or not isinstance(descriptor, dict):
+            continue
+        actual = None
+        for candidate in REGISTRATION_DESCRIPTOR_TYPES.values():
+            try:
+                _validate(descriptor, candidate)
+            except ContractError:
+                continue
+            actual = candidate
+            break
+        if actual is not None and actual != expected:
+            raise _invalid(
+                f"{entry.get('subject_type')} descriptor must be {expected}, not {actual}",
+                "integrity_error",
+            )
+
+
 def _entry_digest_matches(entry: dict[str, Any], catalog_path: Any) -> bool:
     descriptor = entry["descriptor"]
     if not isinstance(descriptor, dict):
         return False
     if entry["subject_type"] == "MANIFEST":
+        if descriptor.get("schema") != "omni.foundation.manifest.v1":
+            return False
         if descriptor.get("manifest_digest") != entry["subject_digest"]:
             return False
         from .manifest import manifest_digest
@@ -824,8 +856,10 @@ def _entry_digest_matches(entry: dict[str, Any], catalog_path: Any) -> bool:
         except ContractError:
             return False
     if entry["subject_type"] == "MICROFRONTEND":
-        return descriptor.get("artifact_digest") == entry["subject_digest"]
+        return "schema" not in descriptor and descriptor.get("artifact_digest") == entry["subject_digest"]
     if descriptor.get("descriptor_digest") != entry["subject_digest"]:
+        return False
+    if descriptor.get("schema") != "omni.foundation.workload-registration-descriptor.v1":
         return False
     preimage = {field: descriptor.get(field) for field in DESCRIPTOR_PREIMAGE_FIELDS}
     try:
@@ -877,6 +911,7 @@ def validate_registration_snapshot(
     revocation_page: Any = _MISSING,
     catalog_path: Any = None,
 ) -> SnapshotMaterial:
+    _require_registration_descriptor_variants(value)
     snapshot = _validate(value, "RegistrationSnapshot", catalog_path)
     _require_valid_scope(snapshot["scope"])
     if not isinstance(requesting_workload_id, str) or not ID.fullmatch(requesting_workload_id):
@@ -964,6 +999,8 @@ def validate_registration_snapshot(
 
 # ---- snapshot ----------------------------------------------------------------
 def snapshot_content_digest(value: Any) -> SnapshotMaterial:
+    if isinstance(value, dict):
+        _require_registration_descriptor_variants(value.get("registration_snapshot"))
     content = _validate(value, "SnapshotContent")
     policy_bundle = content["policy_bundle"]
     _require_valid_scope(policy_bundle["scope"])

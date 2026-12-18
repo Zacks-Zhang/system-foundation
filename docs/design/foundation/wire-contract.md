@@ -2732,7 +2732,65 @@ WORKLOAD 的 `subject_digest` 只绑定撤销目标的闭合 `WorkloadRegistrati
         "entries": {
           "type": "array",
           "items": {
-            "$ref": "schema://RegistrationStateRecord"
+            "allOf": [
+              {
+                "$ref": "schema://RegistrationStateRecord"
+              },
+              {
+                "if": {
+                  "type": "object",
+                  "properties": {
+                    "subject_type": {
+                      "const": "MANIFEST"
+                    }
+                  }
+                },
+                "then": {
+                  "type": "object",
+                  "properties": {
+                    "descriptor": {
+                      "$ref": "schema://Manifest"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "type": "object",
+                  "properties": {
+                    "subject_type": {
+                      "const": "WORKLOAD"
+                    }
+                  }
+                },
+                "then": {
+                  "type": "object",
+                  "properties": {
+                    "descriptor": {
+                      "$ref": "schema://WorkloadRegistrationDescriptor"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "type": "object",
+                  "properties": {
+                    "subject_type": {
+                      "const": "MICROFRONTEND"
+                    }
+                  }
+                },
+                "then": {
+                  "type": "object",
+                  "properties": {
+                    "descriptor": {
+                      "$ref": "schema://MicrofrontendDescriptor"
+                    }
+                  }
+                }
+              }
+            ]
           }
         },
         "snapshot_digest": {

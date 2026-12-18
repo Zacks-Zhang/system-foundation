@@ -119,7 +119,7 @@ export FC04A_TS_TARBALL=/path/foundation-sdk-core-0.1.0.tgz
 
 ## Catalog、schema 与路由
 
-当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:fd4bfc4080865aec3483ac8144b461e3aff821047f72755b43e1234ee3010bb9`、catalog 文件 SHA-256 `sha256:6ca7ab1f2f425b14e9b9ea74a29347acebf08d7e77b2f209a64adb74fdac559f`、Wire SHA-256 `sha256:14afc4661034037d5fcf6de857d58a097ab573e43632b7978645d31b1b11df92`、OpenAPI SHA-256 `sha256:42ab58e8cd857834eff149733ec3235825ca17a7bbc5652300c4330610f62944`。catalog/schema/vector 版本为 `0.8.0`。Catalog 包含 84 个 JSON Schema、11 个向量文件和 1 个 OpenAPI，共 96 个制品；84 个 schema 均有唯一 title，其中 80 个是顶层 object。
+当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:347219a1bebe35aeef629869a6951c059d012d730a24772b9f69d7764591bc60`、catalog 文件 SHA-256 `sha256:fd3daffe3a860f2296bebd053b930e63652874bd025f992d31a4fbbb26c6f5`、Wire SHA-256 `sha256:cfa1a2848c58d5b32622f3ce87bb938befb8941c58e745969e0f9c05a9ac30f8`、OpenAPI SHA-256 `sha256:f0983b079e970b98d1d1ce549655a62557ae85789b20a93961e672b1f1aa07f0`。catalog/schema/vector 版本为 `0.8.0`。Catalog 包含 84 个 JSON Schema、11 个向量文件和 1 个 OpenAPI，共 96 个制品；84 个 schema 均有唯一 title，其中 80 个是顶层 object。
 
 Runner 会独立校验：
 
@@ -149,15 +149,14 @@ Runner 会独立校验：
 
 | 域 | 向量 | accepted | rejected |
 | --- | ---: | ---: | ---: |
-| 历史六文件回归 | 170 | 41 | 129 |
-| T01 RegistrationFacts | 25 | 7 | 18 |
+| 历史六文件回归（已含 T01 RegistrationFacts 25 条） | 170 | 41 | 129 |
 | S02 Manifest/Resource/Action/URN | 103 | 27 | 76 |
 | S03 Principal/Execution/Assertion/Delegation | 64 | 14 | 50 |
 | S04 ContextEnvelope/Scope/Invocation/RequestBinding/Replay-Nonce/Async | 58 | 16 | 42 |
 | S06 Trust/Identity/Registration/Snapshot | 98 | 24 | 74 |
 | S05-01 Policy inventory-only | 92 | 32 | 60 |
 
-S05-01 inventory 不计入上述 493 条运行向量。92 条 inventory 实际覆盖 16 个 unique historical operations；S05-02 另执行 85 条 runnable cases（26 accepted / 59 rejected）：5 条 DataScope validate Q1 cases 与 3 条 rework2 DataScope cases 位于 `datascope-validate.json`，77 条 rework2 identity/number/UNBOUND/budget cases 位于 `ast-datascope.json`。S05-03 的 `run-policy-oracle.sh --stage S05-03` 累计执行 170 条 runnable cases（85 + 85：54 accepted / 116 rejected）；S05-04 的 `run-policy-oracle.sh --stage S05-04` 累计执行 255 条 runnable cases（170 + 85：70 accepted / 185 rejected），其 implemented、cumulative、callable allowlist 与 runnable operation 集都必须精确等于十四项（manifest allowlist 必须等于 catalog `stage_allowlists["S05-04"]`）；另外 4 项只作为 future-rejection 探针，不得计入实现数。S05-05 的 `run-policy-oracle.sh --stage S05-05` 累计执行 314 条 stage-owned cases（255 + 59）、131 条 reference-evaluated cases、16 条 budget cases 与 534 条 fixtures，其 implemented、cumulative、callable allowlist 与 runnable operation 集都必须精确等于十八项（manifest allowlist 必须等于 catalog `stage_allowlists["S05-05"]`），且 `future_operation_count=0`。S05-06 的 `run-policy-oracle.sh --stage S05-06` 不新增 case，复用并原样重跑同一批 314 条 stage-owned cases、131 条 reference-evaluated cases、16 条 budget cases 与 534 条 fixtures，其 manifest allowlist 必须等于 catalog `stage_allowlists["S05-06"]`，`future_operation_count` 仍为 0。`--stage S05-02`、`--stage S05-03` 与 `--stage S05-04` 仍可运行且既有 case 结果不变。
+S05-01 inventory 不计入上述 493 条运行向量；表中历史六文件回归 170 条已经包含 T01 RegistrationFacts 的 25 条，不能再次相加。92 条 inventory 实际覆盖 16 个 unique historical operations；S05-02 另执行 85 条 runnable cases（26 accepted / 59 rejected）：5 条 DataScope validate Q1 cases 与 3 条 rework2 DataScope cases 位于 `datascope-validate.json`，77 条 rework2 identity/number/UNBOUND/budget cases 位于 `ast-datascope.json`。S05-03 的 `run-policy-oracle.sh --stage S05-03` 累计执行 170 条 runnable cases（85 + 85：54 accepted / 116 rejected）；S05-04 的 `run-policy-oracle.sh --stage S05-04` 累计执行 255 条 runnable cases（170 + 85：70 accepted / 185 rejected），其 implemented、cumulative、callable allowlist 与 runnable operation 集都必须精确等于十四项（manifest allowlist 必须等于 catalog `stage_allowlists["S05-04"]`）；另外 4 项只作为 future-rejection 探针，不得计入实现数。S05-05 的 `run-policy-oracle.sh --stage S05-05` 累计执行 314 条 stage-owned cases（255 + 59）、131 条 reference-evaluated cases、16 条 budget cases 与 534 条 fixtures，其 implemented、cumulative、callable allowlist 与 runnable operation 集都必须精确等于十八项（manifest allowlist 必须等于 catalog `stage_allowlists["S05-05"]`），且 `future_operation_count=0`。S05-06 的 `run-policy-oracle.sh --stage S05-06` 不新增 case，复用并原样重跑同一批 314 条 stage-owned cases、131 条 reference-evaluated cases、16 条 budget cases 与 534 条 fixtures，其 manifest allowlist 必须等于 catalog `stage_allowlists["S05-06"]`，`future_operation_count` 仍为 0。`--stage S05-02`、`--stage S05-03` 与 `--stage S05-04` 仍可运行且既有 case 结果不变。
 
 S06 的 98 条通过 `vectors.snapshot.v1`（`kind: vectors`、`test_only: true`、`production_trust_bundle: UNCOVERED`）以 snapshot 适配器执行：Python 探针为 `sdks/python/examples/snapshot.py --catalog … --vector contract/generated/vectors/snapshot.json`，Node 探针为 `node sdks/typescript/dist/conformance.js --catalog … --vector …`；`bash conformance/run-l0.sh` 会对每条向量执行双语言探针、按闭合投影逐字段比对并与 Wire expected 对照。`check_snapshot_semantics` 在执行前固定 98=24/74 的清单、16 个 operation 的完整覆盖、accepted/rejected 投影形状，以及该函数自身的必需负向清单与逐项稳定错误码。固定 5000ms 撤销时间窗口由全部 98 条通用向量、4 条真实重签边界向量及三端 `test_snapshot`/`snapshot.test.mjs` 共同覆盖，不在 `check_snapshot_semantics` 的必需负向清单中重复声明。向量中的密钥、根与 TrustBundle 全部为 test_only 材料；真实 bootstrap、fresh 在线 attestation、生产 KMS 与 root 保护仍为 UNCOVERED，不得用 fixture 冒充。
 
@@ -177,7 +176,7 @@ S04 的 58 条覆盖：规范化 method/path/query/header/body 字节与 content
 
 归档不得含 conformance runner、测试向量、测试私钥、test-only trust root、test-only 运行时故障入口、远程取钥、contract generator、关闭验签开关或 fake Foundation 生产组件。Python wheel/sdist 必须含 `context_envelope.py` 及 context schema 文件；npm tarball 必须含 `dist/context-envelope.js`、对应 `.d.ts` 和生成模块中的 ContextEnvelope/AsyncContextRecord/RequestBinding 等 schema。Python 与 TypeScript context 模块必须保留真实 Ed25519 验签调用，绕过验签负例必须使隔离检查失败。隔离报告写入 `conformance/reports/isolation-report.json`。
 
-隔离检查同时执行制品级 Policy oracle：三个隔离安装环境各自运行当前阶段（默认 `S05-06`）的公开请求 case，并与 case 的 `expected` 逐条比对；任何一条不一致都会以 `policy_oracle_mismatch` 进入隔离报告并使检查失败。报告的 `policy_oracle` 段记录阶段、case 总数、被排除的注入控制 case 及其控制项、每个制品的比对结果与 operation 集。
+隔离检查同时执行制品级 Policy oracle：三个隔离安装环境各自在冻结的 0ms 单调时钟下运行当前阶段（默认 `S05-06`）的全部 296 条无控制公共请求 case 两次，并与 case 的 `expected` 逐条比对；两次结果 SHA-256 必须一致，任何不一致都会以 `policy_oracle_mismatch` 或 `policy_oracle_nondeterministic` 进入隔离报告并使检查失败。每个制品还用同一未改公共请求运行独立推进时钟控制：冻结时钟下必须保持原 accepted 结果，推进 1000ms 后必须由生产 deadline 逻辑返回 `invalid_request`。失败诊断逐条记录 `artifact`、`case_id`、`expected` 与 `actual`，并写入隔离报告及 stderr。报告的 `policy_oracle` 段记录阶段、296 条 case 总数、被排除的注入控制 case 及其控制项、每个制品的确定性哈希、控制探针与 operation 集；生产 10ms/50ms 预算和原 296 case 集合不变。
 
 ## 覆盖边界
 

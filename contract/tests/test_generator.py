@@ -16,6 +16,7 @@ from foundation_contract.generator import (
     FORBIDDEN_SIDE_EFFECTS,
     GENERATOR_VERSION,
     SNAPSHOT_ERROR_CODES,
+    _check_closed_objects,
     decimal_lexical_pattern,
     generate,
     parse_specification,
@@ -601,3 +602,52 @@ def test_snapshot_error_code_registry_includes_reachable_staleness() -> None:
 def test_snapshot_error_code_registry_includes_reachable_revocation_errors() -> None:
     assert "invalid_request" in SNAPSHOT_ERROR_CODES["revocation_page_apply"]
     assert "cursor_stale" in SNAPSHOT_ERROR_CODES["snapshot_load"]
+
+
+def test_closed_object_policy_only_allows_partial_objects_inside_conditionals() -> None:
+    _check_closed_objects({
+        "allOf": [{
+            "if": {"type": "object", "properties": {"subject_type": {"const": "MANIFEST"}}},
+            "then": {"type": "object", "properties": {"descriptor": {"type": "string"}}},
+        }],
+    })
+    with pytest.raises(ContractError, match="every schema object must be closed"):
+        _check_closed_objects({
+            "type": "object",
+            "properties": {"descriptor": {"type": "string"}},
+        })
+    with pytest.raises(ContractError, match="every schema object must be closed"):
+        _check_closed_objects({
+            "then": {
+                "type": "object",
+                "properties": {
+                    "descriptor": {"type": "object", "properties": {"schema": {"type": "string"}}},
+                },
+            },
+        })
+
+
+def test_registration_snapshot_schema_binds_subject_type_to_descriptor_variant() -> None:
+    schema = json.loads((GENERATED / "json-schema/registration-snapshot.json").read_bytes())
+    Draft202012Validator.check_schema(schema)
+    vectors = json.loads((GENERATED / "vectors/snapshot.json").read_bytes())["vectors"]
+    positive = next(
+        vector for vector in vectors
+        if vector["vector_id"] == "snapshot.registration.accept.complete-coverage"
+    )["input"]["value"]
+    validator = Draft202012Validator(schema)
+    validator.validate(positive)
+    descriptors = {
+        entry["subject_type"]: entry["descriptor"] for entry in positive["entries"]
+    }
+    for subject_type, descriptor in descriptors.items():
+        wrong = next(
+            candidate for kind, candidate in descriptors.items() if kind != subject_type
+        )
+        invalid = copy.deepcopy(positive)
+        next(
+            entry for entry in invalid["entries"]
+            if entry["subject_type"] == subject_type
+        )["descriptor"] = copy.deepcopy(wrong)
+        with pytest.raises(ValidationError):
+            validator.validate(invalid)

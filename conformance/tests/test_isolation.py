@@ -15,6 +15,8 @@ from common import prepare_artifacts, sha256
 from isolation import (
     NODE_EXPORTS,
     PYTHON_EXPORTS,
+    _policy_clock_control_findings,
+    _policy_oracle_plan,
     _snapshot_consumer_findings,
     inspect_artifacts,
     inspect_sources,
@@ -207,6 +209,8 @@ def test_identity_and_context_three_artifact_execution_are_exact(artifacts):
     assert len(installations) == 3
     stage_cases = stage_oracle_cases("S05-06")
     control_cases = [item for item in stage_cases if item["oracle_controls"]]
+    public_cases = [item for item in stage_cases if not item["oracle_controls"]]
+    assert len(public_cases) == 296
     for installation in installations:
         identity = installation["consumer"]["identity_context"]
         assert identity == {"vectors": 64, "accepted": 14, "rejected": 50}
@@ -222,16 +226,31 @@ def test_identity_and_context_three_artifact_execution_are_exact(artifacts):
         assert oracle["stage"] == "S05-06"
         assert oracle["stage_case_count"] == len(stage_cases)
         assert oracle["excluded_control_case_count"] == len(control_cases)
-        assert oracle["case_count"] == len(stage_cases) - len(control_cases)
-        assert oracle["finding_count"] == 0
+        assert oracle["case_count"] == 296
+        assert oracle["finding_count"] == 0, oracle["findings"]
         assert oracle["findings"] == []
         assert oracle["accepted"] + oracle["rejected"] == oracle["case_count"]
+        assert oracle["accepted"] == sum(
+            item["case"]["expected"]["accepted"] for item in public_cases
+        )
         assert set(oracle["operations"]) == {
             item["case"]["operation"] for item in stage_cases
         }
         assert {entry["case_id"] for entry in oracle["excluded_control_cases"]} == {
             item["case"]["case_id"] for item in control_cases
         }
+        clock = oracle["clock_control"]
+        assert clock["mode"] == "frozen_monotonic_zero"
+        assert clock["frozen_value_ms"] == 0
+        assert clock["repeat_count"] == 2
+        assert clock["deterministic_slice"] is True
+        assert len(set(clock["result_sha256"])) == 1
+        assert clock["control_case_id"] == "case.rel-bundle-provenance-context"
+        assert clock["control_frozen"]["accepted"] is True
+        assert clock["control_frozen"]["error_code"] is None
+        assert clock["control_advancing_clock_ms"] == 1000
+        assert clock["control_advancing"]["accepted"] is False
+        assert clock["control_advancing"]["error_code"] == "invalid_request"
 
 
 def test_artifact_policy_oracle_rejects_a_tampered_published_result():
@@ -259,8 +278,31 @@ def test_artifact_policy_oracle_rejects_a_tampered_published_result():
     assert len(findings) == 1
     assert findings[0]["rule"] == "policy_oracle_mismatch"
     assert findings[0]["path"] == accepted["case"]["case_id"]
+    assert findings[0]["artifact"] == "python_wheel"
+    assert findings[0]["case_id"] == accepted["case"]["case_id"]
+    assert findings[0]["expected"] == expected
+    assert findings[0]["actual"]["accepted"] is True
+    assert findings[0]["actual"]["canonical_sha256"] == hashlib.sha256(b"\x00").hexdigest()
+    assert findings[0]["actual"] != expected
     missing = _policy_oracle_findings("python_wheel", [accepted], [])
     assert missing[0]["rule"] == "policy_oracle_result_count"
+
+
+def test_policy_clock_control_requires_frozen_acceptance_and_advancing_rejection():
+    plan = _policy_oracle_plan("S05-06")
+    accepted = {"accepted": True, "error_code": None, "digest": plan["control_expected"]["digest"]}
+    rejected = {"accepted": False, "error_code": "invalid_request", "digest": None}
+    assert _policy_clock_control_findings("python_wheel", plan, accepted, rejected) == []
+
+    findings = _policy_clock_control_findings("python_wheel", plan, rejected, accepted)
+    assert {finding["rule"] for finding in findings} == {
+        "policy_clock_frozen_control_failed",
+        "policy_clock_advancing_control_failed",
+    }
+    for finding in findings:
+        assert {"artifact", "case_id", "expected", "actual"} <= finding.keys()
+        assert finding["artifact"] == "python_wheel"
+        assert finding["case_id"] == "case.rel-bundle-provenance-context"
 
 
 def test_snapshot_consumer_findings_reject_incomplete_or_mismatched_results():

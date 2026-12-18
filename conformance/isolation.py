@@ -1740,12 +1740,18 @@ import json
 import sys
 
 from foundation_sdk import execute_policy_operation
+from foundation_sdk import policy as policy_module
 
 payload = json.load(sys.stdin)
-results = [
-    execute_policy_operation(base64.b64decode(item["raw"], validate=True))
-    for item in payload
-]
+previous_clock = policy_module._TEST_CLOCK
+policy_module._TEST_CLOCK = lambda: 0.0
+try:
+    results = [
+        execute_policy_operation(base64.b64decode(item["raw"], validate=True))
+        for item in payload
+    ]
+finally:
+    policy_module._TEST_CLOCK = previous_clock
 print(json.dumps(results, ensure_ascii=False, separators=(",", ":")))
 '''
 
@@ -1755,7 +1761,55 @@ import fs from "node:fs";
 
 const dispatcher = await import("@foundation/sdk-core");
 const payload = JSON.parse(fs.readFileSync(0, "utf8"));
-const results = payload.map((item) => dispatcher.executePolicyOperation(Buffer.from(item.raw, "base64")));
+const originalNow = performance.now;
+performance.now = () => 0;
+let results;
+try {
+  results = payload.map((item) => dispatcher.executePolicyOperation(Buffer.from(item.raw, "base64")));
+} finally {
+  performance.now = originalNow;
+}
+process.stdout.write(JSON.stringify(results));
+'''
+
+
+POLICY_CLOCK_CONTROL_CONSUMER = r'''
+import base64
+import json
+import sys
+
+from foundation_sdk import execute_policy_operation
+from foundation_sdk import policy as policy_module
+
+payload = json.load(sys.stdin)
+ticks = iter((0.0, 1.0))
+previous_clock = policy_module._TEST_CLOCK
+policy_module._TEST_CLOCK = lambda: next(ticks, 1.0)
+try:
+    results = [
+        execute_policy_operation(base64.b64decode(item["raw"], validate=True))
+        for item in payload
+    ]
+finally:
+    policy_module._TEST_CLOCK = previous_clock
+print(json.dumps(results, ensure_ascii=False, separators=(",", ":")))
+'''
+
+
+POLICY_CLOCK_CONTROL_NODE_CONSUMER = r'''
+import fs from "node:fs";
+
+const dispatcher = await import("@foundation/sdk-core");
+const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+const originalNow = performance.now;
+let clockCalls = 0;
+performance.now = () => (clockCalls++ === 0 ? 0 : 1000);
+let results;
+try {
+  results = payload.map((item) => dispatcher.executePolicyOperation(Buffer.from(item.raw, "base64")));
+} finally {
+  performance.now = originalNow;
+}
 process.stdout.write(JSON.stringify(results));
 '''
 
@@ -1791,12 +1845,33 @@ def _policy_oracle_plan(stage: str) -> dict[str, Any]:
         ],
         separators=(",", ":"),
     )
+    control_item = next(
+        (
+            item for item in cases
+            if item["case"]["case_id"] == "case.rel-bundle-provenance-context"
+        ),
+        None,
+    )
+    if control_item is None:
+        control_item = next(
+            item for item in cases if item["case"]["expected"].get("accepted") is True
+        )
+    control_payload = json.dumps(
+        [{
+            "case_id": control_item["case"]["case_id"],
+            "raw": base64.b64encode(control_item["raw"]).decode("ascii"),
+        }],
+        separators=(",", ":"),
+    )
     return {
         "stage": stage,
         "cases": cases,
         "excluded": excluded,
         "stage_case_count": len(stage_cases),
         "payload": payload,
+        "control_case_id": control_item["case"]["case_id"],
+        "control_expected": control_item["case"]["expected"],
+        "control_payload": control_payload,
     }
 
 
@@ -1822,16 +1897,41 @@ def _run_policy_oracle_consumer(
     return results
 
 
+def _policy_result_digest(results: list[Any]) -> str:
+    encoded = json.dumps(
+        results, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(encoded).hexdigest()
+
+
+def _policy_oracle_finding(
+    artifact: str,
+    rule: str,
+    case_id: str | None,
+    expected: Any,
+    actual: Any,
+    detail: str,
+) -> dict[str, Any]:
+    return {
+        **_finding(artifact, rule, case_id or "policy-oracle", detail),
+        "case_id": case_id,
+        "expected": expected,
+        "actual": actual,
+    }
+
+
 def _policy_oracle_findings(
     artifact: str, cases: list[dict[str, Any]], results: list[Any]
-) -> list[dict[str, str]]:
-    findings: list[dict[str, str]] = []
+) -> list[dict[str, Any]]:
+    findings: list[dict[str, Any]] = []
     if len(results) != len(cases):
         findings.append(
-            _finding(
+            _policy_oracle_finding(
                 artifact,
                 "policy_oracle_result_count",
-                "policy-oracle",
+                None,
+                len(cases),
+                len(results),
                 f"expected {len(cases)} results, got {len(results)}",
             )
         )
@@ -1840,10 +1940,12 @@ def _policy_oracle_findings(
         case = item["case"]
         if not isinstance(result, dict):
             findings.append(
-                _finding(
+                _policy_oracle_finding(
                     artifact,
                     "policy_oracle_result_invalid",
                     case["case_id"],
+                    case["expected"],
+                    result,
                     f"dispatcher returned a non-object result: {result!r}",
                 )
             )
@@ -1854,34 +1956,92 @@ def _policy_oracle_findings(
             )
         except (OracleError, TypeError, ValueError) as error:
             findings.append(
-                _finding(
+                _policy_oracle_finding(
                     artifact,
                     "policy_oracle_result_invalid",
                     case["case_id"],
+                    case["expected"],
+                    result,
                     f"{error}: {result!r}",
                 )
             )
             continue
         if projected != case["expected"]:
             findings.append(
-                _finding(
+                _policy_oracle_finding(
                     artifact,
                     "policy_oracle_mismatch",
                     case["case_id"],
+                    case["expected"],
+                    projected,
                     f"expected={case['expected']!r} actual={projected!r}",
                 )
             )
     return findings
 
 
+def _policy_clock_control_findings(
+    artifact: str,
+    plan: dict[str, Any],
+    frozen_result: Any,
+    advancing_result: Any,
+) -> list[dict[str, Any]]:
+    findings: list[dict[str, Any]] = []
+    frozen_expected = plan["control_expected"]
+    if not isinstance(frozen_result, dict) or frozen_result.get("accepted") is not True:
+        findings.append(
+            _policy_oracle_finding(
+                artifact,
+                "policy_clock_frozen_control_failed",
+                plan["control_case_id"],
+                frozen_expected,
+                frozen_result,
+                "the frozen-clock control must preserve the original accepted result",
+            )
+        )
+    advancing_expected = {"accepted": False, "error_code": "invalid_request"}
+    if (
+        not isinstance(advancing_result, dict)
+        or advancing_result.get("accepted") is not False
+        or advancing_result.get("error_code") != "invalid_request"
+    ):
+        findings.append(
+            _policy_oracle_finding(
+                artifact,
+                "policy_clock_advancing_control_failed",
+                plan["control_case_id"],
+                advancing_expected,
+                advancing_result,
+                "the advancing-clock control must be rejected by the production deadline",
+            )
+        )
+    return findings
+
+
 def _policy_oracle_summary(
-    plan: dict[str, Any], results: list[Any], findings: list[dict[str, str]]
+    plan: dict[str, Any],
+    results: list[Any],
+    findings: list[dict[str, Any]],
+    *,
+    repeated_results: list[Any],
+    advancing_results: list[Any],
 ) -> dict[str, Any]:
     accepted = sum(
         1
         for item, result in zip(plan["cases"], results, strict=False)
         if isinstance(result, dict) and result.get("accepted") is True
     )
+    control_index = next(
+        (
+            index for index, item in enumerate(plan["cases"])
+            if item["case"]["case_id"] == plan["control_case_id"]
+        ),
+        None,
+    )
+    frozen_control = results[control_index] if control_index is not None and control_index < len(results) else None
+    advancing_control = advancing_results[0] if len(advancing_results) == 1 else advancing_results
+    result_sha256 = _policy_result_digest(results)
+    repeated_sha256 = _policy_result_digest(repeated_results)
     return {
         "stage": plan["stage"],
         "case_count": len(plan["cases"]),
@@ -1893,7 +2053,61 @@ def _policy_oracle_summary(
         "operations": sorted({item["case"]["operation"] for item in plan["cases"]}),
         "finding_count": len(findings),
         "findings": findings,
+        "result_sha256": result_sha256,
+        "clock_control": {
+            "mode": "frozen_monotonic_zero",
+            "frozen_value_ms": 0,
+            "repeat_count": 2,
+            "deterministic_slice": result_sha256 == repeated_sha256,
+            "result_sha256": [result_sha256, repeated_sha256],
+            "control_case_id": plan["control_case_id"],
+            "control_frozen": frozen_control,
+            "control_advancing_clock_ms": 1000,
+            "control_advancing": advancing_control,
+        },
     }
+
+
+def _policy_oracle_installation_summary(
+    artifact: str,
+    plan: dict[str, Any],
+    results: list[Any],
+    repeated_results: list[Any],
+    advancing_results: list[Any],
+) -> dict[str, Any]:
+    findings = _policy_oracle_findings(artifact, plan["cases"], results)
+    first_digest = _policy_result_digest(results)
+    repeated_digest = _policy_result_digest(repeated_results)
+    if first_digest != repeated_digest:
+        findings.append(
+            _policy_oracle_finding(
+                artifact,
+                "policy_oracle_nondeterministic",
+                plan["control_case_id"],
+                {"result_sha256": first_digest},
+                {"result_sha256": repeated_digest},
+                "two frozen-clock executions of the same 296 cases produced different results",
+            )
+        )
+    control_index = next(
+        (
+            index for index, item in enumerate(plan["cases"])
+            if item["case"]["case_id"] == plan["control_case_id"]
+        ),
+        None,
+    )
+    frozen_control = results[control_index] if control_index is not None and control_index < len(results) else None
+    advancing_control = advancing_results[0] if len(advancing_results) == 1 else advancing_results
+    findings.extend(
+        _policy_clock_control_findings(artifact, plan, frozen_control, advancing_control)
+    )
+    return _policy_oracle_summary(
+        plan,
+        results,
+        findings,
+        repeated_results=repeated_results,
+        advancing_results=advancing_results,
+    )
 
 
 def _snapshot_consumer_findings(
@@ -1955,13 +2169,28 @@ def _python_install(
         env=environment,
         payload=oracle["payload"],
     )
-    oracle_findings = _policy_oracle_findings(artifact, oracle["cases"], oracle_results)
+    repeated_oracle_results = _run_policy_oracle_consumer(
+        [str(python), "-I", str(oracle_consumer)],
+        cwd=directory,
+        env=environment,
+        payload=oracle["payload"],
+    )
+    clock_control_consumer = directory / "policy_clock_control_consumer.py"
+    clock_control_consumer.write_text(POLICY_CLOCK_CONTROL_CONSUMER, encoding="utf-8")
+    advancing_results = _run_policy_oracle_consumer(
+        [str(python), "-I", str(clock_control_consumer)],
+        cwd=directory,
+        env=environment,
+        payload=oracle["control_payload"],
+    )
     return {
         "artifact": artifact,
         "sha256": sha256(path),
         "install_command": " ".join(command),
         "consumer": json.loads(output),
-        "policy_oracle": _policy_oracle_summary(oracle, oracle_results, oracle_findings),
+        "policy_oracle": _policy_oracle_installation_summary(
+            artifact, oracle, oracle_results, repeated_oracle_results, advancing_results
+        ),
     }
 
 
@@ -1991,13 +2220,28 @@ def _node_install(
         env=environment,
         payload=oracle["payload"],
     )
-    oracle_findings = _policy_oracle_findings("typescript_tarball", oracle["cases"], oracle_results)
+    repeated_oracle_results = _run_policy_oracle_consumer(
+        ["node", str(oracle_consumer)],
+        cwd=directory,
+        env=environment,
+        payload=oracle["payload"],
+    )
+    clock_control_consumer = directory / "policy_clock_control_consumer.mjs"
+    clock_control_consumer.write_text(POLICY_CLOCK_CONTROL_NODE_CONSUMER, encoding="utf-8")
+    advancing_results = _run_policy_oracle_consumer(
+        ["node", str(clock_control_consumer)],
+        cwd=directory,
+        env=environment,
+        payload=oracle["control_payload"],
+    )
     return {
         "artifact": "typescript_tarball",
         "sha256": sha256(path),
         "install_command": " ".join(command),
         "consumer": json.loads(output),
-        "policy_oracle": _policy_oracle_summary(oracle, oracle_results, oracle_findings),
+        "policy_oracle": _policy_oracle_installation_summary(
+            "typescript_tarball", oracle, oracle_results, repeated_oracle_results, advancing_results
+        ),
     }
 
 
@@ -2158,6 +2402,22 @@ def main() -> int:
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    for finding in findings:
+        if {"artifact", "case_id", "expected", "actual"} <= finding.keys():
+            print(
+                json.dumps(
+                    {
+                        "artifact": finding["artifact"],
+                        "rule": finding["rule"],
+                        "case_id": finding["case_id"],
+                        "expected": finding["expected"],
+                        "actual": finding["actual"],
+                    },
+                    ensure_ascii=False,
+                    sort_keys=True,
+                ),
+                file=sys.stderr,
+            )
     print(json.dumps({"status": report["status"], "findings": len(findings), "isolated_consumers": len(installations), "policy_oracle": {"stage": args.policy_stage, "case_count": report["policy_oracle"]["artifacts"][0]["case_count"] if installations else 0, "mismatches": len(oracle_findings)}, "context": {"vectors": len(context_document["vectors"]), "accepted": context_accepted, "rejected": len(context_document["vectors"]) - context_accepted}, "snapshot": {"vectors": len(snapshot_document["vectors"]), "accepted": snapshot_accepted, "rejected": len(snapshot_document["vectors"]) - snapshot_accepted, "mismatches": snapshot_mismatches}, "report": str(args.output), "sha256": sha256(args.output)}, ensure_ascii=False))
     return 1 if failed else 0
 

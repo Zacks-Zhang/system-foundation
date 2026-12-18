@@ -1164,3 +1164,55 @@ test("e51 M02 registration snapshot validate rejects explicit null revocation_pa
   assert.equal(material.digest, vector.expected.digest);
   assert.equal(Buffer.from(material.canonical).toString("hex"), vector.expected.canonical_hex);
 });
+
+// e52 non-author finding I01: subject_type must select the descriptor variant.
+function e52MismatchedManifestRegistration(inputs) {
+  const registration = inputs.snapshot_content.registration_snapshot;
+  const manifest = registration.entries.find((entry) => entry.subject_type === "MANIFEST");
+  const workload = registration.entries.find((entry) => entry.subject_type === "WORKLOAD");
+  const descriptor = structuredClone(workload.descriptor);
+  const digest = e47Digest("omni.foundation.manifest.v1", Object.fromEntries(
+    Object.entries(descriptor).filter(([key]) => !new Set(["manifest_digest", "signatures"]).has(key)),
+  ));
+  descriptor.manifest_digest = digest;
+  manifest.descriptor = descriptor;
+  manifest.subject_digest = digest;
+  manifest.subject_id = "manifest-" + digest.slice(7);
+  workload.descriptor.manifest_digest = digest;
+  workload.subject_digest = e51ResignWorkloadDescriptor(workload.descriptor);
+  const subjects = registration.entries.map((entry) => ({
+    subject_type: entry.subject_type, subject_id: entry.subject_id, subject_digest: entry.subject_digest,
+  }));
+  subjects.sort((left, right) => Buffer.compare(Buffer.from(canonicalize(left)), Buffer.from(canonicalize(right))));
+  registration.coverage.required_subjects_digest = e47Digest("omni.foundation.registration-coverage.v1", subjects);
+  e48Resign(registration, {
+    domain: E48_REGISTRATION_DOMAIN, digestField: "snapshot_digest", signatureField: "signatures",
+    typ: "omni-registration-snapshot+jws", seed: E47_ATTEST_SEED, kid: "attest-key-1",
+  });
+  inputs.snapshot_head.registration_snapshot_digest = registration.snapshot_digest;
+  inputs.policy_attestation.component_digests.registration_snapshot_digest = registration.snapshot_digest;
+  return digest;
+}
+
+test("e52 I01 registration snapshot rejects a mismatched descriptor variant", () => {
+  const inputs = input("snapshot.load.accept.first-start-ready");
+  const digest = e52MismatchedManifestRegistration(inputs);
+  const operation = e51RegistrationOperation(inputs);
+  operation.manifest_digests = [digest];
+
+  assertContractError(() => validateRegistrationSnapshot(operation.value, {
+    requestingWorkloadId: operation.requesting_workload_id,
+    manifestDigests: operation.manifest_digests,
+    viewArtifactDigests: operation.view_artifact_digests,
+    trustBundle: operation.trust_bundle,
+    effectiveNow: NOW,
+    revocationPage: operation.revocation_page,
+  }), "integrity_error");
+  assertContractError(() => executeSnapshotOperation("registration_snapshot_validate", operation), "integrity_error");
+
+  e47Rewrap(inputs, "e52-i01");
+  assertContractError(() => e50Load(inputs), "integrity_error");
+  assertContractError(() => executeSnapshotOperation("snapshot_load", inputs), "integrity_error");
+  accepts("snapshot.registration.accept.complete-coverage");
+  accepts("snapshot.load.accept.first-start-ready");
+});

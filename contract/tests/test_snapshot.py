@@ -1434,3 +1434,67 @@ def test_e51_m02_registration_snapshot_validate_rejects_explicit_null_revocation
     material = execute_snapshot_operation("registration_snapshot_validate", omitted, catalog_path=CATALOG)
     assert material.digest == vector["expected"]["digest"]
     assert material.canonical is not None and material.canonical.hex() == vector["expected"]["canonical_hex"]
+
+
+# e52 non-author finding I01: subject_type must select the descriptor variant.
+def _e52_mismatched_manifest_registration(inputs: dict[str, Any]) -> str:
+    registration = inputs["snapshot_content"]["registration_snapshot"]
+    manifest = next(entry for entry in registration["entries"] if entry["subject_type"] == "MANIFEST")
+    workload = next(entry for entry in registration["entries"] if entry["subject_type"] == "WORKLOAD")
+    descriptor = copy.deepcopy(workload["descriptor"])
+    body = {key: value for key, value in descriptor.items() if key not in {"manifest_digest", "signatures"}}
+    digest = _e47_digest("omni.foundation.manifest.v1", body)
+    descriptor["manifest_digest"] = digest
+    manifest["descriptor"] = descriptor
+    manifest["subject_digest"] = digest
+    manifest["subject_id"] = "manifest-" + digest[7:]
+    workload["descriptor"]["manifest_digest"] = digest
+    workload["subject_digest"] = _e51_resign_workload_descriptor(workload["descriptor"])
+    subjects = [
+        {"subject_type": entry["subject_type"], "subject_id": entry["subject_id"], "subject_digest": entry["subject_digest"]}
+        for entry in registration["entries"]
+    ]
+    registration["coverage"]["required_subjects_digest"] = _e47_digest(
+        "omni.foundation.registration-coverage.v1", sorted(subjects, key=rfc8785.dumps),
+    )
+    _e48_resign(
+        registration, domain=_E48_REGISTRATION_DOMAIN, digest_field="snapshot_digest",
+        signature_field="signatures", typ="omni-registration-snapshot+jws",
+        seed=_E47_ATTEST_SEED, kid="attest-key-1",
+    )
+    inputs["snapshot_head"]["registration_snapshot_digest"] = registration["snapshot_digest"]
+    inputs["policy_attestation"]["component_digests"]["registration_snapshot_digest"] = registration["snapshot_digest"]
+    return digest
+
+
+def test_e52_i01_registration_snapshot_rejects_mismatched_descriptor_variant() -> None:
+    inputs = copy.deepcopy(VECTORS["snapshot.load.accept.first-start-ready"]["input"])
+    digest = _e52_mismatched_manifest_registration(inputs)
+    operation = _e51_registration_operation(inputs)
+    operation["manifest_digests"] = [digest]
+
+    kwargs = {
+        "requesting_workload_id": operation["requesting_workload_id"],
+        "manifest_digests": operation["manifest_digests"],
+        "view_artifact_digests": operation["view_artifact_digests"],
+        "trust_bundle": operation["trust_bundle"],
+        "effective_now": NOW,
+        "revocation_page": operation["revocation_page"],
+        "catalog_path": CATALOG,
+    }
+    with pytest.raises(ContractError) as kind:
+        validate_registration_snapshot(operation["value"], **kwargs)
+    assert kind.value.error_code == "integrity_error"
+    with pytest.raises(ContractError) as kind:
+        execute_snapshot_operation("registration_snapshot_validate", operation, catalog_path=CATALOG)
+    assert kind.value.error_code == "integrity_error"
+
+    _e47_rewrap(inputs, "e52-i01")
+    with pytest.raises(ContractError) as kind:
+        _e50_load(inputs)
+    assert kind.value.error_code == "integrity_error"
+    with pytest.raises(ContractError) as kind:
+        execute_snapshot_operation("snapshot_load", inputs, catalog_path=CATALOG)
+    assert kind.value.error_code == "integrity_error"
+    _accepts("snapshot.registration.accept.complete-coverage")
+    _accepts("snapshot.load.accept.first-start-ready")

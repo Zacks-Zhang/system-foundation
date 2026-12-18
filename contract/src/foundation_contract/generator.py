@@ -236,12 +236,12 @@ def _blocks(source: str) -> list[tuple[int, dict[str, Any]]]:
     return result
 
 
-def _check_closed_objects(value: Any) -> None:
+def _check_closed_objects(value: Any, *, conditional_fragment: bool = False) -> None:
     if value is False:
         return
     if value is True or not isinstance(value, dict) or not value:
         _fail("schema positions must be non-empty objects or false; unrestricted schemas are forbidden")
-    if value.get("type") == "object" and value.get("additionalProperties") is not False:
+    if value.get("type") == "object" and value.get("additionalProperties") is not False and not conditional_fragment:
         bounded_map = (
             value.get("x-bounded-map") is True
             and "propertyNames" in value
@@ -253,7 +253,10 @@ def _check_closed_objects(value: Any) -> None:
         if keyword in value:
             if keyword == "additionalProperties" and value[keyword] is False:
                 continue
-            _check_closed_objects(value[keyword])
+            _check_closed_objects(
+                value[keyword],
+                conditional_fragment=keyword in {"if", "then", "else"},
+            )
     for keyword in ("$defs", "properties", "patternProperties", "dependentSchemas"):
         if keyword in value:
             children = value[keyword]
@@ -267,7 +270,7 @@ def _check_closed_objects(value: Any) -> None:
             if not isinstance(children, list):
                 _fail(f"{keyword} must be an array of schemas")
             for child in children:
-                _check_closed_objects(child)
+                _check_closed_objects(child, conditional_fragment=conditional_fragment)
 
 
 def decimal_lexical_pattern(maximum: str = MAX_REVISION) -> str:
