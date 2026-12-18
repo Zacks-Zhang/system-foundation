@@ -85,7 +85,7 @@ def test_snapshot_vector_inventory_is_closed_and_test_only() -> None:
     assert DOCUMENT["source_id"] == "vectors.snapshot.v1"
     assert DOCUMENT["test_only"] is True
     assert DOCUMENT["production_trust_bundle"] == "UNCOVERED"
-    assert len(DOCUMENT["vectors"]) == 94
+    assert len(DOCUMENT["vectors"]) == 98
     assert {vector["operation"] for vector in DOCUMENT["vectors"]} == SNAPSHOT_OPERATIONS
     assert len(SNAPSHOT_OPERATIONS) == 16
 
@@ -832,6 +832,7 @@ def test_e48_i04_snapshot_entrypoints_reject_semantically_invalid_scopes() -> No
             call()
         assert kind.value.error_code == "invalid_request"
 
+
     revocation_inputs = copy.deepcopy(VECTORS["snapshot.revocation.accept.manifest"]["input"])
     revocation = revocation_inputs["value"]
     revocation["scope"] = copy.deepcopy(_E48_INVALID_SCOPE)
@@ -912,3 +913,36 @@ def test_e48_i04_snapshot_entrypoints_reject_semantically_invalid_scopes() -> No
             call()
         assert kind.value.error_code == "invalid_request"
 
+
+@pytest.mark.parametrize(
+    ("effective_at", "accepted"),
+    [
+        ("2026-12-09T23:59:59.999Z", True),
+        ("2026-12-10T00:00:00.000Z", True),
+        ("2026-12-10T00:00:05.000Z", True),
+        ("2026-12-10T00:00:05.001Z", False),
+    ],
+)
+def test_e48_i05_revocation_effective_at_uses_the_fixed_5000ms_window(
+    effective_at: str, accepted: bool,
+) -> None:
+    inputs = copy.deepcopy(VECTORS["snapshot.revocation.accept.manifest"]["input"])
+    record = inputs["value"]
+    record["effective_at"] = effective_at
+    _e48_resign(
+        record, domain=_E48_REVOCATION_DOMAIN, digest_field="revocation_digest", signature_field="signatures",
+        typ="omni-revocation+jws",
+    )
+    if accepted:
+        material = validate_revocation(
+            record, expected_scope=inputs["expected_scope"], trust_bundle=inputs["trust_bundle"],
+            effective_now=NOW, catalog_path=CATALOG,
+        )
+        assert material.verified_kid == "content-key-1"
+    else:
+        with pytest.raises(ContractError) as kind:
+            validate_revocation(
+                record, expected_scope=inputs["expected_scope"], trust_bundle=inputs["trust_bundle"],
+                effective_now=NOW, catalog_path=CATALOG,
+            )
+        assert kind.value.error_code == "integrity_error"

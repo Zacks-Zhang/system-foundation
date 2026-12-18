@@ -2027,11 +2027,11 @@ def main() -> int:
         raise ComparisonError("ContextEnvelope inventory differs from 58=16/42")
     snapshot_vectors = vector_documents[SNAPSHOT_SOURCE_ID][1]
     snapshot_accepted = sum(vector["expected"]["accepted"] for vector in snapshot_vectors)
-    if (len(snapshot_vectors), snapshot_accepted, len(snapshot_vectors) - snapshot_accepted) != (94, 21, 73):
-        raise ComparisonError("S06 snapshot inventory differs from 94=21/73")
-    if (len(all_vectors), accepted_count, rejected_count) != (489, 119, 370):
+    if (len(snapshot_vectors), snapshot_accepted, len(snapshot_vectors) - snapshot_accepted) != (98, 24, 74):
+        raise ComparisonError("S06 snapshot inventory differs from 98=24/74")
+    if (len(all_vectors), accepted_count, rejected_count) != (493, 122, 371):
         raise ComparisonError(
-            f"catalog vector inventory differs from 489=119/370: {len(all_vectors)}={accepted_count}/{rejected_count}"
+            f"catalog vector inventory differs from 493=122/371: {len(all_vectors)}={accepted_count}/{rejected_count}"
         )
     if len(comparisons) != len(all_vectors):
         raise ComparisonError(f"expected {len(all_vectors)} executed comparisons, got {len(comparisons)}")

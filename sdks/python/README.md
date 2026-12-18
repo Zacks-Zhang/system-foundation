@@ -2,10 +2,10 @@
 
 本包提供 Python 3.12 的生成类型、JCS/摘要、Manifest/Resource/Action/URN、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation，以及 ContextEnvelope、AuthorizationScope、ActionInvocation、RequestBinding、Replay/Nonce 与 AsyncContextRecord 语义。当前不是完整 SDK GA，不包含真实 IdP/Fence/Core、生产 TrustBundle、持久 replay 或本地 PEP。
 
-当前 catalog 包含 84 份 JSON Schema、96 个 artifacts、489 条运行向量（119 accepted / 370 rejected），并另有 92 条 inventory-only Policy vectors（32 accepted / 60 rejected）。
+当前 catalog 包含 84 份 JSON Schema、96 个 artifacts、493 条运行向量（122 accepted / 371 rejected），并另有 92 条 inventory-only Policy vectors（32 accepted / 60 rejected）。
 
-- Catalog digest：`sha256:74c5b206ed74dfe95abee5bc2224626c2c5afe60207ed1fa623bed20fd64e597`
-- Catalog file SHA-256：`b4da39fb0933ce9af73ea4ab7b0109e84994607b715153bb83d310f54c7ab81b`
+- Catalog digest：`sha256:894b05740ea8909f678c3f7aec6730668ce534cae2159642361d4f0ac4dbacc9`
+- Catalog file SHA-256：`3c6966c4be864b0b5f39933b5dcf7e1170dd80fb3f61e94ea240d57c611d7f10`
 - Identity vector file SHA-256（`contract/generated/vectors/identity-context.json`）：`eb3b74a2aaf4753fe7b50df953f5e3dc413863c4a2d4d750cde135a2ae0c1b90`
 - Context vector file SHA-256（`contract/generated/vectors/context-envelope.json`）：`d9f9250aaaebd8133864ceab2d0b4f75e1eb640a398368a0b2f3242455134ed3`
 
@@ -248,6 +248,7 @@ uv run --project sdks/python --frozen python sdks/python/examples/context-envelo
 - `apply_revocation_page` 校验 page digest、scope、条目连续性与签名；`from_cursor` 是首条返回 entry 自身 cursor（inclusive start），genesis 页从 sequence 1 开始，首条 `previous_cursor` 按序列规则为 null 或前一条 cursor，空页 `next_cursor=from_cursor`；`gap: true` 或跳号为 `revocation_gap`，同序号不同 digest 为 `integrity_error`，空页位置不符为 `cursor_stale`；幂等重放返回本地最高游标。
 - `validate_registration_snapshot` 按 `policy_bundle` 引用的 Manifest digest、请求 workload 与 view 制品 digest 重算所需主体集合并与 coverage 逐项比对；缺失、多余、重复条目或丢失 REVOKED tombstone 均为 `integrity_error`。
 - `validate_policy_attestation` 绑定 `request_id`/`workload_id`/`nonce`/`request_digest`、五项 `component_digests` 与 `SnapshotContent`；未来 `issued_at`、`age >= max_stale_ms`、超 `valid_until`、同 revision 复用旧 `attestation_id` 或 `issued_at` 不前进均为 `snapshot_stale`。
+- `validate_revocation` 对每个有效签名记录执行固定 5000ms 的时间关系：`effective_at <= recorded_at + 5000ms` 接受，`effective_at > recorded_at + 5000ms` 统一为 `integrity_error`；该窗口不是调用方参数。
 - `load_snapshot` 冷启动在完整 RegistrationSnapshot 下允许 `gap: true` 截断尾页（当前状态以 RegistrationSnapshot 为准）；暖启动遇 gap 为 `revocation_gap`；进程无当前 monotonic anchor（离线重启）为 `snapshot_stale`，不得 ready。
 
 - `load_snapshot` 先验证外部 TrustBundle 与 `SnapshotContent.trust_bundle` 规范相等，再验签 attestation/head/identity/registration，并绑定 attestation head、执行 S05 PolicyBundle 自校验与 Manifest descriptor digest 重算；`validate_revocation` 对 CONTENT JWS 做真实 Ed25519 验签；`apply_revocation_page` 在页跨过本地最高位置时仍比较对应 digest。

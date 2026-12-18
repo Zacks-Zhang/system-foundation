@@ -13,7 +13,7 @@ import copy
 import hashlib
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping, Sequence
 
 from cryptography.exceptions import InvalidSignature
@@ -63,6 +63,7 @@ THUMBPRINT = re.compile(r"[A-Za-z0-9_-]{43}", re.ASCII)
 ID = re.compile(r"[a-z][a-z0-9_-]{0,127}", re.ASCII)
 CURSOR = re.compile(r"rev:(global|tenant:[a-z][a-z0-9-]{0,55}|caller:[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9_-]{0,127}):([1-9][0-9]*)", re.ASCII)
 FUTURE_SKEW_MS = 5000
+REVOCATION_EFFECTIVE_AT_SKEW_MS = 5000
 JWS_HEADER_FIELDS = {"alg", "kid", "typ", "contract_version", "digest_domain"}
 FORBIDDEN_HEADER_FIELDS = {"jku", "x5u", "jwk", "crit", "b64"}
 
@@ -673,6 +674,13 @@ def validate_revocation(
         record["signatures"], payload=payload, domain=REVOCATION_DOMAIN, typ=REVOCATION_TYP,
         usage="CONTENT", keys=bundle["keys"], roots=roots, effective_now=effective_now,
     )
+    recorded_at = parse_snapshot_time(record["recorded_at"], "revocation recorded_at")
+    effective_at = parse_snapshot_time(record["effective_at"], "revocation effective_at")
+    if effective_at > recorded_at + timedelta(milliseconds=REVOCATION_EFFECTIVE_AT_SKEW_MS):
+        raise _invalid(
+            "revocation effective_at exceeds recorded_at by more than the fixed 5000ms window",
+            "integrity_error",
+        )
     return SnapshotMaterial(payload, record["revocation_digest"], verified_kid)
 
 

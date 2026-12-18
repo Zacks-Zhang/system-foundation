@@ -73,6 +73,7 @@ const REVISION = /^(?:0|[1-9][0-9]{0,19})$/;
 const CURSOR = /^rev:(global|tenant:[a-z][a-z0-9-]{0,55}|caller:[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9_-]{0,127}):([1-9][0-9]*)$/;
 const UINT64_MAX = 18446744073709551615n;
 const FUTURE_SKEW_MS = 5000;
+const REVOCATION_EFFECTIVE_AT_SKEW_MS = 5000;
 const JWS_HEADER_FIELDS = new Set(["alg", "kid", "typ", "contract_version", "digest_domain"]);
 const FORBIDDEN_HEADER_FIELDS = new Set(["jku", "x5u", "jwk", "crit", "b64"]);
 const DESCRIPTOR_PREIMAGE_FIELDS = ["schema", "contract_version", "workload_id", "registration_revision", "manifest_digest", "workload_key_thumbprint"] as const;
@@ -625,6 +626,11 @@ export function validateRevocation(value: unknown, options: { expectedScope: unk
   const verifiedKid = verifyBundleSignatures(record.signatures, {
     payload, domain: REVOCATION_DOMAIN, typ: REVOCATION_TYP, usage: "CONTENT", keys: bundle.keys as RecordValue[], roots, now: options.effectiveNow,
   });
+  const recordedAt = parseSnapshotTime(record.recorded_at, "revocation recorded_at").getTime();
+  const effectiveAt = parseSnapshotTime(record.effective_at, "revocation effective_at").getTime();
+  if (effectiveAt > recordedAt + REVOCATION_EFFECTIVE_AT_SKEW_MS) {
+    throw fail("integrity_error", "revocation effective_at exceeds recorded_at by more than the fixed 5000ms window");
+  }
   return { canonical: payload, digest: String(record.revocation_digest), verifiedKid, nextCursor: null };
 }
 

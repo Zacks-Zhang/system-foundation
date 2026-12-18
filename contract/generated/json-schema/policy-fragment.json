@@ -991,7 +991,7 @@
   ],
   "title": "PolicyFragment",
   "type": "object",
-  "x-catalog-digest": "sha256:74c5b206ed74dfe95abee5bc2224626c2c5afe60207ed1fa623bed20fd64e597",
+  "x-catalog-digest": "sha256:894b05740ea8909f678c3f7aec6730668ce534cae2159642361d4f0ac4dbacc9",
   "x-contract-version": "1.0",
   "x-source-id": "schema.policy-fragment.v1"
 }

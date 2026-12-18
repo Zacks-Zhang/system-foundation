@@ -74,7 +74,7 @@ test("the S06 vector inventory is closed and explicitly test-only", () => {
   assert.equal(document.source_id, "vectors.snapshot.v1");
   assert.equal(document.test_only, true);
   assert.equal(document.production_trust_bundle, "UNCOVERED");
-  assert.equal(document.vectors.length, 94);
+  assert.equal(document.vectors.length, 98);
   assert.deepEqual(new Set(document.vectors.map((vector) => vector.operation)), new Set(SNAPSHOT_OPERATIONS));
   assert.equal(SNAPSHOT_OPERATIONS.size, 16);
 });
@@ -736,5 +736,32 @@ test("e48 I04 snapshot entrypoints reject semantically invalid PolicyScopes", ()
   assertContractError(() => validateSnapshotHead(dependency.snapshot_head, {
     snapshotContent: dependency.snapshot_content, trustBundle: dependency.trust_bundle, effectiveNow: NOW,
   }), "invalid_request");
+});
+
+test("e48 I05 revocation effective_at uses the fixed 5000ms window", () => {
+  const inputs = input("snapshot.revocation.accept.manifest");
+  for (const [effectiveAt, accepted] of [
+    ["2026-12-09T23:59:59.999Z", true],
+    ["2026-12-10T00:00:00.000Z", true],
+    ["2026-12-10T00:00:05.000Z", true],
+    ["2026-12-10T00:00:05.001Z", false],
+  ]) {
+    const record = structuredClone(inputs.value);
+    record.effective_at = effectiveAt;
+    e48Resign(record, {
+      domain: E48_REVOCATION_DOMAIN, digestField: "revocation_digest", signatureField: "signatures",
+      typ: "omni-revocation+jws",
+    });
+    if (accepted) {
+      const material = validateRevocation(record, {
+        expectedScope: inputs.expected_scope, trustBundle: inputs.trust_bundle, effectiveNow: NOW,
+      });
+      assert.equal(material.verifiedKid, "content-key-1");
+    } else {
+      assertContractError(() => validateRevocation(record, {
+        expectedScope: inputs.expected_scope, trustBundle: inputs.trust_bundle, effectiveNow: NOW,
+      }), "integrity_error");
+    }
+  }
 });
 

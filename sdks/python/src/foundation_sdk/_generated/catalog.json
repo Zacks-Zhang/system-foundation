@@ -587,678 +587,678 @@
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/action-descriptor.json",
-      "sha256": "sha256:1459e7e77f37eabc8ba390f536e31bcb34d9463acc1a69935f1a53b9426fa63d",
+      "sha256": "sha256:c66b7474dd4d1c6599a799eedf5e4ef849f205a7ea76793f34921bae28083f75",
       "source_id": "schema.action-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/action-invocation.json",
-      "sha256": "sha256:456c944be13bfcf0f2cddb3aff5e880c04bdd38d3772f4774be7b5123c4c89ab",
+      "sha256": "sha256:f395d500156832cb04fc831f8789b778038ab3f23f0c59f189ddadead34c67be",
       "source_id": "schema.action-invocation.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/actor-assertion-reference.json",
-      "sha256": "sha256:2dafd09655ccff3a83d5beeb17d8fa2e49339a3beabdb2aac4ffae4b88c5c098",
+      "sha256": "sha256:a35c8234237f25c1f3c2f6d1624600c767260c32508ff34387bc12e4cf99c5f3",
       "source_id": "schema.actor-assertion-reference.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/actor-assertion-verification-evidence.json",
-      "sha256": "sha256:3ab1415b4d79007349f0dca91dfe6e3ffb03e7871b82c83df02a0d4e0c578ba5",
+      "sha256": "sha256:f99536454a277ccfe2d697e3d17753102af4b5a6d88555111658c6592cca3288",
       "source_id": "schema.actor-assertion-verification-evidence.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/actor-assertion.json",
-      "sha256": "sha256:a5ff156f393ac346303b31cb70b022c3f5a39e036d8dbe03e421490ea4bd4797",
+      "sha256": "sha256:e2373702f3365ea55236e64ff1baa54c4336e9d5ea2539e1e7f1d70ff13a40a5",
       "source_id": "schema.actor-assertion.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/actor-context.json",
-      "sha256": "sha256:2ec096b5d3ed14e85dd911852c1bbf05b5e54f92fa24e5293f40cfd78d8cc7dc",
+      "sha256": "sha256:17a4c46d88f4f084bff8cb38c923696b7b1341af5dca0a56de727a3b72dceaaf",
       "source_id": "schema.actor-context.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/api-descriptor.json",
-      "sha256": "sha256:5ff7a65103552e4fc4ab5b1ec38367ddc3f8c8047a35d83cdd26781fbafd3b46",
+      "sha256": "sha256:871d284f99be310f32d8a9e2f03c5abdb13ceb7eb767f3f4f219cc42efdef2cb",
       "source_id": "schema.api-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/api-operation.json",
-      "sha256": "sha256:94693ef1fb8e03f23e8ad5fdad11ce3e1d2b957c9deeccc5c08a7c22f89636ec",
+      "sha256": "sha256:7a0825fe79918fc2866a86755122c4c2eb31843088eb77c26f3205fc43e6021d",
       "source_id": "schema.api-operation.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/approval-request-operation.json",
-      "sha256": "sha256:e693302c43972e5ca3636426c47f40eb928437892909436c179054b3adb83d63",
+      "sha256": "sha256:6988dedef1e3ced0906e84a9c522f887c7a0b573908961a31b06211af4fba450",
       "source_id": "schema.approval-request-operation.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/assertion-actor-context.json",
-      "sha256": "sha256:4fe8bbb7ad9bc817aa4f092c839b6acb946232a0f7eac369cd238c7e926551cd",
+      "sha256": "sha256:2382d41d223171ac610ed55852060222ffd2de0ad69768a0ead727f2d16d13b0",
       "source_id": "schema.assertion-actor-context.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/assertion-execution-facts.json",
-      "sha256": "sha256:f782ad48b04e597a859438155c68058f8ca36bddb9554c8c153b61e04ceaaa60",
+      "sha256": "sha256:6409edec05b3df6244818d70896f41a3fdc9ab42b0b34ce2569257554704f03d",
       "source_id": "schema.assertion-execution-facts.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/async-context-record.json",
-      "sha256": "sha256:7ec649e7bf731c71868fd38fba54f2924c9acfe5a2379f63a971e9f3fd61eb69",
+      "sha256": "sha256:a1b7976569219acd789e2d13fb8b007189b482020c45186ac14cdefb42fea343",
       "source_id": "schema.async-context-record.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/attestation-request.json",
-      "sha256": "sha256:ed7208a3bbfcea5f6e89a1ff5dcfa38df9496977b1dcb60c42757a1afe9eed97",
+      "sha256": "sha256:747aa5b03aa9581364f1dd789e1ede0bebbf1c945701eaf45b9ae2e6a0d35fd7",
       "source_id": "schema.attestation-request.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/authorization-scope.json",
-      "sha256": "sha256:50580ee5620fbe4dede3f7325ac6c805627c7a9ce91cf50c3983b00cd61080eb",
+      "sha256": "sha256:75691b0055c0df893a1265237f36757361adad82d769c3dcca8a038a3f4b24c0",
       "source_id": "schema.authorization-scope.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/bootstrap-request.json",
-      "sha256": "sha256:376f35ccac16ff09a39824b3bd87adfec5f828ffaa3e11379394bdc3c8d466f9",
+      "sha256": "sha256:c70d171a255e7ea77e682ed1b46c6ff22e6685df78884aec8c3c3f245954463e",
       "source_id": "schema.bootstrap-request.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/bootstrap-response.json",
-      "sha256": "sha256:610e56be28362bdcd2a5f9fc877e33f388d6623ed600175f459d96c3cb0cad0f",
+      "sha256": "sha256:2b98795d228a59a08f6825f57c9a116e6c0a40b059f38dc0db79f3718b40114f",
       "source_id": "schema.bootstrap-response.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/bootstrap-trust-pin.json",
-      "sha256": "sha256:1e10e0e61567371f73879393f47383b7c0cc8c18fe65cd06b01209559ad7ca2a",
+      "sha256": "sha256:c3fd1b87017a4d0aea2f695757d8ad58960d4691f08d7ba01885880fa745de66",
       "source_id": "schema.bootstrap-trust-pin.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/common-types.json",
-      "sha256": "sha256:47963a46c68ca0148f936bedd8c14840e50120f418fb48affe36a8a8790bbb3f",
+      "sha256": "sha256:306cdcb73b2dc990dcfce067624b9cb72af7ce2e52c37f7c3d601014aff2176b",
       "source_id": "schema.common-types.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/context-envelope.json",
-      "sha256": "sha256:9a10fab5d01fa8079bad888d44703f881776576920c367c390e5102903080523",
+      "sha256": "sha256:eb74e0dde6d3fee9ab63b1ecac19062712c6867e1bced87a07eaf443daa59cdf",
       "source_id": "schema.context-envelope.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/data-schema.json",
-      "sha256": "sha256:fe125a123a4c77e1bed025cdab75df3764288e077543a05cdf45028cca757ce2",
+      "sha256": "sha256:69368370b5e13c650e7591de254afd72d5c753d2228e136483216b111a5ac669",
       "source_id": "schema.data-schema.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/data-scope.json",
-      "sha256": "sha256:374c4a67f182029498e2996d7d1121eb00bf67cf8963390453540718be380b07",
+      "sha256": "sha256:1444fbeac59018538faff4801f605806f839b050c127107ac6c31c34efb70b68",
       "source_id": "schema.data-scope.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/delegation-grant.json",
-      "sha256": "sha256:78b00b45c2d6706e51d596e6e5c00561cccf02ab9d10a776884c6465220dc536",
+      "sha256": "sha256:17e05b6e2173686b8387c051e7be5ae2f30e95f35b09d84f745668d0de34a29c",
       "source_id": "schema.delegation-grant.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/effective-action-descriptor.json",
-      "sha256": "sha256:c8316faa07dc59b8fd7bfaa0ac415b78c10a7f854a118427e19da2dc4643276e",
+      "sha256": "sha256:856fc31ff21c651ced70187c7acf0af421c776deb1531ed0de835a93fd15c71e",
       "source_id": "schema.effective-action-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/environment-binding.json",
-      "sha256": "sha256:7e960d2b76b4267969617d5f83c6a71d036395b621782d9cd7e80535a754aba6",
+      "sha256": "sha256:504f5132d516010b47a30691525d63165bb756d6ff751ed07b56632080d9dade",
       "source_id": "schema.environment-binding.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/event-descriptor.json",
-      "sha256": "sha256:99e67f205573fdc63009daa940a707a7499066d23f1801ece86eaa86216bc991",
+      "sha256": "sha256:4aed85f64791c368b856e1d407a23b703614a7f17d034417a9f26c09fdfd3e0a",
       "source_id": "schema.event-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/event-schema.json",
-      "sha256": "sha256:715b442f113eb5197250e1db27eb305d3a61b9875b8e62058b0a52cef9fa2d42",
+      "sha256": "sha256:e76919013e1a086ecb6c95699449a456c13f7a27333eec227215edd79dc9a95b",
       "source_id": "schema.event-schema.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/execution-context.json",
-      "sha256": "sha256:580024c71c50f49ee117bd5813060b6b5639e0f06f6f22a00a89aa9eb43fc28a",
+      "sha256": "sha256:3fdbb547ed8e6ed7dae66610f5506e53ffc1b6f7b069718441986e24aeb9efcc",
       "source_id": "schema.execution-context.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/external-subject.json",
-      "sha256": "sha256:639c454e9f8a589b0ecdec1145c782dd0605f59c35cf0ecf2b34fcc962893c05",
+      "sha256": "sha256:bd1bd93ab2a64624c14fc6b5541f62e2e0b0fa59f4ad528721cf96d4e90f0d15",
       "source_id": "schema.external-subject.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/field-projection.json",
-      "sha256": "sha256:6805c8add32feda4f1ded2bbf200b4e76a8cfafcdc1360e2372220ecc4b018df",
+      "sha256": "sha256:ee2cfd08e76b1b43b08bf84aed356b2924f1be1d8460548bbcd6613216232332",
       "source_id": "schema.field-projection.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/hook-descriptor.json",
-      "sha256": "sha256:6d18f40abfcc660ba95675a582224c3dfc05ff6d904cf232ae6610a74a02fb78",
+      "sha256": "sha256:1a065ac2f3370fbf543825642572306be112522c43296a2bb8b10e01c62ad767",
       "source_id": "schema.hook-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/http-body.json",
-      "sha256": "sha256:d3aa97622b52c7d04e52ff0077cb06dbc9488f1b9a058a123ea8b2234c933f69",
+      "sha256": "sha256:a18789dddf9d00dc005f2528227f896d93f3396d848e77878a8bfc0e3ff29c66",
       "source_id": "schema.http-body.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/identity-snapshot.json",
-      "sha256": "sha256:27e3f76500b21d371f98d28c389fca84efe5ad91df7c946b4a84bfde2a4c1379",
+      "sha256": "sha256:861e8823d171b385e963fb2eb07af4965c076e6e927dad1005299893400b0e1c",
       "source_id": "schema.identity-snapshot.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/issuer-trust.json",
-      "sha256": "sha256:e67cce0af1a1ed2438d9dd2a750efdfca8e4a37524ff6ab3a266de7feb00272f",
+      "sha256": "sha256:3dd4d9aa1d4d2d9bb41b59e7c05c9d13dbda8dc0c19f6cc93580f6cbb549d57c",
       "source_id": "schema.issuer-trust.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/manifest-set.json",
-      "sha256": "sha256:3c6ee037dd2792242ba06271eedb8c44e5d652ab6ee4854a7ab0e11ee0271465",
+      "sha256": "sha256:8205910515839f6d6148ecef2cda007592434ba004511e71d48bb1bcdaeda20b",
       "source_id": "schema.manifest-set.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/manifest.json",
-      "sha256": "sha256:19a63e16e6d495d0463f64ae51ce6cdfab6d718abc9632070bac2f003df452aa",
+      "sha256": "sha256:08cc957b2a42725063fef045292e863dc58889327cf3c73daecfb48dbe6da351",
       "source_id": "schema.manifest.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/microfrontend-csp.json",
-      "sha256": "sha256:f3e0767ed7dca3521cedeabbb1aaa4daf99b237efcaba3354bf76b5d059d9eca",
+      "sha256": "sha256:229b92a680f502f3237013cf9bf71d3c05958ebaf3d7ee2e1768e6b191dc95a5",
       "source_id": "schema.microfrontend-csp.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/microfrontend-descriptor.json",
-      "sha256": "sha256:1f689009769484dacec46ab77dc9e3394e84f04f2665cd9b6675d00c5c075852",
+      "sha256": "sha256:b722569d91b9e3e547bf707691b90c6ccdddc324731c2a81baea0cfffbd075f7",
       "source_id": "schema.microfrontend-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/namespace-ownership.json",
-      "sha256": "sha256:79c810d3f3971f0ee6efbd3b80dd338ccdf57f5bbb510d4d7980a0821a60fba0",
+      "sha256": "sha256:d643ba78910f17ee55b6fb17267ad031abaa5ca4305784853ff56364b1fa21ee",
       "source_id": "schema.namespace-ownership.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/nonce-record.json",
-      "sha256": "sha256:52ada7ecc8d8fa94b9f00a5d7ec9aaa28f4de47924ab1374069bbce2ebc2fef1",
+      "sha256": "sha256:03e46659fc53050acf6e8f49426e5100967dfa92a25689a428865f6ea11cd1ee",
       "source_id": "schema.nonce-record.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/policy-attestation.json",
-      "sha256": "sha256:1ddab4cdd93af6edec036348af01d385e3c4a4c84f4105aacda4fe7968a4a0b5",
+      "sha256": "sha256:b88d3fcf548adaeef6e83e7826f58600b293a59b6c03f60a0e7e2810f3ff9a3c",
       "source_id": "schema.policy-attestation.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/policy-bundle-validation-context.json",
-      "sha256": "sha256:49393ae1cdab45c322362bd09007d79fdaabf37690e5b08a4238528de89bddf0",
+      "sha256": "sha256:e797bfcb8acab58c7a28740484a3d69a718ea46b66a7edaf5f16345d176be6fc",
       "source_id": "schema.policy-bundle-validation-context.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/policy-bundle.json",
-      "sha256": "sha256:29d179ec0d5a700cd066e3057133ef354336f232a055b67e8d7e8e1e8d37b862",
+      "sha256": "sha256:42b7988b67eaf58ae0ebacfd78dcb6f7b15e15539e24ed00055e5b631f8b3c76",
       "source_id": "schema.policy-bundle.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/policy-compile-input.json",
-      "sha256": "sha256:7f9ffccd39f718fdfb409792810cd017b444c985537f1e3130c5c4fcccc68d4a",
+      "sha256": "sha256:20fcffb425c12ec4d1e9b4ceb27f328921f5510b97210236da6c3a9f96baf770",
       "source_id": "schema.policy-compile-input.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/policy-composition.json",
-      "sha256": "sha256:66ff810edf28d6d732f05c59622b0cd2ae53dcda15f747c7f286f4f53ca3c7a1",
+      "sha256": "sha256:a2549727073055e9035e748b32c9314fd234043927a3bb6273f2c5940272df47",
       "source_id": "schema.policy-composition.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/policy-dependency.json",
-      "sha256": "sha256:6775569a725ee921826d532563ca2503b4a41a04c65af3c9b44150dbb31c817d",
+      "sha256": "sha256:cc4c7c969ed0f54fce1e862ae0ef68740bbd0aa365d3e64e53f4291628bbda8c",
       "source_id": "schema.policy-dependency.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/policy-expr.json",
-      "sha256": "sha256:56e4e8a4ddd20cc0e01f9d5050c2308509d1d0c0b2530e8e52ef98d529cfe837",
+      "sha256": "sha256:abe219051139993b209b2107b570c45f116f249cec6e6620b35198e19857edec",
       "source_id": "schema.policy-expr.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/policy-fragment.json",
-      "sha256": "sha256:a6cbfaa310b4a7270831f4920f15740ac1c41597eb3e9f01aaba1d802d8c3ecf",
+      "sha256": "sha256:37d22379a0da25e215df34087fa448c26da8cc5d3428dd1e68920a09225029e9",
       "source_id": "schema.policy-fragment.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/policy-head.json",
-      "sha256": "sha256:cdd4b960cff02ec068618e5e148d98b38d9a051446774752ab87fb3a5563f5dc",
+      "sha256": "sha256:28c00eaf3756a43fa4fd6a83a67130df8c430595b6301421d67bbeb0bb39c27c",
       "source_id": "schema.policy-head.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/policy-operation-request.json",
-      "sha256": "sha256:b5e80dfc5b67aff60bfd25a281fc54750b9e0f6c932551120e0ed5a5e737f55d",
+      "sha256": "sha256:ebf03982d4da27cf6224e96fb576a77d1d7004e8f069e2a9bd0ecd32230691be",
       "source_id": "schema.policy-operation-request.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/policy-operation-result.json",
-      "sha256": "sha256:f7622ffb3ba04399a9fe3aee03190e2c730b1cb5fc49698ef6eed928c00a4c20",
+      "sha256": "sha256:4a6f94fd36a86457da38b9c17db8dd38b1e06fa8c67ecc77479efb3d974ee510",
       "source_id": "schema.policy-operation-result.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/policy-provenance-proof.json",
-      "sha256": "sha256:46b69fad7b10ab6d7ecc6b95eb14ce44df139f0082c90dcf44cd43e5aa48e086",
+      "sha256": "sha256:dcbac828000ca2fa831690f9676f33437f6781da9a346603826c2918b85bd72d",
       "source_id": "schema.policy-provenance-proof.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/policy-rbac-input.json",
-      "sha256": "sha256:b957a8589aa261b2aeadbc8e93a986327099f02c979da388e314f8d5337d613b",
+      "sha256": "sha256:5157af8ea830fbf5925ef69e618ff343a76ba94883d369ed08900922bf9a3117",
       "source_id": "schema.policy-rbac-input.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/policy-rbac-inputs.json",
-      "sha256": "sha256:2a861694af51353b72e0ab8ede106edcc50e85f73bec38e70c3b8bbff97e88d1",
+      "sha256": "sha256:d5735a9aa94289263eb16b9b25f6ec740c9128e5d78912557f72e8e5f0ad117e",
       "source_id": "schema.policy-rbac-inputs.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/policy-rule.json",
-      "sha256": "sha256:11e29da28825829dfc20b644ec7dd5a954dc759d6e138d617a283850cf7f9e70",
+      "sha256": "sha256:c7350abfc384a86e737b893a165e2d3d14137ae6b8ea94eb09adfad2d2aaa6ba",
       "source_id": "schema.policy-rule.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/policy-scope.json",
-      "sha256": "sha256:e2189f5e913b43f128395cfafe23e5be24bdcd53d892ec5abea6e9457232cdc3",
+      "sha256": "sha256:e2b555bb8a5d88fb35368d86c1d685297b7d007f630ed4d5ee02db0c38e9aa50",
       "source_id": "schema.policy-scope.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/policy-source.json",
-      "sha256": "sha256:948fa3f185ec6446ffd8a4ad304cc2d1a9b7300bbada0bc1a79988302e52513f",
+      "sha256": "sha256:2573b5aca7316808219df439e3890f581f364dff53ade9c27542af58efca9605",
       "source_id": "schema.policy-source.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/principal-context.json",
-      "sha256": "sha256:f8cb7001de73353310a3a8ab7f6f045e66bfe733b9bdb841324d436e027c09cb",
+      "sha256": "sha256:66c0668c5b85fbbf998a28ed59a763fd0fdcbcf691b5a7707edc65ef45103ed0",
       "source_id": "schema.principal-context.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/problem.json",
-      "sha256": "sha256:69de8f6b16f26ffd5d31669f684a62d54dc7daf2f172578555e33227c005dc32",
+      "sha256": "sha256:db4c3c7805b5bd15d9100b1bd3fb39051356edb7e1f7b9eecd660b6574d67949",
       "source_id": "schema.problem.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/reconciliation-descriptor.json",
-      "sha256": "sha256:59f6350e48e132df95f8a7e1aef86291ea0d4ba5ff43b93954e0a1b43a89eef3",
+      "sha256": "sha256:20d78befa2410f9dc442039f1ecaa3eef46d6855f0398781a2db92ccb20c2773",
       "source_id": "schema.reconciliation-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/registration-facts.json",
-      "sha256": "sha256:7fd9bb05baa5cbc689856e93c08a85ede8dba4c574223f609f07846a5433474d",
+      "sha256": "sha256:df5788590e45604e3fadbca31352114f5f96718b92dc272ad247ead210d9653e",
       "source_id": "schema.registration-facts.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/registration-snapshot.json",
-      "sha256": "sha256:08ace9227ec2054c8716b15fa1cfb6388776bfbe48e79d63f0fbf1e8e9592dff",
+      "sha256": "sha256:1cd99a116f987145511d2e1da07ede1cfb56df0d25f0fcb57b1ad42da39bc59b",
       "source_id": "schema.registration-snapshot.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/registration-state-record.json",
-      "sha256": "sha256:dca19065f244834e8e7506a4c980ff5a4d7c65cc5e55979e6e9edb36ecd90a02",
+      "sha256": "sha256:b21c5e5b73b13463681bf62cb3f2958daa0c42a19a5e35aa1f9c8ba1c7b03b62",
       "source_id": "schema.registration-state-record.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/replay-record.json",
-      "sha256": "sha256:71b49951682413de98da7af683e547fa7727f5b8e1483ccd85c0be96c3e4e64d",
+      "sha256": "sha256:ce8d7a43e9b7563b5ed53cfc798b7f5594abfe0df50be3fe5f5f215f15a7d5d1",
       "source_id": "schema.replay-record.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/request-binding.json",
-      "sha256": "sha256:be5b31a16b06d0d448a0fdf9001f0f198a7a6f754419f64d1b069de6851a3d9a",
+      "sha256": "sha256:4712fe0caccfce43ec30b572a2cfae2a6bc5ca78285d204d7a9790cf570b39fa",
       "source_id": "schema.request-binding.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/resource-attribute.json",
-      "sha256": "sha256:41efcd2bf988676fa1ec415fb2f34927dbe9dc67f7b402f40399e4912ac2a65a",
+      "sha256": "sha256:833bafe2c9d4430ca89a33877d5141c77d3bb55d8652322bbe37e4ac152fa3dd",
       "source_id": "schema.resource-attribute.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/resource-descriptor.json",
-      "sha256": "sha256:7ddc107d1e2881e4327b65d687d8847b0c70bc724f113e9b7f97b1722e7947f5",
+      "sha256": "sha256:b8b9e0ad9653805a4bfe320b9f2306a029c156a1a2b45dfec97a098e5db7fa35",
       "source_id": "schema.resource-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/resource-facts.json",
-      "sha256": "sha256:48de9c74905a1fb8751f11ff1f17791ed4a2cc586f6f208864c506406fce9802",
+      "sha256": "sha256:2c24da00df5d4b07383a92873631ebba4fba25c4371e648e3f275469620d1041",
       "source_id": "schema.resource-facts.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/revocation-page.json",
-      "sha256": "sha256:9a9f1ec54ae603a3c7fca30a554878a3fc4a670e3c5a1f57755e7dbea75f3d5b",
+      "sha256": "sha256:06c958f5e1d07bf646763ab03e1900dfb0e0d27877fceec0e305c6f4f3200000",
       "source_id": "schema.revocation-page.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/revocation.json",
-      "sha256": "sha256:9131b7c159008888720794c0e09fc3c50611aa3e8e8de134d94113582146ab04",
+      "sha256": "sha256:e594262c79cfa255616c57534e0fd23d721e01c85af9f096007ec615d861211c",
       "source_id": "schema.revocation.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/role-binding.json",
-      "sha256": "sha256:c9b850bc5703486c6f370478a7815da098ab26351455fb1252588ebc1013145a",
+      "sha256": "sha256:1584cc0bdc8818655ffd969ccad283b0b396858f313b61c1e6bb3af56080e86d",
       "source_id": "schema.role-binding.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/role-definition.json",
-      "sha256": "sha256:5f0a26575f71970d08df0e4da3f2e2d5ecc0e206acb23274fb1935d0803db83f",
+      "sha256": "sha256:db351f8eb10b7c45f777f275528288f9e1e81835013ccfbf8a2526fd33e41afc",
       "source_id": "schema.role-definition.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/role-permission.json",
-      "sha256": "sha256:60684d366f68246e608782aca1decfce5844fd6048f221741c241f3e8e7765e8",
+      "sha256": "sha256:559220e82d711d310520f2054284760b21716e5f2e12b0426564052fa444398d",
       "source_id": "schema.role-permission.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/root-rotation-proof.json",
-      "sha256": "sha256:a6bb8b5c07db159381ad49a861de5dca93a89d1b7797a7841a700ebf81751339",
+      "sha256": "sha256:141bb00279f0f35175c92fac317dcb8336632b70a2675d6757d3040d710d598d",
       "source_id": "schema.root-rotation-proof.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/sdk-requirement.json",
-      "sha256": "sha256:dea04c8c8452ea1659b90e626425a6f0447bc6477e34d0359c7ce8e051f63dfd",
+      "sha256": "sha256:79a7a15fdfb30415eba397f7c541d6ca07f60843220237f39008523cdb24f528",
       "source_id": "schema.sdk-requirement.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/semantic-headers.json",
-      "sha256": "sha256:f58cf74588dd3ab7fbcde4ca6af1032a8fd1b013f4d2bda91185e14e16b6c302",
+      "sha256": "sha256:960f3ccf2e8859a273709e516817fd0d2382d403c1177827cbc56dd2d34dfbfb",
       "source_id": "schema.semantic-headers.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/signing-key.json",
-      "sha256": "sha256:f84139a6a7b7ed3eebaa2ca887d325f46fe1c916dadae7fcfacf072a77e10975",
+      "sha256": "sha256:375e2573b81f2bc65317e566c962a95bd65743421b055e3b4529aaa36d1b88fe",
       "source_id": "schema.signing-key.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/snapshot-content.json",
-      "sha256": "sha256:c492c070fc59ebf29a89cf0219962bc9c328d997673986344fcd23eab166f399",
+      "sha256": "sha256:d1e56073c18d004ad07f8bcdc94ecfc53bc2aa3693bd40c83052df53430f5318",
       "source_id": "schema.snapshot-content.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/snapshot-head.json",
-      "sha256": "sha256:59b93335d4144c03c067465df00f8753009659d34cf04a8ef21d40dc2e832fd4",
+      "sha256": "sha256:e9eb3a9dca448b83dd7735269402eb51b3814c00868f02fd0de2b4ca616b9f4c",
       "source_id": "schema.snapshot-head.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/trust-bundle.json",
-      "sha256": "sha256:70a772e751a68bd0afdbaba9c7cbe36a518016bbccdb8089d20f19b7fa73ec8a",
+      "sha256": "sha256:f0725ef111f9cc35d32411837e1ce6cc9c3e9ff577e5a4c53e384f689c9322d2",
       "source_id": "schema.trust-bundle.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/trust-root.json",
-      "sha256": "sha256:918dc17bb50942121197304ab88f86bc1ac494479d9d5819433d17bdffc721fe",
+      "sha256": "sha256:dfd9cc79d33f30323907e4be04f4b2987a34920ff6a6afc2fcc0e0a2fff057c1",
       "source_id": "schema.trust-root.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/usage-meter-descriptor.json",
-      "sha256": "sha256:14edab7b2ce6f83ed621203f814611d02ee52def9e891f9b3e34c37ed38a90c6",
+      "sha256": "sha256:ed631ebef45042fd13b6141b49904032a7ce0f1572bee71c536802d46c5e8f46",
       "source_id": "schema.usage-meter-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/workload-descriptor.json",
-      "sha256": "sha256:c4edaaebdae4e711dbfd12985cfe3c9cfc7367466fd7aac64172930cdb00f01d",
+      "sha256": "sha256:c475da896c6c86592d687b31c6916057e5d9c3f5842a7e883476967153d0b5e7",
       "source_id": "schema.workload-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/workload-registration-descriptor-preimage.json",
-      "sha256": "sha256:ad1b933367e153ce1d6290f22d48c95b6fbcfdb05e6fd7526a068c40b42656ca",
+      "sha256": "sha256:29ebdfc29351c75cab05ad29304dc3cf1142b5907754fe69ea5059b8b51e6075",
       "source_id": "schema.workload-registration-descriptor-preimage.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "json-schema",
       "path": "json-schema/workload-registration-descriptor.json",
-      "sha256": "sha256:c1ae2f726cf6369e2c19ccd7950f9d1c079381884641e2b20f548b88e0be6280",
+      "sha256": "sha256:dfdf3735d0d92acb8a1366473baabf2f4eb1a7827fe5f9030483fdfd593bb64b",
       "source_id": "schema.workload-registration-descriptor.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "openapi",
       "path": "openapi/foundation.json",
-      "sha256": "sha256:190f5ad21323d91780df1f8f94d1d831e4bf0cd3f73efa063e182059f96ae4fb",
+      "sha256": "sha256:9d13c55390396bc00e501f2725c3ab3ac795739ccacf1b5911ff797ea45417c2",
       "source_id": "catalog.s04.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/compatibility.json",
-      "sha256": "sha256:ca46d7e7819c1ce90f7bc40b41241eab4436ea9909ec405e891e96ccc6f338bc",
+      "sha256": "sha256:455841c386a6e0fe77d15c61c937f129bbf5bdb200c2fef2c26a67e3368e855f",
       "source_id": "vectors.compatibility.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/context-envelope.json",
-      "sha256": "sha256:d9f9250aaaebd8133864ceab2d0b4f75e1eb640a398368a0b2f3242455134ed3",
+      "sha256": "sha256:67744f6605dbacc552ddd922226e0c62da4ee7bb1a8c4804b8b75436d467693f",
       "source_id": "vectors.context-envelope.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/identity-context.json",
-      "sha256": "sha256:eb3b74a2aaf4753fe7b50df953f5e3dc413863c4a2d4d750cde135a2ae0c1b90",
+      "sha256": "sha256:8c3d3354dbcc4884aca4db0a783c5931650196c3b9600e10c7d1c823b0683577",
       "source_id": "vectors.identity-context.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/jcs.json",
-      "sha256": "sha256:b948962774339e7537da7ad1a54c65e8c72a409b8ab44f8b77f7b7ade0bf2b26",
+      "sha256": "sha256:62842aad942db70314aea9e2c91cd4ad2208f4aa68819cbbca1ca35e33c3d76f",
       "source_id": "vectors.jcs.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/manifest.json",
-      "sha256": "sha256:64c3a94dffcb7bdc26e5a0b0489b5ca7654eb8c1ac9df64ca495e0e664714e6f",
+      "sha256": "sha256:a0d606ba1e35bb7251029c346087a1a94f8bc8a166616a76438e33f956ba91d1",
       "source_id": "vectors.manifest.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/policy.json",
-      "sha256": "sha256:c1c5dae1668303215d38d931cfe386696796985a81004f1fef40bbef2dff7bd4",
+      "sha256": "sha256:bc98f07637a05a3fe4ac7ccd172b51187f4732cec01c598dccdb5a79aa2f38bd",
       "source_id": "vectors.policy.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/problem.json",
-      "sha256": "sha256:bea320c2b14f465a9986bb034c14eab49866e4af276205d5fbafec9804f2d25e",
+      "sha256": "sha256:cdce22c6e6290aa119cc419f9f20d2e550329c305f951222879f3886a2191bd0",
       "source_id": "vectors.problem.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/registration-facts.json",
-      "sha256": "sha256:20dd1f4217f803eb0ce3f9bda968e1fc4bc4e652de4f96cb116bf30445f4ed6f",
+      "sha256": "sha256:100f32f82849271740ddd55ec511f1ebaac8abf8c9345e696d42203b46b27373",
       "source_id": "vectors.registration-facts.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/snapshot.json",
-      "sha256": "sha256:9a6b48a9d19db066a7157c58ef3d3f19bfdaabc19d062cc155a6b97b19a2884e",
+      "sha256": "sha256:fae4313fd81b09c325b5f72587efd71af81642632db600c8be14b8cf43f38578",
       "source_id": "vectors.snapshot.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/workload-registration-jws.json",
-      "sha256": "sha256:af9b91531b7bf24d6052d126d523dd9a7fd9078d34715b45524ca59c24985f06",
+      "sha256": "sha256:71871bfc8b11f017eddd727dfe4ca65486369405a79b1fc0653605bae1b81812",
       "source_id": "vectors.workload-registration-jws.v1"
     },
     {
       "contract_version": "1.0",
       "kind": "vectors",
       "path": "vectors/workload-registration.json",
-      "sha256": "sha256:ed69c086aea9c601f41878589e32bc2de5a6f4d94a0c89610f3aae9e0a18eba7",
+      "sha256": "sha256:214fa361dacd824204873eaea236efb861a6bc1c4dc678795a229259eda3cf0f",
       "source_id": "vectors.workload-registration.v1"
     }
   ],
   "async_context_record_digest_domain": "omni.foundation.async-context-record.v1",
   "authorization_scope_digest_domain": "omni.foundation.authorization-scope.v1",
-  "catalog_digest": "sha256:74c5b206ed74dfe95abee5bc2224626c2c5afe60207ed1fa623bed20fd64e597",
+  "catalog_digest": "sha256:894b05740ea8909f678c3f7aec6730668ce534cae2159642361d4f0ac4dbacc9",
   "catalog_version": "0.8.0",
   "context_envelope_digest_domain": "omni.foundation.context-envelope.v1",
   "contract_version": "1.0",
@@ -2588,7 +2588,7 @@
   "semantic_headers_digest_domain": "omni.foundation.semantic-headers.v1",
   "source": {
     "path": "docs/design/foundation/wire-contract.md",
-    "sha256": "07495ae3acca5258f38ff1075e3a708f38092ff0177d84a8778b61c07590e948"
+    "sha256": "4efe33396aad8e464d717f9cce457af12a474773e5e27e83650bf44bf781c03a"
   },
   "uncovered": [
     "SERVER_SESSION 作为独立 principal 形态；S03 仅实现 CALLER_ONLY/END_USER",
