@@ -183,7 +183,7 @@ manifest 的 selector 因此允许同一 owner 内按父对象属性选择规则
 6. 已发布 schema 的新增数组若尚未完成分类，发布和验签保持拒绝；不能以兼容层或“未知数组忽略”绕过。
 7. schema guard 枚举必须精确等于 manifest 实际使用的 guard 集合；新增 guard 而不在 manifest 使用，或 manifest 使用了枚举外的 guard，均 fail-closed。
 
-manifest 的 `source_sha256` 固定当前 Wire 原文，`inventory_sha256` 固定全部规则、projection membership 与规范化后的 13-owner boundary 集合，每一步测试还冻结 manifest 与 schema 文件摘要。合法新增必须显式改变这些锚点并接受 diff 审查。FC-ALL-F1 引入、OP482 与 OP491 对齐后的最终锚点为：Wire `4efe33396aad8e464d717f9cce457af12a474773e5e27e83650bf44bf781c03a`、manifest 文件 `22bf36f94e16302222f950ac4bdb759226d3b5c466ccae1a3b1bc094b9d9706f`、schema 文件 `9afec8f6980230366ea08e6e750bf13341901ba9549a978749a439f9d08a64fa`、inventory `c23624d0ae956901843dce9765364ccda521c3f55fe9e609344dd70cebc2610a`、frozen reviewed inventory `b9fa383aceea08124eb2f5fe5e6e30c3743fb4da98d72bedd6c84af235b98a91`。
+manifest 的 `source_sha256` 固定当前 Wire 原文，`inventory_sha256` 固定全部规则、projection membership 与规范化后的 13-owner boundary 集合，每一步测试还冻结 manifest 与 schema 文件摘要。合法新增必须显式改变这些锚点并接受 diff 审查。FC-ALL-F1 引入、OP482 与 OP491 对齐后的最终锚点为：Wire `14afc4661034037d5fcf6de857d58a097ab573e43632b7978645d31b1b11df92`、manifest 文件 `5147b158cfbf4775e5fd8abe197467b84c006f3fe8f3ff0aef035428f534079d`、schema 文件 `9afec8f6980230366ea08e6e750bf13341901ba9549a978749a439f9d08a64fa`、inventory `c23624d0ae956901843dce9765364ccda521c3f55fe9e609344dd70cebc2610a`、frozen reviewed inventory `b9fa383aceea08124eb2f5fe5e6e30c3743fb4da98d72bedd6c84af235b98a91`。
 
 ## 后续测试矩阵
 

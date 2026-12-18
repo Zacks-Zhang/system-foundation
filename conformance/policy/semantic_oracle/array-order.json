@@ -5,8 +5,8 @@
   "authoritative_rule": "An array is unordered only when the Wire Contract explicitly says so; every other array preserves declaration order.",
   "source": {
     "document": "docs/design/foundation/wire-contract.md",
-    "sha256": "4efe33396aad8e464d717f9cce457af12a474773e5e27e83650bf44bf781c03a",
-    "baseline_commit": "bedacbc54008fc9cce7978de0f95857da8d61e73",
+    "sha256": "14afc4661034037d5fcf6de857d58a097ab573e43632b7978645d31b1b11df92",
+    "baseline_commit": "0d35eb4aae9ed40bf0ad44a2c74dbd81b8290c64",
     "coverage_boundary": [
       "RbacCompileInput",
       "PolicyRbacInput",

@@ -119,7 +119,7 @@ export FC04A_TS_TARBALL=/path/foundation-sdk-core-0.1.0.tgz
 
 ## Catalog、schema 与路由
 
-当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:894b05740ea8909f678c3f7aec6730668ce534cae2159642361d4f0ac4dbacc9`、catalog 文件 SHA-256 `sha256:3c6966c4be864b0b5f39933b5dcf7e1170dd80fb3f61e94ea240d57c611d7f10`、Wire SHA-256 `sha256:4efe33396aad8e464d717f9cce457af12a474773e5e27e83650bf44bf781c03a`、OpenAPI SHA-256 `sha256:9d13c55390396bc00e501f2725c3ab3ac795739ccacf1b5911ff797ea45417c2`。catalog/schema/vector 版本为 `0.8.0`。Catalog 包含 84 个 JSON Schema、11 个向量文件和 1 个 OpenAPI，共 96 个制品；84 个 schema 均有唯一 title，其中 80 个是顶层 object。
+当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:fd4bfc4080865aec3483ac8144b461e3aff821047f72755b43e1234ee3010bb9`、catalog 文件 SHA-256 `sha256:6ca7ab1f2f425b14e9b9ea74a29347acebf08d7e77b2f209a64adb74fdac559f`、Wire SHA-256 `sha256:14afc4661034037d5fcf6de857d58a097ab573e43632b7978645d31b1b11df92`、OpenAPI SHA-256 `sha256:42ab58e8cd857834eff149733ec3235825ca17a7bbc5652300c4330610f62944`。catalog/schema/vector 版本为 `0.8.0`。Catalog 包含 84 个 JSON Schema、11 个向量文件和 1 个 OpenAPI，共 96 个制品；84 个 schema 均有唯一 title，其中 80 个是顶层 object。
 
 Runner 会独立校验：
 
