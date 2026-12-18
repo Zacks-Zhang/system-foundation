@@ -138,7 +138,7 @@ def _cursor(value: Any, label: str = "cursor") -> tuple[str, int]:
 
 
 def _scope(value: Any) -> dict[str, Any]:
-    return _validate(value, "PolicyScope")
+    return _require_valid_scope(_validate(value, "PolicyScope"))
 
 
 def _same_scope(left: Any, right: Any) -> bool:
@@ -147,6 +147,24 @@ def _same_scope(left: Any, right: Any) -> bool:
 
 def _scope_key(scope: Mapping[str, Any]) -> str:
     return str(scope["scope_key"])
+
+
+def _require_valid_scope(scope: dict[str, Any]) -> dict[str, Any]:
+    if scope["scope_type"] == "GLOBAL":
+        expected_tenant, expected_caller, expected_key = None, None, "global"
+    elif scope["scope_type"] == "TENANT":
+        expected_tenant, expected_caller = scope["tenant_id"], None
+        expected_key = f"tenant:{expected_tenant}"
+    else:
+        expected_tenant, expected_caller = scope["tenant_id"], scope["caller_id"]
+        expected_key = f"caller:{expected_tenant}:{expected_caller}"
+    if (
+        scope["tenant_id"] != expected_tenant
+        or scope["caller_id"] != expected_caller
+        or scope["scope_key"] != expected_key
+    ):
+        raise _invalid("PolicyScope fields and scope_key disagree")
+    return scope
 
 
 def _same(left: Any, right: Any) -> bool:
@@ -317,8 +335,8 @@ def _check_age(now: datetime, issued_at: Any, max_stale_ms: Any, label: str) -> 
         if delta > FUTURE_SKEW_MS:
             raise _invalid(f"{label} issued_at is in the future", "snapshot_stale")
     age = max(0, int((now - issued).total_seconds() * 1000))
-    if not isinstance(max_stale_ms, int) or isinstance(max_stale_ms, bool) or max_stale_ms <= 0:
-        raise _invalid(f"{label} max_stale_ms must be a positive integer")
+    if not isinstance(max_stale_ms, int) or isinstance(max_stale_ms, bool) or max_stale_ms < 0:
+        raise _invalid(f"{label} max_stale_ms must be a non-negative integer")
     if age >= max_stale_ms:
         raise _invalid(f"{label} exceeds max_stale_ms at effective_now", "snapshot_stale")
 
@@ -384,6 +402,8 @@ def _verify_rotation_proof(proof: dict[str, Any], *, roots: Mapping[str, dict[st
         raise _invalid("rotation proof references an unknown root", "unauthenticated")
     if old["root_digest"] != proof["old_root_digest"] or new["root_digest"] != proof["new_root_digest"]:
         raise _invalid("rotation proof digests do not match the referenced roots", "integrity_error")
+    if _revision(new["root_revision"], "root_revision") != _revision(proof["new_root_revision"], "new_root_revision"):
+        raise _invalid("rotation new_root_revision differs from the referenced root", "integrity_error")
     if old["root_id"] == proof["old_root_id"] and _revision(old["root_revision"], "old_root_revision") != _revision(proof["old_root_revision"], "old_root_revision"):
         raise _invalid("rotation old_root_revision differs from the referenced root", "integrity_error")
     payload = _canonical({**body, "rotation_digest": proof["rotation_digest"]})
@@ -541,6 +561,7 @@ def _identity_checks(snapshot: dict[str, Any]) -> None:
 
 def validate_identity_snapshot(value: Any, *, trust_bundle: Any, effective_now: datetime, catalog_path: Any = None) -> SnapshotMaterial:
     snapshot = _validate(value, "IdentitySnapshot", catalog_path)
+    _require_valid_scope(snapshot["scope"])
     _identity_checks(snapshot)
     bundle = _validate(trust_bundle, "TrustBundle", catalog_path)
     roots = {root["root_id"]: root for root in bundle["roots"]}
@@ -576,6 +597,7 @@ def match_org_unit(
     catalog_path: Any = None,
 ) -> SnapshotMaterial:
     snapshot = _validate(identity_snapshot, "IdentitySnapshot", catalog_path)
+    _require_valid_scope(snapshot["scope"])
     _identity_checks(snapshot)
     if not isinstance(membership_id, str) or not isinstance(tenant_id, str):
         raise _invalid("membership_id and tenant_id must be strings")
@@ -638,6 +660,7 @@ def validate_revocation(
     catalog_path: Any = None,
 ) -> SnapshotMaterial:
     record = _validate(value, "Revocation", catalog_path)
+    _require_valid_scope(record["scope"])
     _check_subject(record)
     if not _same_scope(record["scope"], _scope(expected_scope)):
         raise _invalid("revocation scope differs from the expected scope")
@@ -655,6 +678,7 @@ def validate_revocation(
 
 
 def _validate_page(page: dict[str, Any], bundle: dict[str, Any], effective_now: datetime, catalog_path: Any) -> None:
+    _require_valid_scope(page["scope"])
     roots = {root["root_id"]: root for root in bundle["roots"]}
     body = _without(page, "page_digest", "signatures")
     if _digest(REVOCATION_PAGE_DOMAIN, body) != page["page_digest"]:
@@ -804,6 +828,7 @@ def validate_registration_snapshot(
     catalog_path: Any = None,
 ) -> SnapshotMaterial:
     snapshot = _validate(value, "RegistrationSnapshot", catalog_path)
+    _require_valid_scope(snapshot["scope"])
     if not isinstance(requesting_workload_id, str) or not ID.fullmatch(requesting_workload_id):
         raise _invalid("requesting_workload_id is not an id")
     for digest in [*manifest_digests, *view_artifact_digests]:
@@ -863,19 +888,32 @@ def validate_registration_snapshot(
     ):
         raise _invalid("coverage counts differ from the recomputed subject set", "integrity_error")
     if revocation_page is not None:
-        _validate(revocation_page, "RevocationPage", catalog_path)
+        page = _validate(revocation_page, "RevocationPage", catalog_path)
+        _require_valid_scope(page["scope"])
+        for entry in page["entries"]:
+            _require_valid_scope(entry["scope"])
     return SnapshotMaterial(payload, snapshot["snapshot_digest"], verified_kid)
 
 
 # ---- snapshot ----------------------------------------------------------------
 def snapshot_content_digest(value: Any) -> SnapshotMaterial:
-    if not isinstance(value, dict) or set(value) != SNAPSHOT_CONTENT_FIELDS or not all(isinstance(item, dict) for item in value.values()):
-        raise _invalid("SnapshotContent must be the closed five-member content object")
-    body = {key: value[key] for key in sorted(SNAPSHOT_CONTENT_FIELDS)}
-    return SnapshotMaterial(_canonical(body), _digest(SNAPSHOT_CONTENT_DOMAIN, value))
+    content = _validate(value, "SnapshotContent")
+    policy_bundle = content["policy_bundle"]
+    _require_valid_scope(policy_bundle["scope"])
+    for dependency in policy_bundle["policy_dependencies"]:
+        _require_valid_scope(dependency["scope"])
+    _require_valid_scope(content["identity_snapshot"]["scope"])
+    _require_valid_scope(content["registration_snapshot"]["scope"])
+    page = content["revocation_page"]
+    _require_valid_scope(page["scope"])
+    for entry in page["entries"]:
+        _require_valid_scope(entry["scope"])
+    body = {key: content[key] for key in sorted(SNAPSHOT_CONTENT_FIELDS)}
+    return SnapshotMaterial(_canonical(body), _digest(SNAPSHOT_CONTENT_DOMAIN, content))
 
 
 def component_digests(content: Mapping[str, Any]) -> dict[str, str]:
+    snapshot_content_digest(content)
     return {
         "policy_bundle_digest": content["policy_bundle"]["content_digest"],
         "trust_bundle_digest": content["trust_bundle"]["content_digest"],
@@ -947,6 +985,7 @@ def validate_snapshot_head(
     catalog_path: Any = None,
 ) -> SnapshotMaterial:
     head = _validate(value, "SnapshotHead", catalog_path)
+    _require_valid_scope(head["scope"])
     snapshot_content_digest(snapshot_content)
     bundle = _validate(trust_bundle, "TrustBundle", catalog_path)
     roots = {root["root_id"]: root for root in bundle["roots"]}
@@ -975,6 +1014,7 @@ def validate_policy_attestation(
     catalog_path: Any = None,
 ) -> SnapshotMaterial:
     attestation = _validate(value, "PolicyAttestation", catalog_path)
+    _require_valid_scope(attestation["scope"])
     request = _validate(attestation_request, "AttestationRequest", catalog_path)
     snapshot_content_digest(snapshot_content)
     bundle = _validate(trust_bundle, "TrustBundle", catalog_path)
@@ -1125,11 +1165,21 @@ def load_snapshot(
         trust_bundle=trust_bundle, effective_now=effective_now, revocation_page=page, catalog_path=catalog_path,
     )
     if persisted_state["highest_revocation_cursor"] is not None:
+        persisted_key, persisted_sequence = _cursor(persisted_state["highest_revocation_cursor"])
+        for label, candidate in (("page", page["next_cursor"]), ("head", head["revocation_cursor"])):
+            candidate_key, candidate_sequence = _cursor(candidate)
+            if candidate_key == persisted_key and candidate_sequence < persisted_sequence:
+                raise _invalid(f"revocation {label} cursor regresses below the persisted watermark", "snapshot_stale")
         # Warm start: the page must continue the persisted cursor; a gap is never skipped.
-        apply_revocation_page(
+        applied = apply_revocation_page(
             page, highest_cursor=persisted_state["highest_revocation_cursor"], highest_digest=None,
             trust_bundle=trust_bundle, effective_now=effective_now, catalog_path=catalog_path,
         )
+        if applied.next_cursor is None:
+            raise _invalid("warm-start revocation page returned no local cursor", "integrity_error")
+        revocation_cursor = applied.next_cursor
+    else:
+        revocation_cursor = page["next_cursor"]
     # Cold start: a gap:true tail page is recorded for replay; current state comes from the
     # complete RegistrationSnapshot, so readiness does not depend on replaying history.
     for watermark, field in (
@@ -1143,7 +1193,7 @@ def load_snapshot(
         if persisted_state[watermark] is not None and _revision(head[field], field) < _revision(persisted_state[watermark], watermark):
             raise _invalid(f"SnapshotHead {field} regresses below the persisted watermark", "snapshot_stale")
     _ = attestation
-    return SnapshotLoad(head_material.canonical, head_material.digest, head, page["next_cursor"], page["gap"])
+    return SnapshotLoad(head_material.canonical, head_material.digest, head, revocation_cursor, page["gap"])
 
 
 # ---- vector dispatcher -------------------------------------------------------

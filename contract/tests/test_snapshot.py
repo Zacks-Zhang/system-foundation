@@ -637,3 +637,278 @@ def test_e47_b01c_snapshot_load_keeps_matching_scope_accepted() -> None:
         )
     assert kind.value.error_code == "integrity_error"
 
+
+_E48_INVALID_SCOPE = {
+    "scope_type": "CALLER", "tenant_id": "acme", "caller_id": "portal", "scope_key": "global",
+}
+_E48_TRUST_DOMAIN = "omni.foundation.trust-bundle.v1"
+_E48_IDENTITY_DOMAIN = "omni.foundation.identity-snapshot.v1"
+_E48_REVOCATION_DOMAIN = "omni.foundation.revocation.v1"
+_E48_PAGE_DOMAIN = "omni.foundation.revocation-page.v1"
+_E48_REGISTRATION_DOMAIN = "omni.foundation.registration-snapshot.v1"
+_E48_HEAD_DOMAIN = "omni.foundation.snapshot-head.v1"
+_E48_ATTESTATION_DOMAIN = "omni.foundation.policy-attestation.v1"
+
+
+def _e48_resign(
+    value: dict[str, Any], *, domain: str, digest_field: str, signature_field: str, typ: str,
+    seed: bytes = _E47_CONTENT_SEED, kid: str = "content-key-1", extra: dict[str, str] | None = None,
+) -> None:
+    body = {key: item for key, item in value.items() if key not in {digest_field, signature_field}}
+    value[digest_field] = _e47_digest(domain, body)
+    value[signature_field] = [_e47_sign(seed, kid, typ, domain, rfc8785.dumps(body), extra)]
+
+
+def _e48_rewrapped_inputs(mutate: Any, suffix: str) -> dict[str, Any]:
+    inputs = copy.deepcopy(VECTORS["snapshot.load.accept.first-start-ready"]["input"])
+    mutate(inputs)
+    _e47_rewrap(inputs, suffix)
+    return inputs
+
+
+def _e48_refresh_policy_digests(inputs: dict[str, Any]) -> None:
+    policy = inputs["snapshot_content"]["policy_bundle"]
+    dependencies = policy["policy_dependencies"]
+    policy["rbac_input_digest"] = _e47_digest(
+        "omni.foundation.policy-rbac-inputs.v1",
+        [
+            {"scope": dependency["scope"], "role_definitions": [], "role_bindings": []}
+            for dependency in dependencies
+        ],
+    )
+    policy["composition_digest"] = _e47_digest(
+        "omni.foundation.policy-composition.v1",
+        {
+            "scope": policy["scope"],
+            "rbac_compiler_owner": policy["rbac_compiler_owner"],
+            "rbac_compiler_revision": policy["rbac_compiler_revision"],
+            "rbac_compiler_version": policy["rbac_compiler_version"],
+            "policy_dependencies": dependencies,
+        },
+    )
+    inputs["snapshot_head"]["policy_dependencies"] = copy.deepcopy(dependencies)
+    inputs["snapshot_head"]["policy_composition_digest"] = policy["composition_digest"]
+    _e47_resign_policy(inputs)
+
+
+def _e48_invalid_scope_content(inputs: dict[str, Any]) -> None:
+    content = inputs["snapshot_content"]
+    _e47_set_policy_scope(inputs, _E48_INVALID_SCOPE)
+    identity = content["identity_snapshot"]
+    identity["scope"] = copy.deepcopy(_E48_INVALID_SCOPE)
+    _e48_resign(
+        identity, domain=_E48_IDENTITY_DOMAIN, digest_field="content_digest", signature_field="content_signatures",
+        typ="omni-identity-snapshot+jws",
+    )
+    registration = content["registration_snapshot"]
+    registration["scope"] = copy.deepcopy(_E48_INVALID_SCOPE)
+    _e48_resign(
+        registration, domain=_E48_REGISTRATION_DOMAIN, digest_field="snapshot_digest", signature_field="signatures",
+        typ="omni-registration-snapshot+jws", seed=_E47_ATTEST_SEED, kid="attest-key-1",
+    )
+    page = content["revocation_page"]
+    for entry in page["entries"]:
+        entry["scope"] = copy.deepcopy(_E48_INVALID_SCOPE)
+        _e48_resign(
+            entry, domain=_E48_REVOCATION_DOMAIN, digest_field="revocation_digest", signature_field="signatures",
+            typ="omni-revocation+jws",
+        )
+    page["scope"] = copy.deepcopy(_E48_INVALID_SCOPE)
+    _e48_resign(
+        page, domain=_E48_PAGE_DOMAIN, digest_field="page_digest", signature_field="signatures",
+        typ="omni-revocation-page+jws",
+    )
+    inputs["snapshot_head"]["scope"] = copy.deepcopy(_E48_INVALID_SCOPE)
+    inputs["policy_attestation"]["scope"] = copy.deepcopy(_E48_INVALID_SCOPE)
+
+
+def _e48_invalid_dependency_scope(inputs: dict[str, Any]) -> None:
+    policy = inputs["snapshot_content"]["policy_bundle"]
+    policy["policy_dependencies"][0]["scope"] = copy.deepcopy(_E48_INVALID_SCOPE)
+    _e48_refresh_policy_digests(inputs)
+
+
+def test_e48_b01_warm_load_rejects_revocation_cursor_regression() -> None:
+    inputs = copy.deepcopy(VECTORS["snapshot.load.accept.online-refresh-after-restart"]["input"])
+    inputs["persisted_state"]["highest_revocation_cursor"] = "rev:caller:acme:portal:5"
+    with pytest.raises(ContractError) as kind:
+        load_snapshot(
+            snapshot_head=inputs["snapshot_head"], snapshot_content=inputs["snapshot_content"],
+            policy_attestation=inputs["policy_attestation"], attestation_request=inputs["attestation_request"],
+            persisted_state=inputs["persisted_state"], trust_bundle=inputs["trust_bundle"],
+            effective_now=NOW, process=inputs["process"], catalog_path=CATALOG,
+        )
+    assert kind.value.error_code == "snapshot_stale"
+    _accepts("snapshot.load.accept.online-refresh-after-restart")
+
+
+def test_e48_i01_rotation_proof_binds_the_new_root_revision() -> None:
+    bundle = copy.deepcopy(VALUES["trust_bundle"])
+    root = next(item for item in bundle["roots"] if item["root_id"] == "root-current")
+    root["root_revision"] = "9"
+    _e48_resign(
+        bundle, domain=_E48_TRUST_DOMAIN, digest_field="content_digest", signature_field="content_signatures",
+        typ="omni-trust-bundle+jws",
+    )
+    with pytest.raises(ContractError) as kind:
+        validate_trust_bundle(bundle, effective_now=NOW, catalog_path=CATALOG)
+    assert kind.value.error_code == "integrity_error"
+    _accepts("snapshot.trust-bundle.accept.current")
+
+
+def test_e48_i02_zero_stale_budget_is_a_stale_snapshot() -> None:
+    bundle = copy.deepcopy(VALUES["trust_bundle"])
+    bundle["max_stale_ms"] = 0
+    _e48_resign(
+        bundle, domain=_E48_TRUST_DOMAIN, digest_field="content_digest", signature_field="content_signatures",
+        typ="omni-trust-bundle+jws",
+    )
+    with pytest.raises(ContractError) as kind:
+        validate_trust_bundle(bundle, effective_now=NOW, catalog_path=CATALOG)
+    assert kind.value.error_code == "snapshot_stale"
+    identity = copy.deepcopy(VALUES["identity_snapshot"])
+    identity["max_stale_ms"] = 0
+    _e48_resign(
+        identity, domain=_E48_IDENTITY_DOMAIN, digest_field="content_digest", signature_field="content_signatures",
+        typ="omni-identity-snapshot+jws",
+    )
+    with pytest.raises(ContractError) as kind:
+        validate_identity_snapshot(
+            identity, trust_bundle=VALUES["trust_bundle"], effective_now=NOW, catalog_path=CATALOG,
+        )
+    assert kind.value.error_code == "snapshot_stale"
+    for invalid_budget in (-1, 1.5):
+        bundle = copy.deepcopy(VALUES["trust_bundle"])
+        bundle["max_stale_ms"] = invalid_budget
+        _e48_resign(
+            bundle, domain=_E48_TRUST_DOMAIN, digest_field="content_digest", signature_field="content_signatures",
+            typ="omni-trust-bundle+jws",
+        )
+        with pytest.raises(ContractError) as kind:
+            validate_trust_bundle(bundle, effective_now=NOW, catalog_path=CATALOG)
+        assert kind.value.error_code == "invalid_request"
+        identity = copy.deepcopy(VALUES["identity_snapshot"])
+        identity["max_stale_ms"] = invalid_budget
+        _e48_resign(
+            identity, domain=_E48_IDENTITY_DOMAIN, digest_field="content_digest", signature_field="content_signatures",
+            typ="omni-identity-snapshot+jws",
+        )
+        with pytest.raises(ContractError) as kind:
+            validate_identity_snapshot(
+                identity, trust_bundle=VALUES["trust_bundle"], effective_now=NOW, catalog_path=CATALOG,
+            )
+        assert kind.value.error_code == "invalid_request"
+
+
+def test_e48_i03_malformed_snapshot_content_fails_as_invalid_request() -> None:
+    malformed = {field: {} for field in ("policy_bundle", "trust_bundle", "identity_snapshot", "registration_snapshot", "revocation_page")}
+    with pytest.raises(ContractError) as kind:
+        snapshot_content_digest(malformed)
+    assert kind.value.error_code == "invalid_request"
+    inputs = VECTORS["snapshot.head.accept.bound-to-content"]["input"]
+    with pytest.raises(ContractError) as kind:
+        validate_snapshot_head(
+            inputs["value"], snapshot_content=malformed, trust_bundle=inputs["trust_bundle"],
+            effective_now=NOW, catalog_path=CATALOG,
+        )
+    assert kind.value.error_code == "invalid_request"
+
+
+def test_e48_i04_snapshot_entrypoints_reject_semantically_invalid_scopes() -> None:
+    identity = copy.deepcopy(VALUES["identity_snapshot"])
+    identity["scope"] = copy.deepcopy(_E48_INVALID_SCOPE)
+    _e48_resign(
+        identity, domain=_E48_IDENTITY_DOMAIN, digest_field="content_digest", signature_field="content_signatures",
+        typ="omni-identity-snapshot+jws",
+    )
+    for call in (
+        lambda: validate_identity_snapshot(identity, trust_bundle=VALUES["trust_bundle"], effective_now=NOW, catalog_path=CATALOG),
+        lambda: match_org_unit(
+            identity, membership_id="m-1", org_unit_ids=["ou-acme-eng"], tenant_id="acme",
+            effective_now=NOW, catalog_path=CATALOG,
+        ),
+    ):
+        with pytest.raises(ContractError) as kind:
+            call()
+        assert kind.value.error_code == "invalid_request"
+
+    revocation_inputs = copy.deepcopy(VECTORS["snapshot.revocation.accept.manifest"]["input"])
+    revocation = revocation_inputs["value"]
+    revocation["scope"] = copy.deepcopy(_E48_INVALID_SCOPE)
+    _e48_resign(
+        revocation, domain=_E48_REVOCATION_DOMAIN, digest_field="revocation_digest", signature_field="signatures",
+        typ="omni-revocation+jws",
+    )
+    with pytest.raises(ContractError) as kind:
+        validate_revocation(
+            revocation, expected_scope=_E48_INVALID_SCOPE, trust_bundle=revocation_inputs["trust_bundle"],
+            effective_now=NOW, catalog_path=CATALOG,
+        )
+    assert kind.value.error_code == "invalid_request"
+
+    page_inputs = copy.deepcopy(VECTORS["snapshot.revocation-page.accept.continuous-from-genesis"]["input"])
+    page = page_inputs["value"]
+    for entry in page["entries"]:
+        entry["scope"] = copy.deepcopy(_E48_INVALID_SCOPE)
+        _e48_resign(
+            entry, domain=_E48_REVOCATION_DOMAIN, digest_field="revocation_digest", signature_field="signatures",
+            typ="omni-revocation+jws",
+        )
+    page["scope"] = copy.deepcopy(_E48_INVALID_SCOPE)
+    _e48_resign(
+        page, domain=_E48_PAGE_DOMAIN, digest_field="page_digest", signature_field="signatures",
+        typ="omni-revocation-page+jws",
+    )
+    with pytest.raises(ContractError) as kind:
+        apply_revocation_page(
+            page, highest_cursor=None, highest_digest=None, trust_bundle=page_inputs["trust_bundle"],
+            effective_now=NOW, catalog_path=CATALOG,
+        )
+    assert kind.value.error_code == "invalid_request"
+
+    registration_inputs = copy.deepcopy(VECTORS["snapshot.registration.accept.complete-coverage"]["input"])
+    registration = registration_inputs["value"]
+    registration["scope"] = copy.deepcopy(_E48_INVALID_SCOPE)
+    _e48_resign(
+        registration, domain=_E48_REGISTRATION_DOMAIN, digest_field="snapshot_digest", signature_field="signatures",
+        typ="omni-registration-snapshot+jws", seed=_E47_ATTEST_SEED, kid="attest-key-1",
+    )
+    with pytest.raises(ContractError) as kind:
+        validate_registration_snapshot(
+            registration, requesting_workload_id=registration_inputs["requesting_workload_id"],
+            manifest_digests=registration_inputs["manifest_digests"],
+            view_artifact_digests=registration_inputs["view_artifact_digests"],
+            trust_bundle=registration_inputs["trust_bundle"], effective_now=NOW,
+            revocation_page=registration_inputs["revocation_page"], catalog_path=CATALOG,
+        )
+    assert kind.value.error_code == "invalid_request"
+
+    invalid_inputs = _e48_rewrapped_inputs(_e48_invalid_scope_content, "invalid-content-scope")
+    for call in (
+        lambda: snapshot_content_digest(invalid_inputs["snapshot_content"]),
+        lambda: validate_snapshot_head(
+            invalid_inputs["snapshot_head"], snapshot_content=invalid_inputs["snapshot_content"],
+            trust_bundle=invalid_inputs["trust_bundle"], effective_now=NOW, catalog_path=CATALOG,
+        ),
+        lambda: validate_policy_attestation(
+            invalid_inputs["policy_attestation"], attestation_request=invalid_inputs["attestation_request"],
+            snapshot_content=invalid_inputs["snapshot_content"], trust_bundle=invalid_inputs["trust_bundle"],
+            effective_now=NOW, catalog_path=CATALOG,
+        ),
+    ):
+        with pytest.raises(ContractError) as kind:
+            call()
+        assert kind.value.error_code == "invalid_request"
+
+    dependency_inputs = _e48_rewrapped_inputs(_e48_invalid_dependency_scope, "invalid-dependency-scope")
+    for call in (
+        lambda: snapshot_content_digest(dependency_inputs["snapshot_content"]),
+        lambda: validate_snapshot_head(
+            dependency_inputs["snapshot_head"], snapshot_content=dependency_inputs["snapshot_content"],
+            trust_bundle=dependency_inputs["trust_bundle"], effective_now=NOW, catalog_path=CATALOG,
+        ),
+    ):
+        with pytest.raises(ContractError) as kind:
+            call()
+        assert kind.value.error_code == "invalid_request"
+

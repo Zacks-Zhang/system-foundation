@@ -58,7 +58,7 @@ node dist/conformance.js \
   --vector ../../contract/generated/vectors/registration-facts.json
 ```
 
-TypeScript 使用 NodeNext ESM 和 `tsc`，构建输出 `dist`，包含声明文件且不包含 source map。npm 生产 tarball 固定为 24 个文件，精确包含 `dist/policy.js`、`dist/policy.d.ts`，以及既有 Manifest、identity 与 Context 模块；不包含 probe、test-only trust 适配器、test-only 运行时故障入口（`dist/test-only-policy-fault.js`）、生成器、测试、向量、fixture 或上游 contract 文件，也不暴露 conformance bin 或 export。`scripts/check-package.mjs` 使用真实 tarball 在空目录安装，保留 Descriptor/JWS 消费验证，从 package root 执行六项 allowlist、accepted DataScope 与 future operation rejection，并继续实际执行全部 103 条 Manifest、64 条身份与 58 条 Context 向量。
+TypeScript 使用 NodeNext ESM 和 `tsc`，构建输出 `dist`，包含声明文件且不包含 source map。npm 生产 tarball 固定为 26 个文件，精确包含 `dist/snapshot.js`、`dist/snapshot.d.ts`、`dist/policy.js`、`dist/policy.d.ts`，以及既有 Manifest、identity 与 Context 模块；不包含 probe、test-only trust 适配器、test-only 运行时故障入口（`dist/test-only-policy-fault.js`）、生成器、测试、向量、fixture 或上游 contract 文件，也不暴露 conformance bin 或 export。`scripts/check-package.mjs` 使用真实 tarball 在空目录安装，保留 Descriptor/JWS 消费验证，从 package root 执行六项 allowlist、accepted DataScope 与 future operation rejection，并继续实际执行全部 103 条 Manifest、64 条身份与 58 条 Context 向量。
 
 ## Policy AST 与 DataScope
 

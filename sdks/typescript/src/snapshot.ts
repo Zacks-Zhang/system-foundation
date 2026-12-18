@@ -27,6 +27,7 @@ type SnapshotSchemaTitle =
   | "Revocation"
   | "RevocationPage"
   | "RootRotationProof"
+  | "SnapshotContent"
   | "SnapshotHead"
   | "TrustBundle";
 
@@ -216,6 +217,28 @@ function scopeKey(scope: RecordValue): string {
   return String(scope.scope_key);
 }
 
+function requireValidScope(scope: RecordValue): RecordValue {
+  const kind = scope.scope_type;
+  const tenant = scope.tenant_id;
+  const caller = scope.caller_id;
+  if (kind === "GLOBAL") {
+    if (tenant !== null || caller !== null || scope.scope_key !== "global") {
+      throw invalidRequest("GLOBAL PolicyScope fields and scope_key are inconsistent");
+    }
+  } else if (kind === "TENANT") {
+    if (typeof tenant !== "string" || caller !== null || scope.scope_key !== `tenant:${tenant}`) {
+      throw invalidRequest("TENANT PolicyScope fields and scope_key are inconsistent");
+    }
+  } else if (kind === "CALLER") {
+    if (typeof tenant !== "string" || typeof caller !== "string" || scope.scope_key !== `caller:${tenant}:${caller}`) {
+      throw invalidRequest("CALLER PolicyScope fields and scope_key are inconsistent");
+    }
+  } else {
+    throw invalidRequest("PolicyScope type is not supported");
+  }
+  return scope;
+}
+
 function unique(values: unknown, key: string, label: string): Map<string, RecordValue> {
   if (!Array.isArray(values)) throw invalidRequest(`${label} must be an array`);
   const seen = new Map<string, RecordValue>();
@@ -361,6 +384,9 @@ function verifyRotationProof(proof: RecordValue, roots: Map<string, RecordValue>
   if (old === undefined || next === undefined) throw fail("unauthenticated", "rotation proof references an unknown root");
   if (old.root_digest !== proof.old_root_digest || next.root_digest !== proof.new_root_digest) {
     throw fail("integrity_error", "rotation proof digests do not match the referenced roots");
+  }
+  if (revision(next.root_revision, "root_revision") !== revision(proof.new_root_revision, "new_root_revision")) {
+    throw fail("integrity_error", "rotation new_root_revision differs from the referenced root");
   }
   if (revision(proof.old_root_revision, "old_root_revision") !== revision(old.root_revision, "old_root_revision")) {
     throw fail("integrity_error", "rotation old_root_revision differs from the referenced root");
@@ -517,6 +543,7 @@ function identityChecks(snapshot: RecordValue): Map<string, RecordValue> {
 
 export function validateIdentitySnapshot(value: unknown, options: { trustBundle: unknown; effectiveNow: Date }): SnapshotMaterial {
   const snapshot = validate(value, "IdentitySnapshot");
+  requireValidScope(snapshot.scope as RecordValue);
   identityChecks(snapshot);
   const bundle = validate(options.trustBundle, "TrustBundle");
   const roots = new Map((bundle.roots as RecordValue[]).map((root) => [String(root.root_id), root]));
@@ -531,6 +558,7 @@ export function validateIdentitySnapshot(value: unknown, options: { trustBundle:
 
 export function matchOrgUnit(value: unknown, options: { membershipId: unknown; orgUnitIds: unknown; tenantId: unknown; effectiveNow: Date }): SnapshotMaterial {
   const snapshot = validate(value, "IdentitySnapshot");
+  requireValidScope(snapshot.scope as RecordValue);
   const units = identityChecks(snapshot);
   if (typeof options.membershipId !== "string" || typeof options.tenantId !== "string") throw invalidRequest("membership_id and tenant_id must be strings");
   if (!Array.isArray(options.orgUnitIds) || options.orgUnitIds.length === 0 || !options.orgUnitIds.every((item) => typeof item === "string")) {
@@ -585,8 +613,10 @@ function checkSubject(record: RecordValue): void {
 
 export function validateRevocation(value: unknown, options: { expectedScope: unknown; trustBundle: unknown; effectiveNow: Date }): SnapshotMaterial {
   const record = validate(value, "Revocation");
+  requireValidScope(record.scope as RecordValue);
+  const expectedScope = requireValidScope(validate(options.expectedScope, "PolicyScope"));
   checkSubject(record);
-  if (!same(record.scope, validate(options.expectedScope, "PolicyScope"))) throw invalidRequest("revocation scope differs from the expected scope");
+  if (!same(record.scope, expectedScope)) throw invalidRequest("revocation scope differs from the expected scope");
   const body = without(record, "revocation_digest", "signatures");
   if (domainDigest(REVOCATION_DOMAIN, body) !== record.revocation_digest) throw fail("integrity_error", "revocation_digest does not match the revocation preimage");
   const bundle = validate(options.trustBundle, "TrustBundle");
@@ -599,6 +629,7 @@ export function validateRevocation(value: unknown, options: { expectedScope: unk
 }
 
 function validatePage(page: RecordValue, bundle: RecordValue, now: Date): void {
+  requireValidScope(page.scope as RecordValue);
   const roots = new Map((bundle.roots as RecordValue[]).map((root) => [String(root.root_id), root]));
   const body = without(page, "page_digest", "signatures");
   if (domainDigest(REVOCATION_PAGE_DOMAIN, body) !== page.page_digest) throw fail("integrity_error", "page_digest does not match the RevocationPage preimage");
@@ -726,6 +757,7 @@ export function validateRegistrationSnapshot(value: unknown, options: {
   requestingWorkloadId: unknown; manifestDigests: unknown; viewArtifactDigests: unknown; trustBundle: unknown; effectiveNow: Date; revocationPage?: unknown;
 }): SnapshotMaterial {
   const snapshot = validate(value, "RegistrationSnapshot");
+  requireValidScope(snapshot.scope as RecordValue);
   if (typeof options.requestingWorkloadId !== "string" || !ID.test(options.requestingWorkloadId)) throw invalidRequest("requesting_workload_id is not an id");
   const manifestDigests = options.manifestDigests as unknown[];
   const viewDigests = options.viewArtifactDigests as unknown[];
@@ -778,19 +810,30 @@ export function validateRegistrationSnapshot(value: unknown, options: {
   if (coverage.policy_manifest_count !== new Set(manifestDigests).size || coverage.workload_count !== 1 || coverage.portal_view_count !== new Set(viewDigests).size) {
     throw fail("integrity_error", "coverage counts differ from the recomputed subject set");
   }
-  if (options.revocationPage !== undefined) validate(options.revocationPage, "RevocationPage");
+  if (options.revocationPage !== undefined) {
+    const page = validate(options.revocationPage, "RevocationPage");
+    requireValidScope(page.scope as RecordValue);
+    for (const entry of page.entries as RecordValue[]) requireValidScope(entry.scope as RecordValue);
+  }
   return { canonical: payload, digest: String(snapshot.snapshot_digest), verifiedKid, nextCursor: null };
 }
 
 // ---- snapshot ----------------------------------------------------------------
 export function snapshotContentDigest(value: unknown): SnapshotMaterial {
-  if (!isRecord(value) || Object.keys(value).length !== SNAPSHOT_CONTENT_FIELDS.length || SNAPSHOT_CONTENT_FIELDS.some((field) => !isRecord(value[field]))) {
-    throw invalidRequest("SnapshotContent must be the closed five-member content object");
-  }
-  return { canonical: canonicalize(value), digest: domainDigest(SNAPSHOT_CONTENT_DOMAIN, value), verifiedKid: null, nextCursor: null };
+  const content = validate(value, "SnapshotContent");
+  const policy = content.policy_bundle as RecordValue;
+  requireValidScope(policy.scope as RecordValue);
+  for (const dependency of policy.policy_dependencies as RecordValue[]) requireValidScope(dependency.scope as RecordValue);
+  requireValidScope((content.identity_snapshot as RecordValue).scope as RecordValue);
+  requireValidScope((content.registration_snapshot as RecordValue).scope as RecordValue);
+  const page = content.revocation_page as RecordValue;
+  requireValidScope(page.scope as RecordValue);
+  for (const entry of page.entries as RecordValue[]) requireValidScope(entry.scope as RecordValue);
+  return { canonical: canonicalize(content), digest: domainDigest(SNAPSHOT_CONTENT_DOMAIN, content), verifiedKid: null, nextCursor: null };
 }
 
 export function componentDigests(content: RecordValue): RecordValue {
+  snapshotContentDigest(content);
   const policy = content.policy_bundle as RecordValue;
   const trust = content.trust_bundle as RecordValue;
   const identity = content.identity_snapshot as RecordValue;
@@ -852,6 +895,7 @@ function checkPersisted(head: RecordValue, persisted: unknown): void {
 
 export function validateSnapshotHead(value: unknown, options: { snapshotContent: unknown; trustBundle: unknown; effectiveNow: Date; persistedHead?: unknown }): SnapshotMaterial {
   const head = validate(value, "SnapshotHead");
+  requireValidScope(head.scope as RecordValue);
   const content = options.snapshotContent;
   snapshotContentDigest(content);
   const bundle = validate(options.trustBundle, "TrustBundle");
@@ -869,6 +913,7 @@ export function validatePolicyAttestation(value: unknown, options: {
   attestationRequest: unknown; snapshotContent: unknown; trustBundle: unknown; effectiveNow: Date; previousAttestation?: unknown; persistedHead?: unknown;
 }): SnapshotMaterial {
   const attestation = validate(value, "PolicyAttestation");
+  requireValidScope(attestation.scope as RecordValue);
   const request = validate(options.attestationRequest, "AttestationRequest");
   const content = options.snapshotContent as RecordValue;
   snapshotContentDigest(content);
@@ -997,8 +1042,23 @@ export function loadSnapshot(options: {
     effectiveNow: options.effectiveNow,
     revocationPage: page,
   });
+  let revocationCursor = String(page.next_cursor);
   if (persisted.highest_revocation_cursor !== null) {
-    applyRevocationPage(page, { highestCursor: persisted.highest_revocation_cursor, highestDigest: null, trustBundle: options.trustBundle, effectiveNow: options.effectiveNow });
+    const persistedPosition = cursor(persisted.highest_revocation_cursor);
+    const pagePosition = cursor(page.next_cursor);
+    const headPosition = cursor(head.revocation_cursor);
+    if (
+      (pagePosition.scopeKey === persistedPosition.scopeKey && pagePosition.sequence < persistedPosition.sequence)
+      || (headPosition.scopeKey === persistedPosition.scopeKey && headPosition.sequence < persistedPosition.sequence)
+    ) {
+      throw fail("snapshot_stale", "revocation page or head cursor regresses below the persisted watermark");
+    }
+    const applied = applyRevocationPage(page, {
+      highestCursor: persisted.highest_revocation_cursor, highestDigest: null,
+      trustBundle: options.trustBundle, effectiveNow: options.effectiveNow,
+    });
+    if (applied.nextCursor === null) throw fail("integrity_error", "warm-start revocation page returned no local cursor");
+    revocationCursor = applied.nextCursor;
   }
   // Cold start: a gap tail page is recorded for replay; current state comes from the complete RegistrationSnapshot.
   const watermarks: readonly (readonly [string, string])[] = [
@@ -1010,7 +1070,7 @@ export function loadSnapshot(options: {
       throw fail("snapshot_stale", `SnapshotHead ${field} regresses below the persisted watermark`);
     }
   }
-  return { canonical: headMaterial.canonical!, digest: headMaterial.digest!, head, revocationCursor: String(page.next_cursor), gap: page.gap === true };
+  return { canonical: headMaterial.canonical!, digest: headMaterial.digest!, head, revocationCursor, gap: page.gap === true };
 }
 
 export function executeSnapshotOperation(operation: string, input: unknown): SnapshotMaterial {

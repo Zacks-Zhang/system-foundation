@@ -23,6 +23,7 @@ import {
   validateIdentitySnapshot,
   validatePolicyAttestation,
   validateRegistrationSnapshot,
+  validateRevocation,
   validateSnapshotHead,
   validateTrustBundle,
   verifyRootRotation,
@@ -498,5 +499,242 @@ for (const [suffix, scope] of [
 
 test("e47 B-01C snapshot load keeps matching PolicyBundle scope accepted", () => {
   assert.deepEqual(e47LoadResult(() => undefined, "same-scope"), { accepted: true, error_code: null });
+});
+
+const E48_INVALID_SCOPE = {
+  scope_type: "CALLER", tenant_id: "acme", caller_id: "portal", scope_key: "global",
+};
+const E48_TRUST_DOMAIN = "omni.foundation.trust-bundle.v1";
+const E48_IDENTITY_DOMAIN = "omni.foundation.identity-snapshot.v1";
+const E48_REVOCATION_DOMAIN = "omni.foundation.revocation.v1";
+const E48_PAGE_DOMAIN = "omni.foundation.revocation-page.v1";
+const E48_REGISTRATION_DOMAIN = "omni.foundation.registration-snapshot.v1";
+
+function e48Resign(value, {
+  domain, digestField, signatureField, typ,
+  seed = E47_CONTENT_SEED, kid = "content-key-1", extra = {},
+}) {
+  const body = Object.fromEntries(Object.entries(value).filter(([key]) => ![digestField, signatureField].includes(key)));
+  value[digestField] = e47Digest(domain, body);
+  value[signatureField] = [e47Sign(seed, kid, typ, domain, canonicalize(body), extra)];
+}
+
+function e48RewrappedInputs(mutate, suffix) {
+  const inputs = structuredClone(vectors.get("snapshot.load.accept.first-start-ready").input);
+  mutate(inputs);
+  e47Rewrap(inputs, suffix);
+  return inputs;
+}
+
+function e48RefreshPolicyDigests(inputs) {
+  const policy = inputs.snapshot_content.policy_bundle;
+  const dependencies = policy.policy_dependencies;
+  policy.rbac_input_digest = e47Digest(
+    "omni.foundation.policy-rbac-inputs.v1",
+    dependencies.map((dependency) => ({
+      scope: dependency.scope, role_definitions: [], role_bindings: [],
+    })),
+  );
+  policy.composition_digest = e47Digest("omni.foundation.policy-composition.v1", {
+    scope: policy.scope,
+    rbac_compiler_owner: policy.rbac_compiler_owner,
+    rbac_compiler_revision: policy.rbac_compiler_revision,
+    rbac_compiler_version: policy.rbac_compiler_version,
+    policy_dependencies: dependencies,
+  });
+  inputs.snapshot_head.policy_dependencies = structuredClone(dependencies);
+  inputs.snapshot_head.policy_composition_digest = policy.composition_digest;
+  e47ResignPolicy(inputs);
+}
+
+function e48InvalidScopeContent(inputs) {
+  const content = inputs.snapshot_content;
+  e47SetPolicyScope(inputs, E48_INVALID_SCOPE);
+  const identity = content.identity_snapshot;
+  identity.scope = structuredClone(E48_INVALID_SCOPE);
+  e48Resign(identity, {
+    domain: E48_IDENTITY_DOMAIN, digestField: "content_digest", signatureField: "content_signatures",
+    typ: "omni-identity-snapshot+jws",
+  });
+  const registration = content.registration_snapshot;
+  registration.scope = structuredClone(E48_INVALID_SCOPE);
+  e48Resign(registration, {
+    domain: E48_REGISTRATION_DOMAIN, digestField: "snapshot_digest", signatureField: "signatures",
+    typ: "omni-registration-snapshot+jws", seed: E47_ATTEST_SEED, kid: "attest-key-1",
+  });
+  const page = content.revocation_page;
+  for (const entry of page.entries) {
+    entry.scope = structuredClone(E48_INVALID_SCOPE);
+    e48Resign(entry, {
+      domain: E48_REVOCATION_DOMAIN, digestField: "revocation_digest", signatureField: "signatures",
+      typ: "omni-revocation+jws",
+    });
+  }
+  page.scope = structuredClone(E48_INVALID_SCOPE);
+  e48Resign(page, {
+    domain: E48_PAGE_DOMAIN, digestField: "page_digest", signatureField: "signatures",
+    typ: "omni-revocation-page+jws",
+  });
+  inputs.snapshot_head.scope = structuredClone(E48_INVALID_SCOPE);
+  inputs.policy_attestation.scope = structuredClone(E48_INVALID_SCOPE);
+}
+
+function e48InvalidDependencyScope(inputs) {
+  inputs.snapshot_content.policy_bundle.policy_dependencies[0].scope = structuredClone(E48_INVALID_SCOPE);
+  e48RefreshPolicyDigests(inputs);
+}
+
+function e48Load(inputs) {
+  return loadSnapshot({
+    snapshotHead: inputs.snapshot_head, snapshotContent: inputs.snapshot_content,
+    policyAttestation: inputs.policy_attestation, attestationRequest: inputs.attestation_request,
+    persistedState: inputs.persisted_state, trustBundle: inputs.trust_bundle,
+    effectiveNow: NOW, process: inputs.process,
+  });
+}
+
+test("e48 B01 warm load rejects a persisted revocation cursor regression", () => {
+  const inputs = input("snapshot.load.accept.online-refresh-after-restart");
+  inputs.persisted_state.highest_revocation_cursor = "rev:caller:acme:portal:5";
+  assertContractError(() => e48Load(inputs), "snapshot_stale");
+  accepts("snapshot.load.accept.online-refresh-after-restart");
+});
+
+test("e48 I01 rotation proof binds the new root revision", () => {
+  const trust = input("snapshot.trust-bundle.accept.current");
+  const bundle = structuredClone(trust.value);
+  bundle.roots.find((root) => root.root_id === "root-current").root_revision = "9";
+  e48Resign(bundle, {
+    domain: E48_TRUST_DOMAIN, digestField: "content_digest", signatureField: "content_signatures",
+    typ: "omni-trust-bundle+jws",
+  });
+  assertContractError(() => validateTrustBundle(bundle, { effectiveNow: NOW }), "integrity_error");
+  accepts("snapshot.trust-bundle.accept.current");
+});
+
+test("e48 I02 zero stale budget is rejected as snapshot_stale", () => {
+  const trust = input("snapshot.trust-bundle.accept.current");
+  const bundle = structuredClone(trust.value);
+  bundle.max_stale_ms = 0;
+  e48Resign(bundle, {
+    domain: E48_TRUST_DOMAIN, digestField: "content_digest", signatureField: "content_signatures",
+    typ: "omni-trust-bundle+jws",
+  });
+  assertContractError(() => validateTrustBundle(bundle, { effectiveNow: NOW }), "snapshot_stale");
+  const identityInput = input("snapshot.identity.accept.current");
+  const identity = structuredClone(identityInput.value);
+  identity.max_stale_ms = 0;
+  e48Resign(identity, {
+    domain: E48_IDENTITY_DOMAIN, digestField: "content_digest", signatureField: "content_signatures",
+    typ: "omni-identity-snapshot+jws",
+  });
+  assertContractError(() => validateIdentitySnapshot(identity, {
+    trustBundle: identityInput.trust_bundle, effectiveNow: NOW,
+  }), "snapshot_stale");
+  for (const invalidBudget of [-1, 1.5]) {
+    const invalidBundle = structuredClone(trust.value);
+    invalidBundle.max_stale_ms = invalidBudget;
+    e48Resign(invalidBundle, {
+      domain: E48_TRUST_DOMAIN, digestField: "content_digest", signatureField: "content_signatures",
+      typ: "omni-trust-bundle+jws",
+    });
+    assertContractError(() => validateTrustBundle(invalidBundle, { effectiveNow: NOW }), "invalid_request");
+    const invalidIdentity = structuredClone(identityInput.value);
+    invalidIdentity.max_stale_ms = invalidBudget;
+    e48Resign(invalidIdentity, {
+      domain: E48_IDENTITY_DOMAIN, digestField: "content_digest", signatureField: "content_signatures",
+      typ: "omni-identity-snapshot+jws",
+    });
+    assertContractError(() => validateIdentitySnapshot(invalidIdentity, {
+      trustBundle: identityInput.trust_bundle, effectiveNow: NOW,
+    }), "invalid_request");
+  }
+});
+
+test("e48 I03 malformed SnapshotContent fails as invalid_request", () => {
+  const malformed = Object.fromEntries([
+    "policy_bundle", "trust_bundle", "identity_snapshot", "registration_snapshot", "revocation_page",
+  ].map((field) => [field, {}]));
+  assertContractError(() => snapshotContentDigest(malformed), "invalid_request");
+  const head = input("snapshot.head.accept.bound-to-content");
+  assertContractError(() => validateSnapshotHead(head.value, {
+    snapshotContent: malformed, trustBundle: head.trust_bundle, effectiveNow: NOW,
+  }), "invalid_request");
+});
+
+test("e48 I04 snapshot entrypoints reject semantically invalid PolicyScopes", () => {
+  const identityInput = input("snapshot.identity.accept.current");
+  const identity = structuredClone(identityInput.value);
+  identity.scope = structuredClone(E48_INVALID_SCOPE);
+  e48Resign(identity, {
+    domain: E48_IDENTITY_DOMAIN, digestField: "content_digest", signatureField: "content_signatures",
+    typ: "omni-identity-snapshot+jws",
+  });
+  assertContractError(() => validateIdentitySnapshot(identity, {
+    trustBundle: identityInput.trust_bundle, effectiveNow: NOW,
+  }), "invalid_request");
+  assertContractError(() => matchOrgUnit(identity, {
+    membershipId: "m-1", orgUnitIds: ["ou-acme-eng"], tenantId: "acme", effectiveNow: NOW,
+  }), "invalid_request");
+
+  const revocationInput = input("snapshot.revocation.accept.manifest");
+  const revocation = structuredClone(revocationInput.value);
+  revocation.scope = structuredClone(E48_INVALID_SCOPE);
+  e48Resign(revocation, {
+    domain: E48_REVOCATION_DOMAIN, digestField: "revocation_digest", signatureField: "signatures",
+    typ: "omni-revocation+jws",
+  });
+  assertContractError(() => validateRevocation(revocation, {
+    expectedScope: E48_INVALID_SCOPE, trustBundle: revocationInput.trust_bundle, effectiveNow: NOW,
+  }), "invalid_request");
+
+  const pageInput = input("snapshot.revocation-page.accept.continuous-from-genesis");
+  const page = structuredClone(pageInput.value);
+  for (const entry of page.entries) {
+    entry.scope = structuredClone(E48_INVALID_SCOPE);
+    e48Resign(entry, {
+      domain: E48_REVOCATION_DOMAIN, digestField: "revocation_digest", signatureField: "signatures",
+      typ: "omni-revocation+jws",
+    });
+  }
+  page.scope = structuredClone(E48_INVALID_SCOPE);
+  e48Resign(page, {
+    domain: E48_PAGE_DOMAIN, digestField: "page_digest", signatureField: "signatures",
+    typ: "omni-revocation-page+jws",
+  });
+  assertContractError(() => applyRevocationPage(page, {
+    highestCursor: null, highestDigest: null, trustBundle: pageInput.trust_bundle, effectiveNow: NOW,
+  }), "invalid_request");
+
+  const registrationInput = input("snapshot.registration.accept.complete-coverage");
+  const registration = structuredClone(registrationInput.value);
+  registration.scope = structuredClone(E48_INVALID_SCOPE);
+  e48Resign(registration, {
+    domain: E48_REGISTRATION_DOMAIN, digestField: "snapshot_digest", signatureField: "signatures",
+    typ: "omni-registration-snapshot+jws", seed: E47_ATTEST_SEED, kid: "attest-key-1",
+  });
+  assertContractError(() => validateRegistrationSnapshot(registration, {
+    requestingWorkloadId: registrationInput.requesting_workload_id,
+    manifestDigests: registrationInput.manifest_digests,
+    viewArtifactDigests: registrationInput.view_artifact_digests,
+    trustBundle: registrationInput.trust_bundle, effectiveNow: NOW,
+    revocationPage: registrationInput.revocation_page,
+  }), "invalid_request");
+
+  const invalid = e48RewrappedInputs(e48InvalidScopeContent, "invalid-content-scope");
+  assertContractError(() => snapshotContentDigest(invalid.snapshot_content), "invalid_request");
+  assertContractError(() => validateSnapshotHead(invalid.snapshot_head, {
+    snapshotContent: invalid.snapshot_content, trustBundle: invalid.trust_bundle, effectiveNow: NOW,
+  }), "invalid_request");
+  assertContractError(() => validatePolicyAttestation(invalid.policy_attestation, {
+    attestationRequest: invalid.attestation_request, snapshotContent: invalid.snapshot_content,
+    trustBundle: invalid.trust_bundle, effectiveNow: NOW,
+  }), "invalid_request");
+
+  const dependency = e48RewrappedInputs(e48InvalidDependencyScope, "invalid-dependency-scope");
+  assertContractError(() => snapshotContentDigest(dependency.snapshot_content), "invalid_request");
+  assertContractError(() => validateSnapshotHead(dependency.snapshot_head, {
+    snapshotContent: dependency.snapshot_content, trustBundle: dependency.trust_bundle, effectiveNow: NOW,
+  }), "invalid_request");
 });
 
