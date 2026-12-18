@@ -264,32 +264,35 @@ def test_trust_bundle_rejects_key_usage_escalation_and_expired_windows() -> None
 
 def test_revocation_page_replay_is_idempotent_and_gaps_never_advance() -> None:
     page = VALUES["revocation_page"]
+    seq1_digest = page["entries"][0]["revocation_digest"]
+    seq2_digest = page["entries"][1]["revocation_digest"]
     inputs = {"trust_bundle": VALUES["trust_bundle"], "effective_now": NOW}
-    replay = apply_revocation_page(page, highest_cursor="rev:caller:acme:portal:2", highest_digest=None, **inputs, catalog_path=CATALOG)
+    replay = apply_revocation_page(page, highest_cursor="rev:caller:acme:portal:2", highest_digest=seq2_digest, **inputs, catalog_path=CATALOG)
     assert replay.next_cursor == "rev:caller:acme:portal:2"
     genesis = apply_revocation_page(page, highest_cursor=None, highest_digest=None, **inputs, catalog_path=CATALOG)
     assert genesis.next_cursor == "rev:caller:acme:portal:2"
     with pytest.raises(ContractError) as kind:
-        apply_revocation_page(VALUES["revocation_page_from3"], highest_cursor="rev:caller:acme:portal:1", highest_digest=None, **inputs, catalog_path=CATALOG)
+        apply_revocation_page(VALUES["revocation_page_from3"], highest_cursor="rev:caller:acme:portal:1", highest_digest=seq1_digest, **inputs, catalog_path=CATALOG)
     assert kind.value.error_code == "revocation_gap"
     with pytest.raises(ContractError) as kind:
         apply_revocation_page(VALUES["revocation_page_same_seq"], highest_cursor="rev:caller:acme:portal:1", highest_digest=VALUES["revocation_manifest"]["revocation_digest"], **inputs, catalog_path=CATALOG)
     assert kind.value.error_code == "integrity_error"
     with pytest.raises(ContractError) as kind:
-        apply_revocation_page(VALUES["revocation_page_empty_5"], highest_cursor="rev:caller:acme:portal:2", highest_digest=None, **inputs, catalog_path=CATALOG)
+        apply_revocation_page(VALUES["revocation_page_empty_5"], highest_cursor="rev:caller:acme:portal:2", highest_digest=seq2_digest, **inputs, catalog_path=CATALOG)
     assert kind.value.error_code == "cursor_stale"
 
 
 def test_revocation_page_uses_inclusive_start_and_empty_page_semantics() -> None:
     inputs = {"trust_bundle": VALUES["trust_bundle"], "effective_now": NOW}
     cur2 = "rev:caller:acme:portal:2"
+    seq2_digest = VALUES["revocation_page"]["entries"][1]["revocation_digest"]
     _accepts("snapshot.revocation-page.accept.continuous-from-genesis")
     non_genesis = apply_revocation_page(
-        VALUES["revocation_page_from3"], highest_cursor=cur2, highest_digest=None, **inputs, catalog_path=CATALOG,
+        VALUES["revocation_page_from3"], highest_cursor=cur2, highest_digest=seq2_digest, **inputs, catalog_path=CATALOG,
     )
     assert non_genesis.next_cursor == "rev:caller:acme:portal:4"
     empty = apply_revocation_page(
-        VALUES["revocation_page_empty_2"], highest_cursor=cur2, highest_digest=None, **inputs, catalog_path=CATALOG,
+        VALUES["revocation_page_empty_2"], highest_cursor=cur2, highest_digest=seq2_digest, **inputs, catalog_path=CATALOG,
     )
     assert empty.next_cursor == cur2
     _rejects("snapshot.revocation-page.reject.previous-cursor-equals-from-cursor", "integrity_error")
@@ -1249,3 +1252,185 @@ def test_e50_i04_registration_and_revocation_page_bind_subject_identity() -> Non
     _e47_rewrap(historical, "e50-i04-historical")
     loaded = _e50_load(historical)
     assert loaded.revocation_cursor == "rev:caller:acme:portal:3"
+
+# e51 non-author findings: fixed TEST ONLY workload key and descriptor bindings.
+_E51_WORKLOAD_SEED = base64.urlsafe_b64decode("czA2LXdvcmtsb2FkLWtleS0wMDAwMDAwMDAwMDAwMDg=")
+_E51_WORKLOAD_DOMAIN = "omni.foundation.workload-registration.v1"
+_E51_WORKLOAD_TYP = "omni-workload-registration-descriptor+jws"
+_E51_WORKLOAD_FIELDS = (
+    "schema", "contract_version", "workload_id", "registration_revision",
+    "manifest_digest", "workload_key_thumbprint",
+)
+
+
+def _e51_resign_workload_descriptor(descriptor: dict[str, Any]) -> str:
+    preimage = {field: descriptor[field] for field in _E51_WORKLOAD_FIELDS}
+    digest = _e47_digest(_E51_WORKLOAD_DOMAIN, preimage)
+    descriptor["descriptor_digest"] = digest
+    descriptor["signatures"] = [
+        _e47_sign(
+            _E51_WORKLOAD_SEED, "workload-key-1", _E51_WORKLOAD_TYP, _E51_WORKLOAD_DOMAIN,
+            rfc8785.dumps(preimage),
+        )
+    ]
+    return digest
+
+
+def _e51_bind_workload(inputs: dict[str, Any], *, descriptor_digest: str | None = None,
+                       workload_id: str | None = None, manifest_digest: str | None = None) -> None:
+    registration = inputs["snapshot_content"]["registration_snapshot"]
+    workload = next(entry for entry in registration["entries"] if entry["subject_type"] == "WORKLOAD")
+    descriptor = workload["descriptor"]
+    if descriptor_digest is not None:
+        descriptor["descriptor_digest"] = descriptor_digest
+    else:
+        if workload_id is not None:
+            descriptor["workload_id"] = workload_id
+        if manifest_digest is not None:
+            descriptor["manifest_digest"] = manifest_digest
+        workload["subject_digest"] = _e51_resign_workload_descriptor(descriptor)
+        subjects = [
+            {"subject_type": entry["subject_type"], "subject_id": entry["subject_id"], "subject_digest": entry["subject_digest"]}
+            for entry in registration["entries"]
+        ]
+        registration["coverage"]["required_subjects_digest"] = _e47_digest(
+            "omni.foundation.registration-coverage.v1", sorted(subjects, key=rfc8785.dumps),
+        )
+    _e48_resign(
+        registration, domain=_E48_REGISTRATION_DOMAIN, digest_field="snapshot_digest",
+        signature_field="signatures", typ="omni-registration-snapshot+jws",
+        seed=_E47_ATTEST_SEED, kid="attest-key-1",
+    )
+    inputs["snapshot_head"]["registration_snapshot_digest"] = registration["snapshot_digest"]
+    inputs["policy_attestation"]["component_digests"]["registration_snapshot_digest"] = registration["snapshot_digest"]
+
+
+def _e51_registration_operation(inputs: dict[str, Any]) -> dict[str, Any]:
+    operation = copy.deepcopy(VECTORS["snapshot.registration.accept.complete-coverage"]["input"])
+    operation["value"] = copy.deepcopy(inputs["snapshot_content"]["registration_snapshot"])
+    operation["trust_bundle"] = copy.deepcopy(inputs["trust_bundle"])
+    operation["revocation_page"] = copy.deepcopy(inputs["snapshot_content"]["revocation_page"])
+    return operation
+
+
+def test_e51_b01_registration_snapshot_binds_workload_descriptor_identity_and_coverage() -> None:
+    cases = (
+        ("descriptor_digest", {"descriptor_digest": "sha256:" + "9" * 64}),
+        ("workload_identity", {"workload_id": "wl-other"}),
+        ("manifest_coverage", {"manifest_digest": "sha256:" + "a" * 64}),
+    )
+    for suffix, mutation in cases:
+        inputs = copy.deepcopy(VECTORS["snapshot.load.accept.first-start-ready"]["input"])
+        _e51_bind_workload(inputs, **mutation)
+        with pytest.raises(ContractError) as kind:
+            _e50_registration_validate(inputs)
+        assert kind.value.error_code == "integrity_error"
+        with pytest.raises(ContractError) as kind:
+            execute_snapshot_operation("registration_snapshot_validate", _e51_registration_operation(inputs), catalog_path=CATALOG)
+        assert kind.value.error_code == "integrity_error"
+        _e47_rewrap(inputs, "e51-b01-" + suffix)
+        with pytest.raises(ContractError) as kind:
+            _e50_load(inputs)
+        assert kind.value.error_code == "integrity_error"
+    _accepts("snapshot.load.accept.first-start-ready")
+    _accepts("snapshot.registration.accept.complete-coverage")
+
+
+def test_e51_i01_revocation_page_apply_requires_paired_cursor_and_valid_digest() -> None:
+    inputs = copy.deepcopy(VECTORS["snapshot.revocation-page.reject.overlap-highest-digest-mismatch"]["input"])
+    with pytest.raises(ContractError) as kind:
+        apply_revocation_page(
+            inputs["value"], highest_cursor=inputs["highest_cursor"], highest_digest=None,
+            trust_bundle=inputs["trust_bundle"], effective_now=NOW, catalog_path=CATALOG,
+        )
+    assert kind.value.error_code == "integrity_error"
+    with pytest.raises(ContractError) as kind:
+        apply_revocation_page(
+            inputs["value"], highest_cursor=inputs["highest_cursor"],
+            trust_bundle=inputs["trust_bundle"], effective_now=NOW, catalog_path=CATALOG,
+        )
+    assert kind.value.error_code == "integrity_error"
+    with pytest.raises(ContractError) as kind:
+        apply_revocation_page(
+            inputs["value"], highest_cursor=inputs["highest_cursor"], highest_digest=123,
+            trust_bundle=inputs["trust_bundle"], effective_now=NOW, catalog_path=CATALOG,
+        )
+    assert kind.value.error_code == "integrity_error"
+    with pytest.raises(ContractError) as kind:
+        apply_revocation_page(
+            inputs["value"], highest_cursor=None, highest_digest=inputs["highest_digest"],
+            trust_bundle=inputs["trust_bundle"], effective_now=NOW, catalog_path=CATALOG,
+        )
+    assert kind.value.error_code == "integrity_error"
+    explicit_null = copy.deepcopy(inputs)
+    explicit_null["highest_digest"] = None
+    with pytest.raises(ContractError) as kind:
+        execute_snapshot_operation("revocation_page_apply", explicit_null, catalog_path=CATALOG)
+    assert kind.value.error_code == "integrity_error"
+    missing = copy.deepcopy(inputs)
+    del missing["highest_digest"]
+    with pytest.raises(ContractError) as kind:
+        execute_snapshot_operation("revocation_page_apply", missing, catalog_path=CATALOG)
+    assert kind.value.error_code == "invalid_request"
+    invalid_type = copy.deepcopy(inputs)
+    invalid_type["highest_digest"] = 123
+    with pytest.raises(ContractError) as kind:
+        execute_snapshot_operation("revocation_page_apply", invalid_type, catalog_path=CATALOG)
+    assert kind.value.error_code == "integrity_error"
+    _accepts("snapshot.revocation-page.accept.idempotent-replay")
+    _rejects("snapshot.revocation-page.reject.overlap-highest-digest-mismatch", "integrity_error")
+    _rejects("snapshot.revocation-page.reject.gap-flag", "revocation_gap")
+    _rejects("snapshot.revocation-page.reject.empty-page-from-ahead", "cursor_stale")
+
+
+def test_e51_m01_reachable_revocation_errors_are_stable() -> None:
+    page = copy.deepcopy(VALUES["revocation_page"])
+    digest = page["entries"][0]["revocation_digest"]
+    with pytest.raises(ContractError) as kind:
+        apply_revocation_page(
+            page, highest_cursor="not-a-cursor", highest_digest=digest, trust_bundle=VALUES["trust_bundle"],
+            effective_now=NOW, catalog_path=CATALOG,
+        )
+    assert kind.value.error_code == "invalid_request"
+    operation = {
+        "value": page, "highest_cursor": "not-a-cursor", "highest_digest": digest,
+        "trust_bundle": VALUES["trust_bundle"], "effective_now": "2026-12-10T00:04:00.000Z",
+    }
+    with pytest.raises(ContractError) as kind:
+        execute_snapshot_operation("revocation_page_apply", operation, catalog_path=CATALOG)
+    assert kind.value.error_code == "invalid_request"
+    inputs = copy.deepcopy(VECTORS["snapshot.load.accept.online-refresh-after-restart"]["input"])
+    empty_page = copy.deepcopy(VECTORS["snapshot.revocation-page.reject.empty-page-from-ahead"]["input"]["value"])
+    inputs["snapshot_content"]["revocation_page"] = empty_page
+    inputs["snapshot_head"]["revocation_cursor"] = empty_page["next_cursor"]
+    inputs["policy_attestation"]["component_digests"]["revocation_page_digest"] = empty_page["page_digest"]
+    _e47_rewrap(inputs, "e51-cursor-stale")
+    with pytest.raises(ContractError) as kind:
+        _e50_load(inputs)
+    assert kind.value.error_code == "cursor_stale"
+
+
+def test_e51_m02_registration_snapshot_validate_rejects_explicit_null_revocation_page() -> None:
+    vector = copy.deepcopy(VECTORS["snapshot.registration.accept.complete-coverage"])
+    explicit_null = copy.deepcopy(vector["input"])
+    explicit_null["revocation_page"] = None
+    with pytest.raises(ContractError) as kind:
+        validate_registration_snapshot(
+            explicit_null["value"],
+            requesting_workload_id=explicit_null["requesting_workload_id"],
+            manifest_digests=explicit_null["manifest_digests"],
+            view_artifact_digests=explicit_null["view_artifact_digests"],
+            trust_bundle=explicit_null["trust_bundle"],
+            effective_now=NOW,
+            revocation_page=None,
+            catalog_path=CATALOG,
+        )
+    assert kind.value.error_code == "invalid_request"
+    with pytest.raises(ContractError) as kind:
+        execute_snapshot_operation("registration_snapshot_validate", explicit_null, catalog_path=CATALOG)
+    assert kind.value.error_code == "invalid_request"
+    omitted = copy.deepcopy(vector["input"])
+    del omitted["revocation_page"]
+    material = execute_snapshot_operation("registration_snapshot_validate", omitted, catalog_path=CATALOG)
+    assert material.digest == vector["expected"]["digest"]
+    assert material.canonical is not None and material.canonical.hex() == vector["expected"]["canonical_hex"]

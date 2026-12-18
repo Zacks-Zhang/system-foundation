@@ -8,7 +8,9 @@ import {
   applyRevocationPage,
   canonicalize,
   attestationRequestDigest,
+  effectiveActionDigest,
   loadSnapshot,
+  manifestDigest,
   matchOrgUnit,
   parseSnapshotTime,
   snapshotContentDigest,
@@ -103,23 +105,77 @@ const page = signed({
   schema: "omni.foundation.revocation-page.v1", contract_version: "1.0", scope: SCOPE,
   from_cursor: "rev:caller:acme:portal:1", next_cursor: "rev:caller:acme:portal:1", entries: [revocation], gap: false,
 }, "omni.foundation.revocation-page.v1", "page_digest", "signatures", "omni-revocation-page+jws", revokeKey, "revoke-key");
-const manifestDigest = "sha256:" + "ab".repeat(32);
+const actionUrn = "urn:omni:action:acme.docs:read";
 const workloadPublic = jwk(workloadKey);
+const workloadThumbprint = thumbprint(workloadPublic);
+const manifestBody = {
+  schema: "omni.foundation.manifest.v1", contract_version: "1.0", required_features: [], min_reader_minor: 0,
+  publisher_id: "pub-example", module_id: "docs", module_namespace: "acme.docs", module_version: "1.0.0",
+  manifest_revision: "1", created_at: ISSUED,
+  workload: {
+    workload_id: "wl-api", issuer: "https://issuer.workload.example.test",
+    default_audiences: ["https://api.example.test"], key_thumbprints: [workloadThumbprint],
+  },
+  apis: [{
+    api_id: "documents", api_version: "1.0.0", protocol: "HTTP", base_uri: "https://api.example.test",
+    operations: [{ operation_id: "read_document", action: actionUrn, method: "GET", path: "/documents" }],
+  }],
+  sdk_requirements: [{
+    language: "TYPESCRIPT", package_name: "@foundation/sdk-core", package_version: ">=1.0.0 <2.0.0",
+    min_contract_major: 1, min_contract_minor: 0,
+  }],
+  required_capabilities: [],
+  resources: [{
+    resource_type: "urn:omni:resource:acme.docs:document", display_name: "Document",
+    attributes: [], data_scope_features: [],
+  }],
+  actions: [{
+    action: actionUrn, resource_type: "urn:omni:resource:acme.docs:document", declared_category: "LOCAL_READ",
+    side_effect: false, max_stale_ms: 300000, approval_template_id: null, approval_template_revision: null,
+    idempotency_required: false, request_schema: "sha256:" + "11".repeat(32),
+  }],
+  hooks: [], microfrontends: [], events: [], usage_meters: [],
+  reconciliation: { idempotency_scope: "MODULE", max_clock_skew_ms: 5000 }, extensions: {},
+};
+const coveredManifestDigest = manifestDigest(manifestBody);
+const manifest = {
+  ...manifestBody, manifest_digest: coveredManifestDigest,
+  signatures: [sign(contentKey, "content-key", "omni-manifest+jws", "omni.foundation.manifest.v1", canonical(manifestBody))],
+};
+const effectiveAction = {
+  schema: "omni.foundation.effective-action-descriptor.v1", contract_version: "1.0", action: actionUrn,
+  resource_type: "urn:omni:resource:acme.docs:document", declared_category: "LOCAL_READ",
+  effective_category: "LOCAL_READ", effective_max_stale_ms: 300000, approval_template_id: null,
+  approval_template_revision: null, oa_capability: null, approval_request_action: null,
+  approval_request_field_projection: null, action_descriptor_digest: "sha256:" + "00".repeat(32),
+  manifest_digest: coveredManifestDigest, effective_revision: "1",
+};
+effectiveAction.action_descriptor_digest = effectiveActionDigest(effectiveAction);
 const descriptor = signWorkloadRegistrationDescriptor(
   {
     schema: "omni.foundation.workload-registration-descriptor.v1", contract_version: "1.0", workload_id: "wl-api",
-    registration_revision: "4", manifest_digest: manifestDigest, workload_key_thumbprint: thumbprint(workloadPublic),
+    registration_revision: "4", manifest_digest: coveredManifestDigest, workload_key_thumbprint: workloadThumbprint,
   },
   { privateKeyJwk: { ...workloadPublic, d: b64(workloadKey) }, kid: "workload-key", typ: "omni-workload-registration-descriptor+jws" },
 );
+const manifestSubject = {
+  subject_type: "MANIFEST", subject_id: "manifest-" + coveredManifestDigest.slice(7), subject_digest: coveredManifestDigest,
+};
 const workloadSubject = { subject_type: "WORKLOAD", subject_id: "wl-api", subject_digest: descriptor.descriptor_digest };
 const registration = signed({
   schema: "omni.foundation.registration-snapshot.v1", contract_version: "1.0", scope: SCOPE, registration_revision: "1",
   coverage: {
-    requesting_workload_id: "wl-api", required_subjects_digest: digest("omni.foundation.registration-coverage.v1", [workloadSubject]),
-    policy_manifest_count: 0, workload_count: 1, portal_view_count: 0,
+    requesting_workload_id: "wl-api",
+    required_subjects_digest: digest(
+      "omni.foundation.registration-coverage.v1",
+      [manifestSubject, workloadSubject].sort((left, right) => Buffer.compare(canonical(left), canonical(right))),
+    ),
+    policy_manifest_count: 1, workload_count: 1, portal_view_count: 0,
   },
-  entries: [{ ...workloadSubject, state: "ACTIVE", revision: "4", not_before: ISSUED, valid_until: VALID_UNTIL, descriptor }],
+  entries: [
+    { ...manifestSubject, state: "ACTIVE", revision: "1", not_before: ISSUED, valid_until: VALID_UNTIL, descriptor: manifest },
+    { ...workloadSubject, state: "ACTIVE", revision: "4", not_before: ISSUED, valid_until: VALID_UNTIL, descriptor },
+  ],
 }, "omni.foundation.registration-snapshot.v1", "snapshot_digest", "signatures", "omni-registration-snapshot+jws", attestKey, "attest-key");
 const rbacInputDigest = digest("omni.foundation.rbac-input.v1", { role_definitions: [], role_bindings: [] });
 const dependencies = [
@@ -140,8 +196,10 @@ const policyBundle = signed({
     scope: SCOPE, rbac_compiler_owner: "foundation", rbac_compiler_revision: "1",
     rbac_compiler_version: "rbac-to-policy.v1", policy_dependencies: dependencies,
   }),
-  rules: [], effective_actions: [], required_features: [],
-  manifest_set_digest: digest("omni.foundation.manifest-set.v1", []),
+  rules: [], effective_actions: [effectiveAction], required_features: [],
+  manifest_set_digest: digest(
+    "omni.foundation.manifest-set.v1", [{ manifest_digest: coveredManifestDigest, action: actionUrn }],
+  ),
 }, "omni.foundation.policy-bundle.v1", "content_digest", "content_signatures", "omni-policy-bundle+jws", contentKey, "content-key");
 const content = { policy_bundle: policyBundle, trust_bundle: trustBundle, identity_snapshot: identity, registration_snapshot: registration, revocation_page: page };
 const snapshotDigest = snapshotContentDigest(content).digest;

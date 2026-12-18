@@ -245,9 +245,11 @@ test("trust, identity, head and page negative paths are enforced", () => {
     () => validateIdentitySnapshot(input("snapshot.identity.accept.current").value, { trustBundle: trust.value, effectiveNow: new Date("2027-01-01T00:00:00.000Z") }),
     (error) => error instanceof Error && (error.error_code === "snapshot_stale" || error.error_code === "unauthenticated"),
   );
+  const sequenceGap = input("snapshot.revocation-page.reject.sequence-gap");
   assertContractError(
-    () => applyRevocationPage(input("snapshot.revocation-page.reject.sequence-gap").value, {
-      highestCursor: "rev:caller:acme:portal:1", highestDigest: null, trustBundle: trust.value, effectiveNow: NOW,
+    () => applyRevocationPage(sequenceGap.value, {
+      highestCursor: sequenceGap.highest_cursor, highestDigest: sequenceGap.highest_digest,
+      trustBundle: trust.value, effectiveNow: NOW,
     }),
     "revocation_gap",
   );
@@ -1016,4 +1018,149 @@ test("e50 I04 registration and revocation page bind subject identity", () => {
   assert.doesNotThrow(() => e50RegistrationValidate(historical));
   e47Rewrap(historical, "e50-i04-historical");
   assert.equal(e50Load(historical).revocationCursor, "rev:caller:acme:portal:3");
+});
+
+// e51 non-author findings: fixed TEST ONLY workload key and descriptor bindings.
+const E51_WORKLOAD_SEED = Buffer.from("s06-workload-key-000000000000008", "utf8");
+const E51_WORKLOAD_DOMAIN = "omni.foundation.workload-registration.v1";
+const E51_WORKLOAD_TYP = "omni-workload-registration-descriptor+jws";
+const E51_WORKLOAD_FIELDS = [
+  "schema", "contract_version", "workload_id", "registration_revision",
+  "manifest_digest", "workload_key_thumbprint",
+];
+
+function e51ResignWorkloadDescriptor(descriptor) {
+  const preimage = Object.fromEntries(E51_WORKLOAD_FIELDS.map((field) => [field, descriptor[field]]));
+  const digest = e47Digest(E51_WORKLOAD_DOMAIN, preimage);
+  descriptor.descriptor_digest = digest;
+  descriptor.signatures = [
+    e47Sign(E51_WORKLOAD_SEED, "workload-key-1", E51_WORKLOAD_TYP, E51_WORKLOAD_DOMAIN, canonicalize(preimage)),
+  ];
+  return digest;
+}
+
+function e51BindWorkload(inputs, { descriptorDigest, workloadId, manifestDigest }) {
+  const registration = inputs.snapshot_content.registration_snapshot;
+  const workload = registration.entries.find((entry) => entry.subject_type === "WORKLOAD");
+  const descriptor = workload.descriptor;
+  if (descriptorDigest !== undefined) {
+    descriptor.descriptor_digest = descriptorDigest;
+  } else {
+    if (workloadId !== undefined) descriptor.workload_id = workloadId;
+    if (manifestDigest !== undefined) descriptor.manifest_digest = manifestDigest;
+    workload.subject_digest = e51ResignWorkloadDescriptor(descriptor);
+    const subjects = registration.entries.map((entry) => ({
+      subject_type: entry.subject_type, subject_id: entry.subject_id, subject_digest: entry.subject_digest,
+    }));
+    subjects.sort((left, right) => Buffer.compare(Buffer.from(canonicalize(left)), Buffer.from(canonicalize(right))));
+    registration.coverage.required_subjects_digest = e47Digest("omni.foundation.registration-coverage.v1", subjects);
+  }
+  e48Resign(registration, {
+    domain: E48_REGISTRATION_DOMAIN, digestField: "snapshot_digest", signatureField: "signatures",
+    typ: "omni-registration-snapshot+jws", seed: E47_ATTEST_SEED, kid: "attest-key-1",
+  });
+  inputs.snapshot_head.registration_snapshot_digest = registration.snapshot_digest;
+  inputs.policy_attestation.component_digests.registration_snapshot_digest = registration.snapshot_digest;
+}
+
+function e51RegistrationOperation(inputs) {
+  const operation = input("snapshot.registration.accept.complete-coverage");
+  operation.value = structuredClone(inputs.snapshot_content.registration_snapshot);
+  operation.trust_bundle = structuredClone(inputs.trust_bundle);
+  operation.revocation_page = structuredClone(inputs.snapshot_content.revocation_page);
+  return operation;
+}
+
+test("e51 B01 registration snapshot binds workload descriptor identity and coverage", () => {
+  const cases = [
+    ["descriptor_digest", { descriptorDigest: `sha256:${"9".repeat(64)}` }],
+    ["workload_identity", { workloadId: "wl-other" }],
+    ["manifest_coverage", { manifestDigest: `sha256:${"a".repeat(64)}` }],
+  ];
+  for (const [suffix, mutation] of cases) {
+    const inputs = input("snapshot.load.accept.first-start-ready");
+    e51BindWorkload(inputs, mutation);
+    assertContractError(() => e50RegistrationValidate(inputs), "integrity_error");
+    assertContractError(() => executeSnapshotOperation(
+      "registration_snapshot_validate", e51RegistrationOperation(inputs),
+    ), "integrity_error");
+    e47Rewrap(inputs, `e51-b01-${suffix}`);
+    assertContractError(() => e50Load(inputs), "integrity_error");
+  }
+  accepts("snapshot.load.accept.first-start-ready");
+  accepts("snapshot.registration.accept.complete-coverage");
+});
+
+test("e51 I01 revocation page apply requires paired cursor and valid digest", () => {
+  const inputs = input("snapshot.revocation-page.reject.overlap-highest-digest-mismatch");
+  assertContractError(() => applyRevocationPage(inputs.value, {
+    highestCursor: inputs.highest_cursor, highestDigest: null,
+    trustBundle: inputs.trust_bundle, effectiveNow: NOW,
+  }), "integrity_error");
+  assertContractError(() => applyRevocationPage(inputs.value, {
+    highestCursor: inputs.highest_cursor, trustBundle: inputs.trust_bundle, effectiveNow: NOW,
+  }), "integrity_error");
+  assertContractError(() => applyRevocationPage(inputs.value, {
+    highestCursor: inputs.highest_cursor, highestDigest: 123,
+    trustBundle: inputs.trust_bundle, effectiveNow: NOW,
+  }), "integrity_error");
+  assertContractError(() => applyRevocationPage(inputs.value, {
+    highestCursor: null, highestDigest: inputs.highest_digest,
+    trustBundle: inputs.trust_bundle, effectiveNow: NOW,
+  }), "integrity_error");
+  const explicitNull = structuredClone(inputs);
+  explicitNull.highest_digest = null;
+  assertContractError(() => executeSnapshotOperation("revocation_page_apply", explicitNull), "integrity_error");
+  const missing = structuredClone(inputs);
+  delete missing.highest_digest;
+  assertContractError(() => executeSnapshotOperation("revocation_page_apply", missing), "invalid_request");
+  const invalidType = structuredClone(inputs);
+  invalidType.highest_digest = 123;
+  assertContractError(() => executeSnapshotOperation("revocation_page_apply", invalidType), "integrity_error");
+  accepts("snapshot.revocation-page.accept.idempotent-replay");
+  rejects("snapshot.revocation-page.reject.overlap-highest-digest-mismatch", "integrity_error");
+  rejects("snapshot.revocation-page.reject.gap-flag", "revocation_gap");
+  rejects("snapshot.revocation-page.reject.empty-page-from-ahead", "cursor_stale");
+});
+
+test("e51 M01 reachable revocation errors are stable", () => {
+  const page = structuredClone(vectors.get("snapshot.revocation-page.accept.continuous-from-genesis").input.value);
+  const digest = page.entries[0].revocation_digest;
+  assertContractError(() => applyRevocationPage(page, {
+    highestCursor: "not-a-cursor", highestDigest: digest,
+    trustBundle: vectors.get("snapshot.revocation-page.accept.continuous-from-genesis").input.trust_bundle,
+    effectiveNow: NOW,
+  }), "invalid_request");
+  assertContractError(() => executeSnapshotOperation("revocation_page_apply", {
+    value: page, highest_cursor: "not-a-cursor", highest_digest: digest,
+    trust_bundle: vectors.get("snapshot.revocation-page.accept.continuous-from-genesis").input.trust_bundle,
+    effective_now: "2026-12-10T00:04:00.000Z",
+  }), "invalid_request");
+  const inputs = input("snapshot.load.accept.online-refresh-after-restart");
+  const emptyPage = structuredClone(input("snapshot.revocation-page.reject.empty-page-from-ahead").value);
+  inputs.snapshot_content.revocation_page = emptyPage;
+  inputs.snapshot_head.revocation_cursor = emptyPage.next_cursor;
+  inputs.policy_attestation.component_digests.revocation_page_digest = emptyPage.page_digest;
+  e47Rewrap(inputs, "e51-cursor-stale");
+  assertContractError(() => e50Load(inputs), "cursor_stale");
+});
+
+test("e51 M02 registration snapshot validate rejects explicit null revocation_page", () => {
+  const vector = vectors.get("snapshot.registration.accept.complete-coverage");
+  const explicitNull = structuredClone(vector.input);
+  explicitNull.revocation_page = null;
+  assertContractError(() => validateRegistrationSnapshot(explicitNull.value, {
+    requestingWorkloadId: explicitNull.requesting_workload_id,
+    manifestDigests: explicitNull.manifest_digests,
+    viewArtifactDigests: explicitNull.view_artifact_digests,
+    trustBundle: explicitNull.trust_bundle,
+    effectiveNow: NOW,
+    revocationPage: null,
+  }), "invalid_request");
+  assertContractError(() => executeSnapshotOperation("registration_snapshot_validate", explicitNull), "invalid_request");
+  const omitted = structuredClone(vector.input);
+  delete omitted.revocation_page;
+  const material = executeSnapshotOperation("registration_snapshot_validate", omitted);
+  assert.equal(material.digest, vector.expected.digest);
+  assert.equal(Buffer.from(material.canonical).toString("hex"), vector.expected.canonical_hex);
 });

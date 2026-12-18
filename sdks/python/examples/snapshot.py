@@ -25,7 +25,9 @@ from foundation_sdk import (
     apply_revocation_page,
     attestation_request_digest,
     canonicalize,
+    effective_action_digest,
     load_snapshot,
+    manifest_digest,
     match_org_unit,
     parse_json,
     registration_coverage_digest,
@@ -146,22 +148,78 @@ def _example() -> None:
         "schema": "omni.foundation.revocation-page.v1", "contract_version": "1.0", "scope": SCOPE,
         "from_cursor": "rev:caller:acme:portal:1", "next_cursor": "rev:caller:acme:portal:1", "entries": [revocation], "gap": False,
     }, REVOCATION_PAGE_DOMAIN, "page_digest", "signatures", TYP["revocation_page"], revoke_key, "revoke-key")
-    manifest_digest = "sha256:" + "ab" * 32
+    action_urn = "urn:omni:action:acme.docs:read"
+    workload_thumbprint = _thumbprint(_jwk(workload_key))
+    manifest_body = {
+        "schema": "omni.foundation.manifest.v1", "contract_version": "1.0", "required_features": [], "min_reader_minor": 0,
+        "publisher_id": "pub-example", "module_id": "docs", "module_namespace": "acme.docs", "module_version": "1.0.0",
+        "manifest_revision": "1", "created_at": ISSUED,
+        "workload": {
+            "workload_id": "wl-api", "issuer": "https://issuer.workload.example.test",
+            "default_audiences": ["https://api.example.test"], "key_thumbprints": [workload_thumbprint],
+        },
+        "apis": [{
+            "api_id": "documents", "api_version": "1.0.0", "protocol": "HTTP", "base_uri": "https://api.example.test",
+            "operations": [{"operation_id": "read_document", "action": action_urn, "method": "GET", "path": "/documents"}],
+        }],
+        "sdk_requirements": [{
+            "language": "PYTHON", "package_name": "foundation-sdk", "package_version": ">=1.0.0 <2.0.0",
+            "min_contract_major": 1, "min_contract_minor": 0,
+        }],
+        "required_capabilities": [],
+        "resources": [{
+            "resource_type": "urn:omni:resource:acme.docs:document", "display_name": "Document",
+            "attributes": [], "data_scope_features": [],
+        }],
+        "actions": [{
+            "action": action_urn, "resource_type": "urn:omni:resource:acme.docs:document", "declared_category": "LOCAL_READ",
+            "side_effect": False, "max_stale_ms": 300000, "approval_template_id": None, "approval_template_revision": None,
+            "idempotency_required": False, "request_schema": "sha256:" + "11" * 32,
+        }],
+        "hooks": [], "microfrontends": [], "events": [], "usage_meters": [],
+        "reconciliation": {"idempotency_scope": "MODULE", "max_clock_skew_ms": 5000}, "extensions": {},
+    }
+    covered_manifest_digest = manifest_digest(manifest_body)
+    manifest = {
+        **manifest_body, "manifest_digest": covered_manifest_digest,
+        "signatures": [_sign(
+            content_key, "content-key", "omni-manifest+jws", "omni.foundation.manifest.v1", canonicalize(manifest_body),
+        )],
+    }
+    effective_action = {
+        "schema": "omni.foundation.effective-action-descriptor.v1", "contract_version": "1.0", "action": action_urn,
+        "resource_type": "urn:omni:resource:acme.docs:document", "declared_category": "LOCAL_READ",
+        "effective_category": "LOCAL_READ", "effective_max_stale_ms": 300000, "approval_template_id": None,
+        "approval_template_revision": None, "oa_capability": None, "approval_request_action": None,
+        "approval_request_field_projection": None, "action_descriptor_digest": "sha256:" + "00" * 32,
+        "manifest_digest": covered_manifest_digest, "effective_revision": "1",
+    }
+    effective_action["action_descriptor_digest"] = effective_action_digest(effective_action)
     workload_private = {**_jwk(workload_key), "d": _b64(workload_key.private_bytes_raw())}
     descriptor = sign_workload_registration_descriptor(
         {"schema": "omni.foundation.workload-registration-descriptor.v1", "contract_version": "1.0", "workload_id": "wl-api",
-         "registration_revision": "4", "manifest_digest": manifest_digest, "workload_key_thumbprint": _thumbprint(_jwk(workload_key))},
+         "registration_revision": "4", "manifest_digest": covered_manifest_digest, "workload_key_thumbprint": workload_thumbprint},
         private_key_jwk=workload_private, kid="workload-key", typ="omni-workload-registration-descriptor+jws",
     )
+    manifest_subject = {
+        "subject_type": "MANIFEST", "subject_id": "manifest-" + covered_manifest_digest[7:],
+        "subject_digest": covered_manifest_digest,
+    }
     workload_subject = {"subject_type": "WORKLOAD", "subject_id": "wl-api", "subject_digest": descriptor["descriptor_digest"]}
     registration = _signed({
         "schema": "omni.foundation.registration-snapshot.v1", "contract_version": "1.0", "scope": SCOPE,
         "registration_revision": "1", "coverage": {
-            "requesting_workload_id": "wl-api", "required_subjects_digest": _digest("omni.foundation.registration-coverage.v1", [workload_subject]),
-            "policy_manifest_count": 0, "workload_count": 1, "portal_view_count": 0,
+            "requesting_workload_id": "wl-api",
+            "required_subjects_digest": _digest(
+                "omni.foundation.registration-coverage.v1",
+                sorted([manifest_subject, workload_subject], key=canonicalize),
+            ),
+            "policy_manifest_count": 1, "workload_count": 1, "portal_view_count": 0,
         },
-        "entries": [{"subject_type": "WORKLOAD", "subject_id": "wl-api", "subject_digest": descriptor["descriptor_digest"],
-                     "state": "ACTIVE", "revision": "4", "not_before": ISSUED, "valid_until": VALID_UNTIL, "descriptor": descriptor}],
+        "entries": [
+            {**manifest_subject, "state": "ACTIVE", "revision": "1", "not_before": ISSUED, "valid_until": VALID_UNTIL, "descriptor": manifest},
+            {**workload_subject, "state": "ACTIVE", "revision": "4", "not_before": ISSUED, "valid_until": VALID_UNTIL, "descriptor": descriptor},
+        ],
     }, REGISTRATION_SNAPSHOT_DOMAIN, "snapshot_digest", "signatures", TYP["registration_snapshot"], attest_key, "attest-key")
     rbac_input_digest = _digest("omni.foundation.rbac-input.v1", {"role_definitions": [], "role_bindings": []})
     dependencies = [
@@ -182,8 +240,11 @@ def _example() -> None:
             "scope": SCOPE, "rbac_compiler_owner": "foundation", "rbac_compiler_revision": "1",
             "rbac_compiler_version": "rbac-to-policy.v1", "policy_dependencies": dependencies,
         }),
-        "rules": [], "effective_actions": [], "required_features": [],
-        "manifest_set_digest": _digest("omni.foundation.manifest-set.v1", []),
+        "rules": [], "effective_actions": [effective_action], "required_features": [],
+        "manifest_set_digest": _digest(
+            "omni.foundation.manifest-set.v1",
+            [{"manifest_digest": covered_manifest_digest, "action": action_urn}],
+        ),
     }
     policy_bundle = _signed(policy_body, "omni.foundation.policy-bundle.v1", "content_digest", "content_signatures",
                             "omni-policy-bundle+jws", content_key, "content-key")

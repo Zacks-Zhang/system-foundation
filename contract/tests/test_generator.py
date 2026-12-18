@@ -596,3 +596,8 @@ def test_context_schema_and_vector_slice_is_closed_and_complete() -> None:
 def test_snapshot_error_code_registry_includes_reachable_staleness() -> None:
     assert "snapshot_stale" in SNAPSHOT_ERROR_CODES["bootstrap_pin_validate"]
     assert "snapshot_stale" in SNAPSHOT_ERROR_CODES["identity_snapshot_validate"]
+
+
+def test_snapshot_error_code_registry_includes_reachable_revocation_errors() -> None:
+    assert "invalid_request" in SNAPSHOT_ERROR_CODES["revocation_page_apply"]
+    assert "cursor_stale" in SNAPSHOT_ERROR_CODES["snapshot_load"]

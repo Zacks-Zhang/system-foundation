@@ -69,6 +69,7 @@ FUTURE_SKEW_MS = 5000
 REVOCATION_EFFECTIVE_AT_SKEW_MS = 5000
 JWS_HEADER_FIELDS = {"alg", "kid", "typ", "contract_version", "digest_domain"}
 FORBIDDEN_HEADER_FIELDS = {"jku", "x5u", "jwk", "crit", "b64"}
+_MISSING = object()
 
 
 def _invalid(message: str, code: str = "invalid_request") -> ContractError:
@@ -730,7 +731,7 @@ def apply_revocation_page(
     value: Any,
     *,
     highest_cursor: Any,
-    highest_digest: Any,
+    highest_digest: Any = _MISSING,
     trust_bundle: Any,
     effective_now: datetime,
     catalog_path: Any = None,
@@ -738,6 +739,12 @@ def apply_revocation_page(
     page = _validate(value, "RevocationPage", catalog_path)
     bundle = _validate(trust_bundle, "TrustBundle", catalog_path)
     _validate_page(page, bundle, effective_now, catalog_path)
+    if highest_digest is _MISSING:
+        raise _invalid("highest_digest is required", "integrity_error")
+    if (highest_cursor is None) != (highest_digest is None):
+        raise _invalid("highest_cursor and highest_digest must be null together", "integrity_error")
+    if highest_digest is not None and (not isinstance(highest_digest, str) or not DIGEST.fullmatch(highest_digest)):
+        raise _invalid("highest_digest must be a sha256 digest", "integrity_error")
     scope_key = _scope_key(page["scope"])
     from_sequence = _cursor(page["from_cursor"])[1]
     next_sequence = _cursor(page["next_cursor"])[1]
@@ -821,6 +828,8 @@ def _entry_digest_matches(entry: dict[str, Any], catalog_path: Any) -> bool:
         return descriptor.get("artifact_digest") == entry["subject_digest"]
     from .semantics import PREIMAGE_FIELDS
 
+    if descriptor.get("descriptor_digest") != entry["subject_digest"]:
+        return False
     preimage = {field: descriptor.get(field) for field in PREIMAGE_FIELDS}
     try:
         return descriptor_digest(preimage, catalog_path=catalog_path) == entry["subject_digest"]
@@ -868,7 +877,7 @@ def validate_registration_snapshot(
     view_artifact_digests: Sequence[Any],
     trust_bundle: Any,
     effective_now: datetime,
-    revocation_page: Any = None,
+    revocation_page: Any = _MISSING,
     catalog_path: Any = None,
 ) -> SnapshotMaterial:
     snapshot = _validate(value, "RegistrationSnapshot", catalog_path)
@@ -931,13 +940,23 @@ def validate_registration_snapshot(
         or coverage["portal_view_count"] != len(set(view_artifact_digests))
     ):
         raise _invalid("coverage counts differ from the recomputed subject set", "integrity_error")
+    manifest_set = set(manifest_digests)
+    for entry in snapshot["entries"]:
+        if entry["subject_type"] == "WORKLOAD":
+            descriptor = entry["descriptor"]
+            if descriptor["workload_id"] != requesting_workload_id or descriptor["workload_id"] != entry["subject_id"]:
+                raise _invalid("WORKLOAD descriptor workload_id differs from the requested/entry identity", "integrity_error")
+            if descriptor["manifest_digest"] not in manifest_set:
+                raise _invalid("WORKLOAD descriptor manifest_digest is outside the covered Manifest set", "integrity_error")
     for entry in snapshot["entries"]:
         if entry["subject_type"] in {"MANIFEST", "WORKLOAD"} and entry["state"] != "ACTIVE":
             raise _invalid(
                 f"RegistrationSnapshot {entry['subject_type']} {entry['subject_id']} is not ACTIVE",
                 "integrity_error",
             )
-    if revocation_page is not None:
+    if revocation_page is None:
+        raise _invalid("revocation_page must be omitted rather than null")
+    if revocation_page is not _MISSING:
         page = _validate(revocation_page, "RevocationPage", catalog_path)
         _require_valid_scope(page["scope"])
         for entry in page["entries"]:
@@ -1309,6 +1328,9 @@ def execute_snapshot_operation(operation: str, inputs: Mapping[str, Any], *, cat
             effective_now=now, catalog_path=catalog_path,
         )
     elif operation == "revocation_page_apply":
+        required = {"value", "highest_cursor", "highest_digest", "trust_bundle", "effective_now"}
+        if set(inputs) != required:
+            raise _invalid("revocation_page_apply requires exactly value, highest_cursor, highest_digest, trust_bundle, effective_now")
         material = apply_revocation_page(
             value, highest_cursor=inputs["highest_cursor"], highest_digest=inputs["highest_digest"],
             trust_bundle=inputs["trust_bundle"], effective_now=now, catalog_path=catalog_path,
@@ -1316,10 +1338,13 @@ def execute_snapshot_operation(operation: str, inputs: Mapping[str, Any], *, cat
     elif operation == "registration_coverage_digest":
         material = registration_coverage_digest(value)
     elif operation == "registration_snapshot_validate":
+        if "revocation_page" in inputs and inputs["revocation_page"] is None:
+            raise _invalid("revocation_page must be omitted rather than null")
         material = validate_registration_snapshot(
             value, requesting_workload_id=inputs["requesting_workload_id"], manifest_digests=inputs["manifest_digests"],
             view_artifact_digests=inputs["view_artifact_digests"], trust_bundle=inputs["trust_bundle"], effective_now=now,
-            revocation_page=inputs.get("revocation_page"), catalog_path=catalog_path,
+            **(({"revocation_page": inputs["revocation_page"]} if "revocation_page" in inputs else {})),
+            catalog_path=catalog_path,
         )
     elif operation == "snapshot_content_digest":
         material = snapshot_content_digest(value)

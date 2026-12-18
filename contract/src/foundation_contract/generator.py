@@ -149,13 +149,13 @@ SNAPSHOT_ERROR_CODES = {
     "identity_org_unit_match": {"invalid_request", "forbidden"},
     "identity_snapshot_validate": {"invalid_request", "unauthenticated", "integrity_error", "snapshot_stale"},
     "revocation_validate": {"invalid_request", "unauthenticated", "integrity_error"},
-    "revocation_page_apply": {"unauthenticated", "integrity_error", "revocation_gap", "cursor_stale"},
+    "revocation_page_apply": {"invalid_request", "unauthenticated", "integrity_error", "revocation_gap", "cursor_stale"},
     "registration_coverage_digest": {"invalid_request"},
     "registration_snapshot_validate": {"invalid_request", "unauthenticated", "integrity_error"},
     "snapshot_content_digest": {"invalid_request"},
     "snapshot_head_validate": {"invalid_request", "unauthenticated", "integrity_error", "snapshot_stale"},
     "policy_attestation_validate": {"invalid_request", "unauthenticated", "context_mismatch", "integrity_error", "snapshot_stale"},
-    "snapshot_load": {"invalid_request", "unauthenticated", "context_mismatch", "integrity_error", "snapshot_stale", "revocation_gap"},
+    "snapshot_load": {"invalid_request", "unauthenticated", "context_mismatch", "integrity_error", "snapshot_stale", "revocation_gap", "cursor_stale"},
 }
 
 

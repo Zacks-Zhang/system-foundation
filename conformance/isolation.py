@@ -797,6 +797,7 @@ from foundation_sdk import (
     context_envelope_digest,
     derive_approval_request,
     execution_context_digest,
+    execute_snapshot_operation,
     external_subject_digest,
     field_projection_digest,
     http_body_digest,
@@ -1178,12 +1179,56 @@ assert len(context_results) == 58
 assert len({item["vector_id"] for item in context_results}) == 58
 context_accepted = sum(item["accepted"] for item in context_results)
 assert (context_accepted, len(context_results) - context_accepted) == (16, 42)
-print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "registration_facts": {"vectors": 25, "accepted": registration_accepted, "rejected": 25 - registration_accepted}, "manifest": {"vectors": 103, "accepted": manifest_accepted, "rejected": 103 - manifest_accepted}, "identity_context": {"vectors": 64, "accepted": identity_accepted, "rejected": 64 - identity_accepted}, "context_envelope": {"vectors": 58, "accepted": context_accepted, "rejected": 58 - context_accepted}}))
+
+snapshot_document = json.load(open(sys.argv[6], encoding="utf-8"))
+assert snapshot_document["source_id"] == "vectors.snapshot.v1"
+assert snapshot_document["test_only"] is True
+assert snapshot_document["production_trust_bundle"] == "UNCOVERED"
+snapshot_signed_operations = {
+    "bootstrap_pin_validate", "identity_snapshot_validate", "policy_attestation_validate",
+    "registration_snapshot_validate", "revocation_validate", "root_rotation_verify",
+    "snapshot_head_validate", "trust_bundle_validate",
+}
+snapshot_results = []
+snapshot_mismatches = 0
+for vector in snapshot_document["vectors"]:
+    operation = vector["operation"]
+    result = {"vector_id": vector["vector_id"], "canonical_hex": None, "digest": None, "accepted": False, "error_code": None}
+    if operation in snapshot_signed_operations:
+        result["verified_kid"] = None
+    elif operation == "revocation_page_apply":
+        result["next_cursor"] = None
+    try:
+        material = execute_snapshot_operation(operation, vector["input"])
+    except ContractError as error:
+        result["error_code"] = error.error_code
+    else:
+        result.update(
+            canonical_hex=material.canonical.hex() if material.canonical is not None else None,
+            digest=material.digest,
+            accepted=True,
+            error_code=None,
+        )
+        if "verified_kid" in result:
+            result["verified_kid"] = material.verified_kid
+        if "next_cursor" in result:
+            result["next_cursor"] = material.next_cursor
+    for field, value in vector["expected"].items():
+        if result.get(field) != value:
+            snapshot_mismatches += 1
+    if vector["forbidden_side_effects"] != ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]:
+        snapshot_mismatches += 1
+    snapshot_results.append(result)
+snapshot_accepted = sum(item["accepted"] for item in snapshot_results)
+assert len(snapshot_results) == len(snapshot_document["vectors"])
+assert len({item["vector_id"] for item in snapshot_results}) == len(snapshot_results)
+print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "registration_facts": {"vectors": 25, "accepted": registration_accepted, "rejected": 25 - registration_accepted}, "manifest": {"vectors": 103, "accepted": manifest_accepted, "rejected": 103 - manifest_accepted}, "identity_context": {"vectors": 64, "accepted": identity_accepted, "rejected": 64 - identity_accepted}, "context_envelope": {"vectors": 58, "accepted": context_accepted, "rejected": 58 - context_accepted}, "snapshot": {"vectors": len(snapshot_results), "accepted": snapshot_accepted, "rejected": len(snapshot_results) - snapshot_accepted, "mismatches": snapshot_mismatches}}))
 '''
 
 NODE_CONSUMER = r'''
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
 import {
   ContractError,
   HttpBody,
@@ -1200,6 +1245,7 @@ import {
   contextEnvelopeDigest,
   deriveApprovalRequest,
   executionContextDigest,
+  executeSnapshotOperation,
   executionContextMaterial,
   externalSubjectMaterial,
   fieldProjectionMaterial,
@@ -1643,7 +1689,48 @@ assert.equal(contextResults.length, 58);
 assert.equal(new Set(contextResults.map((item) => item.vector_id)).size, 58);
 const contextAccepted = contextResults.filter((item) => item.accepted).length;
 assert.equal(contextAccepted, 16);
-console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, registration_facts: { vectors: 25, accepted: registrationAccepted, rejected: 25 - registrationAccepted }, manifest: { vectors: 103, accepted: manifestAccepted, rejected: 103 - manifestAccepted }, identity_context: { vectors: 64, accepted: identityAccepted, rejected: 64 - identityAccepted }, context_envelope: { vectors: 58, accepted: contextAccepted, rejected: 58 - contextAccepted } }));
+const snapshotDocument = JSON.parse(await readFile(process.argv[7], "utf8"));
+assert.equal(snapshotDocument.source_id, "vectors.snapshot.v1");
+assert.equal(snapshotDocument.test_only, true);
+assert.equal(snapshotDocument.production_trust_bundle, "UNCOVERED");
+const snapshotSignedOperations = new Set([
+  "bootstrap_pin_validate", "identity_snapshot_validate", "policy_attestation_validate",
+  "registration_snapshot_validate", "revocation_validate", "root_rotation_verify",
+  "snapshot_head_validate", "trust_bundle_validate",
+]);
+const snapshotResults = [];
+let snapshotMismatches = 0;
+for (const vector of snapshotDocument.vectors) {
+  const operation = vector.operation;
+  const result = { vector_id: vector.vector_id, canonical_hex: null, digest: null, accepted: false, error_code: null };
+  if (snapshotSignedOperations.has(operation)) result.verified_kid = null;
+  else if (operation === "revocation_page_apply") result.next_cursor = null;
+  try {
+    const material = executeSnapshotOperation(operation, vector.input);
+    Object.assign(result, {
+      canonical_hex: material.canonical === null ? null : Buffer.from(material.canonical).toString("hex"),
+      digest: material.digest,
+      accepted: true,
+      error_code: null,
+    });
+    if (Object.hasOwn(result, "verified_kid")) result.verified_kid = material.verifiedKid;
+    if (Object.hasOwn(result, "next_cursor")) result.next_cursor = material.nextCursor;
+  } catch (error) {
+    if (!(error instanceof ContractError)) throw error;
+    result.error_code = error.error_code;
+  }
+  for (const [field, value] of Object.entries(vector.expected)) {
+    if (!isDeepStrictEqual(result[field], value)) snapshotMismatches += 1;
+  }
+  if (!isDeepStrictEqual(vector.forbidden_side_effects, ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"])) {
+    snapshotMismatches += 1;
+  }
+  snapshotResults.push(result);
+}
+const snapshotAccepted = snapshotResults.filter((item) => item.accepted).length;
+assert.equal(snapshotResults.length, snapshotDocument.vectors.length);
+assert.equal(new Set(snapshotResults.map((item) => item.vector_id)).size, snapshotResults.length);
+console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, registration_facts: { vectors: 25, accepted: registrationAccepted, rejected: 25 - registrationAccepted }, manifest: { vectors: 103, accepted: manifestAccepted, rejected: 103 - manifestAccepted }, identity_context: { vectors: 64, accepted: identityAccepted, rejected: 64 - identityAccepted }, context_envelope: { vectors: 58, accepted: contextAccepted, rejected: 58 - contextAccepted }, snapshot: { vectors: snapshotResults.length, accepted: snapshotAccepted, rejected: snapshotResults.length - snapshotAccepted, mismatches: snapshotMismatches } }));
 '''
 
 
@@ -1809,8 +1896,40 @@ def _policy_oracle_summary(
     }
 
 
+def _snapshot_consumer_findings(
+    artifact: str, document: dict[str, Any], summary: Any
+) -> list[dict[str, str]]:
+    vectors = document["vectors"]
+    accepted = sum(1 for vector in vectors if vector["expected"]["accepted"])
+    expected = {
+        "vectors": len(vectors),
+        "accepted": accepted,
+        "rejected": len(vectors) - accepted,
+        "mismatches": 0,
+    }
+    if not isinstance(summary, dict):
+        return [
+            _finding(
+                artifact,
+                "snapshot_consumer_mismatch",
+                "snapshot",
+                f"isolated snapshot consumer returned no summary: {summary!r}",
+            )
+        ]
+    return [
+        _finding(
+            artifact,
+            "snapshot_consumer_mismatch",
+            "snapshot",
+            f"expected {field}={value!r}, got {summary.get(field)!r}",
+        )
+        for field, value in expected.items()
+        if summary.get(field) != value
+    ]
+
+
 def _python_install(
-    artifact: str, path: Path, golden: Path, manifest: Path, identity: Path, context: Path,
+    artifact: str, path: Path, golden: Path, manifest: Path, identity: Path, context: Path, snapshot: Path,
     oracle: dict[str, Any], temporary: Path,
 ) -> dict[str, Any]:
     directory = temporary / artifact
@@ -1824,7 +1943,7 @@ def _python_install(
     consumer.write_text(PYTHON_CONSUMER, encoding="utf-8")
     registration = golden.with_name("registration-facts.json")
     output = run(
-        [str(python), "-I", str(consumer), str(golden), str(registration), str(manifest), str(identity), str(context)],
+        [str(python), "-I", str(consumer), str(golden), str(registration), str(manifest), str(identity), str(context), str(snapshot)],
         cwd=directory,
         env=environment,
     )
@@ -1847,7 +1966,7 @@ def _python_install(
 
 
 def _node_install(
-    path: Path, golden: Path, manifest: Path, identity: Path, context: Path,
+    path: Path, golden: Path, manifest: Path, identity: Path, context: Path, snapshot: Path,
     oracle: dict[str, Any], temporary: Path
 ) -> dict[str, Any]:
     directory = temporary / "typescript_tarball"
@@ -1860,7 +1979,7 @@ def _node_install(
     consumer.write_text(NODE_CONSUMER, encoding="utf-8")
     registration = golden.with_name("registration-facts.json")
     output = run(
-        ["node", str(consumer), str(golden), str(registration), str(manifest), str(identity), str(context)],
+        ["node", str(consumer), str(golden), str(registration), str(manifest), str(identity), str(context), str(snapshot)],
         cwd=directory,
         env=environment,
     )
@@ -1889,13 +2008,14 @@ def verify_installations(
     manifest = REPOSITORY / "contract/generated/vectors/manifest.json"
     identity = REPOSITORY / "contract/generated/vectors/identity-context.json"
     context = REPOSITORY / "contract/generated/vectors/context-envelope.json"
+    snapshot = REPOSITORY / "contract/generated/vectors/snapshot.json"
     oracle = _policy_oracle_plan(policy_stage)
     with tempfile.TemporaryDirectory(prefix="fc04b-isolated-consumers-") as directory:
         temporary = Path(directory)
         return [
-            _python_install("python_wheel", Path(artifacts["python_wheel"]), golden, manifest, identity, context, oracle, temporary),
-            _python_install("python_sdist", Path(artifacts["python_sdist"]), golden, manifest, identity, context, oracle, temporary),
-            _node_install(Path(artifacts["typescript_tarball"]), golden, manifest, identity, context, oracle, temporary),
+            _python_install("python_wheel", Path(artifacts["python_wheel"]), golden, manifest, identity, context, snapshot, oracle, temporary),
+            _python_install("python_sdist", Path(artifacts["python_sdist"]), golden, manifest, identity, context, snapshot, oracle, temporary),
+            _node_install(Path(artifacts["typescript_tarball"]), golden, manifest, identity, context, snapshot, oracle, temporary),
         ]
 
 
@@ -1937,6 +2057,18 @@ def main() -> int:
     if oracle_findings:
         findings = [*findings, *oracle_findings]
         failed = True
+    snapshot_path = REPOSITORY / "contract/generated/vectors/snapshot.json"
+    snapshot_document = json.loads(snapshot_path.read_text(encoding="utf-8"))
+    snapshot_findings = [
+        finding
+        for installation in installations
+        for finding in _snapshot_consumer_findings(
+            installation["artifact"], snapshot_document, installation["consumer"].get("snapshot")
+        )
+    ]
+    if snapshot_findings:
+        findings = [*findings, *snapshot_findings]
+        failed = True
     catalog_path = REPOSITORY / "contract/generated/catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     manifest_document = json.loads((REPOSITORY / "contract/generated/vectors/manifest.json").read_text(encoding="utf-8"))
@@ -1946,6 +2078,12 @@ def main() -> int:
     context_path = REPOSITORY / "contract/generated/vectors/context-envelope.json"
     context_document = json.loads(context_path.read_text(encoding="utf-8"))
     context_accepted = sum(vector["expected"]["accepted"] for vector in context_document["vectors"])
+    snapshot_accepted = sum(vector["expected"]["accepted"] for vector in snapshot_document["vectors"])
+    snapshot_mismatches = 0
+    for installation in installations:
+        summary = installation["consumer"].get("snapshot")
+        if isinstance(summary, dict) and isinstance(summary.get("mismatches"), int):
+            snapshot_mismatches += summary["mismatches"]
     # Isolation has a different report structure and deliberately declares no L0 report schema.
     report = {
         "status": "FAIL" if failed else "PASS",
@@ -1979,6 +2117,19 @@ def main() -> int:
             "rejected_count": len(context_document["vectors"]) - context_accepted,
             "executed_by_isolated_consumers": 3,
         },
+        "snapshot": {
+            "path": str(snapshot_path),
+            "sha256": sha256(snapshot_path),
+            "source_id": snapshot_document["source_id"],
+            "catalog_digest": snapshot_document["catalog_digest"],
+            "test_only": snapshot_document["test_only"],
+            "production_trust_bundle": snapshot_document["production_trust_bundle"],
+            "vector_count": len(snapshot_document["vectors"]),
+            "accepted_count": snapshot_accepted,
+            "rejected_count": len(snapshot_document["vectors"]) - snapshot_accepted,
+            "executed_by_isolated_consumers": 3,
+            "mismatch_count": snapshot_mismatches,
+        },
         "implementations": {
             "python": _source_digest([REPOSITORY / "sdks/python/src", REPOSITORY / "sdks/python/pyproject.toml", REPOSITORY / "sdks/python/uv.lock"]),
             "typescript": _source_digest([REPOSITORY / "sdks/typescript/src", REPOSITORY / "sdks/typescript/package.json", REPOSITORY / "sdks/typescript/package-lock.json", REPOSITORY / "sdks/typescript/tsconfig.json"]),
@@ -2007,7 +2158,7 @@ def main() -> int:
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"status": report["status"], "findings": len(findings), "isolated_consumers": len(installations), "policy_oracle": {"stage": args.policy_stage, "case_count": report["policy_oracle"]["artifacts"][0]["case_count"] if installations else 0, "mismatches": len(oracle_findings)}, "context": {"vectors": len(context_document["vectors"]), "accepted": context_accepted, "rejected": len(context_document["vectors"]) - context_accepted}, "report": str(args.output), "sha256": sha256(args.output)}, ensure_ascii=False))
+    print(json.dumps({"status": report["status"], "findings": len(findings), "isolated_consumers": len(installations), "policy_oracle": {"stage": args.policy_stage, "case_count": report["policy_oracle"]["artifacts"][0]["case_count"] if installations else 0, "mismatches": len(oracle_findings)}, "context": {"vectors": len(context_document["vectors"]), "accepted": context_accepted, "rejected": len(context_document["vectors"]) - context_accepted}, "snapshot": {"vectors": len(snapshot_document["vectors"]), "accepted": snapshot_accepted, "rejected": len(snapshot_document["vectors"]) - snapshot_accepted, "mismatches": snapshot_mismatches}, "report": str(args.output), "sha256": sha256(args.output)}, ensure_ascii=False))
     return 1 if failed else 0
 
 

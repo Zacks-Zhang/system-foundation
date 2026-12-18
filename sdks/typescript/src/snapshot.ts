@@ -672,6 +672,12 @@ export function applyRevocationPage(value: unknown, options: { highestCursor: un
   const page = validate(value, "RevocationPage");
   const bundle = validate(options.trustBundle, "TrustBundle");
   validatePage(page, bundle, options.effectiveNow);
+  if ((options.highestCursor === null) !== (options.highestDigest === null)) {
+    throw fail("integrity_error", "highest_cursor and highest_digest must be null together");
+  }
+  if (options.highestDigest !== null && (typeof options.highestDigest !== "string" || !DIGEST.test(options.highestDigest))) {
+    throw fail("integrity_error", "highest_digest must be a sha256 digest");
+  }
   const key = scopeKey(page.scope as RecordValue);
   const fromSequence = cursor(page.from_cursor).sequence;
   const nextSequence = cursor(page.next_cursor).sequence;
@@ -758,6 +764,7 @@ function entryDigestMatches(entry: RecordValue): boolean {
     }
   }
   if (entry.subject_type === "MICROFRONTEND") return descriptor.artifact_digest === entry.subject_digest;
+  if (descriptor.descriptor_digest !== entry.subject_digest) return false;
   const preimage = Object.fromEntries(DESCRIPTOR_PREIMAGE_FIELDS.map((field) => [field, descriptor[field]]));
   try {
     return descriptorDigest(preimage) === entry.subject_digest;
@@ -850,6 +857,17 @@ export function validateRegistrationSnapshot(value: unknown, options: {
   }
   if (coverage.policy_manifest_count !== new Set(manifestDigests).size || coverage.workload_count !== 1 || coverage.portal_view_count !== new Set(viewDigests).size) {
     throw fail("integrity_error", "coverage counts differ from the recomputed subject set");
+  }
+  const manifestSet = new Set(manifestDigests as string[]);
+  for (const entry of entries) {
+    if (entry.subject_type !== "WORKLOAD") continue;
+    const descriptor = entry.descriptor as RecordValue;
+    if (descriptor.workload_id !== options.requestingWorkloadId || descriptor.workload_id !== entry.subject_id) {
+      throw fail("integrity_error", "WORKLOAD descriptor workload_id differs from the requested/entry identity");
+    }
+    if (!manifestSet.has(String(descriptor.manifest_digest))) {
+      throw fail("integrity_error", "WORKLOAD descriptor manifest_digest is outside the covered Manifest set");
+    }
   }
   for (const entry of entries) {
     if ((entry.subject_type === "MANIFEST" || entry.subject_type === "WORKLOAD") && entry.state !== "ACTIVE") {
@@ -1169,10 +1187,16 @@ export function executeSnapshotOperation(operation: string, input: unknown): Sna
     case "revocation_validate":
       return validateRevocation(value, { expectedScope: input.expected_scope, trustBundle: input.trust_bundle, effectiveNow: now! });
     case "revocation_page_apply":
-      return applyRevocationPage(value, { highestCursor: input.highest_cursor ?? null, highestDigest: input.highest_digest ?? null, trustBundle: input.trust_bundle, effectiveNow: now! });
+      if (Object.keys(input).sort().join("\u0000") !== ["effective_now", "highest_cursor", "highest_digest", "trust_bundle", "value"].sort().join("\u0000")) {
+        throw invalidRequest("revocation_page_apply requires exactly value, highest_cursor, highest_digest, trust_bundle, effective_now");
+      }
+      return applyRevocationPage(value, { highestCursor: input.highest_cursor, highestDigest: input.highest_digest, trustBundle: input.trust_bundle, effectiveNow: now! });
     case "registration_coverage_digest":
       return registrationCoverageDigest(value);
     case "registration_snapshot_validate":
+      if (Object.hasOwn(input, "revocation_page") && input.revocation_page === null) {
+        throw invalidRequest("revocation_page must be omitted rather than null");
+      }
       return validateRegistrationSnapshot(value, {
         requestingWorkloadId: input.requesting_workload_id, manifestDigests: input.manifest_digests, viewArtifactDigests: input.view_artifact_digests,
         trustBundle: input.trust_bundle, effectiveNow: now!, revocationPage: input.revocation_page,
