@@ -87,6 +87,77 @@ IDENTITY_DIGEST_OPERATIONS = {
     "actor_assertion_digest",
 }
 
+# S06 Trust / Identity / Registration / Snapshot vector operations (Wire 6.2-6.6).
+# Each operation declares its accepted output keys, its binding inputs and the
+# stable error codes a rejected vector may carry; the generator fails closed on
+# anything else so three language implementations share one vector contract.
+SNAPSHOT_OUTPUT_KEYS = {"canonical_hex", "digest", "verified_kid", "next_cursor"}
+SNAPSHOT_OUTPUTS = {
+    "trust_root_digest": {"canonical_hex", "digest"},
+    "trust_bundle_validate": {"canonical_hex", "digest", "verified_kid"},
+    "bootstrap_pin_validate": {"canonical_hex", "digest", "verified_kid"},
+    "bootstrap_request_digest": {"canonical_hex", "digest"},
+    "attestation_request_digest": {"canonical_hex", "digest"},
+    "root_rotation_verify": {"canonical_hex", "digest", "verified_kid"},
+    "identity_org_unit_match": {"canonical_hex", "digest"},
+    "identity_snapshot_validate": {"canonical_hex", "digest", "verified_kid"},
+    "revocation_validate": {"canonical_hex", "digest", "verified_kid"},
+    "revocation_page_apply": {"next_cursor"},
+    "registration_coverage_digest": {"canonical_hex", "digest"},
+    "registration_snapshot_validate": {"canonical_hex", "digest", "verified_kid"},
+    "snapshot_content_digest": {"canonical_hex", "digest"},
+    "snapshot_head_validate": {"canonical_hex", "digest", "verified_kid"},
+    "policy_attestation_validate": {"canonical_hex", "digest", "verified_kid"},
+    "snapshot_load": {"canonical_hex", "digest"},
+}
+SNAPSHOT_OPERATIONS = set(SNAPSHOT_OUTPUTS)
+SNAPSHOT_BINDINGS = {
+    "trust_root_digest": (set(), set()),
+    "trust_bundle_validate": ({"effective_now"}, set()),
+    "bootstrap_pin_validate": ({"trust_bundle", "effective_now"}, set()),  # the pin is the main value
+    "bootstrap_request_digest": (set(), set()),
+    "attestation_request_digest": (set(), set()),
+    "root_rotation_verify": ({"old_root_public_jwk", "new_root_public_jwk", "effective_now"}, set()),
+    "identity_org_unit_match": ({"membership_id", "org_unit_ids", "tenant_id", "effective_now"}, set()),
+    "identity_snapshot_validate": ({"trust_bundle", "effective_now"}, set()),
+    "revocation_validate": ({"expected_scope", "trust_bundle", "effective_now"}, set()),
+    "revocation_page_apply": ({"highest_cursor", "highest_digest", "trust_bundle", "effective_now"}, set()),
+    "registration_coverage_digest": (set(), set()),
+    "registration_snapshot_validate": (
+        {"requesting_workload_id", "manifest_digests", "view_artifact_digests", "trust_bundle", "effective_now"},
+        {"revocation_page"},
+    ),
+    "snapshot_content_digest": (set(), set()),
+    "snapshot_head_validate": ({"snapshot_content", "trust_bundle", "effective_now"}, {"persisted_head"}),
+    "policy_attestation_validate": (
+        {"attestation_request", "snapshot_content", "trust_bundle", "effective_now"},
+        {"previous_attestation", "persisted_head"},
+    ),
+    "snapshot_load": (
+        {"snapshot_head", "snapshot_content", "policy_attestation", "attestation_request", "persisted_state",
+         "trust_bundle", "effective_now", "process"},
+        set(),
+    ),
+}
+SNAPSHOT_ERROR_CODES = {
+    "trust_root_digest": {"invalid_request"},
+    "trust_bundle_validate": {"invalid_request", "unauthenticated", "integrity_error", "snapshot_stale"},
+    "bootstrap_pin_validate": {"invalid_request", "unauthenticated", "revision_conflict", "integrity_error", "snapshot_stale"},
+    "bootstrap_request_digest": {"invalid_request"},
+    "attestation_request_digest": {"invalid_request"},
+    "root_rotation_verify": {"invalid_request", "unauthenticated", "integrity_error"},
+    "identity_org_unit_match": {"invalid_request", "forbidden"},
+    "identity_snapshot_validate": {"invalid_request", "unauthenticated", "integrity_error", "snapshot_stale"},
+    "revocation_validate": {"invalid_request", "unauthenticated", "integrity_error"},
+    "revocation_page_apply": {"invalid_request", "unauthenticated", "integrity_error", "revocation_gap", "cursor_stale"},
+    "registration_coverage_digest": {"invalid_request"},
+    "registration_snapshot_validate": {"invalid_request", "unauthenticated", "integrity_error"},
+    "snapshot_content_digest": {"invalid_request"},
+    "snapshot_head_validate": {"invalid_request", "unauthenticated", "integrity_error", "snapshot_stale"},
+    "policy_attestation_validate": {"invalid_request", "unauthenticated", "context_mismatch", "integrity_error", "snapshot_stale"},
+    "snapshot_load": {"invalid_request", "unauthenticated", "context_mismatch", "integrity_error", "snapshot_stale", "revocation_gap", "cursor_stale"},
+}
+
 
 def _fail(message: str) -> None:
     raise ContractError("invalid_request", message)
@@ -165,12 +236,12 @@ def _blocks(source: str) -> list[tuple[int, dict[str, Any]]]:
     return result
 
 
-def _check_closed_objects(value: Any) -> None:
+def _check_closed_objects(value: Any, *, conditional_fragment: bool = False) -> None:
     if value is False:
         return
     if value is True or not isinstance(value, dict) or not value:
         _fail("schema positions must be non-empty objects or false; unrestricted schemas are forbidden")
-    if value.get("type") == "object" and value.get("additionalProperties") is not False:
+    if value.get("type") == "object" and value.get("additionalProperties") is not False and not conditional_fragment:
         bounded_map = (
             value.get("x-bounded-map") is True
             and "propertyNames" in value
@@ -182,7 +253,10 @@ def _check_closed_objects(value: Any) -> None:
         if keyword in value:
             if keyword == "additionalProperties" and value[keyword] is False:
                 continue
-            _check_closed_objects(value[keyword])
+            _check_closed_objects(
+                value[keyword],
+                conditional_fragment=keyword in {"if", "then", "else"},
+            )
     for keyword in ("$defs", "properties", "patternProperties", "dependentSchemas"):
         if keyword in value:
             children = value[keyword]
@@ -196,7 +270,7 @@ def _check_closed_objects(value: Any) -> None:
             if not isinstance(children, list):
                 _fail(f"{keyword} must be an array of schemas")
             for child in children:
-                _check_closed_objects(child)
+                _check_closed_objects(child, conditional_fragment=conditional_fragment)
 
 
 def decimal_lexical_pattern(maximum: str = MAX_REVISION) -> str:
@@ -305,7 +379,15 @@ def _inline_schema_references(
                 _fail("fragment schema references require a containing schema")
             _merge_root_definitions(root, referenced.get("$defs"))
             return {"$ref": "#/" + fragment.lstrip("#/")}
-        return _inline_schema_references(_strip_generated_metadata(resolved), schemas_by_name, root=root)
+        inlined = _strip_generated_metadata(resolved)
+        nested_definitions = inlined.get("$defs")
+        if isinstance(nested_definitions, dict) and nested_definitions and root is not None:
+            # A whole-schema reference must not leave its definitions nested:
+            # nested "#/$defs/..." pointers would dangle inside the containing
+            # root (and inside the OpenAPI component rewrite). Hoist them.
+            _merge_root_definitions(root, nested_definitions)
+            inlined = {key: value for key, value in inlined.items() if key != "$defs"}
+        return _inline_schema_references(inlined, schemas_by_name, root=root)
     # Common references can add `$defs` to the root while this object is being
     # traversed. Snapshot items so insertion cannot invalidate the iteration.
     result = {
@@ -433,6 +515,56 @@ def _vector_object(
     return value
 
 
+def _snapshot_binding(
+    source_input: dict[str, Any],
+    values: dict[str, Any],
+    name: str,
+    *,
+    required: bool,
+) -> tuple[Any, bool]:
+    """Resolve one S06 binding: inline, or a named reference plus optional named mutations."""
+
+    reference_key, mutation_key = name + "_ref", name + "_mutations"
+    choices = [key for key in (name, reference_key) if key in source_input]
+    if len(choices) > 1 or (required and not choices):
+        _fail(f"vector binding {name} requires exactly one inline value or reference")
+    if not choices:
+        if mutation_key in source_input:
+            _fail(f"{mutation_key} is only valid with {reference_key}")
+        return None, False
+    if choices[0] == reference_key:
+        reference = source_input[reference_key]
+        if reference not in values:
+            _fail(f"unknown vector reference {reference_key}: {reference}")
+        value = copy.deepcopy(values[reference])
+        for mutation in source_input.get(mutation_key, []):
+            _apply_mutation(value, mutation)
+    else:
+        if mutation_key in source_input:
+            _fail(f"{mutation_key} is only valid with {reference_key}")
+        value = copy.deepcopy(source_input[name])
+    return value, True
+
+
+def _resolve_snapshot_vector(operation: str, source_input: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
+    required, optional = SNAPSHOT_BINDINGS[operation]
+    names = required | optional
+    takes_value = operation != "snapshot_load"
+    allowed = {"value", "value_ref", "mutations"}
+    allowed |= names
+    allowed |= {name + "_ref" for name in names}
+    allowed |= {name + "_mutations" for name in names}
+    _require_keys(source_input, set(), allowed)
+    resolved: dict[str, Any] = {}
+    if takes_value:
+        resolved["value"] = _vector_object(source_input, values, required=True)
+    for name in sorted(names):
+        bound, present = _snapshot_binding(source_input, values, name, required=name in required)
+        if present:
+            resolved[name] = bound
+    return resolved
+
+
 def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects: list[str]) -> dict[str, Any]:
     _require_keys(
         vector,
@@ -471,6 +603,7 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
             "jti",
             "raw_envelope_digest",
             "record_digest",
+            "next_cursor",
         },
     )
     if not isinstance(expected["accepted"], bool):
@@ -562,6 +695,21 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
         answers = {"canonical_hex", "digest"}
         if answers - expected.keys() or not all(isinstance(expected[key], str) and expected[key] for key in answers):
             _fail(f"{operation} accepted vector requires independent canonical bytes and digest answers")
+    if operation in SNAPSHOT_OPERATIONS:
+        outputs = SNAPSHOT_OUTPUTS[operation]
+        if expected["accepted"]:
+            if outputs - expected.keys() or not all(
+                isinstance(expected[key], str) and expected[key] for key in outputs
+            ):
+                _fail(f"{operation} accepted vector requires independent outputs: " + str(sorted(outputs)))
+            unrelated = (SNAPSHOT_OUTPUT_KEYS - outputs) & expected.keys()
+            if unrelated:
+                _fail(f"{operation} accepted vector must not provide unrelated outputs: " + str(sorted(unrelated)))
+        else:
+            if SNAPSHOT_OUTPUT_KEYS & expected.keys():
+                _fail(f"{operation} rejected vector must not provide derived outputs: " + str(sorted(SNAPSHOT_OUTPUT_KEYS & expected.keys())))
+            if expected["error_code"] not in SNAPSHOT_ERROR_CODES[operation]:
+                _fail(f"{operation} rejected vector carries an error code outside its contract")
     if operation == "approval_request_derive" and expected["accepted"]:
         for key in ("operation_digest", "payload_digest"):
             if not isinstance(expected.get(key), str) or not expected[key]:
@@ -1103,6 +1251,8 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
             **({"current_actor": current_actor} if operation == "async_context_restore" else {}),
             **({"expected_resource_instance_digest": source_input["expected_resource_instance_digest"]} if "expected_resource_instance_digest" in source_input else {}),
         }
+    elif operation in SNAPSHOT_OPERATIONS:
+        resolved["input"] = _resolve_snapshot_vector(operation, source_input, values)
     else:
         _fail(f"unknown vector operation: {operation}")
     resolved["forbidden_side_effects"] = list(side_effects)
@@ -1127,6 +1277,7 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
         "replay_consume",
         "nonce_consume",
         "async_context_restore",
+        *SNAPSHOT_OPERATIONS,
     } and not expected["accepted"]:
         forbidden = {
             "canonical_hex",
@@ -1147,6 +1298,7 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
             "jti",
             "raw_envelope_digest",
             "record_digest",
+            "next_cursor",
         } & expected.keys()
         if forbidden:
             _fail(f"{operation} rejected vector must not provide derived outputs: {sorted(forbidden)}")
@@ -1532,8 +1684,8 @@ def parse_specification(source: str) -> Specification:
     }
     if not required_policy_schemas.issubset(schema_titles):
         _fail(f"policy operation schemas are missing: {sorted(required_policy_schemas - schema_titles)}")
-    if len(schemas) != 67:
-        _fail(f"S05-01 requires exactly 67 JSON schemas, got {len(schemas)}")
+    if len(schemas) != 84:
+        _fail(f"S06 requires exactly 84 JSON schemas, got {len(schemas)}")
     target_operations = {operation["operation"] for operation in policy_registry.operations}
     for block in vector_blocks:
         if block.inventory_only:

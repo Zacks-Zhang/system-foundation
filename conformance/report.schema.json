@@ -71,7 +71,7 @@
         "type": "object", "additionalProperties": false,
         "required": ["source_id", "adapter", "vector_count", "accepted_count", "rejected_count", "operations"],
         "properties": {
-          "source_id": {"type": "string", "minLength": 1}, "adapter": {"enum": ["standard", "problem", "registration", "manifest", "identity", "context"]},
+          "source_id": {"type": "string", "minLength": 1}, "adapter": {"enum": ["standard", "problem", "registration", "manifest", "identity", "context", "snapshot"]},
           "vector_count": {"type": "integer", "minimum": 1}, "accepted_count": {"type": "integer", "minimum": 0},
           "rejected_count": {"type": "integer", "minimum": 0}, "operations": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}}
         }
@@ -215,7 +215,7 @@
         {
           "type": "object", "required": ["adapter", "vector_count", "accepted_count", "rejected_count", "operation_counts"],
           "properties": {
-            "adapter": {"enum": ["standard", "problem", "registration", "manifest", "identity", "context"]},
+            "adapter": {"enum": ["standard", "problem", "registration", "manifest", "identity", "context", "snapshot"]},
             "vector_count": {"type": "integer", "minimum": 1}, "accepted_count": {"type": "integer", "minimum": 0},
             "rejected_count": {"type": "integer", "minimum": 0}, "operation_counts": {"$ref": "#/$defs/operationCounts"}
           }
@@ -259,7 +259,9 @@
         {"type": "object", "additionalProperties": false, "required": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "record_digest", "verified_kid"], "properties": {"vector_id": {"type": "string"}, "canonical_hex": {"type": ["string", "null"]}, "digest": {"type": ["string", "null"]}, "accepted": {"type": "boolean"}, "error_code": {"type": ["string", "null"]}, "record_digest": {"type": ["string", "null"]}, "verified_kid": {"type": ["string", "null"]}}},
         {"type": "object", "additionalProperties": false, "required": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "chain_digest", "chain_refs", "remaining_depth"], "properties": {"vector_id": {"type": "string"}, "canonical_hex": {"type": ["string", "null"]}, "digest": {"type": ["string", "null"]}, "accepted": {"type": "boolean"}, "error_code": {"type": ["string", "null"]}, "chain_digest": {"type": ["string", "null"]}, "chain_refs": {"type": ["array", "null"], "items": {"type": "object"}}, "remaining_depth": {"type": ["integer", "null"]}}},
         {"type": "object", "additionalProperties": false, "required": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "jws", "verified_kids"], "properties": {"vector_id": {"type": "string"}, "canonical_hex": {"type": ["string", "null"]}, "digest": {"type": ["string", "null"]}, "accepted": {"type": "boolean"}, "error_code": {"type": ["string", "null"]}, "jws": {"type": ["array", "null"], "items": {"type": "string"}}, "verified_kids": {"type": ["array", "null"], "items": {"type": "string"}}}},
-        {"type": "object", "additionalProperties": false, "required": ["vector_id", "accepted", "error_code", "response"], "properties": {"vector_id": {"type": "string"}, "accepted": {"type": "boolean"}, "error_code": {"type": ["string", "null"]}, "response": {"type": ["object", "null"]}}}
+        {"type": "object", "additionalProperties": false, "required": ["vector_id", "accepted", "error_code", "response"], "properties": {"vector_id": {"type": "string"}, "accepted": {"type": "boolean"}, "error_code": {"type": ["string", "null"]}, "response": {"type": ["object", "null"]}}},
+        {"type": "object", "additionalProperties": false, "required": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "verified_kid"], "properties": {"vector_id": {"type": "string"}, "canonical_hex": {"type": ["string", "null"]}, "digest": {"type": ["string", "null"]}, "accepted": {"type": "boolean"}, "error_code": {"type": ["string", "null"]}, "verified_kid": {"type": ["string", "null"]}}},
+        {"type": "object", "additionalProperties": false, "required": ["vector_id", "canonical_hex", "digest", "accepted", "error_code", "next_cursor"], "properties": {"vector_id": {"type": "string"}, "canonical_hex": {"type": ["string", "null"]}, "digest": {"type": ["string", "null"]}, "accepted": {"type": "boolean"}, "error_code": {"type": ["string", "null"]}, "next_cursor": {"type": ["string", "null"]}}}
       ]
     },
     "sourceExpected": {"type": "object", "required": ["accepted", "error_code"]},

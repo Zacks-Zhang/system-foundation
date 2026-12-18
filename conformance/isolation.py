@@ -144,7 +144,37 @@ PYTHON_EXPORTS = {
     "validate_registration_facts",
     "validate_urn",
     "verify_actor_assertion",
-    "verify_workload_registration_descriptor",
+    "verify_workload_registration_descriptor",    "IDENTITY_SNAPSHOT_DOMAIN",
+    "POLICY_ATTESTATION_DOMAIN",
+    "REGISTRATION_SNAPSHOT_DOMAIN",
+    "REVOCATION_DOMAIN",
+    "REVOCATION_PAGE_DOMAIN",
+    "SNAPSHOT_CONTENT_DOMAIN",
+    "SNAPSHOT_HEAD_DOMAIN",
+    "SnapshotLoad",
+    "SnapshotMaterial",
+    "TRUST_BUNDLE_DOMAIN",
+    "TRUST_ROOT_PIN_DOMAIN",
+    "apply_revocation_page",
+    "attestation_request_digest",
+    "bootstrap_request_digest",
+    "component_digests",
+    "execute_snapshot_operation",
+    "load_snapshot",
+    "match_org_unit",
+    "parse_snapshot_time",
+    "registration_coverage_digest",
+    "snapshot_content_digest",
+    "trust_root_digest",
+    "validate_bootstrap_pin",
+    "validate_identity_snapshot",
+    "validate_policy_attestation",
+    "validate_registration_snapshot",
+    "validate_revocation",
+    "validate_snapshot_head",
+    "validate_trust_bundle",
+    "verify_root_rotation",
+
 }
 PYTHON_EXPORTS |= {
     "ASYNC_CONTEXT_RECORD_DIGEST_DOMAIN",
@@ -239,7 +269,29 @@ NODE_EXPORTS = {
     "validateRegistrationFacts",
     "validateUrn",
     "verifyActorAssertion",
-    "verifyWorkloadRegistrationDescriptor",
+    "verifyWorkloadRegistrationDescriptor",    "SNAPSHOT_OPERATIONS",
+    "applyRevocationPage",
+    "attestationRequestDigest",
+    "bootstrapRequestDigest",
+    "componentDigests",
+    "executeSnapshotOperation",
+    "loadSnapshot",
+    "matchOrgUnit",
+    "parseSnapshotTime",
+    "registrationCoverageDigest",
+    "snapshotContentDigest",
+    "snapshotDomains",
+    "trustRootDigest",
+    "validateBootstrapPin",
+    "validateIdentitySnapshot",
+    "validatePolicyAttestation",
+    "validateRegistrationSnapshot",
+    "validateRevocation",
+    "validateSnapshotHead",
+    "validateTrustBundle",
+    "verifyCompactJws",
+    "verifyRootRotation",
+
 }
 NODE_EXPORTS |= {
     "HttpBody",
@@ -745,6 +797,7 @@ from foundation_sdk import (
     context_envelope_digest,
     derive_approval_request,
     execution_context_digest,
+    execute_snapshot_operation,
     external_subject_digest,
     field_projection_digest,
     http_body_digest,
@@ -1126,12 +1179,56 @@ assert len(context_results) == 58
 assert len({item["vector_id"] for item in context_results}) == 58
 context_accepted = sum(item["accepted"] for item in context_results)
 assert (context_accepted, len(context_results) - context_accepted) == (16, 42)
-print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "registration_facts": {"vectors": 25, "accepted": registration_accepted, "rejected": 25 - registration_accepted}, "manifest": {"vectors": 103, "accepted": manifest_accepted, "rejected": 103 - manifest_accepted}, "identity_context": {"vectors": 64, "accepted": identity_accepted, "rejected": 64 - identity_accepted}, "context_envelope": {"vectors": 58, "accepted": context_accepted, "rejected": 58 - context_accepted}}))
+
+snapshot_document = json.load(open(sys.argv[6], encoding="utf-8"))
+assert snapshot_document["source_id"] == "vectors.snapshot.v1"
+assert snapshot_document["test_only"] is True
+assert snapshot_document["production_trust_bundle"] == "UNCOVERED"
+snapshot_signed_operations = {
+    "bootstrap_pin_validate", "identity_snapshot_validate", "policy_attestation_validate",
+    "registration_snapshot_validate", "revocation_validate", "root_rotation_verify",
+    "snapshot_head_validate", "trust_bundle_validate",
+}
+snapshot_results = []
+snapshot_mismatches = 0
+for vector in snapshot_document["vectors"]:
+    operation = vector["operation"]
+    result = {"vector_id": vector["vector_id"], "canonical_hex": None, "digest": None, "accepted": False, "error_code": None}
+    if operation in snapshot_signed_operations:
+        result["verified_kid"] = None
+    elif operation == "revocation_page_apply":
+        result["next_cursor"] = None
+    try:
+        material = execute_snapshot_operation(operation, vector["input"])
+    except ContractError as error:
+        result["error_code"] = error.error_code
+    else:
+        result.update(
+            canonical_hex=material.canonical.hex() if material.canonical is not None else None,
+            digest=material.digest,
+            accepted=True,
+            error_code=None,
+        )
+        if "verified_kid" in result:
+            result["verified_kid"] = material.verified_kid
+        if "next_cursor" in result:
+            result["next_cursor"] = material.next_cursor
+    for field, value in vector["expected"].items():
+        if result.get(field) != value:
+            snapshot_mismatches += 1
+    if vector["forbidden_side_effects"] != ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]:
+        snapshot_mismatches += 1
+    snapshot_results.append(result)
+snapshot_accepted = sum(item["accepted"] for item in snapshot_results)
+assert len(snapshot_results) == len(snapshot_document["vectors"])
+assert len({item["vector_id"] for item in snapshot_results}) == len(snapshot_results)
+print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "registration_facts": {"vectors": 25, "accepted": registration_accepted, "rejected": 25 - registration_accepted}, "manifest": {"vectors": 103, "accepted": manifest_accepted, "rejected": 103 - manifest_accepted}, "identity_context": {"vectors": 64, "accepted": identity_accepted, "rejected": 64 - identity_accepted}, "context_envelope": {"vectors": 58, "accepted": context_accepted, "rejected": 58 - context_accepted}, "snapshot": {"vectors": len(snapshot_results), "accepted": snapshot_accepted, "rejected": len(snapshot_results) - snapshot_accepted, "mismatches": snapshot_mismatches}}))
 '''
 
 NODE_CONSUMER = r'''
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { isDeepStrictEqual } from "node:util";
 import {
   ContractError,
   HttpBody,
@@ -1148,6 +1245,7 @@ import {
   contextEnvelopeDigest,
   deriveApprovalRequest,
   executionContextDigest,
+  executeSnapshotOperation,
   executionContextMaterial,
   externalSubjectMaterial,
   fieldProjectionMaterial,
@@ -1591,7 +1689,48 @@ assert.equal(contextResults.length, 58);
 assert.equal(new Set(contextResults.map((item) => item.vector_id)).size, 58);
 const contextAccepted = contextResults.filter((item) => item.accepted).length;
 assert.equal(contextAccepted, 16);
-console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, registration_facts: { vectors: 25, accepted: registrationAccepted, rejected: 25 - registrationAccepted }, manifest: { vectors: 103, accepted: manifestAccepted, rejected: 103 - manifestAccepted }, identity_context: { vectors: 64, accepted: identityAccepted, rejected: 64 - identityAccepted }, context_envelope: { vectors: 58, accepted: contextAccepted, rejected: 58 - contextAccepted } }));
+const snapshotDocument = JSON.parse(await readFile(process.argv[7], "utf8"));
+assert.equal(snapshotDocument.source_id, "vectors.snapshot.v1");
+assert.equal(snapshotDocument.test_only, true);
+assert.equal(snapshotDocument.production_trust_bundle, "UNCOVERED");
+const snapshotSignedOperations = new Set([
+  "bootstrap_pin_validate", "identity_snapshot_validate", "policy_attestation_validate",
+  "registration_snapshot_validate", "revocation_validate", "root_rotation_verify",
+  "snapshot_head_validate", "trust_bundle_validate",
+]);
+const snapshotResults = [];
+let snapshotMismatches = 0;
+for (const vector of snapshotDocument.vectors) {
+  const operation = vector.operation;
+  const result = { vector_id: vector.vector_id, canonical_hex: null, digest: null, accepted: false, error_code: null };
+  if (snapshotSignedOperations.has(operation)) result.verified_kid = null;
+  else if (operation === "revocation_page_apply") result.next_cursor = null;
+  try {
+    const material = executeSnapshotOperation(operation, vector.input);
+    Object.assign(result, {
+      canonical_hex: material.canonical === null ? null : Buffer.from(material.canonical).toString("hex"),
+      digest: material.digest,
+      accepted: true,
+      error_code: null,
+    });
+    if (Object.hasOwn(result, "verified_kid")) result.verified_kid = material.verifiedKid;
+    if (Object.hasOwn(result, "next_cursor")) result.next_cursor = material.nextCursor;
+  } catch (error) {
+    if (!(error instanceof ContractError)) throw error;
+    result.error_code = error.error_code;
+  }
+  for (const [field, value] of Object.entries(vector.expected)) {
+    if (!isDeepStrictEqual(result[field], value)) snapshotMismatches += 1;
+  }
+  if (!isDeepStrictEqual(vector.forbidden_side_effects, ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"])) {
+    snapshotMismatches += 1;
+  }
+  snapshotResults.push(result);
+}
+const snapshotAccepted = snapshotResults.filter((item) => item.accepted).length;
+assert.equal(snapshotResults.length, snapshotDocument.vectors.length);
+assert.equal(new Set(snapshotResults.map((item) => item.vector_id)).size, snapshotResults.length);
+console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, registration_facts: { vectors: 25, accepted: registrationAccepted, rejected: 25 - registrationAccepted }, manifest: { vectors: 103, accepted: manifestAccepted, rejected: 103 - manifestAccepted }, identity_context: { vectors: 64, accepted: identityAccepted, rejected: 64 - identityAccepted }, context_envelope: { vectors: 58, accepted: contextAccepted, rejected: 58 - contextAccepted }, snapshot: { vectors: snapshotResults.length, accepted: snapshotAccepted, rejected: snapshotResults.length - snapshotAccepted, mismatches: snapshotMismatches } }));
 '''
 
 
@@ -1601,12 +1740,18 @@ import json
 import sys
 
 from foundation_sdk import execute_policy_operation
+from foundation_sdk import policy as policy_module
 
 payload = json.load(sys.stdin)
-results = [
-    execute_policy_operation(base64.b64decode(item["raw"], validate=True))
-    for item in payload
-]
+previous_clock = policy_module._TEST_CLOCK
+policy_module._TEST_CLOCK = lambda: 0.0
+try:
+    results = [
+        execute_policy_operation(base64.b64decode(item["raw"], validate=True))
+        for item in payload
+    ]
+finally:
+    policy_module._TEST_CLOCK = previous_clock
 print(json.dumps(results, ensure_ascii=False, separators=(",", ":")))
 '''
 
@@ -1616,7 +1761,55 @@ import fs from "node:fs";
 
 const dispatcher = await import("@foundation/sdk-core");
 const payload = JSON.parse(fs.readFileSync(0, "utf8"));
-const results = payload.map((item) => dispatcher.executePolicyOperation(Buffer.from(item.raw, "base64")));
+const originalNow = performance.now;
+performance.now = () => 0;
+let results;
+try {
+  results = payload.map((item) => dispatcher.executePolicyOperation(Buffer.from(item.raw, "base64")));
+} finally {
+  performance.now = originalNow;
+}
+process.stdout.write(JSON.stringify(results));
+'''
+
+
+POLICY_CLOCK_CONTROL_CONSUMER = r'''
+import base64
+import json
+import sys
+
+from foundation_sdk import execute_policy_operation
+from foundation_sdk import policy as policy_module
+
+payload = json.load(sys.stdin)
+ticks = iter((0.0, 1.0))
+previous_clock = policy_module._TEST_CLOCK
+policy_module._TEST_CLOCK = lambda: next(ticks, 1.0)
+try:
+    results = [
+        execute_policy_operation(base64.b64decode(item["raw"], validate=True))
+        for item in payload
+    ]
+finally:
+    policy_module._TEST_CLOCK = previous_clock
+print(json.dumps(results, ensure_ascii=False, separators=(",", ":")))
+'''
+
+
+POLICY_CLOCK_CONTROL_NODE_CONSUMER = r'''
+import fs from "node:fs";
+
+const dispatcher = await import("@foundation/sdk-core");
+const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+const originalNow = performance.now;
+let clockCalls = 0;
+performance.now = () => (clockCalls++ === 0 ? 0 : 1000);
+let results;
+try {
+  results = payload.map((item) => dispatcher.executePolicyOperation(Buffer.from(item.raw, "base64")));
+} finally {
+  performance.now = originalNow;
+}
 process.stdout.write(JSON.stringify(results));
 '''
 
@@ -1652,12 +1845,33 @@ def _policy_oracle_plan(stage: str) -> dict[str, Any]:
         ],
         separators=(",", ":"),
     )
+    control_item = next(
+        (
+            item for item in cases
+            if item["case"]["case_id"] == "case.rel-bundle-provenance-context"
+        ),
+        None,
+    )
+    if control_item is None:
+        control_item = next(
+            item for item in cases if item["case"]["expected"].get("accepted") is True
+        )
+    control_payload = json.dumps(
+        [{
+            "case_id": control_item["case"]["case_id"],
+            "raw": base64.b64encode(control_item["raw"]).decode("ascii"),
+        }],
+        separators=(",", ":"),
+    )
     return {
         "stage": stage,
         "cases": cases,
         "excluded": excluded,
         "stage_case_count": len(stage_cases),
         "payload": payload,
+        "control_case_id": control_item["case"]["case_id"],
+        "control_expected": control_item["case"]["expected"],
+        "control_payload": control_payload,
     }
 
 
@@ -1683,16 +1897,41 @@ def _run_policy_oracle_consumer(
     return results
 
 
+def _policy_result_digest(results: list[Any]) -> str:
+    encoded = json.dumps(
+        results, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(encoded).hexdigest()
+
+
+def _policy_oracle_finding(
+    artifact: str,
+    rule: str,
+    case_id: str | None,
+    expected: Any,
+    actual: Any,
+    detail: str,
+) -> dict[str, Any]:
+    return {
+        **_finding(artifact, rule, case_id or "policy-oracle", detail),
+        "case_id": case_id,
+        "expected": expected,
+        "actual": actual,
+    }
+
+
 def _policy_oracle_findings(
     artifact: str, cases: list[dict[str, Any]], results: list[Any]
-) -> list[dict[str, str]]:
-    findings: list[dict[str, str]] = []
+) -> list[dict[str, Any]]:
+    findings: list[dict[str, Any]] = []
     if len(results) != len(cases):
         findings.append(
-            _finding(
+            _policy_oracle_finding(
                 artifact,
                 "policy_oracle_result_count",
-                "policy-oracle",
+                None,
+                len(cases),
+                len(results),
                 f"expected {len(cases)} results, got {len(results)}",
             )
         )
@@ -1701,10 +1940,12 @@ def _policy_oracle_findings(
         case = item["case"]
         if not isinstance(result, dict):
             findings.append(
-                _finding(
+                _policy_oracle_finding(
                     artifact,
                     "policy_oracle_result_invalid",
                     case["case_id"],
+                    case["expected"],
+                    result,
                     f"dispatcher returned a non-object result: {result!r}",
                 )
             )
@@ -1715,34 +1956,92 @@ def _policy_oracle_findings(
             )
         except (OracleError, TypeError, ValueError) as error:
             findings.append(
-                _finding(
+                _policy_oracle_finding(
                     artifact,
                     "policy_oracle_result_invalid",
                     case["case_id"],
+                    case["expected"],
+                    result,
                     f"{error}: {result!r}",
                 )
             )
             continue
         if projected != case["expected"]:
             findings.append(
-                _finding(
+                _policy_oracle_finding(
                     artifact,
                     "policy_oracle_mismatch",
                     case["case_id"],
+                    case["expected"],
+                    projected,
                     f"expected={case['expected']!r} actual={projected!r}",
                 )
             )
     return findings
 
 
+def _policy_clock_control_findings(
+    artifact: str,
+    plan: dict[str, Any],
+    frozen_result: Any,
+    advancing_result: Any,
+) -> list[dict[str, Any]]:
+    findings: list[dict[str, Any]] = []
+    frozen_expected = plan["control_expected"]
+    if not isinstance(frozen_result, dict) or frozen_result.get("accepted") is not True:
+        findings.append(
+            _policy_oracle_finding(
+                artifact,
+                "policy_clock_frozen_control_failed",
+                plan["control_case_id"],
+                frozen_expected,
+                frozen_result,
+                "the frozen-clock control must preserve the original accepted result",
+            )
+        )
+    advancing_expected = {"accepted": False, "error_code": "invalid_request"}
+    if (
+        not isinstance(advancing_result, dict)
+        or advancing_result.get("accepted") is not False
+        or advancing_result.get("error_code") != "invalid_request"
+    ):
+        findings.append(
+            _policy_oracle_finding(
+                artifact,
+                "policy_clock_advancing_control_failed",
+                plan["control_case_id"],
+                advancing_expected,
+                advancing_result,
+                "the advancing-clock control must be rejected by the production deadline",
+            )
+        )
+    return findings
+
+
 def _policy_oracle_summary(
-    plan: dict[str, Any], results: list[Any], findings: list[dict[str, str]]
+    plan: dict[str, Any],
+    results: list[Any],
+    findings: list[dict[str, Any]],
+    *,
+    repeated_results: list[Any],
+    advancing_results: list[Any],
 ) -> dict[str, Any]:
     accepted = sum(
         1
         for item, result in zip(plan["cases"], results, strict=False)
         if isinstance(result, dict) and result.get("accepted") is True
     )
+    control_index = next(
+        (
+            index for index, item in enumerate(plan["cases"])
+            if item["case"]["case_id"] == plan["control_case_id"]
+        ),
+        None,
+    )
+    frozen_control = results[control_index] if control_index is not None and control_index < len(results) else None
+    advancing_control = advancing_results[0] if len(advancing_results) == 1 else advancing_results
+    result_sha256 = _policy_result_digest(results)
+    repeated_sha256 = _policy_result_digest(repeated_results)
     return {
         "stage": plan["stage"],
         "case_count": len(plan["cases"]),
@@ -1754,11 +2053,97 @@ def _policy_oracle_summary(
         "operations": sorted({item["case"]["operation"] for item in plan["cases"]}),
         "finding_count": len(findings),
         "findings": findings,
+        "result_sha256": result_sha256,
+        "clock_control": {
+            "mode": "frozen_monotonic_zero",
+            "frozen_value_ms": 0,
+            "repeat_count": 2,
+            "deterministic_slice": result_sha256 == repeated_sha256,
+            "result_sha256": [result_sha256, repeated_sha256],
+            "control_case_id": plan["control_case_id"],
+            "control_frozen": frozen_control,
+            "control_advancing_clock_ms": 1000,
+            "control_advancing": advancing_control,
+        },
     }
 
 
+def _policy_oracle_installation_summary(
+    artifact: str,
+    plan: dict[str, Any],
+    results: list[Any],
+    repeated_results: list[Any],
+    advancing_results: list[Any],
+) -> dict[str, Any]:
+    findings = _policy_oracle_findings(artifact, plan["cases"], results)
+    first_digest = _policy_result_digest(results)
+    repeated_digest = _policy_result_digest(repeated_results)
+    if first_digest != repeated_digest:
+        findings.append(
+            _policy_oracle_finding(
+                artifact,
+                "policy_oracle_nondeterministic",
+                plan["control_case_id"],
+                {"result_sha256": first_digest},
+                {"result_sha256": repeated_digest},
+                "two frozen-clock executions of the same 296 cases produced different results",
+            )
+        )
+    control_index = next(
+        (
+            index for index, item in enumerate(plan["cases"])
+            if item["case"]["case_id"] == plan["control_case_id"]
+        ),
+        None,
+    )
+    frozen_control = results[control_index] if control_index is not None and control_index < len(results) else None
+    advancing_control = advancing_results[0] if len(advancing_results) == 1 else advancing_results
+    findings.extend(
+        _policy_clock_control_findings(artifact, plan, frozen_control, advancing_control)
+    )
+    return _policy_oracle_summary(
+        plan,
+        results,
+        findings,
+        repeated_results=repeated_results,
+        advancing_results=advancing_results,
+    )
+
+
+def _snapshot_consumer_findings(
+    artifact: str, document: dict[str, Any], summary: Any
+) -> list[dict[str, str]]:
+    vectors = document["vectors"]
+    accepted = sum(1 for vector in vectors if vector["expected"]["accepted"])
+    expected = {
+        "vectors": len(vectors),
+        "accepted": accepted,
+        "rejected": len(vectors) - accepted,
+        "mismatches": 0,
+    }
+    if not isinstance(summary, dict):
+        return [
+            _finding(
+                artifact,
+                "snapshot_consumer_mismatch",
+                "snapshot",
+                f"isolated snapshot consumer returned no summary: {summary!r}",
+            )
+        ]
+    return [
+        _finding(
+            artifact,
+            "snapshot_consumer_mismatch",
+            "snapshot",
+            f"expected {field}={value!r}, got {summary.get(field)!r}",
+        )
+        for field, value in expected.items()
+        if summary.get(field) != value
+    ]
+
+
 def _python_install(
-    artifact: str, path: Path, golden: Path, manifest: Path, identity: Path, context: Path,
+    artifact: str, path: Path, golden: Path, manifest: Path, identity: Path, context: Path, snapshot: Path,
     oracle: dict[str, Any], temporary: Path,
 ) -> dict[str, Any]:
     directory = temporary / artifact
@@ -1772,7 +2157,7 @@ def _python_install(
     consumer.write_text(PYTHON_CONSUMER, encoding="utf-8")
     registration = golden.with_name("registration-facts.json")
     output = run(
-        [str(python), "-I", str(consumer), str(golden), str(registration), str(manifest), str(identity), str(context)],
+        [str(python), "-I", str(consumer), str(golden), str(registration), str(manifest), str(identity), str(context), str(snapshot)],
         cwd=directory,
         env=environment,
     )
@@ -1784,18 +2169,33 @@ def _python_install(
         env=environment,
         payload=oracle["payload"],
     )
-    oracle_findings = _policy_oracle_findings(artifact, oracle["cases"], oracle_results)
+    repeated_oracle_results = _run_policy_oracle_consumer(
+        [str(python), "-I", str(oracle_consumer)],
+        cwd=directory,
+        env=environment,
+        payload=oracle["payload"],
+    )
+    clock_control_consumer = directory / "policy_clock_control_consumer.py"
+    clock_control_consumer.write_text(POLICY_CLOCK_CONTROL_CONSUMER, encoding="utf-8")
+    advancing_results = _run_policy_oracle_consumer(
+        [str(python), "-I", str(clock_control_consumer)],
+        cwd=directory,
+        env=environment,
+        payload=oracle["control_payload"],
+    )
     return {
         "artifact": artifact,
         "sha256": sha256(path),
         "install_command": " ".join(command),
         "consumer": json.loads(output),
-        "policy_oracle": _policy_oracle_summary(oracle, oracle_results, oracle_findings),
+        "policy_oracle": _policy_oracle_installation_summary(
+            artifact, oracle, oracle_results, repeated_oracle_results, advancing_results
+        ),
     }
 
 
 def _node_install(
-    path: Path, golden: Path, manifest: Path, identity: Path, context: Path,
+    path: Path, golden: Path, manifest: Path, identity: Path, context: Path, snapshot: Path,
     oracle: dict[str, Any], temporary: Path
 ) -> dict[str, Any]:
     directory = temporary / "typescript_tarball"
@@ -1808,7 +2208,7 @@ def _node_install(
     consumer.write_text(NODE_CONSUMER, encoding="utf-8")
     registration = golden.with_name("registration-facts.json")
     output = run(
-        ["node", str(consumer), str(golden), str(registration), str(manifest), str(identity), str(context)],
+        ["node", str(consumer), str(golden), str(registration), str(manifest), str(identity), str(context), str(snapshot)],
         cwd=directory,
         env=environment,
     )
@@ -1820,13 +2220,28 @@ def _node_install(
         env=environment,
         payload=oracle["payload"],
     )
-    oracle_findings = _policy_oracle_findings("typescript_tarball", oracle["cases"], oracle_results)
+    repeated_oracle_results = _run_policy_oracle_consumer(
+        ["node", str(oracle_consumer)],
+        cwd=directory,
+        env=environment,
+        payload=oracle["payload"],
+    )
+    clock_control_consumer = directory / "policy_clock_control_consumer.mjs"
+    clock_control_consumer.write_text(POLICY_CLOCK_CONTROL_NODE_CONSUMER, encoding="utf-8")
+    advancing_results = _run_policy_oracle_consumer(
+        ["node", str(clock_control_consumer)],
+        cwd=directory,
+        env=environment,
+        payload=oracle["control_payload"],
+    )
     return {
         "artifact": "typescript_tarball",
         "sha256": sha256(path),
         "install_command": " ".join(command),
         "consumer": json.loads(output),
-        "policy_oracle": _policy_oracle_summary(oracle, oracle_results, oracle_findings),
+        "policy_oracle": _policy_oracle_installation_summary(
+            "typescript_tarball", oracle, oracle_results, repeated_oracle_results, advancing_results
+        ),
     }
 
 
@@ -1837,13 +2252,14 @@ def verify_installations(
     manifest = REPOSITORY / "contract/generated/vectors/manifest.json"
     identity = REPOSITORY / "contract/generated/vectors/identity-context.json"
     context = REPOSITORY / "contract/generated/vectors/context-envelope.json"
+    snapshot = REPOSITORY / "contract/generated/vectors/snapshot.json"
     oracle = _policy_oracle_plan(policy_stage)
     with tempfile.TemporaryDirectory(prefix="fc04b-isolated-consumers-") as directory:
         temporary = Path(directory)
         return [
-            _python_install("python_wheel", Path(artifacts["python_wheel"]), golden, manifest, identity, context, oracle, temporary),
-            _python_install("python_sdist", Path(artifacts["python_sdist"]), golden, manifest, identity, context, oracle, temporary),
-            _node_install(Path(artifacts["typescript_tarball"]), golden, manifest, identity, context, oracle, temporary),
+            _python_install("python_wheel", Path(artifacts["python_wheel"]), golden, manifest, identity, context, snapshot, oracle, temporary),
+            _python_install("python_sdist", Path(artifacts["python_sdist"]), golden, manifest, identity, context, snapshot, oracle, temporary),
+            _node_install(Path(artifacts["typescript_tarball"]), golden, manifest, identity, context, snapshot, oracle, temporary),
         ]
 
 
@@ -1885,6 +2301,18 @@ def main() -> int:
     if oracle_findings:
         findings = [*findings, *oracle_findings]
         failed = True
+    snapshot_path = REPOSITORY / "contract/generated/vectors/snapshot.json"
+    snapshot_document = json.loads(snapshot_path.read_text(encoding="utf-8"))
+    snapshot_findings = [
+        finding
+        for installation in installations
+        for finding in _snapshot_consumer_findings(
+            installation["artifact"], snapshot_document, installation["consumer"].get("snapshot")
+        )
+    ]
+    if snapshot_findings:
+        findings = [*findings, *snapshot_findings]
+        failed = True
     catalog_path = REPOSITORY / "contract/generated/catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     manifest_document = json.loads((REPOSITORY / "contract/generated/vectors/manifest.json").read_text(encoding="utf-8"))
@@ -1894,6 +2322,12 @@ def main() -> int:
     context_path = REPOSITORY / "contract/generated/vectors/context-envelope.json"
     context_document = json.loads(context_path.read_text(encoding="utf-8"))
     context_accepted = sum(vector["expected"]["accepted"] for vector in context_document["vectors"])
+    snapshot_accepted = sum(vector["expected"]["accepted"] for vector in snapshot_document["vectors"])
+    snapshot_mismatches = 0
+    for installation in installations:
+        summary = installation["consumer"].get("snapshot")
+        if isinstance(summary, dict) and isinstance(summary.get("mismatches"), int):
+            snapshot_mismatches += summary["mismatches"]
     # Isolation has a different report structure and deliberately declares no L0 report schema.
     report = {
         "status": "FAIL" if failed else "PASS",
@@ -1927,6 +2361,19 @@ def main() -> int:
             "rejected_count": len(context_document["vectors"]) - context_accepted,
             "executed_by_isolated_consumers": 3,
         },
+        "snapshot": {
+            "path": str(snapshot_path),
+            "sha256": sha256(snapshot_path),
+            "source_id": snapshot_document["source_id"],
+            "catalog_digest": snapshot_document["catalog_digest"],
+            "test_only": snapshot_document["test_only"],
+            "production_trust_bundle": snapshot_document["production_trust_bundle"],
+            "vector_count": len(snapshot_document["vectors"]),
+            "accepted_count": snapshot_accepted,
+            "rejected_count": len(snapshot_document["vectors"]) - snapshot_accepted,
+            "executed_by_isolated_consumers": 3,
+            "mismatch_count": snapshot_mismatches,
+        },
         "implementations": {
             "python": _source_digest([REPOSITORY / "sdks/python/src", REPOSITORY / "sdks/python/pyproject.toml", REPOSITORY / "sdks/python/uv.lock"]),
             "typescript": _source_digest([REPOSITORY / "sdks/typescript/src", REPOSITORY / "sdks/typescript/package.json", REPOSITORY / "sdks/typescript/package-lock.json", REPOSITORY / "sdks/typescript/tsconfig.json"]),
@@ -1955,7 +2402,23 @@ def main() -> int:
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"status": report["status"], "findings": len(findings), "isolated_consumers": len(installations), "policy_oracle": {"stage": args.policy_stage, "case_count": report["policy_oracle"]["artifacts"][0]["case_count"] if installations else 0, "mismatches": len(oracle_findings)}, "context": {"vectors": len(context_document["vectors"]), "accepted": context_accepted, "rejected": len(context_document["vectors"]) - context_accepted}, "report": str(args.output), "sha256": sha256(args.output)}, ensure_ascii=False))
+    for finding in findings:
+        if {"artifact", "case_id", "expected", "actual"} <= finding.keys():
+            print(
+                json.dumps(
+                    {
+                        "artifact": finding["artifact"],
+                        "rule": finding["rule"],
+                        "case_id": finding["case_id"],
+                        "expected": finding["expected"],
+                        "actual": finding["actual"],
+                    },
+                    ensure_ascii=False,
+                    sort_keys=True,
+                ),
+                file=sys.stderr,
+            )
+    print(json.dumps({"status": report["status"], "findings": len(findings), "isolated_consumers": len(installations), "policy_oracle": {"stage": args.policy_stage, "case_count": report["policy_oracle"]["artifacts"][0]["case_count"] if installations else 0, "mismatches": len(oracle_findings)}, "context": {"vectors": len(context_document["vectors"]), "accepted": context_accepted, "rejected": len(context_document["vectors"]) - context_accepted}, "snapshot": {"vectors": len(snapshot_document["vectors"]), "accepted": snapshot_accepted, "rejected": len(snapshot_document["vectors"]) - snapshot_accepted, "mismatches": snapshot_mismatches}, "report": str(args.output), "sha256": sha256(args.output)}, ensure_ascii=False))
     return 1 if failed else 0
 
 

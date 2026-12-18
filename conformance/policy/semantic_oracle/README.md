@@ -31,7 +31,7 @@ Canonical duplicate actions use a generic schema/validator invariant: values-onl
 
 The schema's guard enum is closed: it must equal exactly the set of guards used by the manifest. The focused test fails on an unused or missing guard.
 
-The manifest anchors are the Wire source `sha256:f61861277cf5b2030b3d983a3702f453a9459586fcb1773d9fec57d9193dd0a2`, the manifest file `sha256:2580e969ae07005b0802680e1c3a078589a8fb2b7ace2fefc89de09f6ae48df4`, the schema file `sha256:9afec8f6980230366ea08e6e750bf13341901ba9549a978749a439f9d08a64fa`, the inventory `sha256:1c345569ec33980ce8c374f23c963f66cee0a04f406b542873f5b7ddd7a16ddd` and the frozen reviewed inventory `sha256:a5de1e6087dacdd5081bb4a57ca1564793091a6a44bcb6c678ae0fb08ff69edd`.
+The manifest anchors are the Wire source `sha256:cfa1a2848c58d5b32622f3ce87bb938befb8941c58e745969e0f9c05a9ac30f8`, the manifest file `sha256:a5273a1354e49e1db7469f63abd6bc628990274a3784464f7b6e589d07b12be0`, the schema file `sha256:9afec8f6980230366ea08e6e750bf13341901ba9549a978749a439f9d08a64fa`, the inventory `sha256:b4e2fe8d8fd19062c3d08e0a71cb1abc23f4aa96307942e97e228730cca4f931` and the frozen reviewed inventory `sha256:f9345e60d2b2e29c5880213c41a8b3e8e27612c964902880ea2f4e821d4e68da`.
 
 A frozen reviewed inventory in the focused test is independent of the runtime-consumed manifest and pins every field, including exact JSON paths, constraints, selectors, canonical action/sort-key pairs, guards, output rules and minimal source references with quote hashes. It also freezes the exact 13-owner coverage boundary as a set. The design matrix is parsed and compared field by field, preventing synchronized manifest/anchor edits from certifying themselves.
 

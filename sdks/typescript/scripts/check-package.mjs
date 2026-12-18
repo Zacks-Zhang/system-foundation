@@ -41,6 +41,8 @@ const productionFiles = [
   "dist/raw.js",
   "dist/semantics.d.ts",
   "dist/semantics.js",
+  "dist/snapshot.d.ts",
+  "dist/snapshot.js",
   "package.json",
 ].sort();
 

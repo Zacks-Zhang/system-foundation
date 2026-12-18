@@ -95,6 +95,13 @@ def _context_probe(repository_root: Path):
 
 
 _CONTEXT_PROBE = _context_probe(Path(__file__).resolve().parents[3])
+_SNAPSHOT_SIGNED_OPERATIONS = {
+    "bootstrap_pin_validate", "identity_snapshot_validate", "policy_attestation_validate",
+    "registration_snapshot_validate", "revocation_validate", "root_rotation_verify", "snapshot_head_validate",
+    "trust_bundle_validate",
+}
+
+
 _CONTEXT_OPERATIONS = {
     "action_invocation_validate",
     "async_context_restore",
@@ -113,7 +120,27 @@ _CONTEXT_OPERATIONS = {
 }
 
 
+def _snapshot_probe(repository_root: Path):
+    path = repository_root / "sdks/python/examples/snapshot.py"
+    spec = importlib.util.spec_from_file_location("snapshot_example", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_SNAPSHOT_PROBE = _snapshot_probe(Path(__file__).resolve().parents[3])
+_SNAPSHOT_OPERATIONS = {
+    "attestation_request_digest", "bootstrap_pin_validate", "bootstrap_request_digest", "identity_org_unit_match",
+    "identity_snapshot_validate", "policy_attestation_validate", "registration_coverage_digest",
+    "registration_snapshot_validate", "revocation_page_apply", "revocation_validate", "root_rotation_verify",
+    "snapshot_content_digest", "snapshot_head_validate", "snapshot_load", "trust_bundle_validate", "trust_root_digest",
+}
+
+
 def _run_vector(vector: dict) -> dict:
+    if vector["operation"] in _SNAPSHOT_OPERATIONS:
+        return _SNAPSHOT_PROBE.run_vector(vector)
     if vector["operation"].startswith("registration_facts_"):
         return _REGISTRATION_PROBE.run_vector(vector)
     if vector["operation"] in _MANIFEST_OPERATIONS:
@@ -151,6 +178,12 @@ def _assert_result(vector: dict, result: dict, vectors: dict[str, dict]) -> None
             "vector_id", "canonical_hex", "digest", "accepted", "error_code",
             "chain_digest", "chain_refs", "remaining_depth",
         }
+    if vector["operation"] in _SNAPSHOT_SIGNED_OPERATIONS:
+        assert set(result) == {"vector_id", "canonical_hex", "digest", "accepted", "error_code", "verified_kid"}
+    if vector["operation"] == "revocation_page_apply":
+        assert set(result) == {"vector_id", "canonical_hex", "digest", "accepted", "error_code", "next_cursor"}
+    if vector["operation"] in _SNAPSHOT_OPERATIONS - _SNAPSHOT_SIGNED_OPERATIONS - {"revocation_page_apply"}:
+        assert set(result) == {"vector_id", "canonical_hex", "digest", "accepted", "error_code"}
     assert result["vector_id"] == vector["vector_id"]
     assert result["accepted"] is expected["accepted"]
     assert result["error_code"] == expected["error_code"]
@@ -165,7 +198,7 @@ def _assert_result(vector: dict, result: dict, vectors: dict[str, dict]) -> None
         for field in (
             "actor_assertion_reference", "actor_context_digest", "chain_digest", "chain_refs",
             "execution_digest", "remaining_depth", "verified_kid", "scope_digest",
-            "request_binding_digest", "jti", "raw_envelope_digest", "record_digest",
+            "request_binding_digest", "jti", "raw_envelope_digest", "record_digest", "next_cursor",
         ):
             if field in result:
                 assert result[field] is None
@@ -193,7 +226,7 @@ def _assert_result(vector: dict, result: dict, vectors: dict[str, dict]) -> None
     for field in (
         "actor_assertion_reference", "actor_context_digest", "chain_digest", "chain_refs",
         "execution_digest", "remaining_depth", "verified_kid", "scope_digest",
-        "request_binding_digest", "jti", "raw_envelope_digest", "record_digest",
+        "request_binding_digest", "jti", "raw_envelope_digest", "record_digest", "next_cursor",
     ):
         if field in expected:
             assert result[field] == expected[field]
@@ -230,9 +263,9 @@ def test_all_vectors_and_rejection_zero_side_effects(
     monkeypatch.setattr("http.client.HTTPConnection.request", forbidden_effect)
     monkeypatch.setattr("http.client.HTTPSConnection.request", forbidden_effect)
     results = {vector_id: _run_vector(vector) for vector_id, vector in vectors.items()}
-    assert len(results) == 395
-    assert sum(result["accepted"] for result in results.values()) == 98
-    assert sum(not result["accepted"] for result in results.values()) == 297
+    assert len(results) == 493
+    assert sum(result["accepted"] for result in results.values()) == 122
+    assert sum(not result["accepted"] for result in results.values()) == 371
     registration = [
         result for vector_id, result in results.items()
         if vector_id.startswith("registration.")
@@ -243,6 +276,7 @@ def test_all_vectors_and_rejection_zero_side_effects(
     historical = [
         result for vector_id, result in results.items()
         if vectors[vector_id]["operation"] not in _MANIFEST_OPERATIONS
+        and vectors[vector_id]["operation"] not in _SNAPSHOT_OPERATIONS
     ]
     assert len(historical) == 292
     assert sum(result["accepted"] for result in historical) == 71
@@ -301,6 +335,8 @@ def test_probe_cli_emits_stable_json_for_every_file(
             if name == "identity-context.json"
             else [sys.executable, str(repository_root / "sdks/python/examples/context-envelope.py")]
             if name == "context-envelope.json"
+            else [sys.executable, str(repository_root / "sdks/python/examples/snapshot.py")]
+            if name == "snapshot.json"
             else [sys.executable, "-m", "foundation_sdk.conformance_probe"]
         )
         completed = subprocess.run(
@@ -321,7 +357,7 @@ def test_probe_cli_emits_stable_json_for_every_file(
             assert set(result) >= {"vector_id", "canonical_hex", "digest", "accepted", "error_code"}
             _assert_result(vector, result, vectors)
             seen.append(result["vector_id"])
-    assert len(seen) == 395
+    assert len(seen) == 493
     assert "manifest.reject.event-schema-empty-node" in seen
     assert set(seen) == set(vectors)
 

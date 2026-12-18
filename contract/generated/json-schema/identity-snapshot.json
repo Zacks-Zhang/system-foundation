@@ -1,0 +1,667 @@
+{
+  "$defs": {
+    "CallerRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "caller_id": {
+          "$ref": "#/$defs/id"
+        },
+        "not_before": {
+          "$ref": "#/$defs/time"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "state": {
+          "enum": [
+            "ACTIVE",
+            "DISABLED",
+            "REVOKED"
+          ],
+          "type": "string"
+        },
+        "valid_until": {
+          "$ref": "#/$defs/time"
+        }
+      },
+      "required": [
+        "caller_id",
+        "state",
+        "revision",
+        "not_before",
+        "valid_until"
+      ],
+      "type": "object"
+    },
+    "ClientMappingRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "caller_id": {
+          "$ref": "#/$defs/id"
+        },
+        "client_id": {
+          "$ref": "#/$defs/id"
+        },
+        "mapping_id": {
+          "$ref": "#/$defs/id"
+        },
+        "not_before": {
+          "$ref": "#/$defs/time"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "state": {
+          "enum": [
+            "ACTIVE",
+            "DISABLED",
+            "REVOKED"
+          ],
+          "type": "string"
+        },
+        "valid_until": {
+          "$ref": "#/$defs/time"
+        }
+      },
+      "required": [
+        "mapping_id",
+        "client_id",
+        "caller_id",
+        "state",
+        "revision",
+        "not_before",
+        "valid_until"
+      ],
+      "type": "object"
+    },
+    "DelegationRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "chain_digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "chain_refs": {
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "delegation_id": {
+          "$ref": "#/$defs/id"
+        },
+        "leaf_delegation_id": {
+          "$ref": "#/$defs/id"
+        },
+        "leaf_grant_digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "not_before": {
+          "$ref": "#/$defs/time"
+        },
+        "parent_delegation_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "remaining_depth": {
+          "maximum": 64,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "root_delegation_id": {
+          "$ref": "#/$defs/id"
+        },
+        "state": {
+          "enum": [
+            "ACTIVE",
+            "DISABLED",
+            "REVOKED"
+          ],
+          "type": "string"
+        },
+        "valid_until": {
+          "$ref": "#/$defs/time"
+        }
+      },
+      "required": [
+        "delegation_id",
+        "parent_delegation_id",
+        "root_delegation_id",
+        "leaf_delegation_id",
+        "leaf_grant_digest",
+        "chain_digest",
+        "chain_refs",
+        "remaining_depth",
+        "state",
+        "revision",
+        "not_before",
+        "valid_until"
+      ],
+      "type": "object"
+    },
+    "MembershipRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "membership_id": {
+          "$ref": "#/$defs/id"
+        },
+        "not_before": {
+          "$ref": "#/$defs/time"
+        },
+        "org_unit_ids": {
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "state": {
+          "enum": [
+            "ACTIVE",
+            "DISABLED",
+            "REVOKED"
+          ],
+          "type": "string"
+        },
+        "user_id": {
+          "$ref": "#/$defs/id"
+        },
+        "valid_until": {
+          "$ref": "#/$defs/time"
+        }
+      },
+      "required": [
+        "membership_id",
+        "user_id",
+        "org_unit_ids",
+        "state",
+        "revision",
+        "not_before",
+        "valid_until"
+      ],
+      "type": "object"
+    },
+    "OrgUnitRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "not_before": {
+          "$ref": "#/$defs/time"
+        },
+        "org_unit_id": {
+          "$ref": "#/$defs/id"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "state": {
+          "enum": [
+            "ACTIVE",
+            "DISABLED",
+            "REVOKED"
+          ],
+          "type": "string"
+        },
+        "tenant_id": {
+          "$ref": "#/$defs/tenant_id"
+        },
+        "valid_until": {
+          "$ref": "#/$defs/time"
+        }
+      },
+      "required": [
+        "tenant_id",
+        "org_unit_id",
+        "state",
+        "revision",
+        "not_before",
+        "valid_until"
+      ],
+      "type": "object"
+    },
+    "SessionRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "caller_id": {
+          "$ref": "#/$defs/id"
+        },
+        "not_before": {
+          "$ref": "#/$defs/time"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "session_epoch": {
+          "$ref": "#/$defs/revision"
+        },
+        "session_id": {
+          "$ref": "#/$defs/id"
+        },
+        "state": {
+          "enum": [
+            "ACTIVE",
+            "DISABLED",
+            "REVOKED"
+          ],
+          "type": "string"
+        },
+        "user_id": {
+          "$ref": "#/$defs/id"
+        },
+        "valid_until": {
+          "$ref": "#/$defs/time"
+        }
+      },
+      "required": [
+        "session_id",
+        "session_epoch",
+        "user_id",
+        "caller_id",
+        "state",
+        "revision",
+        "not_before",
+        "valid_until"
+      ],
+      "type": "object"
+    },
+    "UserRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "not_before": {
+          "$ref": "#/$defs/time"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "state": {
+          "enum": [
+            "ACTIVE",
+            "DISABLED",
+            "REVOKED"
+          ],
+          "type": "string"
+        },
+        "user_id": {
+          "$ref": "#/$defs/id"
+        },
+        "valid_until": {
+          "$ref": "#/$defs/time"
+        }
+      },
+      "required": [
+        "user_id",
+        "state",
+        "revision",
+        "not_before",
+        "valid_until"
+      ],
+      "type": "object"
+    },
+    "action_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:action:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "capability_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/json"
+      },
+      "description": "Namespace syntax and bounded JSON only. Registered namespace enforcement is UNCOVERED in S03.",
+      "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)+$",
+        "type": "string"
+      },
+      "type": "object",
+      "x-bounded-map": true
+    },
+    "id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+      "type": "string"
+    },
+    "json": {
+      "anyOf": [
+        {
+          "maxLength": 16384,
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "maxLength": 16384,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "items": {
+                  "maxLength": 16384,
+                  "type": "string"
+                },
+                "maxItems": 256,
+                "type": "array"
+              },
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "maxLength": 16384,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 256,
+                "propertyNames": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "type": "object",
+                "x-bounded-map": true
+              }
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": "object",
+          "x-bounded-map": true
+        }
+      ]
+    },
+    "jws": {
+      "maxLength": 16384,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+      "type": "string"
+    },
+    "meter_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:meter:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*$",
+      "type": "string"
+    },
+    "namespace": {
+      "pattern": "^(?!.*[\\r\\n])(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*)$",
+      "type": "string"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "pattern": "^(?!.*[\\r\\n])[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$",
+          "type": "string"
+        }
+      ]
+    },
+    "resource_urn": {
+      "maxLength": 512,
+      "pattern": "^(?!.*[\\r\\n])urn:omni:resource:(?:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:/[a-z][a-z0-9-]{0,62}){0,7}$",
+      "type": "string"
+    },
+    "revision": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]{0,18}|1[0-7][0-9]{18}|18[0-3][0-9]{17}|184[0-3][0-9]{16}|1844[0-5][0-9]{15}|18446[0-6][0-9]{14}|184467[0-3][0-9]{13}|1844674[0-3][0-9]{12}|184467440[0-6][0-9]{10}|1844674407[0-2][0-9]{9}|18446744073[0-6][0-9]{8}|1844674407370[0-8][0-9]{6}|18446744073709[0-4][0-9]{5}|184467440737095[0-4][0-9]{4}|18446744073709550[0-9]{3}|18446744073709551[0-5][0-9]{2}|1844674407370955160[0-9]{1}|1844674407370955161[0-4]|18446744073709551615)$",
+      "type": "string",
+      "x-revision-max": "18446744073709551615"
+    },
+    "semver": {
+      "pattern": "^(?!.*[\\r\\n])(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "type": "string"
+    },
+    "tenant_id": {
+      "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9-]{0,55}$",
+      "type": "string"
+    },
+    "thumbprint": {
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z0-9_-]{43}$",
+      "type": "string"
+    },
+    "time": {
+      "format": "date-time",
+      "pattern": "^(?!.*[\\r\\n])(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "type": "string"
+    },
+    "uri": {
+      "format": "uri",
+      "maxLength": 2048,
+      "pattern": "^(?!.*[\\r\\n])[A-Za-z][A-Za-z0-9+.-]*:[^\\s]+$",
+      "type": "string"
+    }
+  },
+  "$id": "https://omni.foundation/schemas/identity-snapshot-v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "callers": {
+      "items": {
+        "$ref": "#/$defs/CallerRecord"
+      },
+      "maxItems": 1024,
+      "type": "array"
+    },
+    "clients": {
+      "items": {
+        "$ref": "#/$defs/ClientMappingRecord"
+      },
+      "maxItems": 4096,
+      "type": "array"
+    },
+    "content_digest": {
+      "$ref": "#/$defs/digest"
+    },
+    "content_signatures": {
+      "items": {
+        "$ref": "#/$defs/jws"
+      },
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    },
+    "contract_version": {
+      "const": "1.0",
+      "type": "string"
+    },
+    "delegations": {
+      "items": {
+        "$ref": "#/$defs/DelegationRecord"
+      },
+      "maxItems": 10000,
+      "type": "array"
+    },
+    "identity_epoch": {
+      "$ref": "#/$defs/revision"
+    },
+    "identity_revision": {
+      "$ref": "#/$defs/revision"
+    },
+    "issued_at": {
+      "$ref": "#/$defs/time"
+    },
+    "max_stale_ms": {
+      "maximum": 300000,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "memberships": {
+      "items": {
+        "$ref": "#/$defs/MembershipRecord"
+      },
+      "maxItems": 100000,
+      "type": "array"
+    },
+    "not_before": {
+      "$ref": "#/$defs/time"
+    },
+    "org_units": {
+      "items": {
+        "$ref": "#/$defs/OrgUnitRecord"
+      },
+      "maxItems": 100000,
+      "type": "array"
+    },
+    "schema": {
+      "const": "omni.foundation.identity-snapshot.v1",
+      "type": "string"
+    },
+    "scope": {
+      "additionalProperties": false,
+      "properties": {
+        "caller_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scope_key": {
+          "pattern": "^(?!.*[\\r\\n])(?:global|tenant:[a-z][a-z0-9-]{0,55}|caller:[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9_-]{0,127})$",
+          "type": "string"
+        },
+        "scope_type": {
+          "enum": [
+            "GLOBAL",
+            "TENANT",
+            "CALLER"
+          ],
+          "type": "string"
+        },
+        "tenant_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/tenant_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "scope_type",
+        "tenant_id",
+        "caller_id",
+        "scope_key"
+      ],
+      "type": "object"
+    },
+    "sessions": {
+      "items": {
+        "$ref": "#/$defs/SessionRecord"
+      },
+      "maxItems": 100000,
+      "type": "array"
+    },
+    "users": {
+      "items": {
+        "$ref": "#/$defs/UserRecord"
+      },
+      "maxItems": 100000,
+      "type": "array"
+    },
+    "valid_until": {
+      "$ref": "#/$defs/time"
+    }
+  },
+  "required": [
+    "schema",
+    "contract_version",
+    "scope",
+    "identity_revision",
+    "identity_epoch",
+    "issued_at",
+    "not_before",
+    "valid_until",
+    "max_stale_ms",
+    "clients",
+    "callers",
+    "users",
+    "memberships",
+    "org_units",
+    "sessions",
+    "delegations",
+    "content_digest",
+    "content_signatures"
+  ],
+  "title": "IdentitySnapshot",
+  "type": "object",
+  "x-catalog-digest": "sha256:347219a1bebe35aeef629869a6951c059d012d730a24772b9f69d7764591bc60",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.identity-snapshot.v1"
+}

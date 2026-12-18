@@ -9,7 +9,16 @@ from pathlib import Path
 
 def _assert_isolated(names: list[str]) -> None:
     forbidden = ("conformance", "generator", "foundation_contract", "test", "fixture", "private_key")
-    assert not [name for name in names if any(part in name.lower() for part in forbidden)]
+    # S06 contract artifacts whose mandated names contain the substring "test"
+    # (at-test-ation); the exemption is exact per archive path, every other
+    # path carrying "test" is still rejected.
+    allowed = {
+        "foundation_sdk/_generated/schemas/attestation-request.json",
+        "foundation_sdk/_generated/schemas/policy-attestation.json",
+        "foundation_sdk-0.1.0/src/foundation_sdk/_generated/schemas/attestation-request.json",
+        "foundation_sdk-0.1.0/src/foundation_sdk/_generated/schemas/policy-attestation.json",
+    }
+    assert not [name for name in names if name not in allowed and any(part in name.lower() for part in forbidden)]
     assert not [name for name in names if name.endswith((".pyc", ".pyo"))]
 
 

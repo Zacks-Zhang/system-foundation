@@ -2,7 +2,7 @@
 
 system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权、日志与审计，以及业务模块强制接入使用的 Foundation SDK。Foundation 不承载知识库、模型、Agent 等具体业务概念。
 
-> 当前交付为 S05-06 的 Policy operation 机器契约与阶段化 registry。本片冻结 67 个 schema、18 个 operation 的 registry、92 条 inventory-only Policy vectors 和 test-only oracle，同时保留 S02–S04 公共行为。S05-06 的累计 callable/public allowlist 为全部 18 个 operation（由 registry 的 `stage_allowlists["S05-06"]` 派生），不再存在以 `invalid_request` 拒绝的未来 operation；S05-02/03/04/05/06 的 Policy 语义由 test-only oracle 覆盖，真实 Policy 服务、真实 Foundation Core、生产 TrustBundle/bootstrap、持久 Replay/Nonce 和完整 SDK 仍为 UNCOVERED。
+> 当前交付在 S05-06 的 Policy operation 机器契约与阶段化 registry 之上新增 S06 Trust/Identity/Registration/Snapshot 纵切：共 84 个 schema（含 17 个新对象）、11 个向量文件（493 条运行向量，其中 S06 98 条）、18 个 operation 的 registry、92 条 inventory-only Policy vectors 和 test-only oracle，同时保留 S02–S04 公共行为。S06 覆盖 TrustBundle、自包含 BootstrapTrustPin 与根轮换证明、IdentitySnapshot 与 OrgUnit 选择器、Revocation 日志/游标与固定 5000ms 生效时间窗口、RegistrationSnapshot 覆盖、SnapshotHead/Content 与 PolicyAttestation 新鲜度；真实 bootstrap、fresh 在线 attestation 与生产 KMS 仍为 UNCOVERED。S05-06 的累计 callable/public allowlist 为全部 18 个 operation（由 registry 的 `stage_allowlists["S05-06"]` 派生），不再存在以 `invalid_request` 拒绝的未来 operation；S05-02/03/04/05/06 的 Policy 语义由 test-only oracle 覆盖，真实 Policy 服务、真实 Foundation Core、生产 TrustBundle/bootstrap、持久 Replay/Nonce 和完整 SDK 仍为 UNCOVERED。
 
 ## 当前内容
 
@@ -10,15 +10,15 @@ system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权�
 - [Foundation 平台设计](docs/design/foundation/platform-design.md)：身份组织、策略、审批、审计观测、Portal、存储与部署。
 - [Foundation SDK 设计](docs/design/foundation/sdk-design.md)：Python、TypeScript Node/Web 的公共 API、运行时和发布契约。
 - [Wire Contract 与兼容性](docs/design/foundation/wire-contract.md)：跨进程、跨语言的 schema、签名、摘要、事件、错误和兼容规则。
-- [契约工具](contract/README.md)：从 Wire 机器块生成 catalog、67 份 closed schema、10 份向量和局部 OpenAPI，并提供 S05 Policy operation inventory、JCS/digest、RegistrationFacts、Manifest、身份、Context 和 Problem 校验。
+- [契约工具](contract/README.md)：从 Wire 机器块生成 catalog、84 份 closed schema、11 份向量和局部 OpenAPI，并提供 S05 Policy operation inventory、JCS/digest、RegistrationFacts、Manifest、身份、Context 和 Problem 校验。
 - [Python SDK](sdks/python/README.md)：Python 3.12 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力。
 - [TypeScript SDK](sdks/typescript/README.md)：Node.js 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力；当前不包含 Web 运行时。
 - [L0 conformance](conformance/README.md)：按 catalog source/operation 路由，比较 Python、TypeScript 与 source expected 三方结果，并验证 wheel、sdist 和 npm tarball 的内容及隔离安装。
 - [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts、S02–S04 与 S05 机器契约、S05-06 的无机器契约变更说明、无数据迁移的前提和未覆盖边界。
 
-当前 Wire source SHA-256 为 `sha256:f61861277cf5b2030b3d983a3702f453a9459586fcb1773d9fec57d9193dd0a2`，catalog identity 为 `sha256:f3bfa5a643de294a1b8834405248edbdfde174153a90d55c814fc2b543131e02`，catalog 文件 SHA-256 为 `sha256:2dfce45cbcffb2fc63c2c05217bc6e4ee6084bc8d3adb121e7962e9ae43e3f3b`，OpenAPI SHA-256 为 `sha256:b26f0a42043e40a246e6a627e08dc1c9c6261511c407103efc3e87d4f96fd0f1`，Policy inventory 向量 SHA-256 为 `sha256:65fd1eced519feacc85ef463a63927766091ca95535aec87fffb02fa2387bc21`；catalog/schema/vector 版本为 `0.8.0`，Contract `1.0` 与 `min_reader_minor=0` 不变。
+当前 Wire source SHA-256 为 `sha256:cfa1a2848c58d5b32622f3ce87bb938befb8941c58e745969e0f9c05a9ac30f8`，catalog identity 为 `sha256:347219a1bebe35aeef629869a6951c059d012d730a24772b9f69d7764591bc60`，catalog 文件 SHA-256 为 `sha256:fd3daffe3a860f2296bebd053bcd930e63652874bd025f992d31a4fbbb26c6f5`，OpenAPI SHA-256 为 `sha256:f0983b079e970b98d1d1ce549655a62557ae85789b20a93961e672b1f1aa07f0`，Policy inventory 向量 SHA-256 为 `sha256:573b237fb1ce21a4d146a05a4eeb6fb7ea3b2c7495aa2d6da0bbd2a818b69730`，S06 快照向量 SHA-256 为 `sha256:c8a4d461a52f82cff938a78855080e017f5c131120f38052dc9acd8644993001`；catalog/schema/vector 版本为 `0.8.0`，Contract `1.0` 与 `min_reader_minor=0` 不变。
 
-按当前机器源复算，可运行向量仍为九份合计 395 条（98 accepted / 297 rejected）；另有一份 92 条 Policy inventory-only 文件（32 accepted / 60 rejected），不计作 callable 实现。S05-06 在 67 个 schema 与 18-operation registry 之上，从 `stage_allowlists["S05-06"]` 派生累计 18 个 callable Policy operation（S05-02 六项有界 AST/DataScope、S05-03 四项 RBAC source/provenance 摘要、S05-04 四项 fragment/bundle/typed validation proof 与 S05-05 四项 authorization/delegation/decision/head），不再有未来 operation。test-only oracle 累计执行 314 条 stage-owned case、534 条 fixture 与 16 条预算 case（`delegation_constraints_validate` 必选 13 条、`policy_decision` 必选 32 条），同一 case 集由 Contract、Python wheel、Python sdist 与 TS tarball 四个制品入口执行；S05-02/03/04/05/06 的 Policy 语义由 test-only oracle 覆盖；真实 Policy 服务、持久存储、业务 SQL、网络与副作用仍为 UNCOVERED。
+按当前机器源复算，可运行向量为十份合计 493 条（122 accepted / 371 rejected），其中 S06 新增 98 条（24 accepted / 74 rejected）；另有一份 92 条 Policy inventory-only 文件（32 accepted / 60 rejected），不计作 callable 实现。S05-06 在 67 个 schema 与 18-operation registry 之上，从 `stage_allowlists["S05-06"]` 派生累计 18 个 callable Policy operation（S05-02 六项有界 AST/DataScope、S05-03 四项 RBAC source/provenance 摘要、S05-04 四项 fragment/bundle/typed validation proof 与 S05-05 四项 authorization/delegation/decision/head），不再有未来 operation。test-only oracle 累计执行 314 条 stage-owned case、534 条 fixture 与 16 条预算 case（`delegation_constraints_validate` 必选 13 条、`policy_decision` 必选 32 条），同一 case 集由 Contract、Python wheel、Python sdist 与 TS tarball 四个制品入口执行；S05-02/03/04/05/06 的 Policy 语义由 test-only oracle 覆盖；真实 Policy 服务、持久存储、业务 SQL、网络与副作用仍为 UNCOVERED。
 
 F3（OP447）在 Wire 机器块 `catalog.s04.v1.features` 登记 `policy-ast-v1` 与 `policy-rbac-v1`（五项按字母序）。Contract、Python SDK 与 TypeScript SDK 的规则 feature 闭合推导据此加入 marker：`rule_origin == "ROLE_BINDING"` 推导 `policy-rbac-v1`，`conditions` 或 `data_scope` 非 null 时再推导 `policy-ast-v1`，`DIRECT` 规则推导集合不变；含 RBAC 规则的 fragment 与 bundle 因此可以通过闭合检查并进入 bundle 编译与验证。已知缺口 OP451 仍存在：S05-03 编译器写入的 `required_features` 与三端 marker 推导只在 marker 层面一致，未逐项一致，本 PR 不修改编译器。
 
@@ -76,7 +76,7 @@ uv run --project contract --frozen pytest contract/tests
 
 Wire Markdown 机器块是唯一机器输入；`contract/generated` 和 Wire 中标记包围的生成片段均由生成器维护。`--check` 检测 source/artifact drift、漏文件和手改，不写回。Workload 与 RegistrationFacts canonical bytes/digest、四态读取和仅 ACTIVE 执行、RFC 8785、重复键、domain separator、版本/feature、S04 scope/request/async/replay/nonce 和 Problem 的正负语义测试均由该项目执行，`scripts/check_docs.py` 不再维护另一套近似实现。
 
-局部 OpenAPI 包含 67 个共享 components，以及 Manifest 提交/读取和 Workload Registration 的四条实际路径。S05 Policy request/result 只以闭合 types 存在，不增加 Policy 路径；累计 18 个 callable operation 由三端 raw-byte dispatcher 提供（由 registry 的 `stage_allowlists["S05-06"]` 派生，`future_operation_count=0`），不声明生产 Policy 服务。全部 components 通过 Draft 2020-12 与 OpenAPI 校验；Context、Policy、Trust 和 Fence 的生产 HTTP/MCP/WebSocket 行为仍为 UNCOVERED。
+局部 OpenAPI 包含 84 个共享 components，以及 Manifest 提交/读取和 Workload Registration 的四条实际路径。S05 Policy request/result 只以闭合 types 存在，不增加 Policy 路径；累计 18 个 callable operation 由三端 raw-byte dispatcher 提供（由 registry 的 `stage_allowlists["S05-06"]` 派生，`future_operation_count=0`），不声明生产 Policy 服务。全部 components 通过 Draft 2020-12 与 OpenAPI 校验；Context、Policy、Trust 和 Fence 的生产 HTTP/MCP/WebSocket 行为仍为 UNCOVERED。
 
 ## Python SDK 验证与构建
 
@@ -119,7 +119,7 @@ bash conformance/run-l0.sh
 bash conformance/check-isolation.sh
 ```
 
-两个入口默认在操作系统临时目录重新构建三种制品。L0 执行当前 395 条向量（98/297），其中历史 337 条、S04 调用绑定 58 条；三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并执行双语言公共入口可运行的当前 catalog 向量。最终制品级计数、逐向量结果和报告哈希以本 PR 的实际 conformance 证据为准。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；详细路由、报告和显式制品参数见 [conformance/README.md](conformance/README.md)。
+两个入口默认在操作系统临时目录重新构建三种制品。L0 执行当前 493 条向量（122/371），其中历史六文件 170 条（含 T01 RegistrationFacts）、S02/S03/S04 225 条、S06 98 条；三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并执行双语言公共入口可运行的当前 catalog 向量。最终制品级计数、逐向量结果和报告哈希以本 PR 的实际 conformance 证据为准。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；详细路由、报告和显式制品参数见 [conformance/README.md](conformance/README.md)。
 
 CI（GitHub Actions）对上述 docs、contract、Python、TypeScript 和 conformance 五类检查分别提供真实信号。GitHub 的 `main` 由分支保护约束：变更只能通过 Pull Request 合并，`contract`、`python`、`typescript`、`conformance`、`docs` 五项检查为必需检查，PR 分支必须与 `main` 保持最新（strict），管理员同样受约束（`enforce_admins`）；禁止 force push 和删除 `main`，并要求线性历史。平台仅允许 squash merge。GitHub 的必需批准数为 0（仓库当前只有一个可操作的 GitHub 账号），非作者独立审查仍是项目合并门禁，不由平台批准数代替。平台配置、合并门禁与边界见 [docs/governance.md](docs/governance.md)。
 

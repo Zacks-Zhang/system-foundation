@@ -12,7 +12,15 @@ import zipfile
 import pytest
 
 from common import prepare_artifacts, sha256
-from isolation import NODE_EXPORTS, PYTHON_EXPORTS, inspect_artifacts, inspect_sources
+from isolation import (
+    NODE_EXPORTS,
+    PYTHON_EXPORTS,
+    _policy_clock_control_findings,
+    _policy_oracle_plan,
+    _snapshot_consumer_findings,
+    inspect_artifacts,
+    inspect_sources,
+)
 
 
 REPOSITORY = Path(__file__).resolve().parents[2]
@@ -122,8 +130,10 @@ def test_actual_production_sources_include_and_isolate_jws():
     assert "sdks/typescript/src/jws.ts" in result["inventory"]["files"]
     assert "sdks/python/src/foundation_sdk/identity_context.py" in result["inventory"]["files"]
     assert "sdks/python/src/foundation_sdk/context_envelope.py" in result["inventory"]["files"]
+    assert "sdks/python/src/foundation_sdk/snapshot.py" in result["inventory"]["files"]
     assert "sdks/typescript/src/identity-context.ts" in result["inventory"]["files"]
     assert "sdks/typescript/src/context-envelope.ts" in result["inventory"]["files"]
+    assert "sdks/typescript/src/snapshot.ts" in result["inventory"]["files"]
     assert "sdks/python/src/foundation_sdk/_generated/schemas/context-envelope.json" in result["inventory"]["files"]
     assert "sdks/typescript/src/_generated/index.ts" in result["inventory"]["files"]
     assert not any(
@@ -149,6 +159,7 @@ def test_actual_archives_dependencies_exports_and_jws_are_isolated(artifacts):
         assert any(name.endswith("foundation_sdk/workload_jws.py") for name in inventory["entries"])
         assert any(name.endswith("foundation_sdk/identity_context.py") for name in inventory["entries"])
         assert any(name.endswith("foundation_sdk/context_envelope.py") for name in inventory["entries"])
+        assert any(name.endswith("foundation_sdk/snapshot.py") for name in inventory["entries"])
         for name in (
             "action-invocation.json", "async-context-record.json", "authorization-scope.json",
             "context-envelope.json", "http-body.json", "nonce-record.json", "replay-record.json",
@@ -166,6 +177,8 @@ def test_actual_archives_dependencies_exports_and_jws_are_isolated(artifacts):
     assert "package/dist/identity-context.d.ts" in node["entries"]
     assert "package/dist/context-envelope.js" in node["entries"]
     assert "package/dist/context-envelope.d.ts" in node["entries"]
+    assert "package/dist/snapshot.js" in node["entries"]
+    assert "package/dist/snapshot.d.ts" in node["entries"]
     assert not any("conformance" in name or "test-only" in name for name in node["entries"])
 
 
@@ -189,15 +202,23 @@ def test_identity_and_context_three_artifact_execution_are_exact(artifacts):
     context_document = json.loads((REPOSITORY / "contract/generated/vectors/context-envelope.json").read_text())
     context_accepted = sum(vector["expected"]["accepted"] for vector in context_document["vectors"])
     assert (len(context_document["vectors"]), context_accepted, len(context_document["vectors"]) - context_accepted) == (58, 16, 42)
+    snapshot_document = json.loads((REPOSITORY / "contract/generated/vectors/snapshot.json").read_text())
+    snapshot_accepted = sum(vector["expected"]["accepted"] for vector in snapshot_document["vectors"])
+    assert (len(snapshot_document["vectors"]), snapshot_accepted, len(snapshot_document["vectors"]) - snapshot_accepted) == (98, 24, 74)
     installations = verify_installations(artifacts)
     assert len(installations) == 3
     stage_cases = stage_oracle_cases("S05-06")
     control_cases = [item for item in stage_cases if item["oracle_controls"]]
+    public_cases = [item for item in stage_cases if not item["oracle_controls"]]
+    assert len(public_cases) == 296
     for installation in installations:
         identity = installation["consumer"]["identity_context"]
         assert identity == {"vectors": 64, "accepted": 14, "rejected": 50}
         context = installation["consumer"]["context_envelope"]
         assert context == {"vectors": 58, "accepted": 16, "rejected": 42}
+        snapshot = installation["consumer"]["snapshot"]
+        assert snapshot == {"vectors": 98, "accepted": 24, "rejected": 74, "mismatches": 0}
+        assert _snapshot_consumer_findings(installation["artifact"], snapshot_document, snapshot) == []
         oracle = installation["policy_oracle"]
         # Every published archive executes the current stage's public-request
         # oracle cases; the harness-injected control cases stay excluded and
@@ -205,16 +226,31 @@ def test_identity_and_context_three_artifact_execution_are_exact(artifacts):
         assert oracle["stage"] == "S05-06"
         assert oracle["stage_case_count"] == len(stage_cases)
         assert oracle["excluded_control_case_count"] == len(control_cases)
-        assert oracle["case_count"] == len(stage_cases) - len(control_cases)
-        assert oracle["finding_count"] == 0
+        assert oracle["case_count"] == 296
+        assert oracle["finding_count"] == 0, oracle["findings"]
         assert oracle["findings"] == []
         assert oracle["accepted"] + oracle["rejected"] == oracle["case_count"]
+        assert oracle["accepted"] == sum(
+            item["case"]["expected"]["accepted"] for item in public_cases
+        )
         assert set(oracle["operations"]) == {
             item["case"]["operation"] for item in stage_cases
         }
         assert {entry["case_id"] for entry in oracle["excluded_control_cases"]} == {
             item["case"]["case_id"] for item in control_cases
         }
+        clock = oracle["clock_control"]
+        assert clock["mode"] == "frozen_monotonic_zero"
+        assert clock["frozen_value_ms"] == 0
+        assert clock["repeat_count"] == 2
+        assert clock["deterministic_slice"] is True
+        assert len(set(clock["result_sha256"])) == 1
+        assert clock["control_case_id"] == "case.rel-bundle-provenance-context"
+        assert clock["control_frozen"]["accepted"] is True
+        assert clock["control_frozen"]["error_code"] is None
+        assert clock["control_advancing_clock_ms"] == 1000
+        assert clock["control_advancing"]["accepted"] is False
+        assert clock["control_advancing"]["error_code"] == "invalid_request"
 
 
 def test_artifact_policy_oracle_rejects_a_tampered_published_result():
@@ -242,8 +278,81 @@ def test_artifact_policy_oracle_rejects_a_tampered_published_result():
     assert len(findings) == 1
     assert findings[0]["rule"] == "policy_oracle_mismatch"
     assert findings[0]["path"] == accepted["case"]["case_id"]
+    assert findings[0]["artifact"] == "python_wheel"
+    assert findings[0]["case_id"] == accepted["case"]["case_id"]
+    assert findings[0]["expected"] == expected
+    assert findings[0]["actual"]["accepted"] is True
+    assert findings[0]["actual"]["canonical_sha256"] == hashlib.sha256(b"\x00").hexdigest()
+    assert findings[0]["actual"] != expected
     missing = _policy_oracle_findings("python_wheel", [accepted], [])
     assert missing[0]["rule"] == "policy_oracle_result_count"
+
+
+def test_policy_clock_control_requires_frozen_acceptance_and_advancing_rejection():
+    plan = _policy_oracle_plan("S05-06")
+    accepted = {"accepted": True, "error_code": None, "digest": plan["control_expected"]["digest"]}
+    rejected = {"accepted": False, "error_code": "invalid_request", "digest": None}
+    assert _policy_clock_control_findings("python_wheel", plan, accepted, rejected) == []
+
+    findings = _policy_clock_control_findings("python_wheel", plan, rejected, accepted)
+    assert {finding["rule"] for finding in findings} == {
+        "policy_clock_frozen_control_failed",
+        "policy_clock_advancing_control_failed",
+    }
+    for finding in findings:
+        assert {"artifact", "case_id", "expected", "actual"} <= finding.keys()
+        assert finding["artifact"] == "python_wheel"
+        assert finding["case_id"] == "case.rel-bundle-provenance-context"
+
+
+def test_snapshot_consumer_findings_reject_incomplete_or_mismatched_results():
+    document = json.loads((REPOSITORY / "contract/generated/vectors/snapshot.json").read_text())
+    valid = {"vectors": 98, "accepted": 24, "rejected": 74, "mismatches": 0}
+    assert _snapshot_consumer_findings("python_wheel", document, valid) == []
+    for tampered in (
+        {"vectors": 97, "accepted": 24, "rejected": 73, "mismatches": 0},
+        {"vectors": 98, "accepted": 23, "rejected": 75, "mismatches": 0},
+        {"vectors": 98, "accepted": 24, "rejected": 74, "mismatches": 1},
+        None,
+    ):
+        findings = _snapshot_consumer_findings("python_wheel", document, tampered)
+        assert findings
+        assert {finding["rule"] for finding in findings} == {"snapshot_consumer_mismatch"}
+
+
+def test_tampered_snapshot_consumer_result_fails_isolation_gate(artifacts, tmp_path):
+    original = Path(artifacts["python_wheel"])
+    mutated = replace_entry(
+        original,
+        tmp_path / original.name,
+        "foundation_sdk/snapshot.py",
+        b"    return material\n",
+        b"    return SnapshotMaterial(None, None, None)\n",
+    )
+    before = sha256(original)
+    report_path = tmp_path / "isolation.json"
+    env = dict(
+        os.environ,
+        PYTHONDONTWRITEBYTECODE="1",
+        FC04A_PYTHON_WHEEL=str(mutated),
+        FC04A_PYTHON_SDIST=str(artifacts["python_sdist"]),
+        FC04A_TS_TARBALL=str(artifacts["typescript_tarball"]),
+    )
+    completed = subprocess.run(
+        ["bash", str(REPOSITORY / "conformance/check-isolation.sh"), "--output", str(report_path)],
+        cwd=REPOSITORY,
+        env=env,
+        text=True,
+        capture_output=True,
+    )
+    assert completed.returncode == 1, completed.stderr
+    report = json.loads(report_path.read_text())
+    assert report["status"] == "FAIL"
+    assert "snapshot_consumer_mismatch" in {finding["rule"] for finding in report["findings"]}
+    assert len(report["install_verification"]) == 3
+    assert report["install_verification"][0]["consumer"]["snapshot"]["mismatches"] > 0
+    assert sha256(original) == before
+    assert sha256(mutated) != before
 
 
 def test_forbidden_production_samples_fail_without_mutating_original(artifacts, tmp_path, artifact, entry, content, rule):
