@@ -192,4 +192,3 @@ console.log(JSON.stringify({
     "PolicyBundle semantics (S05) and workload descriptor JWS verification (S01)",
   ],
 }, null, 2));
-

@@ -1,6 +1,6 @@
 {
   "artifact_type": "foundation-contract-vectors",
-  "catalog_digest": "sha256:894b05740ea8909f678c3f7aec6730668ce534cae2159642361d4f0ac4dbacc9",
+  "catalog_digest": "sha256:fd4bfc4080865aec3483ac8144b461e3aff821047f72755b43e1234ee3010bb9",
   "contract_version": "1.0",
   "production_trust_bundle": "UNCOVERED",
   "production_trust_status": "UNVERIFIED/UNCOVERED",
@@ -18380,6 +18380,7 @@
           "highest_policy_revision": null,
           "highest_registration_revision": null,
           "highest_revocation_cursor": null,
+          "highest_revocation_digest": null,
           "highest_trust_revision": null
         },
         "policy_attestation": {
@@ -19380,6 +19381,7 @@
           "highest_policy_revision": "1",
           "highest_registration_revision": "9",
           "highest_revocation_cursor": "rev:caller:acme:portal:2",
+          "highest_revocation_digest": "sha256:f0923bc162effca2ce5c086edeb00787d29ac9bc846078c1cee7f6d59b17ce4a",
           "highest_trust_revision": "5"
         },
         "policy_attestation": {
@@ -20378,6 +20380,7 @@
           "highest_policy_revision": null,
           "highest_registration_revision": null,
           "highest_revocation_cursor": null,
+          "highest_revocation_digest": null,
           "highest_trust_revision": null
         },
         "policy_attestation": {
@@ -21376,6 +21379,7 @@
           "highest_policy_revision": null,
           "highest_registration_revision": null,
           "highest_revocation_cursor": null,
+          "highest_revocation_digest": null,
           "highest_trust_revision": null
         },
         "policy_attestation": {
@@ -22376,6 +22380,7 @@
           "highest_policy_revision": null,
           "highest_registration_revision": null,
           "highest_revocation_cursor": null,
+          "highest_revocation_digest": null,
           "highest_trust_revision": null
         },
         "policy_attestation": {
@@ -23374,6 +23379,7 @@
           "highest_policy_revision": "1",
           "highest_registration_revision": "9",
           "highest_revocation_cursor": "rev:caller:acme:portal:2",
+          "highest_revocation_digest": "sha256:f0923bc162effca2ce5c086edeb00787d29ac9bc846078c1cee7f6d59b17ce4a",
           "highest_trust_revision": "5"
         },
         "policy_attestation": {
@@ -24372,6 +24378,7 @@
           "highest_policy_revision": null,
           "highest_registration_revision": null,
           "highest_revocation_cursor": null,
+          "highest_revocation_digest": null,
           "highest_trust_revision": null
         },
         "policy_attestation": {
@@ -25370,6 +25377,7 @@
           "highest_policy_revision": null,
           "highest_registration_revision": null,
           "highest_revocation_cursor": null,
+          "highest_revocation_digest": null,
           "highest_trust_revision": null
         },
         "policy_attestation": {
@@ -26368,6 +26376,7 @@
           "highest_policy_revision": null,
           "highest_registration_revision": null,
           "highest_revocation_cursor": null,
+          "highest_revocation_digest": null,
           "highest_trust_revision": null
         },
         "policy_attestation": {
@@ -27366,6 +27375,7 @@
           "highest_policy_revision": null,
           "highest_registration_revision": null,
           "highest_revocation_cursor": null,
+          "highest_revocation_digest": null,
           "highest_trust_revision": null
         },
         "policy_attestation": {
@@ -28364,6 +28374,7 @@
           "highest_policy_revision": null,
           "highest_registration_revision": null,
           "highest_revocation_cursor": null,
+          "highest_revocation_digest": null,
           "highest_trust_revision": null
         },
         "policy_attestation": {
@@ -29362,6 +29373,7 @@
           "highest_policy_revision": null,
           "highest_registration_revision": null,
           "highest_revocation_cursor": null,
+          "highest_revocation_digest": null,
           "highest_trust_revision": null
         },
         "policy_attestation": {

@@ -874,3 +874,257 @@ def test_e49_f01_load_rejects_shared_attestation_and_fence_key() -> None:
         _e49_load(inputs)
     assert kind.value.error_code == "unauthenticated"
     _accepts("snapshot.load.accept.first-start-ready")
+
+# e50 merge-review regressions: mutations below use fixed TEST ONLY vector keys.
+def _e50_load(inputs: dict[str, Any]) -> Any:
+    return load_snapshot(
+        snapshot_head=inputs["snapshot_head"], snapshot_content=inputs["snapshot_content"],
+        policy_attestation=inputs["policy_attestation"], attestation_request=inputs["attestation_request"],
+        persisted_state=inputs["persisted_state"], trust_bundle=inputs["trust_bundle"],
+        effective_now=NOW, process=inputs["process"],
+    )
+
+
+def _e50_registration_validate(inputs: dict[str, Any], *, revocation_page: Any = None) -> Any:
+    content = inputs["snapshot_content"]
+    registration = content["registration_snapshot"]
+    manifest_digests = sorted({action["manifest_digest"] for action in content["policy_bundle"]["effective_actions"]})
+    view_digests = sorted({
+        view["artifact_digest"]
+        for entry in registration["entries"] if entry["subject_type"] == "MANIFEST"
+        for view in entry["descriptor"]["microfrontends"]
+    })
+    return validate_registration_snapshot(
+        registration,
+        requesting_workload_id=inputs["attestation_request"]["workload_id"],
+        manifest_digests=manifest_digests,
+        view_artifact_digests=view_digests,
+        trust_bundle=inputs["trust_bundle"],
+        effective_now=NOW,
+        revocation_page=content["revocation_page"] if revocation_page is None else revocation_page,
+    )
+
+
+def _e50_set_registration_state(inputs: dict[str, Any], subject_type: str, state: str) -> None:
+    registration = inputs["snapshot_content"]["registration_snapshot"]
+    entry = next(item for item in registration["entries"] if item["subject_type"] == subject_type)
+    entry["state"] = state
+    entry["revision"] = str(int(entry["revision"]) + 1)
+    registration["registration_revision"] = str(int(registration["registration_revision"]) + 1)
+    _e48_resign(
+        registration, domain=_E48_REGISTRATION_DOMAIN, digest_field="snapshot_digest",
+        signature_field="signatures", typ="omni-registration-snapshot+jws",
+        seed=_E47_ATTEST_SEED, kid="attest-key-1",
+    )
+    inputs["snapshot_head"]["registration_revision"] = registration["registration_revision"]
+    inputs["snapshot_head"]["registration_snapshot_digest"] = registration["snapshot_digest"]
+    inputs["policy_attestation"]["component_digests"]["registration_snapshot_digest"] = registration["snapshot_digest"]
+
+
+@pytest.mark.parametrize("subject_type", ["WORKLOAD", "MANIFEST"])
+@pytest.mark.parametrize("state", ["REVOKED", "DISABLED"])
+def test_e50_b01_registration_api_subjects_must_be_active(subject_type: str, state: str) -> None:
+    inputs = copy.deepcopy(VECTORS["snapshot.load.accept.first-start-ready"]["input"])
+    _e50_set_registration_state(inputs, subject_type, state)
+    with pytest.raises(ContractError) as kind:
+        _e50_registration_validate(inputs)
+    assert kind.value.error_code == "integrity_error"
+    result = _e47_load_result(
+        lambda value: _e50_set_registration_state(value, subject_type, state),
+        f"b01-{subject_type.lower()}-{state.lower()}",
+    )
+    assert result == {"accepted": False, "error_code": "integrity_error"}
+    _accepts("snapshot.load.accept.first-start-ready")
+
+
+def test_e50_i01_org_unit_selector_binds_snapshot_scope_tenant() -> None:
+    identity = copy.deepcopy(VALUES["identity_snapshot"])
+    unit = next(item for item in identity["org_units"] if item["tenant_id"] == "acme" and item["org_unit_id"] == "ou-acme-eng")
+    foreign = copy.deepcopy(unit)
+    foreign["tenant_id"] = "other"
+    identity["org_units"].append(foreign)
+    _e48_resign(
+        identity, domain=_E48_IDENTITY_DOMAIN, digest_field="content_digest",
+        signature_field="content_signatures", typ="omni-identity-snapshot+jws",
+    )
+    validate_identity_snapshot(identity, trust_bundle=VALUES["trust_bundle"], effective_now=NOW)
+    with pytest.raises(ContractError) as kind:
+        match_org_unit(
+            identity, membership_id="m-1", org_unit_ids=["ou-acme-eng"], tenant_id="other",
+            effective_now=NOW,
+        )
+    assert kind.value.error_code == "forbidden"
+    matched = match_org_unit(
+        identity, membership_id="m-1", org_unit_ids=["ou-acme-eng"], tenant_id="acme",
+        effective_now=NOW,
+    )
+    assert matched.digest == _e47_digest(ORG_UNIT_RECORD_DOMAIN, unit)
+
+
+def _e50_warm_digest_inputs() -> tuple[dict[str, Any], str, str]:
+    inputs = copy.deepcopy(VECTORS["snapshot.load.accept.online-refresh-after-restart"]["input"])
+    page = inputs["snapshot_content"]["revocation_page"]
+    entry = next(item for item in page["entries"] if item["cursor"] == "rev:caller:acme:portal:2")
+    old_digest = entry["revocation_digest"]
+    inputs["persisted_state"]["highest_revocation_digest"] = old_digest
+    entry["reason_code"] = "SECURITY_INCIDENT"
+    _e48_resign(
+        entry, domain=_E48_REVOCATION_DOMAIN, digest_field="revocation_digest",
+        signature_field="signatures", typ="omni-revocation+jws",
+    )
+    _e48_resign(
+        page, domain=_E48_PAGE_DOMAIN, digest_field="page_digest",
+        signature_field="signatures", typ="omni-revocation-page+jws",
+    )
+    inputs["policy_attestation"]["component_digests"]["revocation_page_digest"] = page["page_digest"]
+    _e47_rewrap(inputs, "e50-warm-digest")
+    assert entry["revocation_digest"] != old_digest
+    return inputs, old_digest, entry["revocation_digest"]
+
+
+def test_e50_i02_warm_start_preserves_highest_revocation_digest() -> None:
+    inputs, old_digest, new_digest = _e50_warm_digest_inputs()
+    with pytest.raises(ContractError) as kind:
+        _e50_load(inputs)
+    assert kind.value.error_code == "integrity_error"
+    same_digest = copy.deepcopy(inputs)
+    same_digest["persisted_state"]["highest_revocation_digest"] = new_digest
+    loaded = _e50_load(same_digest)
+    assert loaded.revocation_cursor == "rev:caller:acme:portal:2"
+    missing_digest = copy.deepcopy(inputs)
+    missing_digest["persisted_state"]["highest_revocation_digest"] = None
+    with pytest.raises(ContractError) as kind:
+        _e50_load(missing_digest)
+    assert kind.value.error_code == "integrity_error"
+    orphan_digest = copy.deepcopy(VECTORS["snapshot.load.accept.first-start-ready"]["input"])
+    orphan_digest["persisted_state"]["highest_revocation_digest"] = old_digest
+    with pytest.raises(ContractError) as kind:
+        _e50_load(orphan_digest)
+    assert kind.value.error_code == "integrity_error"
+    _accepts("snapshot.load.accept.first-start-ready")
+    _accepts("snapshot.load.accept.online-refresh-after-restart")
+
+
+def _e50_resign_attestation(inputs: dict[str, Any], attestation_id: str, issued_at: str) -> None:
+    attestation = inputs["policy_attestation"]
+    attestation["attestation_id"] = attestation_id
+    attestation["issued_at"] = issued_at
+    _e48_resign(
+        attestation, domain=_E48_ATTESTATION_DOMAIN, digest_field="attestation_digest",
+        signature_field="signatures", typ="omni-policy-attestation+jws",
+        seed=_E47_ATTEST_SEED, kid="attest-key-1", extra={"attestation_id": attestation_id},
+    )
+
+
+def test_e50_i03_snapshot_id_is_byte_immutable_for_content_and_head() -> None:
+    first = copy.deepcopy(VECTORS["snapshot.load.accept.first-start-ready"]["input"])
+    _e47_rewrap(first, "e50-same-id")
+    second = copy.deepcopy(VECTORS["snapshot.load.accept.first-start-ready"]["input"])
+    identity = second["snapshot_content"]["identity_snapshot"]
+    identity["identity_revision"] = str(int(identity["identity_revision"]) + 1)
+    _e48_resign(identity, domain=_E48_IDENTITY_DOMAIN, digest_field="content_digest", signature_field="content_signatures", typ="omni-identity-snapshot+jws")
+    second["snapshot_head"]["identity_revision"] = identity["identity_revision"]
+    second["policy_attestation"]["component_digests"]["identity_snapshot_digest"] = identity["content_digest"]
+    _e47_rewrap(second, "e50-same-id")
+    _e50_resign_attestation(second, "att-e50-same-id-b", "2026-12-10T00:01:00.000Z")
+    with pytest.raises(ContractError) as kind:
+        validate_policy_attestation(
+            second["policy_attestation"], attestation_request=second["attestation_request"],
+            snapshot_content=second["snapshot_content"], trust_bundle=second["trust_bundle"],
+            effective_now=NOW, previous_attestation=first["policy_attestation"],
+        )
+    assert kind.value.error_code == "integrity_error"
+
+    head_changed = copy.deepcopy(first)
+    head_changed["snapshot_head"]["policy_head_revision"] = "8"
+    _e48_resign(
+        head_changed["snapshot_head"], domain=_E48_HEAD_DOMAIN, digest_field="head_digest",
+        signature_field="head_signatures", typ="omni-snapshot-head+jws",
+        seed=_E47_ATTEST_SEED, kid="attest-key-1",
+    )
+    head_changed["policy_attestation"]["head"] = copy.deepcopy(head_changed["snapshot_head"])
+    _e50_resign_attestation(head_changed, "att-e50-same-id-head", "2026-12-10T00:01:00.000Z")
+    with pytest.raises(ContractError) as kind:
+        validate_policy_attestation(
+            head_changed["policy_attestation"], attestation_request=head_changed["attestation_request"],
+            snapshot_content=head_changed["snapshot_content"], trust_bundle=head_changed["trust_bundle"],
+            effective_now=NOW, previous_attestation=first["policy_attestation"],
+        )
+    assert kind.value.error_code == "integrity_error"
+
+    fresh = copy.deepcopy(VECTORS["snapshot.attestation.accept.fresh"]["input"])
+    previous = copy.deepcopy(fresh["value"])
+    previous["attestation_id"] = "att-0"
+    previous["issued_at"] = "2026-12-09T23:59:59.000Z"
+    previous["not_before"] = "2026-12-09T23:59:59.000Z"
+    _e48_resign(
+        previous, domain=_E48_ATTESTATION_DOMAIN, digest_field="attestation_digest",
+        signature_field="signatures", typ="omni-policy-attestation+jws",
+        seed=_E47_ATTEST_SEED, kid="attest-key-1", extra={"attestation_id": "att-0"},
+    )
+    validate_policy_attestation(
+        fresh["value"], attestation_request=fresh["attestation_request"],
+        snapshot_content=fresh["snapshot_content"], trust_bundle=fresh["trust_bundle"],
+        effective_now=NOW, previous_attestation=previous,
+    )
+
+    new_id = copy.deepcopy(second)
+    _e47_rewrap(new_id, "e50-new-id")
+    _e50_resign_attestation(new_id, "att-e50-new-id", "2026-12-10T00:01:00.000Z")
+    validate_policy_attestation(
+        new_id["policy_attestation"], attestation_request=new_id["attestation_request"],
+        snapshot_content=new_id["snapshot_content"], trust_bundle=new_id["trust_bundle"],
+        effective_now=NOW, previous_attestation=first["policy_attestation"],
+    )
+
+
+def _e50_add_workload_revocation(inputs: dict[str, Any], suffix: str, *, subject_digest: str, subject_revision: str) -> None:
+    page = inputs["snapshot_content"]["revocation_page"]
+    entry = copy.deepcopy(VALUES["revocation_manifest"])
+    entry.update({
+        "revocation_id": "rev-e50-" + suffix,
+        "subject_type": "WORKLOAD",
+        "subject_id": "wl-api",
+        "subject_digest": subject_digest,
+        "subject_revision": subject_revision,
+        "subject_epoch": None,
+        "reason_code": "ADMIN_REVOKE",
+        "effective_at": "2026-12-10T00:00:00.000Z",
+        "recorded_at": "2026-12-10T00:00:00.000Z",
+        "cursor": "rev:caller:acme:portal:3",
+        "previous_cursor": page["next_cursor"],
+        "scope": copy.deepcopy(page["scope"]),
+    })
+    _e48_resign(entry, domain=_E48_REVOCATION_DOMAIN, digest_field="revocation_digest", signature_field="signatures", typ="omni-revocation+jws")
+    page["entries"].append(entry)
+    page["next_cursor"] = entry["cursor"]
+    _e48_resign(page, domain=_E48_PAGE_DOMAIN, digest_field="page_digest", signature_field="signatures", typ="omni-revocation-page+jws")
+    inputs["snapshot_head"]["revocation_cursor"] = page["next_cursor"]
+    inputs["policy_attestation"]["component_digests"]["revocation_page_digest"] = page["page_digest"]
+
+
+def test_e50_i04_registration_and_revocation_page_bind_subject_identity() -> None:
+    baseline = copy.deepcopy(VECTORS["snapshot.load.accept.first-start-ready"]["input"])
+    current = next(item for item in baseline["snapshot_content"]["registration_snapshot"]["entries"] if item["subject_type"] == "WORKLOAD")
+    conflict_digest = "sha256:" + "8" * 64
+    assert conflict_digest != current["subject_digest"]
+
+    for suffix, digest in (("digest-conflict", conflict_digest), ("state-conflict", current["subject_digest"])):
+        inputs = copy.deepcopy(baseline)
+        _e50_add_workload_revocation(inputs, suffix, subject_digest=digest, subject_revision=current["descriptor"]["registration_revision"])
+        with pytest.raises(ContractError) as kind:
+            _e50_registration_validate(inputs)
+        assert kind.value.error_code == "integrity_error"
+        _e47_rewrap(inputs, "e50-i04-" + suffix)
+        with pytest.raises(ContractError) as kind:
+            _e50_load(inputs)
+        assert kind.value.error_code == "integrity_error"
+
+    historical = copy.deepcopy(baseline)
+    _e50_add_workload_revocation(
+        historical, "historical-revision", subject_digest="sha256:" + "7" * 64, subject_revision="3",
+    )
+    _e50_registration_validate(historical)
+    _e47_rewrap(historical, "e50-i04-historical")
+    loaded = _e50_load(historical)
+    assert loaded.revocation_cursor == "rev:caller:acme:portal:3"

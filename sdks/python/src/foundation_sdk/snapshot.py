@@ -55,7 +55,7 @@ PIN_FIELDS = {"trust_domain", "root_id", "min_root_revision", "root_digest", "pu
 SNAPSHOT_CONTENT_FIELDS = {"policy_bundle", "trust_bundle", "identity_snapshot", "registration_snapshot", "revocation_page"}
 COMPONENT_DIGEST_FIELDS = {"policy_bundle_digest", "trust_bundle_digest", "identity_snapshot_digest", "registration_snapshot_digest", "revocation_page_digest"}
 COVERAGE_FIELDS = {"requesting_workload_id", "required_subjects_digest", "policy_manifest_count", "workload_count", "portal_view_count"}
-PERSISTED_STATE_FIELDS = {"highest_policy_revision", "highest_policy_head_revision", "highest_identity_revision", "highest_identity_epoch", "highest_trust_revision", "highest_registration_revision", "highest_revocation_cursor"}
+PERSISTED_STATE_FIELDS = {"highest_policy_revision", "highest_policy_head_revision", "highest_identity_revision", "highest_identity_epoch", "highest_trust_revision", "highest_registration_revision", "highest_revocation_cursor", "highest_revocation_digest"}
 DIGEST_ADDRESSED_SUBJECTS = {"MANIFEST", "WORKLOAD", "MICROFRONTEND"}
 UTC_TIME = re.compile(r"(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", re.ASCII)
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}", re.ASCII)
@@ -605,6 +605,8 @@ def match_org_unit(
         raise _invalid("membership_id and tenant_id must be strings")
     if not isinstance(org_unit_ids, list) or not org_unit_ids or not all(isinstance(item, str) for item in org_unit_ids):
         raise _invalid("org_unit_ids must be a non-empty string array")
+    if snapshot["scope"]["tenant_id"] != tenant_id:
+        raise _invalid("org unit tenant differs from the identity snapshot scope", "forbidden")
     memberships = {item["membership_id"]: item for item in snapshot["memberships"]}
     membership = memberships.get(membership_id)
     if membership is None:
@@ -823,6 +825,38 @@ def _entry_digest_matches(entry: dict[str, Any], catalog_path: Any) -> bool:
         return False
 
 
+def _registration_revision(entry: dict[str, Any]) -> int:
+    descriptor = entry["descriptor"]
+    if entry["subject_type"] == "MANIFEST":
+        return _revision(descriptor["manifest_revision"], "manifest_revision")
+    if entry["subject_type"] == "WORKLOAD":
+        return _revision(descriptor["registration_revision"], "registration_revision")
+    return _revision(entry["revision"], "RegistrationStateRecord revision")
+
+
+def _check_registration_revocation_binding(entries: Sequence[dict[str, Any]], page: dict[str, Any]) -> None:
+    by_subject = {(entry["subject_type"], entry["subject_id"]): entry for entry in entries}
+    for revocation in page["entries"]:
+        if revocation["subject_type"] not in DIGEST_ADDRESSED_SUBJECTS:
+            continue
+        current = by_subject.get((revocation["subject_type"], revocation["subject_id"]))
+        if current is None:
+            continue
+        current_revision = _registration_revision(current)
+        revocation_revision = _revision(revocation["subject_revision"], "revocation subject_revision")
+        if revocation_revision > current_revision:
+            raise _invalid("revocation references a future registration revision", "integrity_error")
+        if revocation["subject_digest"] != current["subject_digest"]:
+            if revocation["subject_type"] == "WORKLOAD" and revocation_revision < current_revision:
+                continue
+            raise _invalid("revocation subject_digest conflicts with the current registration subject", "integrity_error")
+        if revocation_revision == current_revision:
+            if current["state"] != "REVOKED":
+                raise _invalid("current registration state conflicts with a revocation", "integrity_error")
+        elif revocation["subject_type"] != "MICROFRONTEND":
+            raise _invalid("revocation revision and digest conflict with the current registration subject", "integrity_error")
+
+
 def validate_registration_snapshot(
     value: Any,
     *,
@@ -894,11 +928,18 @@ def validate_registration_snapshot(
         or coverage["portal_view_count"] != len(set(view_artifact_digests))
     ):
         raise _invalid("coverage counts differ from the recomputed subject set", "integrity_error")
+    for entry in snapshot["entries"]:
+        if entry["subject_type"] in {"MANIFEST", "WORKLOAD"} and entry["state"] != "ACTIVE":
+            raise _invalid(
+                f"RegistrationSnapshot {entry['subject_type']} {entry['subject_id']} is not ACTIVE",
+                "integrity_error",
+            )
     if revocation_page is not None:
         page = _validate(revocation_page, "RevocationPage", catalog_path)
         _require_valid_scope(page["scope"])
         for entry in page["entries"]:
             _require_valid_scope(entry["scope"])
+        _check_registration_revocation_binding(snapshot["entries"], page)
     return SnapshotMaterial(payload, snapshot["snapshot_digest"], verified_kid)
 
 
@@ -1065,7 +1106,14 @@ def validate_policy_attestation(
         raise _invalid("attestation exceeds max_stale_ms at effective_now", "snapshot_stale")
     if previous_attestation is not None:
         previous = _validate(previous_attestation, "PolicyAttestation", catalog_path)
-        if previous["snapshot_id"] == attestation["snapshot_id"] and previous["content_digest"] == attestation["content_digest"]:
+        if previous["snapshot_id"] == attestation["snapshot_id"]:
+            if (
+                previous["content_digest"] != attestation["content_digest"]
+                or not _same(previous["head"], attestation["head"])
+                or not _same(previous["scope"], attestation["scope"])
+                or not _same(previous["component_digests"], attestation["component_digests"])
+            ):
+                raise _invalid("snapshot_id was reused for different content or head bytes", "integrity_error")
             if previous["attestation_id"] == attestation["attestation_id"]:
                 raise _invalid("an attestation_id was reused for the same snapshot revision", "snapshot_stale")
             if parse_snapshot_time(previous["issued_at"], "previous issued_at") >= issued:
@@ -1134,7 +1182,16 @@ def load_snapshot(
     # A restarted process becomes ready only through the fresh attestation validated at
     # effective_now below; persisted windows and anchors are never reused as freshness.
     if not isinstance(persisted_state, dict) or set(persisted_state) != PERSISTED_STATE_FIELDS:
-        raise _invalid("persisted_state must carry exactly the seven highest watermarks")
+        raise _invalid("persisted_state must carry exactly the eight highest watermarks")
+    persisted_cursor = persisted_state["highest_revocation_cursor"]
+    persisted_digest = persisted_state["highest_revocation_digest"]
+    if persisted_cursor is None:
+        if persisted_digest is not None:
+            raise _invalid("highest_revocation_digest requires highest_revocation_cursor", "integrity_error")
+    else:
+        _cursor(persisted_cursor, "highest_revocation_cursor")
+        if not isinstance(persisted_digest, str) or not DIGEST.fullmatch(persisted_digest):
+            raise _invalid("highest_revocation_cursor requires a sha256 highest_revocation_digest", "integrity_error")
     content = snapshot_content
     snapshot_content_digest(content)
     # The externally supplied TrustBundle is validated first and must be the very same trust
@@ -1179,7 +1236,8 @@ def load_snapshot(
                 raise _invalid(f"revocation {label} cursor regresses below the persisted watermark", "snapshot_stale")
         # Warm start: the page must continue the persisted cursor; a gap is never skipped.
         applied = apply_revocation_page(
-            page, highest_cursor=persisted_state["highest_revocation_cursor"], highest_digest=None,
+            page, highest_cursor=persisted_state["highest_revocation_cursor"],
+            highest_digest=persisted_state["highest_revocation_digest"],
             trust_bundle=trust_bundle, effective_now=effective_now, catalog_path=catalog_path,
         )
         if applied.next_cursor is None:
@@ -1282,4 +1340,3 @@ def execute_snapshot_operation(operation: str, inputs: Mapping[str, Any], *, cat
         )
         material = SnapshotMaterial(loaded.canonical, loaded.digest)
     return material
-

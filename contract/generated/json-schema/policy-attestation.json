@@ -544,7 +544,7 @@
   ],
   "title": "PolicyAttestation",
   "type": "object",
-  "x-catalog-digest": "sha256:894b05740ea8909f678c3f7aec6730668ce534cae2159642361d4f0ac4dbacc9",
+  "x-catalog-digest": "sha256:fd4bfc4080865aec3483ac8144b461e3aff821047f72755b43e1234ee3010bb9",
   "x-contract-version": "1.0",
   "x-source-id": "schema.policy-attestation.v1"
 }

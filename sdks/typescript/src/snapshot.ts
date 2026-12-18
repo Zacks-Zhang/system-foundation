@@ -63,7 +63,7 @@ const PIN_FIELDS = ["trust_domain", "root_id", "min_root_revision", "root_digest
 const SNAPSHOT_CONTENT_FIELDS = ["policy_bundle", "trust_bundle", "identity_snapshot", "registration_snapshot", "revocation_page"];
 const COMPONENT_DIGEST_FIELDS = ["policy_bundle_digest", "trust_bundle_digest", "identity_snapshot_digest", "registration_snapshot_digest", "revocation_page_digest"];
 const COVERAGE_FIELDS = ["requesting_workload_id", "required_subjects_digest", "policy_manifest_count", "workload_count", "portal_view_count"];
-const PERSISTED_STATE_FIELDS = ["highest_policy_revision", "highest_policy_head_revision", "highest_identity_revision", "highest_identity_epoch", "highest_trust_revision", "highest_registration_revision", "highest_revocation_cursor"];
+const PERSISTED_STATE_FIELDS = ["highest_policy_revision", "highest_policy_head_revision", "highest_identity_revision", "highest_identity_epoch", "highest_trust_revision", "highest_registration_revision", "highest_revocation_cursor", "highest_revocation_digest"];
 const DIGEST_ADDRESSED_SUBJECTS = new Set(["MANIFEST", "WORKLOAD", "MICROFRONTEND"]);
 const UTC_TIME = /^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/;
 const DIGEST = /^(?!.*[\r\n])sha256:[0-9a-f]{64}$/;
@@ -569,6 +569,9 @@ export function matchOrgUnit(value: unknown, options: { membershipId: unknown; o
   if (!Array.isArray(options.orgUnitIds) || options.orgUnitIds.length === 0 || !options.orgUnitIds.every((item) => typeof item === "string")) {
     throw invalidRequest("org_unit_ids must be a non-empty string array");
   }
+  if ((snapshot.scope as RecordValue).tenant_id !== options.tenantId) {
+    throw fail("forbidden", "org unit tenant differs from the identity snapshot scope");
+  }
   const membership = (snapshot.memberships as RecordValue[]).find((item) => item.membership_id === options.membershipId);
   if (membership === undefined) throw fail("forbidden", "membership is absent from the identity snapshot");
   const selectorWindow = (notBefore: unknown, validUntil: unknown, label: string) => {
@@ -763,6 +766,34 @@ function entryDigestMatches(entry: RecordValue): boolean {
   }
 }
 
+function registrationRevision(entry: RecordValue): bigint {
+  const descriptor = entry.descriptor as RecordValue;
+  if (entry.subject_type === "MANIFEST") return revision(descriptor.manifest_revision, "manifest_revision");
+  if (entry.subject_type === "WORKLOAD") return revision(descriptor.registration_revision, "registration_revision");
+  return revision(entry.revision, "RegistrationStateRecord revision");
+}
+
+function checkRegistrationRevocationBinding(entries: RecordValue[], page: RecordValue): void {
+  const bySubject = new Map(entries.map((entry) => [`${String(entry.subject_type)}\u0000${String(entry.subject_id)}`, entry]));
+  for (const revocation of page.entries as RecordValue[]) {
+    if (!DIGEST_ADDRESSED_SUBJECTS.has(String(revocation.subject_type))) continue;
+    const current = bySubject.get(`${String(revocation.subject_type)}\u0000${String(revocation.subject_id)}`);
+    if (current === undefined) continue;
+    const currentRevision = registrationRevision(current);
+    const revocationRevision = revision(revocation.subject_revision, "revocation subject_revision");
+    if (revocationRevision > currentRevision) throw fail("integrity_error", "revocation references a future registration revision");
+    if (revocation.subject_digest !== current.subject_digest) {
+      if (revocation.subject_type === "WORKLOAD" && revocationRevision < currentRevision) continue;
+      throw fail("integrity_error", "revocation subject_digest conflicts with the current registration subject");
+    }
+    if (revocationRevision === currentRevision) {
+      if (current.state !== "REVOKED") throw fail("integrity_error", "current registration state conflicts with a revocation");
+    } else if (revocation.subject_type !== "MICROFRONTEND") {
+      throw fail("integrity_error", "revocation revision and digest conflict with the current registration subject");
+    }
+  }
+}
+
 export function validateRegistrationSnapshot(value: unknown, options: {
   requestingWorkloadId: unknown; manifestDigests: unknown; viewArtifactDigests: unknown; trustBundle: unknown; effectiveNow: Date; revocationPage?: unknown;
 }): SnapshotMaterial {
@@ -820,10 +851,16 @@ export function validateRegistrationSnapshot(value: unknown, options: {
   if (coverage.policy_manifest_count !== new Set(manifestDigests).size || coverage.workload_count !== 1 || coverage.portal_view_count !== new Set(viewDigests).size) {
     throw fail("integrity_error", "coverage counts differ from the recomputed subject set");
   }
+  for (const entry of entries) {
+    if ((entry.subject_type === "MANIFEST" || entry.subject_type === "WORKLOAD") && entry.state !== "ACTIVE") {
+      throw fail("integrity_error", `RegistrationSnapshot ${String(entry.subject_type)} ${String(entry.subject_id)} is not ACTIVE`);
+    }
+  }
   if (options.revocationPage !== undefined) {
     const page = validate(options.revocationPage, "RevocationPage");
     requireValidScope(page.scope as RecordValue);
     for (const entry of page.entries as RecordValue[]) requireValidScope(entry.scope as RecordValue);
+    checkRegistrationRevocationBinding(entries, page);
   }
   return { canonical: payload, digest: String(snapshot.snapshot_digest), verifiedKid, nextCursor: null };
 }
@@ -966,7 +1003,15 @@ export function validatePolicyAttestation(value: unknown, options: {
   if (typeof attestation.max_stale_ms !== "number" || age >= attestation.max_stale_ms) throw fail("snapshot_stale", "attestation exceeds max_stale_ms at effective_now");
   if (options.previousAttestation !== undefined && options.previousAttestation !== null) {
     const previous = validate(options.previousAttestation, "PolicyAttestation");
-    if (previous.snapshot_id === attestation.snapshot_id && previous.content_digest === attestation.content_digest) {
+    if (previous.snapshot_id === attestation.snapshot_id) {
+      if (
+        previous.content_digest !== attestation.content_digest
+        || !same(previous.head, attestation.head)
+        || !same(previous.scope, attestation.scope)
+        || !same(previous.component_digests, attestation.component_digests)
+      ) {
+        throw fail("integrity_error", "snapshot_id was reused for different content or head bytes");
+      }
       if (previous.attestation_id === attestation.attestation_id) throw fail("snapshot_stale", "an attestation_id was reused for the same snapshot revision");
       if (parseSnapshotTime(previous.issued_at, "previous issued_at") >= issued) throw fail("snapshot_stale", "a refreshed attestation must advance issued_at for the same snapshot revision");
     }
@@ -1016,7 +1061,17 @@ export function loadSnapshot(options: {
   if (process.monotonic_anchor !== true) throw fail("snapshot_stale", "a trusted monotonic anchor of the current process is required before readiness");
   const persisted = options.persistedState;
   if (!isRecord(persisted) || Object.keys(persisted).length !== PERSISTED_STATE_FIELDS.length || PERSISTED_STATE_FIELDS.some((field) => !(field in persisted))) {
-    throw invalidRequest("persisted_state must carry exactly the seven highest watermarks");
+    throw invalidRequest("persisted_state must carry exactly the eight highest watermarks");
+  }
+  const persistedCursor = persisted.highest_revocation_cursor;
+  const persistedDigest = persisted.highest_revocation_digest;
+  if (persistedCursor === null) {
+    if (persistedDigest !== null) throw fail("integrity_error", "highest_revocation_digest requires highest_revocation_cursor");
+  } else {
+    cursor(persistedCursor, "highest_revocation_cursor");
+    if (typeof persistedDigest !== "string" || !DIGEST.test(persistedDigest)) {
+      throw fail("integrity_error", "highest_revocation_cursor requires a sha256 highest_revocation_digest");
+    }
   }
   const request = validate(options.attestationRequest, "AttestationRequest");
   const content = options.snapshotContent as RecordValue;
@@ -1064,7 +1119,7 @@ export function loadSnapshot(options: {
       throw fail("snapshot_stale", "revocation page or head cursor regresses below the persisted watermark");
     }
     const applied = applyRevocationPage(page, {
-      highestCursor: persisted.highest_revocation_cursor, highestDigest: null,
+      highestCursor: persisted.highest_revocation_cursor, highestDigest: persisted.highest_revocation_digest,
       trustBundle: options.trustBundle, effectiveNow: options.effectiveNow,
     });
     if (applied.nextCursor === null) throw fail("integrity_error", "warm-start revocation page returned no local cursor");
@@ -1159,4 +1214,3 @@ export const snapshotDomains = {
 } as const;
 
 export { generatedCatalog as snapshotCatalog };
-

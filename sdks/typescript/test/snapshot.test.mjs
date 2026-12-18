@@ -796,3 +796,224 @@ test("e49 F01 load rejects a shared ATTESTATION+FENCE_ATTESTATION signing key", 
   accepts("snapshot.load.accept.first-start-ready");
 });
 
+
+// e50 merge-review regressions: mutations below use fixed TEST ONLY vector keys.
+const E50_HEAD_DOMAIN = "omni.foundation.snapshot-head.v1";
+
+function e50Load(inputs) {
+  return loadSnapshot({
+    snapshotHead: inputs.snapshot_head, snapshotContent: inputs.snapshot_content,
+    policyAttestation: inputs.policy_attestation, attestationRequest: inputs.attestation_request,
+    persistedState: inputs.persisted_state, trustBundle: inputs.trust_bundle,
+    effectiveNow: NOW, process: inputs.process,
+  });
+}
+
+function e50RegistrationValidate(inputs, revocationPage = inputs.snapshot_content.revocation_page) {
+  const content = inputs.snapshot_content;
+  const registration = content.registration_snapshot;
+  const manifestDigests = [...new Set(content.policy_bundle.effective_actions.map((action) => action.manifest_digest))].sort();
+  const viewArtifactDigests = [...new Set(registration.entries
+    .filter((entry) => entry.subject_type === "MANIFEST")
+    .flatMap((entry) => entry.descriptor.microfrontends.map((view) => view.artifact_digest)))].sort();
+  return validateRegistrationSnapshot(registration, {
+    requestingWorkloadId: inputs.attestation_request.workload_id,
+    manifestDigests, viewArtifactDigests, trustBundle: inputs.trust_bundle, effectiveNow: NOW, revocationPage,
+  });
+}
+
+function e50SetRegistrationState(inputs, subjectType, state) {
+  const registration = inputs.snapshot_content.registration_snapshot;
+  const entry = registration.entries.find((item) => item.subject_type === subjectType);
+  assert.ok(entry);
+  entry.state = state;
+  entry.revision = String(Number(entry.revision) + 1);
+  registration.registration_revision = String(Number(registration.registration_revision) + 1);
+  e48Resign(registration, {
+    domain: E48_REGISTRATION_DOMAIN, digestField: "snapshot_digest", signatureField: "signatures",
+    typ: "omni-registration-snapshot+jws", seed: E47_ATTEST_SEED, kid: "attest-key-1",
+  });
+  inputs.snapshot_head.registration_revision = registration.registration_revision;
+  inputs.snapshot_head.registration_snapshot_digest = registration.snapshot_digest;
+  inputs.policy_attestation.component_digests.registration_snapshot_digest = registration.snapshot_digest;
+}
+
+test("e50 B01 registration API subjects must be active", () => {
+  for (const subjectType of ["WORKLOAD", "MANIFEST"]) {
+    for (const state of ["REVOKED", "DISABLED"]) {
+      const inputs = input("snapshot.load.accept.first-start-ready");
+      e50SetRegistrationState(inputs, subjectType, state);
+      assertContractError(() => e50RegistrationValidate(inputs), "integrity_error");
+      e47Rewrap(inputs, `b01-${subjectType.toLowerCase()}-${state.toLowerCase()}`);
+      assertContractError(() => e50Load(inputs), "integrity_error");
+    }
+  }
+  accepts("snapshot.load.accept.first-start-ready");
+});
+
+test("e50 I01 org-unit selector binds the identity snapshot scope tenant", () => {
+  const identity = structuredClone(input("snapshot.identity.accept.current").value_ref ?? input("snapshot.identity.accept.current").value);
+  const unit = identity.org_units.find((item) => item.tenant_id === "acme" && item.org_unit_id === "ou-acme-eng");
+  const foreign = structuredClone(unit);
+  foreign.tenant_id = "other";
+  identity.org_units.push(foreign);
+  e48Resign(identity, {
+    domain: E48_IDENTITY_DOMAIN, digestField: "content_digest", signatureField: "content_signatures",
+    typ: "omni-identity-snapshot+jws",
+  });
+  const trust = input("snapshot.identity.accept.current").trust_bundle;
+  validateIdentitySnapshot(identity, { trustBundle: trust, effectiveNow: NOW });
+  assertContractError(() => matchOrgUnit(identity, {
+    membershipId: "m-1", orgUnitIds: ["ou-acme-eng"], tenantId: "other", effectiveNow: NOW,
+  }), "forbidden");
+  const matched = matchOrgUnit(identity, {
+    membershipId: "m-1", orgUnitIds: ["ou-acme-eng"], tenantId: "acme", effectiveNow: NOW,
+  });
+  assert.equal(matched.digest, e47Digest(ORG_UNIT_RECORD_DOMAIN, unit));
+});
+
+function e50WarmDigestInputs() {
+  const inputs = input("snapshot.load.accept.online-refresh-after-restart");
+  const page = inputs.snapshot_content.revocation_page;
+  const entry = page.entries.find((item) => item.cursor === "rev:caller:acme:portal:2");
+  const oldDigest = entry.revocation_digest;
+  inputs.persisted_state.highest_revocation_digest = oldDigest;
+  entry.reason_code = "SECURITY_INCIDENT";
+  e48Resign(entry, {
+    domain: E48_REVOCATION_DOMAIN, digestField: "revocation_digest", signatureField: "signatures",
+    typ: "omni-revocation+jws",
+  });
+  e48Resign(page, {
+    domain: E48_PAGE_DOMAIN, digestField: "page_digest", signatureField: "signatures",
+    typ: "omni-revocation-page+jws",
+  });
+  inputs.policy_attestation.component_digests.revocation_page_digest = page.page_digest;
+  e47Rewrap(inputs, "e50-warm-digest");
+  assert.notEqual(entry.revocation_digest, oldDigest);
+  return { inputs, oldDigest, newDigest: entry.revocation_digest };
+}
+
+test("e50 I02 warm start preserves the highest revocation digest", () => {
+  const { inputs, oldDigest, newDigest } = e50WarmDigestInputs();
+  assertContractError(() => e50Load(inputs), "integrity_error");
+  const sameDigest = structuredClone(inputs);
+  sameDigest.persisted_state.highest_revocation_digest = newDigest;
+  assert.equal(e50Load(sameDigest).revocationCursor, "rev:caller:acme:portal:2");
+  const missingDigest = structuredClone(inputs);
+  missingDigest.persisted_state.highest_revocation_digest = null;
+  assertContractError(() => e50Load(missingDigest), "integrity_error");
+  const orphanDigest = input("snapshot.load.accept.first-start-ready");
+  orphanDigest.persisted_state.highest_revocation_digest = oldDigest;
+  assertContractError(() => e50Load(orphanDigest), "integrity_error");
+  accepts("snapshot.load.accept.first-start-ready");
+  accepts("snapshot.load.accept.online-refresh-after-restart");
+});
+
+function e50ResignAttestation(inputs, attestationId, issuedAt) {
+  const attestation = inputs.policy_attestation;
+  attestation.attestation_id = attestationId;
+  attestation.issued_at = issuedAt;
+  e48Resign(attestation, {
+    domain: "omni.foundation.policy-attestation.v1", digestField: "attestation_digest", signatureField: "signatures",
+    typ: "omni-policy-attestation+jws", seed: E47_ATTEST_SEED, kid: "attest-key-1",
+    extra: { attestation_id: attestationId },
+  });
+}
+
+test("e50 I03 snapshot_id is immutable for content and head bytes", () => {
+  const first = input("snapshot.load.accept.first-start-ready");
+  e47Rewrap(first, "e50-same-id");
+  const second = input("snapshot.load.accept.first-start-ready");
+  const identity = second.snapshot_content.identity_snapshot;
+  identity.identity_revision = String(Number(identity.identity_revision) + 1);
+  e48Resign(identity, {
+    domain: E48_IDENTITY_DOMAIN, digestField: "content_digest", signatureField: "content_signatures",
+    typ: "omni-identity-snapshot+jws",
+  });
+  second.snapshot_head.identity_revision = identity.identity_revision;
+  second.policy_attestation.component_digests.identity_snapshot_digest = identity.content_digest;
+  e47Rewrap(second, "e50-same-id");
+  e50ResignAttestation(second, "att-e50-same-id-b", "2026-12-10T00:01:00.000Z");
+  assertContractError(() => validatePolicyAttestation(second.policy_attestation, {
+    attestationRequest: second.attestation_request, snapshotContent: second.snapshot_content,
+    trustBundle: second.trust_bundle, effectiveNow: NOW, previousAttestation: first.policy_attestation,
+  }), "integrity_error");
+
+  const headChanged = structuredClone(first);
+  headChanged.snapshot_head.policy_head_revision = "8";
+  e48Resign(headChanged.snapshot_head, {
+    domain: E50_HEAD_DOMAIN, digestField: "head_digest", signatureField: "head_signatures",
+    typ: "omni-snapshot-head+jws", seed: E47_ATTEST_SEED, kid: "attest-key-1",
+  });
+  headChanged.policy_attestation.head = structuredClone(headChanged.snapshot_head);
+  e50ResignAttestation(headChanged, "att-e50-same-id-head", "2026-12-10T00:01:00.000Z");
+  assertContractError(() => validatePolicyAttestation(headChanged.policy_attestation, {
+    attestationRequest: headChanged.attestation_request, snapshotContent: headChanged.snapshot_content,
+    trustBundle: headChanged.trust_bundle, effectiveNow: NOW, previousAttestation: first.policy_attestation,
+  }), "integrity_error");
+
+  const fresh = input("snapshot.attestation.accept.fresh");
+  const previous = structuredClone(fresh.value);
+  previous.attestation_id = "att-0";
+  previous.issued_at = "2026-12-09T23:59:59.000Z";
+  previous.not_before = "2026-12-09T23:59:59.000Z";
+  e48Resign(previous, {
+    domain: "omni.foundation.policy-attestation.v1", digestField: "attestation_digest", signatureField: "signatures",
+    typ: "omni-policy-attestation+jws", seed: E47_ATTEST_SEED, kid: "attest-key-1", extra: { attestation_id: "att-0" },
+  });
+  assert.doesNotThrow(() => validatePolicyAttestation(fresh.value, {
+    attestationRequest: fresh.attestation_request, snapshotContent: fresh.snapshot_content,
+    trustBundle: fresh.trust_bundle, effectiveNow: NOW, previousAttestation: previous,
+  }));
+
+  const newId = structuredClone(second);
+  e47Rewrap(newId, "e50-new-id");
+  e50ResignAttestation(newId, "att-e50-new-id", "2026-12-10T00:01:00.000Z");
+  assert.doesNotThrow(() => validatePolicyAttestation(newId.policy_attestation, {
+    attestationRequest: newId.attestation_request, snapshotContent: newId.snapshot_content,
+    trustBundle: newId.trust_bundle, effectiveNow: NOW, previousAttestation: first.policy_attestation,
+  }));
+});
+
+function e50AddWorkloadRevocation(inputs, suffix, { subjectDigest, subjectRevision }) {
+  const page = inputs.snapshot_content.revocation_page;
+  const entry = structuredClone(input("snapshot.revocation.accept.manifest").value);
+  Object.assign(entry, {
+    revocation_id: `rev-e50-${suffix}`, subject_type: "WORKLOAD", subject_id: "wl-api",
+    subject_digest: subjectDigest, subject_revision: subjectRevision, subject_epoch: null,
+    reason_code: "ADMIN_REVOKE", effective_at: "2026-12-10T00:00:00.000Z", recorded_at: "2026-12-10T00:00:00.000Z",
+    cursor: "rev:caller:acme:portal:3", previous_cursor: page.next_cursor, scope: structuredClone(page.scope),
+  });
+  e48Resign(entry, {
+    domain: E48_REVOCATION_DOMAIN, digestField: "revocation_digest", signatureField: "signatures",
+    typ: "omni-revocation+jws",
+  });
+  page.entries.push(entry);
+  page.next_cursor = entry.cursor;
+  e48Resign(page, {
+    domain: E48_PAGE_DOMAIN, digestField: "page_digest", signatureField: "signatures",
+    typ: "omni-revocation-page+jws",
+  });
+  inputs.snapshot_head.revocation_cursor = page.next_cursor;
+  inputs.policy_attestation.component_digests.revocation_page_digest = page.page_digest;
+}
+
+test("e50 I04 registration and revocation page bind subject identity", () => {
+  const baseline = input("snapshot.load.accept.first-start-ready");
+  const current = baseline.snapshot_content.registration_snapshot.entries.find((item) => item.subject_type === "WORKLOAD");
+  const conflictDigest = `sha256:${"8".repeat(64)}`;
+  assert.notEqual(conflictDigest, current.subject_digest);
+  for (const [suffix, digest] of [["digest-conflict", conflictDigest], ["state-conflict", current.subject_digest]]) {
+    const inputs = structuredClone(baseline);
+    e50AddWorkloadRevocation(inputs, suffix, { subjectDigest: digest, subjectRevision: current.descriptor.registration_revision });
+    assertContractError(() => e50RegistrationValidate(inputs), "integrity_error");
+    e47Rewrap(inputs, `e50-i04-${suffix}`);
+    assertContractError(() => e50Load(inputs), "integrity_error");
+  }
+
+  const historical = structuredClone(baseline);
+  e50AddWorkloadRevocation(historical, "historical-revision", { subjectDigest: `sha256:${"7".repeat(64)}`, subjectRevision: "3" });
+  assert.doesNotThrow(() => e50RegistrationValidate(historical));
+  e47Rewrap(historical, "e50-i04-historical");
+  assert.equal(e50Load(historical).revocationCursor, "rev:caller:acme:portal:3");
+});

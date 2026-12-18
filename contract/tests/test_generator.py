@@ -15,6 +15,7 @@ from foundation_contract.errors import ContractError
 from foundation_contract.generator import (
     FORBIDDEN_SIDE_EFFECTS,
     GENERATOR_VERSION,
+    SNAPSHOT_ERROR_CODES,
     decimal_lexical_pattern,
     generate,
     parse_specification,
@@ -590,3 +591,8 @@ def test_context_schema_and_vector_slice_is_closed_and_complete() -> None:
         "context_envelope_digest_domain": "omni.foundation.context-envelope.v1",
     }.items():
         assert catalog[field] == domain
+
+
+def test_snapshot_error_code_registry_includes_reachable_staleness() -> None:
+    assert "snapshot_stale" in SNAPSHOT_ERROR_CODES["bootstrap_pin_validate"]
+    assert "snapshot_stale" in SNAPSHOT_ERROR_CODES["identity_snapshot_validate"]
