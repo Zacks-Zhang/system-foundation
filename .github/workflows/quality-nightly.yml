@@ -1,0 +1,51 @@
+name: Quality Nightly
+
+on:
+  schedule:
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mutation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12.12'
+          check-latest: false
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.9.8'
+          enable-cache: false
+      - name: Install locked dependencies
+        run: uv sync --project contract --frozen
+      - name: Run mutation tests
+        env:
+          UV_WORKING_DIRECTORY: contract
+        run: uv run --project contract --frozen mutmut run
+      - name: Record mutation results and require an executed mutant
+        if: always()
+        env:
+          UV_WORKING_DIRECTORY: contract
+        run: |
+          uv run --project contract --frozen mutmut results
+          results="$(uv run --project contract --frozen mutmut results --all true)"
+          printf '%s\n' "$results"
+          if ! printf '%s\n' "$results" | grep -Eq ': (killed|survived|timeout|suspicious)$'; then
+            echo "::error::Mutation testing did not execute any mutants."
+            exit 1
+          fi

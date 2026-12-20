@@ -24,6 +24,8 @@ REQUIRED_FILES = (
     ".github/PULL_REQUEST_TEMPLATE.md",
     ".github/workflows/docs.yml",
     ".github/workflows/ci.yml",
+    ".github/workflows/ai-pr-review.yml",
+    ".github/workflows/quality-nightly.yml",
 )
 LINK_PATTERN = re.compile(r"!?\[[^]]*\]\(([^)]+)\)")
 def fail(message: str) -> None:
@@ -80,24 +82,25 @@ def main() -> int:
         )
         return 2
     check_required_files()
-    markdown_files = sorted(
-        path
-        for path in ROOT.rglob("*.md")
-        if not {
-            ".git",
-            ".local-run",
-            ".venv",
-            ".pytest_cache",
-            ".mypy_cache",
-            ".ruff_cache",
-            "__pycache__",
-            "node_modules",
-            "dist",
-            "build",
-            "coverage",
-        } & set(path.parts)
-        and path.relative_to(ROOT).parts[:2] != ("conformance", "reports")
-    )
+    ignored_parts = {
+        ".git",
+        ".local-run",
+        ".venv",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        "__pycache__",
+        "node_modules",
+        "dist",
+        "build",
+        "coverage",
+    }
+    markdown_files = []
+    for path in sorted(ROOT.rglob("*.md")):
+        relative_parts = path.relative_to(ROOT).parts
+        if ignored_parts & set(relative_parts) or relative_parts[:2] == ("conformance", "reports"):
+            continue
+        markdown_files.append(path)
     for path in markdown_files:
         check_markdown(path)
     for path in (ROOT / "docs/design/foundation").glob("*.md"):

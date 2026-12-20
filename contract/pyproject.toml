@@ -13,6 +13,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+  "mutmut==3.10.0",
   "pytest==8.4.2",
 ]
 
@@ -29,3 +30,11 @@ packages = ["src/foundation_contract"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+
+[tool.mutmut]
+source_paths = ["src/foundation_contract"]
+only_mutate = ["src/foundation_contract/jsonio.py"]
+also_copy = ["generated"]
+pytest_add_cli_args_test_selection = [
+  "tests/test_semantics.py::test_locked_rfc8785_low_level_capabilities",
+]
