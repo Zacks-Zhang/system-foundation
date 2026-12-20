@@ -615,6 +615,7 @@ function checkSubject(record: RecordValue): void {
     throw invalidRequest(`${subjectType} revocation must carry a null subject_digest`);
   }
   if (DIGEST_ADDRESSED_SUBJECTS.has(subjectType) && record.subject_revision === null) throw invalidRequest(`${subjectType} revocation requires subject_revision`);
+  if (subjectType !== "SESSION" && subjectType !== "DELEGATION" && record.subject_epoch !== null) throw invalidRequest(`${subjectType} revocation must carry a null subject_epoch`);
   if (subjectType === "MANIFEST" && record.subject_id !== `manifest-${String(digest).slice(7)}`) throw invalidRequest("MANIFEST subject_id must be manifest- plus the digest hex");
   if (subjectType === "MICROFRONTEND" && record.subject_id !== `view-${String(digest).slice(7)}`) throw invalidRequest("MICROFRONTEND subject_id must be view- plus the digest hex");
   const position = cursor(record.cursor);

@@ -1377,3 +1377,113 @@ def test_e52_i01_registration_snapshot_rejects_mismatched_descriptor_variant() -
     assert kind.value.error_code == "integrity_error"
     _accepts("snapshot.registration.accept.complete-coverage")
     _accepts("snapshot.load.accept.first-start-ready")
+
+
+_F02_NON_EPOCH_SUBJECT_TYPES = (
+    "POLICY", "TRUST_ROOT", "SIGNING_KEY", "IDENTITY", "CLIENT_MAPPING", "APPROVAL_GRANT",
+    "NAMESPACE", "MANIFEST", "WORKLOAD", "MICROFRONTEND",
+)
+
+
+def _f02_revocation_record(subject_type: str, subject_epoch: str | None) -> dict[str, Any]:
+    if subject_type in {"MANIFEST", "WORKLOAD", "MICROFRONTEND"}:
+        record = copy.deepcopy(VECTORS["snapshot.revocation.accept.manifest"]["input"]["value"])
+        digest = record["subject_digest"]
+        assert isinstance(digest, str) and digest.startswith("sha256:")
+        record["subject_id"] = {
+            "MANIFEST": "manifest-" + digest[7:],
+            "WORKLOAD": "workload-1",
+            "MICROFRONTEND": "view-" + digest[7:],
+        }[subject_type]
+        record["subject_type"] = subject_type
+        record["subject_revision"] = "7"
+    else:
+        page = VECTORS["snapshot.revocation-page.accept.continuous-from-genesis"]["input"]["value"]
+        record = copy.deepcopy(next(entry for entry in page["entries"] if entry["subject_type"] == "CLIENT_MAPPING"))
+        record["subject_type"] = subject_type
+        record["subject_id"] = subject_type.lower().replace("_", "-") + "-1"
+        record["subject_digest"] = None
+        record["subject_revision"] = None
+    record["subject_epoch"] = subject_epoch
+    _e48_resign(
+        record, domain=_E48_REVOCATION_DOMAIN, digest_field="revocation_digest", signature_field="signatures",
+        typ="omni-revocation+jws", seed=_E49_REVOKE_SEED, kid="revoke-key-1",
+    )
+    return record
+
+
+def _f02_record_invalid_request_failures(failures: list[str], label: str, validate: Any) -> None:
+    try:
+        validate()
+    except ContractError as error:
+        assert error.error_code == "invalid_request", f"{label}: {error.error_code}"
+    else:
+        failures.append(label)
+
+
+def test_f02_revocation_subject_epoch_must_be_null_outside_session_and_delegation() -> None:
+    revocation_input = copy.deepcopy(VECTORS["snapshot.revocation.accept.manifest"]["input"])
+    accepted: list[str] = []
+    for subject_type in _F02_NON_EPOCH_SUBJECT_TYPES:
+        record = _f02_revocation_record(subject_type, "1")
+        operation = copy.deepcopy(revocation_input)
+        operation["value"] = record
+        _f02_record_invalid_request_failures(
+            accepted, f"direct:{subject_type}",
+            lambda record=record: validate_revocation(
+                record, expected_scope=revocation_input["expected_scope"], trust_bundle=revocation_input["trust_bundle"],
+                effective_now=NOW,
+            ),
+        )
+        _f02_record_invalid_request_failures(
+            accepted, f"dispatcher:{subject_type}",
+            lambda operation=operation: execute_snapshot_operation("revocation_validate", operation),
+        )
+
+    page_input = copy.deepcopy(VECTORS["snapshot.revocation-page.accept.continuous-from-genesis"]["input"])
+    page = page_input["value"]
+    entry = next(item for item in page["entries"] if item["subject_type"] == "CLIENT_MAPPING")
+    entry["subject_epoch"] = "1"
+    _e48_resign(
+        entry, domain=_E48_REVOCATION_DOMAIN, digest_field="revocation_digest", signature_field="signatures",
+        typ="omni-revocation+jws", seed=_E49_REVOKE_SEED, kid="revoke-key-1",
+    )
+    _e48_resign(
+        page, domain=_E48_PAGE_DOMAIN, digest_field="page_digest", signature_field="signatures",
+        typ="omni-revocation-page+jws", seed=_E49_REVOKE_SEED, kid="revoke-key-1",
+    )
+    _f02_record_invalid_request_failures(
+        accepted, "page:apply",
+        lambda: apply_revocation_page(
+            page, highest_cursor=page_input["highest_cursor"], highest_digest=page_input["highest_digest"],
+            trust_bundle=page_input["trust_bundle"], effective_now=NOW,
+        ),
+    )
+    _f02_record_invalid_request_failures(
+        accepted, "page:dispatcher",
+        lambda: execute_snapshot_operation("revocation_page_apply", page_input),
+    )
+    assert accepted == [], f"non-SESSION/DELEGATION non-null subject_epoch was accepted: {accepted}"
+
+    for subject_type in ("SESSION", "DELEGATION"):
+        for subject_epoch in ("2", None):
+            record = _f02_revocation_record(subject_type, subject_epoch)
+            operation = copy.deepcopy(revocation_input)
+            operation["value"] = record
+            expected_digest = record["revocation_digest"]
+            assert validate_revocation(
+                record, expected_scope=revocation_input["expected_scope"], trust_bundle=revocation_input["trust_bundle"],
+                effective_now=NOW,
+            ).digest == expected_digest
+            assert execute_snapshot_operation("revocation_validate", operation).digest == expected_digest
+
+    non_related_null = _f02_revocation_record("CLIENT_MAPPING", None)
+    operation = copy.deepcopy(revocation_input)
+    operation["value"] = non_related_null
+    assert validate_revocation(
+        non_related_null, expected_scope=revocation_input["expected_scope"],
+        trust_bundle=revocation_input["trust_bundle"], effective_now=NOW,
+    ).digest == non_related_null["revocation_digest"]
+    assert execute_snapshot_operation("revocation_validate", operation).digest == non_related_null["revocation_digest"]
+    _accepts("snapshot.revocation.accept.manifest")
+    _accepts("snapshot.revocation-page.accept.continuous-from-genesis")

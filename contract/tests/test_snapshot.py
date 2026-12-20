@@ -1539,3 +1539,190 @@ def test_e52_i01_registration_snapshot_rejects_mismatched_descriptor_variant() -
     assert kind.value.error_code == "integrity_error"
     _accepts("snapshot.registration.accept.complete-coverage")
     _accepts("snapshot.load.accept.first-start-ready")
+
+
+# e53 OP567 F-02: subject_epoch is only meaningful for SESSION/DELEGATION.
+_E53_NON_EPOCH_SUBJECT_TYPES = (
+    "POLICY",
+    "TRUST_ROOT",
+    "SIGNING_KEY",
+    "IDENTITY",
+    "CLIENT_MAPPING",
+    "APPROVAL_GRANT",
+    "NAMESPACE",
+    "MANIFEST",
+    "WORKLOAD",
+    "MICROFRONTEND",
+)
+
+
+def _e53_resign_revocation(record: dict[str, Any]) -> None:
+    _e48_resign(
+        record,
+        domain=_E48_REVOCATION_DOMAIN,
+        digest_field="revocation_digest",
+        signature_field="signatures",
+        typ="omni-revocation+jws",
+    )
+
+
+def _e53_resign_page(page: dict[str, Any]) -> None:
+    _e48_resign(
+        page,
+        domain=_E48_PAGE_DOMAIN,
+        digest_field="page_digest",
+        signature_field="signatures",
+        typ="omni-revocation-page+jws",
+    )
+
+
+def _e53_revocation_record(subject_type: str) -> dict[str, Any]:
+    record = copy.deepcopy(VECTORS["snapshot.revocation.accept.manifest"]["input"]["value"])
+    digest = record["subject_digest"]
+    assert isinstance(digest, str)
+    record["subject_type"] = subject_type
+    record["subject_epoch"] = None
+    if subject_type == "MANIFEST":
+        pass
+    elif subject_type == "WORKLOAD":
+        record["subject_id"] = "wl-subject-epoch"
+        record["subject_revision"] = "7"
+    elif subject_type == "MICROFRONTEND":
+        record["subject_id"] = "view-" + digest[7:]
+        record["subject_revision"] = "7"
+    else:
+        record["subject_id"] = "subject-" + subject_type.lower().replace("_", "-")
+        record["subject_digest"] = None
+        record["subject_revision"] = None
+    _e53_resign_revocation(record)
+    return record
+
+
+def _e53_revocation_operation(
+    record: dict[str, Any], *, expected_scope: dict[str, Any], trust_bundle: dict[str, Any],
+) -> dict[str, Any]:
+    return {
+        "effective_now": "2026-12-10T00:04:00.000Z",
+        "expected_scope": copy.deepcopy(expected_scope),
+        "trust_bundle": copy.deepcopy(trust_bundle),
+        "value": copy.deepcopy(record),
+    }
+
+
+def _e53_outcome(call: Any) -> tuple[bool, str | None]:
+    try:
+        call()
+    except ContractError as error:
+        return False, error.error_code
+    return True, None
+
+
+def test_e53_f02_non_epoch_subject_types_reject_non_null_subject_epoch() -> None:
+    base = VECTORS["snapshot.revocation.accept.manifest"]["input"]
+    trust_bundle = base["trust_bundle"]
+    expected_scope = copy.deepcopy(base["value"]["scope"])
+    rejected = {subject_type: (False, "invalid_request") for subject_type in _E53_NON_EPOCH_SUBJECT_TYPES}
+    direct: dict[str, tuple[bool, str | None]] = {}
+    dispatched: dict[str, tuple[bool, str | None]] = {}
+
+    for subject_type in _E53_NON_EPOCH_SUBJECT_TYPES:
+        valid = _e53_revocation_record(subject_type)
+        assert valid["subject_epoch"] is None
+        validate_revocation(
+            valid, expected_scope=expected_scope, trust_bundle=trust_bundle, effective_now=NOW, catalog_path=CATALOG,
+        )
+        execute_snapshot_operation(
+            "revocation_validate",
+            _e53_revocation_operation(valid, expected_scope=expected_scope, trust_bundle=trust_bundle),
+            catalog_path=CATALOG,
+        )
+
+        invalid = copy.deepcopy(valid)
+        invalid["subject_epoch"] = "1"
+        _e53_resign_revocation(invalid)
+        operation = _e53_revocation_operation(invalid, expected_scope=expected_scope, trust_bundle=trust_bundle)
+        direct[subject_type] = _e53_outcome(
+            lambda: validate_revocation(
+                invalid,
+                expected_scope=expected_scope,
+                trust_bundle=trust_bundle,
+                effective_now=NOW,
+                catalog_path=CATALOG,
+            )
+        )
+        dispatched[subject_type] = _e53_outcome(
+            lambda: execute_snapshot_operation("revocation_validate", operation, catalog_path=CATALOG)
+        )
+
+    assert direct == rejected
+    assert dispatched == rejected
+
+
+def test_e53_f02_revocation_page_rejects_non_null_epoch_for_non_epoch_subject() -> None:
+    inputs = copy.deepcopy(VECTORS["snapshot.revocation-page.accept.continuous-from-genesis"]["input"])
+    trust_bundle = inputs["trust_bundle"]
+    page = inputs["value"]
+    baseline = apply_revocation_page(
+        page,
+        highest_cursor=inputs["highest_cursor"],
+        highest_digest=inputs["highest_digest"],
+        trust_bundle=trust_bundle,
+        effective_now=NOW,
+        catalog_path=CATALOG,
+    )
+    assert baseline.next_cursor == "rev:caller:acme:portal:2"
+
+    entry = next(item for item in page["entries"] if item["subject_type"] == "CLIENT_MAPPING")
+    assert entry["subject_epoch"] is None
+    entry["subject_epoch"] = "1"
+    _e53_resign_revocation(entry)
+    _e53_resign_page(page)
+
+    direct = _e53_outcome(
+        lambda: apply_revocation_page(
+            page,
+            highest_cursor=inputs["highest_cursor"],
+            highest_digest=inputs["highest_digest"],
+            trust_bundle=trust_bundle,
+            effective_now=NOW,
+            catalog_path=CATALOG,
+        )
+    )
+    dispatched = _e53_outcome(
+        lambda: execute_snapshot_operation(
+            "revocation_page_apply", {**inputs, "value": copy.deepcopy(page)}, catalog_path=CATALOG,
+        )
+    )
+    assert direct == (False, "invalid_request")
+    assert dispatched == (False, "invalid_request")
+
+
+@pytest.mark.parametrize("subject_type", ["SESSION", "DELEGATION"])
+@pytest.mark.parametrize("subject_epoch", ["2", None])
+def test_e53_f02_session_and_delegation_accept_null_or_non_null_epoch(
+    subject_type: str, subject_epoch: str | None,
+) -> None:
+    page_input = VECTORS["snapshot.revocation-page.accept.continuous-from-genesis"]["input"]
+    record = copy.deepcopy(page_input["value"]["entries"][0])
+    record["subject_type"] = subject_type
+    if subject_type == "DELEGATION":
+        record["subject_id"] = "delegation-subject-epoch"
+    record["subject_epoch"] = subject_epoch
+    _e53_resign_revocation(record)
+
+    validate_revocation(
+        record,
+        expected_scope=page_input["value"]["scope"],
+        trust_bundle=page_input["trust_bundle"],
+        effective_now=NOW,
+        catalog_path=CATALOG,
+    )
+    execute_snapshot_operation(
+        "revocation_validate",
+        _e53_revocation_operation(
+            record,
+            expected_scope=page_input["value"]["scope"],
+            trust_bundle=page_input["trust_bundle"],
+        ),
+        catalog_path=CATALOG,
+    )

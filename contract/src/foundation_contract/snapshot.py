@@ -667,6 +667,8 @@ def _check_subject(record: dict[str, Any]) -> None:
         raise _invalid(f"{subject_type} revocation must carry a null subject_digest")
     if subject_type in DIGEST_ADDRESSED_SUBJECTS and record["subject_revision"] is None:
         raise _invalid(f"{subject_type} revocation requires subject_revision")
+    if subject_type not in {"SESSION", "DELEGATION"} and record["subject_epoch"] is not None:
+        raise _invalid(f"{subject_type} revocation must carry a null subject_epoch")
     if subject_type == "MANIFEST" and record["subject_id"] != "manifest-" + str(digest)[7:]:
         raise _invalid("MANIFEST subject_id must be manifest- plus the digest hex")
     if subject_type == "MICROFRONTEND" and record["subject_id"] != "view-" + str(digest)[7:]:
