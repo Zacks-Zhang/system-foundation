@@ -144,8 +144,8 @@ def _cursor(value: Any, label: str = "cursor") -> tuple[str, int]:
     return match.group(1), int(match.group(2))
 
 
-def _scope(value: Any) -> dict[str, Any]:
-    return _require_valid_scope(_validate(value, "PolicyScope"))
+def _scope(value: Any, *, catalog_path: Any = None) -> dict[str, Any]:
+    return _require_valid_scope(_validate(value, "PolicyScope", catalog_path))
 
 
 def _same_scope(left: Any, right: Any) -> bool:
@@ -321,7 +321,7 @@ def validate_trust_bundle(value: Any, *, effective_now: datetime, catalog_path: 
         _window(now, key["not_before"], key["valid_until"], f"key {key['kid']}")
     _unique(bundle["issuer_trusts"], "issuer", "issuer trust")
     for proof in bundle["root_rotation_proofs"]:
-        _verify_rotation_proof(proof, roots=roots)
+        _verify_rotation_proof(proof, roots=roots, catalog_path=catalog_path)
     body = _without(bundle, "content_digest", "content_signatures")
     if _digest(TRUST_BUNDLE_DOMAIN, body) != bundle["content_digest"]:
         raise _invalid("content_digest does not match the TrustBundle preimage", "integrity_error")
@@ -398,8 +398,15 @@ def _verify_bundle_signatures(
     raise _invalid("no trust key verified the signature: " + "; ".join(str(error) for error in failures), "unauthenticated")
 
 
-def _verify_rotation_proof(proof: dict[str, Any], *, roots: Mapping[str, dict[str, Any]], old_root: dict[str, Any] | None = None, new_root: dict[str, Any] | None = None) -> None:
-    _validate(proof, "RootRotationProof")
+def _verify_rotation_proof(
+    proof: dict[str, Any],
+    *,
+    roots: Mapping[str, dict[str, Any]],
+    old_root: dict[str, Any] | None = None,
+    new_root: dict[str, Any] | None = None,
+    catalog_path: Any = None,
+) -> None:
+    _validate(proof, "RootRotationProof", catalog_path)
     body = _without(proof, "new_root_possession_proof", "old_root_signature", "rotation_digest")
     if _digest(ROOT_ROTATION_DOMAIN, body) != proof["rotation_digest"]:
         raise _invalid("rotation_digest does not match the rotation preimage", "integrity_error")
@@ -497,12 +504,21 @@ def validate_bootstrap_pin(
     keys = {key["kid"]: key for key in bundle["keys"]}
     signer = keys.get(str(material.verified_kid))
     assert signer is not None
-    if not _root_authorized(signer["root_id"], pinned, bundle["root_rotation_proofs"], roots):
+    if not _root_authorized(
+        signer["root_id"], pinned, bundle["root_rotation_proofs"], roots, catalog_path=catalog_path
+    ):
         raise _invalid("content signer root is neither pinned nor authorized by a complete rotation chain", "unauthenticated")
     return SnapshotMaterial(_canonical(pin), pin["root_digest"], material.verified_kid)
 
 
-def _root_authorized(root_id: str, pinned: dict[str, Any], proofs: Sequence[dict[str, Any]], roots: Mapping[str, dict[str, Any]]) -> bool:
+def _root_authorized(
+    root_id: str,
+    pinned: dict[str, Any],
+    proofs: Sequence[dict[str, Any]],
+    roots: Mapping[str, dict[str, Any]],
+    *,
+    catalog_path: Any = None,
+) -> bool:
     if root_id == pinned["root_id"]:
         return True
     frontier = {pinned["root_id"]: (pinned, _revision(pinned["root_revision"], "root_revision"))}
@@ -513,7 +529,13 @@ def _root_authorized(root_id: str, pinned: dict[str, Any], proofs: Sequence[dict
                 old_root, old_revision = frontier[proof["old_root_id"]]
                 if _revision(proof["old_root_revision"], "old_root_revision") != old_revision:
                     continue
-                _verify_rotation_proof(proof, roots=roots, old_root=old_root, new_root=roots.get(proof["new_root_id"]))
+                _verify_rotation_proof(
+                    proof,
+                    roots=roots,
+                    old_root=old_root,
+                    new_root=roots.get(proof["new_root_id"]),
+                    catalog_path=catalog_path,
+                )
                 new_root = roots[proof["new_root_id"]]
                 frontier[proof["new_root_id"]] = (new_root, _revision(proof["new_root_revision"], "new_root_revision"))
                 advanced = True
@@ -673,7 +695,7 @@ def validate_revocation(
     record = _validate(value, "Revocation", catalog_path)
     _require_valid_scope(record["scope"])
     _check_subject(record)
-    if not _same_scope(record["scope"], _scope(expected_scope)):
+    if not _same_scope(record["scope"], _scope(expected_scope, catalog_path=catalog_path)):
         raise _invalid("revocation scope differs from the expected scope")
     body = _without(record, "revocation_digest", "signatures")
     if _digest(REVOCATION_DOMAIN, body) != record["revocation_digest"]:
@@ -1001,10 +1023,10 @@ def validate_registration_snapshot(
 
 
 # ---- snapshot ----------------------------------------------------------------
-def snapshot_content_digest(value: Any) -> SnapshotMaterial:
+def snapshot_content_digest(value: Any, *, catalog_path: Any = None) -> SnapshotMaterial:
     if isinstance(value, dict):
-        _require_registration_descriptor_variants(value.get("registration_snapshot"))
-    content = _validate(value, "SnapshotContent")
+        _require_registration_descriptor_variants(value.get("registration_snapshot"), catalog_path)
+    content = _validate(value, "SnapshotContent", catalog_path)
     policy_bundle = content["policy_bundle"]
     _require_valid_scope(policy_bundle["scope"])
     for dependency in policy_bundle["policy_dependencies"]:
@@ -1019,8 +1041,8 @@ def snapshot_content_digest(value: Any) -> SnapshotMaterial:
     return SnapshotMaterial(_canonical(body), _digest(SNAPSHOT_CONTENT_DOMAIN, content))
 
 
-def component_digests(content: Mapping[str, Any]) -> dict[str, str]:
-    snapshot_content_digest(content)
+def component_digests(content: Mapping[str, Any], *, catalog_path: Any = None) -> dict[str, str]:
+    snapshot_content_digest(content, catalog_path=catalog_path)
     return {
         "policy_bundle_digest": content["policy_bundle"]["content_digest"],
         "trust_bundle_digest": content["trust_bundle"]["content_digest"],
@@ -1093,7 +1115,7 @@ def validate_snapshot_head(
 ) -> SnapshotMaterial:
     head = _validate(value, "SnapshotHead", catalog_path)
     _require_valid_scope(head["scope"])
-    snapshot_content_digest(snapshot_content)
+    snapshot_content_digest(snapshot_content, catalog_path=catalog_path)
     bundle = _validate(trust_bundle, "TrustBundle", catalog_path)
     roots = {root["root_id"]: root for root in bundle["roots"]}
     body = _without(head, "head_digest", "head_signatures")
@@ -1123,7 +1145,7 @@ def validate_policy_attestation(
     attestation = _validate(value, "PolicyAttestation", catalog_path)
     _require_valid_scope(attestation["scope"])
     request = _validate(attestation_request, "AttestationRequest", catalog_path)
-    snapshot_content_digest(snapshot_content)
+    snapshot_content_digest(snapshot_content, catalog_path=catalog_path)
     bundle = _validate(trust_bundle, "TrustBundle", catalog_path)
     roots = {root["root_id"]: root for root in bundle["roots"]}
     body = _without(attestation, "attestation_digest", "signatures")
@@ -1143,7 +1165,7 @@ def validate_policy_attestation(
             raise _invalid(f"attestation {field} does not bind the AttestationRequest", "context_mismatch")
     if attestation["request_digest"] != request_digest:
         raise _invalid("attestation request_digest differs from the recomputed AttestationRequest digest", "context_mismatch")
-    if attestation["component_digests"] != component_digests(snapshot_content):
+    if attestation["component_digests"] != component_digests(snapshot_content, catalog_path=catalog_path):
         raise _invalid("attestation component_digests differ from SnapshotContent", "integrity_error")
     if attestation["content_digest"] != _digest(SNAPSHOT_CONTENT_DOMAIN, snapshot_content):
         raise _invalid("attestation content_digest binds a different SnapshotContent", "context_mismatch")
@@ -1252,7 +1274,7 @@ def load_snapshot(
         if not isinstance(persisted_digest, str) or not DIGEST.fullmatch(persisted_digest):
             raise _invalid("highest_revocation_cursor requires a sha256 highest_revocation_digest", "integrity_error")
     content = snapshot_content
-    snapshot_content_digest(content)
+    snapshot_content_digest(content, catalog_path=catalog_path)
     # The externally supplied TrustBundle is validated first and must be the very same trust
     # material as the snapshot's own bundle before it is used to verify anything.
     validate_trust_bundle(trust_bundle, effective_now=effective_now, catalog_path=catalog_path)
@@ -1384,7 +1406,7 @@ def execute_snapshot_operation(operation: str, inputs: Mapping[str, Any], *, cat
             catalog_path=catalog_path,
         )
     elif operation == "snapshot_content_digest":
-        material = snapshot_content_digest(value)
+        material = snapshot_content_digest(value, catalog_path=catalog_path)
     elif operation == "snapshot_head_validate":
         material = validate_snapshot_head(
             value, snapshot_content=inputs["snapshot_content"], trust_bundle=inputs["trust_bundle"], effective_now=now,

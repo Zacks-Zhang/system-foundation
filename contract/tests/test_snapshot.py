@@ -354,6 +354,47 @@ def test_snapshot_content_is_the_closed_five_member_object() -> None:
         snapshot_content_digest({**VALUES["snapshot_content"], "extra": {}})
 
 
+def test_snapshot_content_digest_propagates_explicit_catalog_outside_repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert not Path.cwd().resolve().is_relative_to(REPOSITORY)
+    vector = VECTORS["snapshot.snapshot-content.accept"]
+    expected = vector["expected"]["digest"]
+    content = vector["input"]["value"]
+    assert snapshot_content_digest(content, catalog_path=CATALOG).digest == expected
+    assert execute_snapshot_operation(
+        "snapshot_content_digest", {"value": content}, catalog_path=CATALOG
+    ).digest == expected
+
+
+def test_snapshot_load_propagates_explicit_catalog_outside_repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert not Path.cwd().resolve().is_relative_to(REPOSITORY)
+    vector = VECTORS["snapshot.load.accept.first-start-ready"]
+    inputs = copy.deepcopy(vector["input"])
+    expected = vector["expected"]["digest"]
+    direct = load_snapshot(
+        snapshot_head=inputs["snapshot_head"], snapshot_content=inputs["snapshot_content"],
+        policy_attestation=inputs["policy_attestation"], attestation_request=inputs["attestation_request"],
+        persisted_state=inputs["persisted_state"], trust_bundle=inputs["trust_bundle"],
+        effective_now=parse_snapshot_time(inputs["effective_now"]), process=inputs["process"],
+        catalog_path=CATALOG,
+    )
+    assert direct.digest == expected
+    dispatched = execute_snapshot_operation("snapshot_load", inputs, catalog_path=CATALOG)
+    assert dispatched.digest == expected
+
+    rejected_id = "snapshot.load.reject.offline-restart-without-anchor"
+    with pytest.raises(ContractError) as kind:
+        execute_snapshot_operation(
+            "snapshot_load", copy.deepcopy(VECTORS[rejected_id]["input"]), catalog_path=CATALOG
+        )
+    assert kind.value.error_code == VECTORS[rejected_id]["expected"]["error_code"] == "snapshot_stale"
+
+
 def test_identity_snapshot_rejects_duplicates_dangling_units_and_bad_signatures() -> None:
     _rejects("snapshot.identity.reject.duplicate-caller-id", "integrity_error")
     _rejects("snapshot.identity.reject.membership-references-missing-org-unit", "integrity_error")
