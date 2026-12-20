@@ -87,6 +87,10 @@ from .contract import (
 # S05-06 stage allowlist (eighteen operations) is routed, and operation-named
 # helpers stay module-private in .policy.
 from .policy import execute_policy_operation
+from .fence_approval import (
+    FENCE_OPERATIONS as FENCE_APPROVAL_OPERATIONS,
+    execute_fence_approval_operation,
+)
 from .workload_jws import (
     WorkloadRegistrationTrustView,
     WorkloadRegistrationVerification,
@@ -430,6 +434,8 @@ __all__ = [
     "bootstrap_request_digest",
     "component_digests",
     "execute_snapshot_operation",
+    "FENCE_APPROVAL_OPERATIONS",
+    "execute_fence_approval_operation",
     "load_snapshot",
     "match_org_unit",
     "parse_snapshot_time",

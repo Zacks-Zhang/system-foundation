@@ -332,9 +332,20 @@ async function loadInputs(catalogPath) {
     if (!isObject(definitionsValue)) throw new Error(`$defs must be an object: ${root.path}`);
     for (const [key, schema] of Object.entries(definitionsValue)) {
       requireObject(schema, `$defs/${key}`);
-      const name = `${root.title}${pascalCase(key)}`;
-      if (!/^[A-Z][A-Za-z0-9]*$/.test(name) || typeNames.has(name)) {
-        throw new Error(`generated type name collision or invalid name: ${name}`);
+      const baseName = `${root.title}${pascalCase(key)}`;
+      if (!/^[A-Z][A-Za-z0-9]*$/.test(baseName)) {
+        throw new Error(`generated invalid definition type name: ${baseName}`);
+      }
+      // S07 intentionally has both ExecutionPermit.request_id and
+      // ExecutionPermitRequest.id. The mechanical root-plus-key naming would
+      // otherwise give both the same TypeScript name even though the schemas
+      // refer to different closed objects. Disambiguate a later definition
+      // without changing its schema or the type of the first definition.
+      let name = baseName;
+      let ordinal = 2;
+      while (typeNames.has(name)) {
+        name = `${baseName}Definition${ordinal}`;
+        ordinal += 1;
       }
       typeNames.add(name);
       rootDefinitionsForPath.set(key, { name, schema });

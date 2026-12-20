@@ -2,7 +2,7 @@
 
 system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权、日志与审计，以及业务模块强制接入使用的 Foundation SDK。Foundation 不承载知识库、模型、Agent 等具体业务概念。
 
-> 当前交付在 S05-06 的 Policy operation 机器契约与阶段化 registry 之上新增 S06 Trust/Identity/Registration/Snapshot 纵切：共 84 个 schema（含 17 个新对象）、11 个向量文件（493 条运行向量，其中 S06 98 条）、18 个 operation 的 registry、92 条 inventory-only Policy vectors 和 test-only oracle，同时保留 S02–S04 公共行为。S06 覆盖 TrustBundle、自包含 BootstrapTrustPin 与根轮换证明、IdentitySnapshot 与 OrgUnit 选择器、Revocation 日志/游标与固定 5000ms 生效时间窗口、RegistrationSnapshot 覆盖、SnapshotHead/Content 与 PolicyAttestation 新鲜度；真实 bootstrap、fresh 在线 attestation 与生产 KMS 仍为 UNCOVERED。S05-06 的累计 callable/public allowlist 为全部 18 个 operation（由 registry 的 `stage_allowlists["S05-06"]` 派生），不再存在以 `invalid_request` 拒绝的未来 operation；S05-02/03/04/05/06 的 Policy 语义由 test-only oracle 覆盖，真实 Policy 服务、真实 Foundation Core、生产 TrustBundle/bootstrap、持久 Replay/Nonce 和完整 SDK 仍为 UNCOVERED。
+> 当前交付在 S06 快照纵切之上新增 S07 Fence / Approval / Permit 领域契约与三端参考语义：共 101 个 schema（S07 新增 17 个对象）、12 个向量文件（513 条运行向量，其中 S07 20 条）与 18 个 Policy operation，同时保留 T01、S02–S06 行为。S07 固定 Application scope 派生、Case 幂等、自批/重复审批拒绝、回调重放、唯一 Grant 消费、Permit 逻辑幂等恢复、只读 discover、消费 CAS、单一发送 owner 与撤销后的对账边界；三端只交付 Contract SDK 语义，真实 primary 数据库、Flowable、provider 副作用、生产密钥与 Fence 服务仍为 UNCOVERED。
 
 ## 当前内容
 
@@ -10,15 +10,15 @@ system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权�
 - [Foundation 平台设计](docs/design/foundation/platform-design.md)：身份组织、策略、审批、审计观测、Portal、存储与部署。
 - [Foundation SDK 设计](docs/design/foundation/sdk-design.md)：Python、TypeScript Node/Web 的公共 API、运行时和发布契约。
 - [Wire Contract 与兼容性](docs/design/foundation/wire-contract.md)：跨进程、跨语言的 schema、签名、摘要、事件、错误和兼容规则。
-- [契约工具](contract/README.md)：从 Wire 机器块生成 catalog、84 份 closed schema、11 份向量和局部 OpenAPI，并提供 S05 Policy operation inventory、JCS/digest、RegistrationFacts、Manifest、身份、Context 和 Problem 校验。
+- [契约工具](contract/README.md)：从 Wire 机器块生成 catalog、101 份 closed schema、12 份向量和局部 OpenAPI，并提供 S05 Policy operation inventory、JCS/digest、RegistrationFacts、Manifest、身份、Context、S06 快照与 S07 Fence/Approval/Permit 参考语义。
 - [Python SDK](sdks/python/README.md)：Python 3.12 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力。
 - [TypeScript SDK](sdks/typescript/README.md)：Node.js 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力；当前不包含 Web 运行时。
 - [L0 conformance](conformance/README.md)：按 catalog source/operation 路由，比较 Python、TypeScript 与 source expected 三方结果，并验证 wheel、sdist 和 npm tarball 的内容及隔离安装。
 - [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts、S02–S04 与 S05 机器契约、S05-06 的无机器契约变更说明、无数据迁移的前提和未覆盖边界。
 
-当前 Wire source SHA-256 为 `sha256:cfa1a2848c58d5b32622f3ce87bb938befb8941c58e745969e0f9c05a9ac30f8`，catalog identity 为 `sha256:347219a1bebe35aeef629869a6951c059d012d730a24772b9f69d7764591bc60`，catalog 文件 SHA-256 为 `sha256:fd3daffe3a860f2296bebd053bcd930e63652874bd025f992d31a4fbbb26c6f5`，OpenAPI SHA-256 为 `sha256:f0983b079e970b98d1d1ce549655a62557ae85789b20a93961e672b1f1aa07f0`，Policy inventory 向量 SHA-256 为 `sha256:573b237fb1ce21a4d146a05a4eeb6fb7ea3b2c7495aa2d6da0bbd2a818b69730`，S06 快照向量 SHA-256 为 `sha256:c8a4d461a52f82cff938a78855080e017f5c131120f38052dc9acd8644993001`；catalog/schema/vector 版本为 `0.8.0`，Contract `1.0` 与 `min_reader_minor=0` 不变。
+当前 Wire source SHA-256 为 `sha256:93dd2c0b43773d3eb26ef0c741055e071febba20a4d378088930d10db0e92c24`，catalog identity 为 `sha256:fab5507a7982cf1b1a635fd643d565330aee4da86eb75898db5bccb36d9746b1`，catalog 文件 SHA-256 为 `sha256:91e1df101313794bb1c19b3f86ebf63a53ceaad0ea6701834cee9011bd6439e8`，OpenAPI SHA-256 为 `sha256:dc4d3eeb5a8a5271dc016392851b1311664e5956f823cbb1d94910c4ffb39a9b`，Policy inventory 向量 SHA-256 为 `sha256:76e37a57098f72a34ffc86774abc316369a6f12eb3e986083714f71f2a805b24`，S07 向量 SHA-256 为 `sha256:c2b4e647a2e02ed11dd5bab7b6af4cc2c49cd53f02d27cedc18058c1adba742a`；catalog/schema/vector 版本为 `0.8.0`，Contract `1.0` 与 `min_reader_minor=0` 不变。
 
-按当前机器源复算，可运行向量为十份合计 493 条（122 accepted / 371 rejected），其中 S06 新增 98 条（24 accepted / 74 rejected）；另有一份 92 条 Policy inventory-only 文件（32 accepted / 60 rejected），不计作 callable 实现。S05-06 在 67 个 schema 与 18-operation registry 之上，从 `stage_allowlists["S05-06"]` 派生累计 18 个 callable Policy operation（S05-02 六项有界 AST/DataScope、S05-03 四项 RBAC source/provenance 摘要、S05-04 四项 fragment/bundle/typed validation proof 与 S05-05 四项 authorization/delegation/decision/head），不再有未来 operation。test-only oracle 累计执行 314 条 stage-owned case、534 条 fixture 与 16 条预算 case（`delegation_constraints_validate` 必选 13 条、`policy_decision` 必选 32 条），同一 case 集由 Contract、Python wheel、Python sdist 与 TS tarball 四个制品入口执行；S05-02/03/04/05/06 的 Policy 语义由 test-only oracle 覆盖；真实 Policy 服务、持久存储、业务 SQL、网络与副作用仍为 UNCOVERED。
+按当前机器源复算，可运行向量为十二份合计 513 条（137 accepted / 376 rejected），其中 S07 新增 20 条（15 accepted / 5 rejected）；另有 92 条 Policy inventory-only vectors（32 accepted / 60 rejected），不计作 callable 实现。S05-06 的累计 public allowlist 保持 18 个 Policy operation；S07 向量由 Contract、Python SDK 与 TypeScript SDK 的同一冻结参考状态机执行。真实 Policy 服务、Fence primary、Flowable、持久 permit/consumption、provider 副作用、网络与完整 SDK 仍为 UNCOVERED。
 
 F3（OP447）在 Wire 机器块 `catalog.s04.v1.features` 登记 `policy-ast-v1` 与 `policy-rbac-v1`（五项按字母序）。Contract、Python SDK 与 TypeScript SDK 的规则 feature 闭合推导据此加入 marker：`rule_origin == "ROLE_BINDING"` 推导 `policy-rbac-v1`，`conditions` 或 `data_scope` 非 null 时再推导 `policy-ast-v1`，`DIRECT` 规则推导集合不变；含 RBAC 规则的 fragment 与 bundle 因此可以通过闭合检查并进入 bundle 编译与验证。已知缺口 OP451 仍存在：S05-03 编译器写入的 `required_features` 与三端 marker 推导只在 marker 层面一致，未逐项一致，本 PR 不修改编译器。
 
@@ -26,7 +26,7 @@ F1（OP448）使 Wire prose、机器块与 generated schema 的数组顺序标�
 
 S03 继续覆盖稳定 `principal_digest`、完整 `execution_context_digest`、ActorAssertion 验签后 reference 单向合成、ExternalSubject 与 DelegationGrant root→leaf 结构衰减；session、delegation 和角色变化不能改变 principal，issuer、实际 key thumbprint、assertion digest/reference 错绑和委托扩权、断链均拒绝。S02 继续固定 Manifest namespace/event/风险/审批边界，T01 继续固定 Manifest 四态与只有双方 ACTIVE 可执行。以上范围只证明当前契约、双语言公共消费者和三个隔离安装制品的 L0 行为，不构成真实服务、生产互操作或准入证明。
 
-当前未发布正式版本。Python 和 TypeScript 命令构建的是本地产物，TypeScript 包仍标记为 `private`。真实 ContextEnvelope/AsyncRecord JWS 验签已实现，但生产 TrustBundle/bootstrap、当前 workload key/registration 状态、Policy/Trust/Fence/Approval、生产 HTTP/MCP/WebSocket、真实 IdP/Foundation/Core、持久 Replay/Nonce 及其跨实例与灾备语义、`registration_revision` 首次分配值及并发/恢复分配规则、完整 L2/L3、部署、安全、性能、供应链发布、生产准入和 GA 仍为 **UNCOVERED**。有界 `PolicyExpr`/DataScope 语义已在 S05-02 实现并由 test-only oracle 覆盖，生产缩权语义与真实执行仍为 UNCOVERED；独立 `SERVER_SESSION` principal 形态也未在本片提供。
+当前未发布正式版本。Python 和 TypeScript 命令构建的是本地产物，TypeScript 包仍标记为 `private`。真实 ContextEnvelope/AsyncRecord JWS 验签与 S07 参考状态机已实现，但生产 TrustBundle/bootstrap、当前 workload key/registration 状态、Fence primary、Flowable、Approval/Grant/Permit 持久事务、provider exactly-once、生产 HTTP/MCP/WebSocket、真实 IdP/Foundation/Core、持久 Replay/Nonce 及其跨实例与灾备语义、`registration_revision` 首次分配值及并发/恢复分配规则、完整 L2/L3、部署、安全、性能、供应链发布、生产准入和 GA 仍为 **UNCOVERED**。有界 `PolicyExpr`/DataScope 语义已在 S05-02 实现并由 test-only oracle 覆盖，生产缩权语义与真实执行仍为 UNCOVERED；独立 `SERVER_SESSION` principal 形态也未在本片提供。
 
 ## 工具链与安装
 

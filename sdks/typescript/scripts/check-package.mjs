@@ -25,6 +25,8 @@ const productionFiles = [
   "dist/context-envelope.js",
   "dist/errors.d.ts",
   "dist/errors.js",
+  "dist/fence-approval.d.ts",
+  "dist/fence-approval.js",
   "dist/identity-context.d.ts",
   "dist/identity-context.js",
   "dist/index.d.ts",

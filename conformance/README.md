@@ -119,15 +119,15 @@ export FC04A_TS_TARBALL=/path/foundation-sdk-core-0.1.0.tgz
 
 ## Catalog、schema 与路由
 
-当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:347219a1bebe35aeef629869a6951c059d012d730a24772b9f69d7764591bc60`、catalog 文件 SHA-256 `sha256:fd3daffe3a860f2296bebd053b930e63652874bd025f992d31a4fbbb26c6f5`、Wire SHA-256 `sha256:cfa1a2848c58d5b32622f3ce87bb938befb8941c58e745969e0f9c05a9ac30f8`、OpenAPI SHA-256 `sha256:f0983b079e970b98d1d1ce549655a62557ae85789b20a93961e672b1f1aa07f0`。catalog/schema/vector 版本为 `0.8.0`。Catalog 包含 84 个 JSON Schema、11 个向量文件和 1 个 OpenAPI，共 96 个制品；84 个 schema 均有唯一 title，其中 80 个是顶层 object。
+当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:fab5507a7982cf1b1a635fd643d565330aee4da86eb75898db5bccb36d9746b1`、catalog 文件 SHA-256 `sha256:91e1df101313794bb1c19b3f86ebf63a53ceaad0ea6701834cee9011bd6439e8`、Wire SHA-256 `sha256:93dd2c0b43773d3eb26ef0c741055e071febba20a4d378088930d10db0e92c24`、OpenAPI SHA-256 `sha256:dc4d3eeb5a8a5271dc016392851b1311664e5956f823cbb1d94910c4ffb39a9b`。catalog/schema/vector 版本为 `0.8.0`。Catalog 包含 101 个 JSON Schema、12 个向量文件和 1 个 OpenAPI，共 114 个制品；101 个 schema 均有唯一 title，其中 97 个是顶层 object。
 
 Runner 会独立校验：
 
 - Wire source 的实际 SHA-256 与 catalog `source.sha256` 一致。
 - catalog artifact identities 经 RFC 8785 JCS 和 SHA-256 重算后等于声明的 catalog digest。
-- 96 个制品的实际摘要、唯一 path/source ID、84 个 schema 的 catalog binding、OpenAPI `info` 与全部 component binding。
-- OpenAPI 的 84 个 components 逐个通过 `Draft202012Validator.check_schema`；其中 74 个包含非空本地 `$defs`，所有 components 均不得保留 `$id`，全部根 `$ref` 必须可解析。
-- 11 个向量文件 envelope 的 catalog/contract/vector version 与 `source_id`；十份运行向量的跨文件 ID 全局唯一，Policy inventory 单独验证 92 条和空 runner allowlist。
+- 114 个制品的实际摘要、唯一 path/source ID、101 个 schema 的 catalog binding、OpenAPI `info` 与全部 component binding。
+- OpenAPI 的 101 个 components 逐个通过 `Draft202012Validator.check_schema`；其中 91 个包含非空本地 `$defs`，所有 components 均不得保留 `$id`，全部根 `$ref` 必须可解析。
+- 12 个向量文件 envelope 的 catalog/contract/vector version 与 `source_id`；十份运行向量的跨文件 ID 全局唯一，Policy inventory 单独验证 92 条和空 runner allowlist。
 
 路由只按 catalog `source_id` 和 operation capability 选择，未知 source、operation 或错配组合立即失败：
 
@@ -145,7 +145,7 @@ Runner 会独立校验：
 
 ## 实际计数
 
-当前 10 个文件共执行 493 条唯一向量，其中 122 accepted、371 rejected。
+当前 12 个文件共执行 513 条唯一向量，其中 137 accepted、376 rejected；S07 Fence/Approval/Permit 的 20 条向量由专用适配器调用 Python/TypeScript 公共参考入口，15 accepted / 5 rejected。
 
 | 域 | 向量 | accepted | rejected |
 | --- | ---: | ---: | ---: |

@@ -207,3 +207,15 @@ e52 复核返修（I01/I02/M01）：`RegistrationSnapshot.entries` 的 schema �
 回滚方式：整体 revert 本 PR，并从同一 Wire 源重新生成全部产物（`foundation-contract generate`、`foundation-sdk-generate --catalog …`、`npm run generate --prefix sdks/typescript`）；不得只还旧 catalog digest、部分 schema 或单一语言实现，也不得删除既有断言或向量。
 
 仍未覆盖：真实 bootstrap 服务与 fresh 在线 attestation、生产 KMS 与 root 保护、真实 TrustBundle 发布、Fence（S07）、HTTP/Event/Audit/Usage/Compatibility（S08）、PolicyBundle 语义（S05 拥有）、workload descriptor JWS 验签（S01 拥有）、生产 NonceStore/ReplayStore 持久化、完整 L2/L3 与 GA。S06 的 test-only 向量与示例不得作为生产 TrustBundle、bootstrap pin 或 KMS 证据。
+
+## S07 Fence / Approval / Permit 补齐
+
+S07 在 Contract 1.0 初始全集中补齐 17 个闭合对象，不迁移已发布数据，也不建立兼容读取层。Wire 第 8/9 章新增 FenceRequest/Source/Observed/Response/Attestation/Evidence、ApprovalOperation/Case/Decision/Grant、ExecutionPermitRequest/Permit/Response/DiscoveryResponse、PermitIssueRecord/PermitConsumption 与 ApprovalCallback；`PermitIssueRecord` 仅保存同事务幂等定位键与原件引用，不是授权票证。
+
+三端新增参考状态机与 20 条独立向量，固定以下边界：Application scope 从签名目标 scope 派生且不改写目标输入；Case 键为 `(tenant_id,caller_id,APPROVAL_CASE_CREATE,idempotency_key)`；申请人换 session/delegation 仍是自批；Permit 逻辑摘要排除 nonce、request_id、grant_digest 与 fence proof，丢响应恢复不二次消费 Grant；discover 只读；消费从 REGISTERED 到 SEND_STARTED 只允许一次 owner CAS；非幂等 provider 在未知结果后不得自动重发；撤销保留历史并要求对账。
+
+兼容性：`contract_version=1.0`、reader minor 0 与既有 feature 集保持不变。当前 catalog identity 为 `sha256:fab5507a7982cf1b1a635fd643d565330aee4da86eb75898db5bccb36d9746b1`，catalog 文件 SHA-256 为 `91e1df101313794bb1c19b3f86ebf63a53ceaad0ea6701834cee9011bd6439e8`，Wire SHA-256 为 `93dd2c0b43773d3eb26ef0c741055e071febba20a4d378088930d10db0e92c24`。消费者必须从完整目标 scope、完整 ApprovalOperation 与明确绑定的 Grant/Permit 迁移，不得读取旧 `.local-run` 状态或接受派生 scope/自报 `scope_digest` 作为执行凭证。
+
+回滚方式：整体回退对应任务提交并从同一 Wire 源重新生成 Contract catalog、Python `_generated` 与 TypeScript `_generated`；不得只回退单一语言、删弱向量或保留半生成 schema。
+
+仍未覆盖：真实 Fence primary 与持久事务、Flowable/回调来源、生产签名 key/KMS、provider 幂等合同、业务 outbox/消费存储、真实 fresh/排查服务、完整 L2/L3 与生产 GA。S07 的 test-only 参考向量不得作为生产授权或互操作证据。

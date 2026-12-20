@@ -22,6 +22,8 @@
     "dist/context-envelope.d.ts",
     "dist/errors.js",
     "dist/errors.d.ts",
+    "dist/fence-approval.js",
+    "dist/fence-approval.d.ts",
     "dist/identity-context.js",
     "dist/identity-context.d.ts",
     "dist/json.js",

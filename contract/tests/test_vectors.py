@@ -40,6 +40,7 @@ from foundation_contract.identity_context import (
 )
 from foundation_contract.jsonio import canonicalize, canonicalize_json
 from foundation_contract.snapshot import SNAPSHOT_OPERATIONS, execute_snapshot_operation
+from foundation_contract.fence_approval import FENCE_OPERATIONS, execute_fence_approval_operation
 from foundation_contract.manifest import (
     check_manifest_submission,
     derive_approval_request,
@@ -157,6 +158,15 @@ def _run_vector(vector: dict, vectors: dict) -> None:
             assert material.verified_kid == expected["verified_kid"]
         if "next_cursor" in expected:
             assert material.next_cursor == expected["next_cursor"]
+    elif operation in FENCE_OPERATIONS:
+        run = lambda: execute_fence_approval_operation(
+            operation, vector["input"], signer=lambda _payload, _domain: "fixture.signature.part"
+        )
+        if not expected["accepted"]:
+            _expect_rejection(vector, run)
+            return
+        material = run()
+        assert material.digest == expected["digest"]
     elif operation == "actor_context_validate":
         run = lambda: validate_actor_context(_value(vector))
         if not expected["accepted"]:
@@ -687,6 +697,7 @@ def test_legacy_70_vectors_retain_exact_canonical_bytes(vectors: dict) -> None:
                 "identity.",
                 "context.",
                 "snapshot.",
+                    "fence.",
             )
         )
     }
@@ -730,6 +741,7 @@ def test_t01_170_vectors_are_preserved(vectors: dict) -> None:
                 "identity.",
                 "context.",
                 "snapshot.",
+                    "fence.",
             )
         )
     }

@@ -1,6 +1,6 @@
 # Foundation Contract
 
-本包从 `docs/design/foundation/wire-contract.md` 的 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量。当前交付还包含 S06 Trust/Identity/Registration/Snapshot 领域（17 个新对象、98 条新向量与 `foundation_contract.snapshot` 语义）。S05-06 累计十八项 public operation（S05-02 六项有界 AST/DataScope、S05-03 四项 RBAC source/provenance 摘要、S05-04 四项 fragment/bundle/typed validation proof 与 S05-05 四项 authorization/delegation/decision/head），并保留 T01/S02–S04 全部行为；它不是完整 Policy 实现、真实 Foundation Core、生产许可或 SDK GA。
+本包从 `docs/design/foundation/wire-contract.md` 的 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量。当前交付包含 S06 快照领域与 S07 Fence/Approval/Permit（17 个对象、20 条向量与 `foundation_contract.fence_approval` 参考状态机）。S05-06 累计十八项 public operation（S05-02 六项有界 AST/DataScope、S05-03 四项 RBAC source/provenance 摘要、S05-04 四项 fragment/bundle/typed validation proof 与 S05-05 四项 authorization/delegation/decision/head），并保留 T01/S02–S04 全部行为；它不是完整 Policy 实现、真实 Foundation Core、生产许可或 SDK GA。
 
 ## 安装与生成
 
@@ -65,7 +65,7 @@ S05-06 不新增 operation、不改 Wire、不改任何生成物：它把三端 
 
 ## S04 对象与 schema
 
-生成 catalog 当前包含 84 个 schema、11 个向量文件和 96 个 artifacts（连同 catalog 共 97 个生成文件）。S04 在 T01/S02/S03 基线上新增：
+生成 catalog 当前包含 101 个 schema、12 个向量文件和 114 个 artifacts（连同 catalog 共 115 个生成文件）。S04 在 T01/S02/S03 基线上新增：
 
 - ContextEnvelope、AuthorizationScope、ResourceFacts、ActionInvocation；
 - RequestBinding、SemanticHeaders、HTTPBody；
@@ -140,7 +140,7 @@ Policy 唯一公共入口为 `foundation_contract.execute_policy_operation(raw_b
 
 ## 向量与回归
 
-`contract/generated/vectors/` 当前执行十份共 493 条运行向量（122 accepted / 371 rejected；含 S06 的 98 条 24/74），并冻结另一份 92 条 inventory-only Policy vectors（32/60）。T01、RegistrationFacts、S02、S03 与 S04 的既有操作名和期望保持；Policy inventory 只用于追踪，不进入运行器。
+`contract/generated/vectors/` 当前执行十二份共 513 条运行向量（137 accepted / 376 rejected；含 S07 的 20 条 15/5），并冻结另一份 92 条 inventory-only Policy vectors（32/60）。T01、RegistrationFacts、S02、S03 与 S04 的既有操作名和期望保持；Policy inventory 只用于追踪，不进入运行器。
 
 下游 runner 的输入和输出形状固定如下；`value_ref` 已由生成器展开为 `value`，跨语言实现不需要读取 Wire 的引用语法：
 
@@ -192,11 +192,17 @@ S06 在 Wire 第 6.2–6.6 章追加 17 个闭合 `json-schema` 机器块与 `ve
 
 `contract/src/foundation_contract/snapshot.py` 提供 16 个 operation 的语义实现与统一派发 `execute_snapshot_operation`：闭合结构校验、domain-separated digest、Ed25519 Compact JWS 验签（content/ATTESTATION 用途、attestation `attestation_id` 与 rotation proof `rotation_digest` header 绑定）、自包含 bootstrap pin 校验与 pin→rotation→当前根授权链、OrgUnit 选择器（ACTIVE + 同 tenant + 窗口内）、撤销 tombstone/游标连续/gap/幂等重放及固定 5000ms `effective_at` 窗口、RegistrationSnapshot 主体集合与覆盖重算、SnapshotHead↔SnapshotContent 绑定、PolicyAttestation 请求绑定与新鲜度（`max_stale_ms`/`valid_until`/未来 `issued_at`/同 revision 刷新必须产生新 `attestation_id` 且 `issued_at` 前进）、以及 `snapshot_load` 冷启动（完整 RegistrationSnapshot 下允许 `gap: true` 尾页）与暖启动（`gap: true`、游标不连续或回退持久化水位 → 拒绝）语义。真实 bootstrap、fresh 在线 attestation、生产 KMS 与 root 保护仍为 UNCOVERED。
 
+## S07 Fence / Approval / Permit
+
+S07 在 Wire 第 8/9 章登记 17 个闭合对象：`FenceRequest`、`FenceSource`、`FenceObserved`、`FenceResponse`、`FenceAttestation`、`FenceEvidence`、`ApprovalOperation`、`ApprovalCase`、`ApprovalDecision`、`ApprovalGrant`、`ExecutionPermitRequest`、`ExecutionPermit`、`ExecutionPermitResponse`、`ExecutionPermitDiscoveryResponse`、`PermitIssueRecord`、`PermitConsumption` 与 `ApprovalCallback`。`execute_fence_approval_operation` 是 test/参考状态机入口，要求敏感输出显式注入 signer；向量本身只提供输入、接受/拒绝与零副作用断言，不持有生产密钥。
+
+实现覆盖 Application scope 从目标签名 scope 派生而不替换目标、Case 四元组幂等、自批与重复审批拒绝、回调重放、Grant 一次消费、Permit 以固定 `logical_operation_digest` 恢复、只读 discover、消费状态 CAS、唯一发送 owner 与结果未知/重试边界。真实 primary 事务、Flowable 回调验证、生产 signer/KMS、provider 幂等合同和持久恢复仍为 UNCOVERED。
+
 ## 未覆盖边界
 
 - `registration_revision` 的首次分配值、并发与恢复分配规则仍是 UNCOVERED；示例中的显式 revision 只证明语法与摘要，不选择首值。
 - ContextEnvelope 与 AsyncContextRecord 的生产 TrustBundle bootstrap/key 当前状态、真实 workload issuer 解析与持久恢复仍为 UNCOVERED；本片使用注入 test-only trust view 完成真实 Ed25519 验签。
-- 完整 `ApprovalOperation`、ApprovalCase/Grant/Permit、Policy/Trust/Fence 仍是后续领域；本片只提供申请操作所需的 operation/payload 派生入口。
+- S07 交付 Contract SDK 级 Fence/Approval/Permit 状态机与语言中立向量；真实 Policy/Trust/Fence 服务、Flowable、审批持久化和票证签发仍为 UNCOVERED。
 - S05-06 累计覆盖十八项操作（六项有界 AST/DataScope、四项 RBAC source/provenance 摘要、四项 fragment/bundle/typed validation proof 与四项 authorization/delegation/decision/head）。Policy service、持久 State、真实 PEP 与业务 SQL/query executor 不属于本片。
 - `SERVER_SESSION` 作为独立 principal 形态、真实 Trust/Fence、HTTP/MCP/WebSocket 服务、Event/Audit/Usage 全量对象和真实组件不属于本片。
 - ReplayStore/NonceStore 仅为进程内测试 adapter；跨实例/重启持久化、原子数据库边界、灾备水位与恢复证明仍为 UNCOVERED。
