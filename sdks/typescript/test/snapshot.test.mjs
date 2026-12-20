@@ -1216,3 +1216,103 @@ test("e52 I01 registration snapshot rejects a mismatched descriptor variant", ()
   accepts("snapshot.registration.accept.complete-coverage");
   accepts("snapshot.load.accept.first-start-ready");
 });
+
+test("F02 revocation subject_epoch is null outside session and delegation", () => {
+  const manifestInput = input("snapshot.revocation.accept.manifest");
+  const pageInput = input("snapshot.revocation-page.accept.continuous-from-genesis");
+  const digestRecord = manifestInput.value;
+  const plainRecord = pageInput.value.entries.find((entry) => entry.subject_type === "CLIENT_MAPPING");
+  assert.ok(plainRecord);
+
+  const resign = (record) => e48Resign(record, {
+    domain: E48_REVOCATION_DOMAIN,
+    digestField: "revocation_digest",
+    signatureField: "signatures",
+    typ: "omni-revocation+jws",
+  });
+  const assertInvalid = (record) => {
+    assertContractError(() => validateRevocation(record, {
+      expectedScope: manifestInput.expected_scope,
+      trustBundle: manifestInput.trust_bundle,
+      effectiveNow: NOW,
+    }), "invalid_request");
+    const dispatchInput = structuredClone(manifestInput);
+    dispatchInput.value = record;
+    assertContractError(() => executeSnapshotOperation("revocation_validate", dispatchInput), "invalid_request");
+  };
+  const assertValid = (record) => {
+    assert.equal(validateRevocation(record, {
+      expectedScope: manifestInput.expected_scope,
+      trustBundle: manifestInput.trust_bundle,
+      effectiveNow: NOW,
+    }).verifiedKid, "content-key-1");
+    const dispatchInput = structuredClone(manifestInput);
+    dispatchInput.value = structuredClone(record);
+    assert.equal(executeSnapshotOperation("revocation_validate", dispatchInput).verifiedKid, "content-key-1");
+  };
+
+  const unrelatedTypes = [
+    "POLICY", "TRUST_ROOT", "SIGNING_KEY", "IDENTITY", "CLIENT_MAPPING",
+    "APPROVAL_GRANT", "NAMESPACE", "MANIFEST", "WORKLOAD", "MICROFRONTEND",
+  ];
+  for (const subjectType of unrelatedTypes) {
+    const record = structuredClone(["MANIFEST", "WORKLOAD", "MICROFRONTEND"].includes(subjectType)
+      ? digestRecord : plainRecord);
+    record.subject_type = subjectType;
+    if (subjectType === "WORKLOAD") {
+      record.subject_id = "workload-1";
+    } else if (subjectType === "MICROFRONTEND") {
+      record.subject_id = `view-${String(record.subject_digest).slice(7)}`;
+    } else if (subjectType !== "MANIFEST") {
+      record.subject_id = `${subjectType.toLowerCase().replaceAll("_", "-")}-1`;
+      record.subject_digest = null;
+      record.subject_revision = null;
+    }
+    record.subject_epoch = "9";
+    resign(record);
+    assertInvalid(record);
+  }
+
+  for (const [subjectType, subjectEpoch] of [
+    ["SESSION", "9"], ["SESSION", null], ["DELEGATION", "9"], ["DELEGATION", null], ["POLICY", null],
+  ]) {
+    const record = structuredClone(plainRecord);
+    record.subject_type = subjectType;
+    record.subject_id = `${subjectType.toLowerCase()}-1`;
+    record.subject_digest = null;
+    record.subject_revision = null;
+    record.subject_epoch = subjectEpoch;
+    resign(record);
+    assertValid(record);
+  }
+});
+
+test("F02 revocation page apply rejects a resigned non-null unrelated subject_epoch", () => {
+  const pageInput = input("snapshot.revocation-page.accept.continuous-from-genesis");
+  const page = structuredClone(pageInput.value);
+  const entry = page.entries.find((candidate) => candidate.subject_type === "CLIENT_MAPPING");
+  assert.ok(entry);
+  entry.subject_epoch = "9";
+  e48Resign(entry, {
+    domain: E48_REVOCATION_DOMAIN,
+    digestField: "revocation_digest",
+    signatureField: "signatures",
+    typ: "omni-revocation+jws",
+  });
+  e48Resign(page, {
+    domain: E48_PAGE_DOMAIN,
+    digestField: "page_digest",
+    signatureField: "signatures",
+    typ: "omni-revocation-page+jws",
+  });
+
+  assertContractError(() => applyRevocationPage(page, {
+    highestCursor: pageInput.highest_cursor,
+    highestDigest: pageInput.highest_digest,
+    trustBundle: pageInput.trust_bundle,
+    effectiveNow: NOW,
+  }), "invalid_request");
+  const dispatchInput = structuredClone(pageInput);
+  dispatchInput.value = page;
+  assertContractError(() => executeSnapshotOperation("revocation_page_apply", dispatchInput), "invalid_request");
+});
