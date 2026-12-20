@@ -14,6 +14,8 @@ VALIDATOR = Path("scripts/check_workflow.py")
 WORKFLOWS = (
     Path(".github/workflows/ci.yml"),
     Path(".github/workflows/docs.yml"),
+    Path(".github/workflows/ai-pr-review.yml"),
+    Path(".github/workflows/quality-nightly.yml"),
 )
 # The Node.js 20 pins behind HOST-GITHUB-2 finding R3-P3-001; the validator must keep rejecting them.
 NODE20_PINS = {
@@ -29,6 +31,8 @@ NODE24_PINS = {
     "actions/setup-node": ("8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce", "v7.2.0"),
     "astral-sh/setup-uv": ("36300bab3f61b84e19f32b6bd26b7897f3c7e951", "v10.4.2"),
 }
+PR_AGENT_SHA = "e673a02076ce09a4726c3d0c3cc85780e59ca52b"
+CHECKOUT_SHA = NODE24_PINS["actions/checkout"][0]
 
 
 @pytest.fixture
@@ -112,3 +116,222 @@ def test_node20_action_pin_is_rejected(repo_root: Path, repository: str) -> None
     output = result.stdout + result.stderr
     assert result.returncode != 0, output
     assert f"unverified action pin: {repository}@{NODE20_PINS[repository]}" in output
+
+
+def replace_once(path: Path, old: str, new: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+
+def test_unvalidated_workflow_with_privileged_trigger_and_secret_is_rejected(repo_root: Path) -> None:
+    workflow = repo_root / ".github" / "workflows" / "rogue.yml"
+    workflow.write_text(
+        """name: Rogue
+on:
+  pull_request_target:
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ secrets.UNTRUSTED_VALUE }}"
+""",
+        encoding="utf-8",
+    )
+
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "unvalidated workflow set" in output
+
+
+def test_legacy_workflows_still_reject_pull_request_target(repo_root: Path) -> None:
+    workflow = repo_root / ".github" / "workflows" / "docs.yml"
+    replace_once(workflow, "on:\n  push:", "on:\n  pull_request_target:\n  push:")
+
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "docs.yml: pull_request_target is forbidden" in output
+
+
+def test_legacy_workflows_still_reject_secrets(repo_root: Path) -> None:
+    workflow = repo_root / ".github" / "workflows" / "docs.yml"
+    workflow.write_text(
+        workflow.read_text(encoding="utf-8") + "\nenv:\n  UNREVIEWED: ${{ secrets.UNREVIEWED_VALUE }}\n",
+        encoding="utf-8",
+    )
+
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "docs.yml: secrets are forbidden" in output
+
+
+def test_legacy_workflow_commands_remain_exact(repo_root: Path) -> None:
+    workflow = repo_root / ".github" / "workflows" / "docs.yml"
+    replace_once(workflow, "run: python3 scripts/check_docs.py", "run: python3 scripts/check_docs.py --skip")
+
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "commands differ from the required local validation" in output
+
+
+def test_untrusted_similar_filename_is_not_allowlisted(repo_root: Path) -> None:
+    source = repo_root / ".github" / "workflows" / "ai-pr-review.yml"
+    shutil.copy2(source, source.with_name("ai-pr-review-copy.yml"))
+
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "unvalidated workflow set" in output
+
+
+def test_ai_review_requires_reviewed_pr_agent_commit(repo_root: Path) -> None:
+    workflow = repo_root / ".github" / "workflows" / "ai-pr-review.yml"
+    replace_once(workflow, PR_AGENT_SHA, "0" * 40)
+
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert f"PR Agent must use the-pr-agent/pr-agent@{PR_AGENT_SHA}" in output
+
+
+def test_ai_review_rejects_excessive_permissions(repo_root: Path) -> None:
+    workflow = repo_root / ".github" / "workflows" / "ai-pr-review.yml"
+    replace_once(
+        workflow,
+        "permissions:\n  contents: read\n  issues: write\n  pull-requests: write\n",
+        "permissions:\n  contents: read\n  issues: write\n  pull-requests: write\n  actions: write\n",
+    )
+
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "ai-pr-review.yml: permissions differs from the trusted contract" in output
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("github.event.sender.type != 'Bot' &&", "true &&"),
+        ("github.event.pull_request.draft == false &&", "true &&"),
+        ("github.event.pull_request.head.repo.full_name == github.repository", "true"),
+        ("github.event.comment.author_association == 'OWNER' ||", "true ||"),
+        ("github.event.comment.author_association == 'MEMBER' ||", "true ||"),
+        ("github.event.comment.author_association == 'COLLABORATOR'", "true"),
+    ],
+)
+def test_ai_review_requires_all_trusted_trigger_guards(repo_root: Path, old: str, new: str) -> None:
+    workflow = repo_root / ".github" / "workflows" / "ai-pr-review.yml"
+    replace_once(workflow, old, new)
+
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "eligibility condition differs" in output
+
+
+def test_ai_review_comment_trigger_requires_live_same_repository_check(repo_root: Path) -> None:
+    workflow = repo_root / ".github" / "workflows" / "ai-pr-review.yml"
+    replace_once(workflow, 'if [ "$pr_repo" != "$GITHUB_REPOSITORY" ]; then', "if false; then")
+
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "same-repository verification script differs" in output
+
+
+def test_ai_review_rejects_pull_request_code_checkout(repo_root: Path) -> None:
+    workflow = repo_root / ".github" / "workflows" / "ai-pr-review.yml"
+    replace_once(
+        workflow,
+        f"uses: the-pr-agent/pr-agent@{PR_AGENT_SHA} # v0.50.0",
+        f"uses: actions/checkout@{CHECKOUT_SHA} # v7.0.1",
+    )
+
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "PR code checkout is forbidden" in output
+
+
+def test_ai_review_rejects_unlisted_secret_name(repo_root: Path) -> None:
+    workflow = repo_root / ".github" / "workflows" / "ai-pr-review.yml"
+    replace_once(workflow, "secrets.OPENAI_API_KEY", "secrets.UNREVIEWED_TOKEN")
+
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "forbidden Secret reference" in output
+
+
+def test_ai_review_allows_only_trusted_secret_positions(repo_root: Path) -> None:
+    workflow = repo_root / ".github" / "workflows" / "ai-pr-review.yml"
+    replace_once(
+        workflow,
+        "        env:\n          HAS_OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY != '' }}\n",
+        "        env:\n          HAS_OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY != '' }}\n          EXTRA_COPY: ${{ secrets.OPENAI_API_KEY }}\n",
+    )
+
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "configuration environment differs from the trusted contract" in output
+
+
+def test_nightly_rejects_mutation_noop(repo_root: Path) -> None:
+    workflow = repo_root / ".github" / "workflows" / "quality-nightly.yml"
+    replace_once(workflow, "run: uv run --project contract --frozen mutmut run", "run: true")
+
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "mutation command must run uv with the frozen contract project" in output
+
+
+def test_nightly_requires_executed_mutant_guard(repo_root: Path) -> None:
+    workflow = repo_root / ".github" / "workflows" / "quality-nightly.yml"
+    replace_once(
+        workflow,
+        "          if ! printf '%s\\n' \"$results\" | grep -Eq ': (killed|survived|timeout|suspicious)$'; then",
+        "          if false; then",
+    )
+
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "results and executed-mutant guard differ" in output
+
+
+def test_nightly_rejects_excessive_permissions(repo_root: Path) -> None:
+    workflow = repo_root / ".github" / "workflows" / "quality-nightly.yml"
+    replace_once(workflow, "permissions:\n  contents: read\n", "permissions:\n  contents: read\n  actions: write\n")
+
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "quality-nightly.yml: permissions differs from the trusted contract" in output
+
+
+def test_nightly_rejects_unreviewed_action_pin(repo_root: Path) -> None:
+    workflow = repo_root / ".github" / "workflows" / "quality-nightly.yml"
+    replace_once(workflow, f"actions/checkout@{CHECKOUT_SHA}", f"actions/checkout@{NODE20_PINS['actions/checkout']}")
+
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "unverified action pin" in output
+
+
+def test_nightly_requires_nonpersistent_checkout_credentials(repo_root: Path) -> None:
+    workflow = repo_root / ".github" / "workflows" / "quality-nightly.yml"
+    replace_once(workflow, "persist-credentials: false", "persist-credentials: true")
+
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "checkout settings differs from the trusted contract" in output

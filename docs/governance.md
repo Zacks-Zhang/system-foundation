@@ -72,6 +72,16 @@
 
 五类检查是 `main` 的必需检查，由 GitHub 平台强制：PR 头提交缺少任一检查、检查失败或仍在运行时，合并被拒绝；`strict=true` 要求 PR 分支先与 `main` 保持最新，`main` 前进后必须更新分支，并等待五项检查在最新头提交上重新通过。管理员同样受 `enforce_admins=true` 约束。每个 PR 仍必须记录实际 check 名称、结论和运行链接，并在更新后核对最新 commit 的运行。非作者独立审查不由平台强制，依赖维护者在合并前核对。
 
+### AI PR Review 与 nightly 质量检查
+
+`.github/workflows/ai-pr-review.yml` 由 `pull_request_target`（`opened`、`reopened`、`synchronize`、`ready_for_review`）和 `issue_comment`（`created`）触发。job 条件先排除 Bot，并只允许同仓、非草稿 PR 的 `pull_request_target`，或同仓 PR 上由 `OWNER`、`MEMBER`、`COLLABORATOR` 发出的评论；评论路径在同源 GitHub API 中再次核对 PR 来自当前仓库。工作流权限精确为 `contents: read`、`issues: write`、`pull-requests: write`，同一 PR 的旧运行会取消，job 固定 `ubuntu-24.04` 与 20 分钟上限。工作流不执行 checkout，不检出 PR head、merge ref 或 PR 提供的脚本；唯一 Action 是完整 commit SHA 固定的 `the-pr-agent/pr-agent@e673a02076ce09a4726c3d0c3cc85780e59ca52b`，其配置禁止自动批准，AI 评论仅作为建议，不代替人工判断或五项客观门禁。
+
+AI Review 只允许 `secrets.OPENAI_API_KEY` 与 `secrets.GITHUB_TOKEN` 出现在受信步骤的验证或 PR Agent 环境绑定中；OpenAI 凭据缺失时只记录布尔状态并跳过，不打印 Secret。非敏感设置使用仓库 Variables：`AI_REVIEW_BASE_URL`、`AI_REVIEW_MODEL`、`AI_REVIEW_MODEL_TIMEOUT_SECONDS`、`AI_REVIEW_MAX_INPUT_TOKENS`、`AI_REVIEW_PROMPT_TOKEN_BUDGET`，默认分别为 OpenAI API 根、`gpt-6-astra`、900 秒、1,000,000 与 100,000；调整超时或预算时须保证单次模型请求及其重试仍落在 job 的 20 分钟内。
+
+`.github/workflows/quality-nightly.yml` 仅由每日 UTC 18:00 的 `schedule` 与 `workflow_dispatch` 触发，权限只有 `contents: read`。它使用完整 SHA 固定的 `actions/checkout`、`actions/setup-python`、`astral-sh/setup-uv`，checkout 不保留凭据，Python 固定 3.12.12、uv 固定 0.9.8 且不启用缓存。nightly 运行 `uv sync --project contract --frozen` 与 `uv run --project contract --frozen mutmut run`；`UV_WORKING_DIRECTORY=contract` 只用于让 mutmut 读取 `contract/pyproject.toml` 中的真实配置。`mutmut==3.10.0` 固定在 `contract/pyproject.toml` 与 `contract/uv.lock`，配置复制完整 `foundation_contract` 包与冻结的 `generated` 输入，仅变异 `src/foundation_contract/jsonio.py`，并执行其低层规范测试。结果步骤在失败后仍运行 `mutmut results` 与 `mutmut results --all true`；空 target、0 mutant、只有 `no tests`/`skipped`、mock 或被替换的命令都会失败，至少一个 `killed`、`survived`、`timeout` 或 `suspicious` mutant 才留下真实执行结论。
+
+`scripts/check_workflow.py` 对四个精确文件执行分文件校验：`ci.yml` 与 `docs.yml` 继续保留原有 jobs、命令、工具链、权限、并发与 Action SHA 断言；两个新工作流分别按完整触发、条件、权限、步骤、Secret 位置、Action SHA 与命令匹配。任何额外或名称近似的工作流都会因不在精确 allowlist 中而失败，不能借文件名通配获得 `pull_request_target`、Secret 或更宽权限。AI Review 与 nightly 不加入现有五项必需检查，本任务也不修改 GitHub 仓库设置、分支保护、Secrets 或 Variables；合并后它们的平台实际运行状态仍需独立读验。
+
 本页对应的 PR #18 按以下七步顺序合并，其中第 3、4 步是负向验证。顺序不得调换，任一步未通过即停止：
 
 1. 启用 branch protection，并逐字段 `GET` 读回；任一字段不一致即停止。
