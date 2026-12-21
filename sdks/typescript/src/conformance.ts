@@ -87,6 +87,7 @@ import { parseTestTime, TestOnlyTrustView } from "./test-only-trust.js";
 import { registrationFactsDigest, validateRegistrationFacts } from "./index.js";
 import { executeSnapshotOperation, SNAPSHOT_OPERATIONS } from "./snapshot.js";
 import { executeFenceApprovalOperation, FENCE_APPROVAL_OPERATIONS } from "./fence-approval.js";
+import { executeHttpEventOperation, HTTP_EVENT_OPERATIONS } from "./http-events.js";
 
 interface Expected {
   readonly accepted: boolean;
@@ -990,6 +991,16 @@ const fenceApprovalOperations: Readonly<Record<string, OperationDefinition>> = O
   ]),
 );
 
+const httpEventOperations: Readonly<Record<string, OperationDefinition>> = Object.fromEntries(
+  HTTP_EVENT_OPERATIONS.map((operation) => [operation, {
+    extraFields: [],
+    execute: (vector) => {
+      const result = executeHttpEventOperation(operation, vector.input);
+      return accepted(vector, result.canonical, result.digest, {});
+    },
+  } satisfies OperationDefinition]),
+);
+
 export const VECTOR_OPERATIONS: Readonly<Record<string, OperationDefinition>> = Object.freeze({
   ...legacyOperations,
   ...manifestOperations,
@@ -997,6 +1008,7 @@ export const VECTOR_OPERATIONS: Readonly<Record<string, OperationDefinition>> = 
   ...contextOperations,
   ...snapshotOperations,
   ...fenceApprovalOperations,
+  ...httpEventOperations,
 });
 
 export function runVector(value: unknown): ProbeResult {

@@ -1,6 +1,6 @@
 {
-  "catalog_digest": "sha256:897cba5c9249d4a4b5c5bc08fb149c2d789aea29346139d3e926884e1db46973",
-  "catalog_file_sha256": "sha256:23b20a4248b64ac56d1a631455bab93875b4f8abb092e3659e8c0ea0afddc6d0",
+  "catalog_digest": "sha256:0bdfef0684c6ff4f6ca1f382cfe84b6550005c3177cbf05fe68885e0582c41e1",
+  "catalog_file_sha256": "sha256:9687b64e9287702d464c5ded7290efcbc5e45025715fede1dbad05d45a99e7dd",
   "contract_version": "1.0",
   "generator_version": "0.5.0",
   "policy_operation_stage_allowlist": [],
@@ -144,507 +144,547 @@
   ],
   "schemas": {
     "action-descriptor.json": {
-      "sha256": "sha256:4d8fec13a6c5b12344a115499ea6d47882fc6636875642807b60412c1b109e2f",
+      "sha256": "sha256:9c1f2e16885acc9b8a3fe986698e3ae8ac0feca5fa209ecfee9f975cdabe556e",
       "source_id": "schema.action-descriptor.v1",
       "title": "ActionDescriptor"
     },
     "action-invocation.json": {
-      "sha256": "sha256:94a8657e6b85d4e8d8fded0cf97c5bca0f356a6ad066044763291c19a6efc201",
+      "sha256": "sha256:0a8574c7e983977897931f1d179cce3e3372c327030e2305c6cb9ed912c1f603",
       "source_id": "schema.action-invocation.v1",
       "title": "ActionInvocation"
     },
     "actor-assertion-reference.json": {
-      "sha256": "sha256:bc367ec5186f6112fbf75f5ad4c9ab106763ba697de9d2c872b1be37a9f21aca",
+      "sha256": "sha256:d6b74dcaa8263368299f1c44be187efd20d794ad9abe3cdd19990d84f7d82c81",
       "source_id": "schema.actor-assertion-reference.v1",
       "title": "ActorAssertionReference"
     },
     "actor-assertion-verification-evidence.json": {
-      "sha256": "sha256:74ea5fd8f84befb8f291edb2c22457055e8ff397a95a521c68de5f8e38ec1d79",
+      "sha256": "sha256:5c0c079815ac53ff3ebf388b240ac77f9b6fc06d0032b1add46a579a8aa272fc",
       "source_id": "schema.actor-assertion-verification-evidence.v1",
       "title": "ActorAssertionVerificationEvidence"
     },
     "actor-assertion.json": {
-      "sha256": "sha256:15afa27c4a4c422321ab1370af7ab9bd6aa8a5d167aa36836daf0e97fd7b4d46",
+      "sha256": "sha256:3136cf8649dc76f13bcf85f07ba0e17b1a48480f268cbe5a8d92d06fb2430eba",
       "source_id": "schema.actor-assertion.v1",
       "title": "ActorAssertion"
     },
     "actor-context.json": {
-      "sha256": "sha256:3b387e0d023174b2d9564bc57ecdb62d0c373d65d1f0249e78acd3602ac38c8b",
+      "sha256": "sha256:1b780c23212aaaf76ab97245607cc2c401e71b4bd3b457f4cb94971a014dd640",
       "source_id": "schema.actor-context.v1",
       "title": "ActorContext"
     },
     "api-descriptor.json": {
-      "sha256": "sha256:2afe27def45c155f31a61bf2adc620b63382cc6f80e3600e3bb362ecfa82391f",
+      "sha256": "sha256:55ea1ebc7455ccce5ddf5f45b6bd08907b63f81a5c2caad472a1eb610dab4f36",
       "source_id": "schema.api-descriptor.v1",
       "title": "ApiDescriptor"
     },
     "api-operation.json": {
-      "sha256": "sha256:37bf6e18c284e2ccd07b91df151c8c44dfecfb0871aa7dd8ffa5333e761f02bc",
+      "sha256": "sha256:5b5ad15a4e61568f34ef39b9ba341c346c0b31b165ae14cceb5b09ed84a1869e",
       "source_id": "schema.api-operation.v1",
       "title": "ApiOperation"
     },
     "approval-callback.json": {
-      "sha256": "sha256:f7707672c3b98bcb1a03b3a52a923f9f370fb1f26d0f8493e38b582aee4a567b",
+      "sha256": "sha256:c07caadf17e967a0fed3acd464690e555a5c6565bc7c7406b7aed60d036ce397",
       "source_id": "schema.approval-callback.v1",
       "title": "ApprovalCallback"
     },
     "approval-case.json": {
-      "sha256": "sha256:82a1bef9d783f0b20afac0a347a742792d3ef563dee15b87ea396d7af4b038b7",
+      "sha256": "sha256:68f58afc4f5f7c7af87aaa8354ba287db39d5ab3554ca75d6e77f474bfd28877",
       "source_id": "schema.approval-case.v1",
       "title": "ApprovalCase"
     },
     "approval-decision.json": {
-      "sha256": "sha256:2b222ff981bb35e23d9bb7ff0ce6344cc91f565988764ac39fcf18b378329180",
+      "sha256": "sha256:63943fd61b4e950b3a0184e2cb0227aa8148165755fb09bf25ae584bdc010f16",
       "source_id": "schema.approval-decision.v1",
       "title": "ApprovalDecision"
     },
     "approval-grant.json": {
-      "sha256": "sha256:fc8698c31a608d73348f1d29d69158f1e6ee432cab1baf69cc9beeaa23aad28e",
+      "sha256": "sha256:8a328b5d5de23d134d0cf6ac3a80d46f15c62b99796af9fa28701815630ab7c5",
       "source_id": "schema.approval-grant.v1",
       "title": "ApprovalGrant"
     },
     "approval-operation.json": {
-      "sha256": "sha256:798c6edbb6bce349e251320d1d8cd8ae307f3f7a273072aa6468efacf964c403",
+      "sha256": "sha256:e3f79a0c8417a79bc3b51f4957dd80fa36e78bd224b63f6a39483aa1fb69b5ed",
       "source_id": "schema.approval-operation.v1",
       "title": "ApprovalOperation"
     },
     "approval-request-operation.json": {
-      "sha256": "sha256:7a6ef0de4865257c96d56dca2903f29f11594e8c634a0cf2d402f7a6bb6f88c5",
+      "sha256": "sha256:751953dd169a57bc5a5875e4c58d136446525e337e7adbe40fc05f1a005c8186",
       "source_id": "schema.approval-request-operation.v1",
       "title": "ApprovalRequestOperation"
     },
     "assertion-actor-context.json": {
-      "sha256": "sha256:8ad607dd5bd207d8d850ff5e99a29341fb83ca4de6497e8d388dff3602caa720",
+      "sha256": "sha256:7e254a78a6f2ad8e695d86382162bd9889ef662dce68b935ff90749d6657dd56",
       "source_id": "schema.assertion-actor-context.v1",
       "title": "AssertionActorContext"
     },
     "assertion-execution-facts.json": {
-      "sha256": "sha256:735c08fe93511199470725dddaad4bfe283d5fc771071e4bb08d3aa470027d0a",
+      "sha256": "sha256:9795b4f338587fab91c1e413cf0d27df1b789009ba70e166aecd2b9074ee7cfe",
       "source_id": "schema.assertion-execution-facts.v1",
       "title": "AssertionExecutionFacts"
     },
     "async-context-record.json": {
-      "sha256": "sha256:c3323e1c7a47a8bc5968932fe3e679fd7f0e58f4538adc3c94e6e7bd54c57dec",
+      "sha256": "sha256:500ae7288414f2025460f82f5816714c2e76c8b0938c97dba4c6466db4d6fb8e",
       "source_id": "schema.async-context-record.v1",
       "title": "AsyncContextRecord"
     },
     "attestation-request.json": {
-      "sha256": "sha256:6ee74217b17b8007cf4fedbebbc261fb6478124e9c5c3d7d03711a6e3557c733",
+      "sha256": "sha256:fee9e84c6aed78eb0c450e205649ef3d913f4a936409a90a36ec97eedf30cffb",
       "source_id": "schema.attestation-request.v1",
       "title": "AttestationRequest"
     },
+    "audit-record.json": {
+      "sha256": "sha256:4a7a5c41cc2e469d4a821a2c4ce53af321710c26c474e49adf2f7b9e2e3760f0",
+      "source_id": "schema.audit-record.v1",
+      "title": "AuditRecord"
+    },
     "authorization-scope.json": {
-      "sha256": "sha256:27aeb2e42708d7a5facdba1104ff923316f5f721adb8eaf4f7855741f9a3fb9e",
+      "sha256": "sha256:d0c721bdaaefa0f5d4308713c942f21f38a66e895ea1252bd2d8ed77f711cc32",
       "source_id": "schema.authorization-scope.v1",
       "title": "AuthorizationScope"
     },
     "bootstrap-request.json": {
-      "sha256": "sha256:1ad6db6bc1b8a163cd00ac6b4d35dffc5877a0b66f08fdfaa7bb9d432eaa7286",
+      "sha256": "sha256:9e38def1d09a0eb60f4e72014d4a4a544465d87bcf5a759a85c3d8e5bbe28c61",
       "source_id": "schema.bootstrap-request.v1",
       "title": "BootstrapRequest"
     },
     "bootstrap-response.json": {
-      "sha256": "sha256:23dc653988cf8932e3101cf066837987b426f03e3dd376c46a93630e6304ef85",
+      "sha256": "sha256:383d5453a0db71defb2ad112e3a36de1058f8466084e70b69899ac8d22ad3f85",
       "source_id": "schema.bootstrap-response.v1",
       "title": "BootstrapResponse"
     },
     "bootstrap-trust-pin.json": {
-      "sha256": "sha256:8d6d64d52dc42b41f631813487b8fa6e8d7a73a4a91797538d65842536cef408",
+      "sha256": "sha256:e3fdce341666caaba491f6430efd740e299b227c4a9b58d29b69be7dff47c016",
       "source_id": "schema.bootstrap-trust-pin.v1",
       "title": "BootstrapTrustPin"
     },
+    "cloud-event.json": {
+      "sha256": "sha256:dad351aacf55fea11f466e883d0e306c9c85a4157fe24b3209ab51f26d28f994",
+      "source_id": "schema.cloud-event.v1",
+      "title": "CloudEvent"
+    },
     "common-types.json": {
-      "sha256": "sha256:d55500f2171ece2f339ab8187edc10705bd92e8191f975c9f828da56644e870d",
+      "sha256": "sha256:1f837291ee4eb655040a133cfe0c29142526e3f3ec444a224c08a8f5fa7ededa",
       "source_id": "schema.common-types.v1",
       "title": "CommonTypes"
     },
     "context-envelope.json": {
-      "sha256": "sha256:15dc6235f65d318589250cd39d1c53f4219179a31a850c08d6574aa476075cf0",
+      "sha256": "sha256:3f0cf3f8cce37026708bada15cc842dfff3d06e80b6b510d15b435ba758ccfac",
       "source_id": "schema.context-envelope.v1",
       "title": "ContextEnvelope"
     },
+    "correction-scope.json": {
+      "sha256": "sha256:6fd5abed2ba1815283f86bc44dd283322edaceacff244298927e9104ec3a467e",
+      "source_id": "schema.correction-scope.v1",
+      "title": "CorrectionScope"
+    },
+    "cursor-binding.json": {
+      "sha256": "sha256:7a31aef7ae0210f75aecb95c93ac6f28992c6f07c6e6bedcc0bf50792570ed7d",
+      "source_id": "schema.cursor-binding.v1",
+      "title": "CursorBinding"
+    },
     "data-schema.json": {
-      "sha256": "sha256:83b8d907f4817bdfccb818c49f8b6fd14d6031e1deda39019dbc97ff686ecb4a",
+      "sha256": "sha256:2647232ced52288d9a401751d0d0d3270a1e77dd9d596290ae26a22dff0f60ff",
       "source_id": "schema.data-schema.v1",
       "title": "DataSchema"
     },
     "data-scope.json": {
-      "sha256": "sha256:fef52c60a72a5a936fdb6bc75631a300fda5bc9275d22170521cd873e1b93695",
+      "sha256": "sha256:c19824724a4f7f242691b912b0beb04d3c0ce61f9f5228c904cf6ee5ad0a19c6",
       "source_id": "schema.data-scope.v1",
       "title": "DataScope"
     },
     "delegation-grant.json": {
-      "sha256": "sha256:0ff4c57c08d92843414807c300825da07f14e227e3a8cd2955278e15d573cacb",
+      "sha256": "sha256:3ed3bdbc169005d0ccf05e06c2dc1b4094bdf2646771d8807cc9cda550fd1214",
       "source_id": "schema.delegation-grant.v1",
       "title": "DelegationGrant"
     },
     "effective-action-descriptor.json": {
-      "sha256": "sha256:7d9e24d6deaca86d21a148f8ca22342a15e02f2a891880503edc8f95939deeab",
+      "sha256": "sha256:0757acf0830f0362d3eb92cf12bfd6d0c35474710bf394f0a0fe70841e4785a3",
       "source_id": "schema.effective-action-descriptor.v1",
       "title": "EffectiveActionDescriptor"
     },
     "environment-binding.json": {
-      "sha256": "sha256:82ffacbafd9c40a9af80a5bdafefdc4c2b7fbf5d80d988f609b861fe8e390127",
+      "sha256": "sha256:dd7e68de2c59e0b36f3097b8c0c76c3bc09f661ee6d5f2f2ec804de6de5404fe",
       "source_id": "schema.environment-binding.v1",
       "title": "EnvironmentBinding"
     },
+    "event-data.json": {
+      "sha256": "sha256:b2154d5a26884498b7a05b93f9eb24ae2817f4fb42ee5844f5eaaf8814e48c72",
+      "source_id": "schema.event-data.v1",
+      "title": "EventData"
+    },
     "event-descriptor.json": {
-      "sha256": "sha256:e75acd4a0fbf45d905bd9d4cd125f2cac1fc8ef40422b15cdac88b92e1a55e61",
+      "sha256": "sha256:660df2d8585bfda613fe8678d41a74616a858744d942089a4160d34ca51469ac",
       "source_id": "schema.event-descriptor.v1",
       "title": "EventDescriptor"
     },
     "event-schema.json": {
-      "sha256": "sha256:2fdd2a21ebed491eb7dcc51e726f781b5dbbf2f7acdc8a2a2c482f67ffbc5441",
+      "sha256": "sha256:df63e2407d0b7f5cbf872204ed76b07f3a4d8c27498ec5f8ae514d36cdf0d052",
       "source_id": "schema.event-schema.v1",
       "title": "EventSchema"
     },
     "execution-context.json": {
-      "sha256": "sha256:b0003ed15a5436edab15a994ed0cfd9136fe9a338d3690ed457902b2333486a7",
+      "sha256": "sha256:e15353c0b4fd4cd144cc1915782738ab0d5d7ab79c96b08f69e43688e01b1327",
       "source_id": "schema.execution-context.v1",
       "title": "ExecutionContext"
     },
     "execution-permit-discovery-response.json": {
-      "sha256": "sha256:cdf6af7cce76a2eb2519727466b3ba1d6faa4bff41782c4af66f2383a2cdcb2c",
+      "sha256": "sha256:e57067adec1e2abe4e66b3a0c87a448d0b23633e128c789334d2d374c2a6a468",
       "source_id": "schema.execution-permit-discovery-response.v1",
       "title": "ExecutionPermitDiscoveryResponse"
     },
     "execution-permit-request.json": {
-      "sha256": "sha256:7d3d4e78c3f532a1642b3fadf9670c8b428808027d2237e85ffebb7dcfca0832",
+      "sha256": "sha256:01f183cd07d54c95afeb6149968373e1aa90faeea5224422b2d2d954c7410598",
       "source_id": "schema.execution-permit-request.v1",
       "title": "ExecutionPermitRequest"
     },
     "execution-permit-response.json": {
-      "sha256": "sha256:3a3c64d2b406e08b7001e502df5bfe217d68e9eb09deedbd70e5029cb0210bb5",
+      "sha256": "sha256:06046bc367a11c932696659b59f287f52a5d39df8e38c9ad1386fd6cf0d25147",
       "source_id": "schema.execution-permit-response.v1",
       "title": "ExecutionPermitResponse"
     },
     "execution-permit.json": {
-      "sha256": "sha256:c45589459d0dc95bb0d065298ae5d85f2a8b6e34ec5fdec403d3f3c51034c6c7",
+      "sha256": "sha256:2b430b0cc1d4a9f785ac084a0d0fe0eedf7ad19d0bcf980fafd9e9fd73cfbeb6",
       "source_id": "schema.execution-permit.v1",
       "title": "ExecutionPermit"
     },
     "external-subject.json": {
-      "sha256": "sha256:f13dc6f729dbb4eff2bcdebcb58a14dfafbe5f18ca60cfd7a356d5199d765593",
+      "sha256": "sha256:cf1a46be100f12d222c21ed716e71f24ad2984699c7f1df3d19929d0ca7c376f",
       "source_id": "schema.external-subject.v1",
       "title": "ExternalSubject"
     },
     "fence-attestation.json": {
-      "sha256": "sha256:005e7698ca188d67f66f3fea3ae403f4cb3cea4e1f10e1cce3fc889dbf44b84f",
+      "sha256": "sha256:7bcbaf6846a3a7794b983cd6432b236ed0ff0ba28c200ecdbb14f8f44cb25453",
       "source_id": "schema.fence-attestation.v1",
       "title": "FenceAttestation"
     },
     "fence-evidence.json": {
-      "sha256": "sha256:6674459213f6c6f8563f0f706b2800511509edd7794dc7bb26378f8337172900",
+      "sha256": "sha256:67fb49f278bea54ce3a3269d84dc1a9149db8c686faec6fd79a06e0df02d48d6",
       "source_id": "schema.fence-evidence.v1",
       "title": "FenceEvidence"
     },
     "fence-observed.json": {
-      "sha256": "sha256:0d1a5081b1a7d233fa9c1c9e0655c3900b0ce163b310c6a663966aeb1704db08",
+      "sha256": "sha256:b0656303730a414a0840bfc78867a87cac176ab00d41a74f31934d5aab6bb744",
       "source_id": "schema.fence-observed.v1",
       "title": "FenceObserved"
     },
     "fence-request.json": {
-      "sha256": "sha256:962f58a247114e0adc451b257ba3027bfe827fac1141c0289e4ebdb353ff8de3",
+      "sha256": "sha256:81f3f63a32ad73d810e0e396964c1ab8948716f13ee914c198a3d6502eedd054",
       "source_id": "schema.fence-request.v1",
       "title": "FenceRequest"
     },
     "fence-response.json": {
-      "sha256": "sha256:be85879c41438c2b126fa7d64479f7a771ccdd7a6b7781fe0de2bd199b2667f9",
+      "sha256": "sha256:90c2c7913ed434eff3aec9f4dcbf156206a103ff5db6fa1ce7e822ec6bcd4452",
       "source_id": "schema.fence-response.v1",
       "title": "FenceResponse"
     },
     "fence-source.json": {
-      "sha256": "sha256:4c941bcd68822ad0d554e8bb623ea129350d6431d6d48b51c58973ce3a6050ed",
+      "sha256": "sha256:3948486ba1f14dff366db84e236b03cccd5336484892aee0978e2ca67dc2cdeb",
       "source_id": "schema.fence-source.v1",
       "title": "FenceSource"
     },
     "field-projection.json": {
-      "sha256": "sha256:f9ac28b12ced522a98edf18a7eb303b34be86be98601821ecd7efdbbb16c2e20",
+      "sha256": "sha256:3577544b026912e7a6ec58f08db63624f05a68dc4887c6815dd27f8986aefdfb",
       "source_id": "schema.field-projection.v1",
       "title": "FieldProjection"
     },
     "hook-descriptor.json": {
-      "sha256": "sha256:8fc927068be42ff4462255f693274daa3c0a3637c042d2333d0328c6948ca4c7",
+      "sha256": "sha256:ab6d1233fa6f808452c6343b57074b2cfb3540cd2880f7af1cfade20f11783c5",
       "source_id": "schema.hook-descriptor.v1",
       "title": "HookDescriptor"
     },
     "http-body.json": {
-      "sha256": "sha256:b516ee4cf1c3919b5fcd19a7a079dc4ecab80906c89980437b42359dafb133b7",
+      "sha256": "sha256:667c457cb8f0a4f5e373719f39daf4db11981b8c4a8559c79a98fdeedd1585e1",
       "source_id": "schema.http-body.v1",
       "title": "HTTPBody"
     },
+    "idempotency-record.json": {
+      "sha256": "sha256:a6c1615f1e2d9f2b0ba840a8269cea6951b71e663b27cfead6d1b4553144e432",
+      "source_id": "schema.idempotency-record.v1",
+      "title": "IdempotencyRecord"
+    },
     "identity-snapshot.json": {
-      "sha256": "sha256:e93d4424527321135f61e784614e236c552372b873659c4863f4b84ec5dda32d",
+      "sha256": "sha256:c31e102700374dc974048b8d118bad50b877bbdfed8f4a0c6b4ffbd0f3d26408",
       "source_id": "schema.identity-snapshot.v1",
       "title": "IdentitySnapshot"
     },
     "issuer-trust.json": {
-      "sha256": "sha256:6f6473c2a359d738a5a55ca15581e19e591ec52f13245c6829549e953a4caac7",
+      "sha256": "sha256:ab0b3beb1d17837810fc78073c460a1ba64f8f28d548296b6647f6e233abd54e",
       "source_id": "schema.issuer-trust.v1",
       "title": "IssuerTrust"
     },
     "manifest-set.json": {
-      "sha256": "sha256:5fa6e4685b96517378a5262d205bb84e931a73f25289ca5794b8c52d3abfb4e9",
+      "sha256": "sha256:d31b1b88fa63166d73768b9e469c0698065eef91f793f5879bd2f02fa9d0a2c2",
       "source_id": "schema.manifest-set.v1",
       "title": "ManifestSet"
     },
     "manifest.json": {
-      "sha256": "sha256:6a29625ef14eae29295d3f8b5f699b99b3205033a57844f4ac8ef2c65f2b7907",
+      "sha256": "sha256:6c9224c72456b12580ac5a9231edf1671f1395a1c479047923f4276048e32eaa",
       "source_id": "schema.manifest.v1",
       "title": "Manifest"
     },
     "microfrontend-csp.json": {
-      "sha256": "sha256:8861aaae8e8b77e7fe96625898b97f630f1428f44037dd0e76b21768fe8730c9",
+      "sha256": "sha256:a48c561f416143083c97da392b365d90b2078f9516f1414192f3bfa6850738f7",
       "source_id": "schema.microfrontend-csp.v1",
       "title": "MicrofrontendCSP"
     },
     "microfrontend-descriptor.json": {
-      "sha256": "sha256:f897ab461fd57228915a92e7bb286459ee5388ae79ce3cb230b514dd8e19c0c1",
+      "sha256": "sha256:07e1bfbc4a8ae962553f4be8cd4e1c5329e237e55dab0b5819a36df5bccd1fa8",
       "source_id": "schema.microfrontend-descriptor.v1",
       "title": "MicrofrontendDescriptor"
     },
     "namespace-ownership.json": {
-      "sha256": "sha256:e588f5f6abfebe4277197efc201e98c8cda50adfcc27691074fa0354290f565c",
+      "sha256": "sha256:927667a8d7a73355d54ca53e1442cc28d9805e70e44a38f3df1c72f22fa6f16b",
       "source_id": "schema.namespace-ownership.v1",
       "title": "NamespaceOwnership"
     },
     "nonce-record.json": {
-      "sha256": "sha256:5742a8c65da629a618badaeff88a2807e0a427a1f63387c1038604795ab58cd4",
+      "sha256": "sha256:8eb91d7ec42a6ef24e8d76af8ab376dc850e8001d5031c9e868f7c26d826ecba",
       "source_id": "schema.nonce-record.v1",
       "title": "NonceRecord"
     },
     "permit-consumption.json": {
-      "sha256": "sha256:24fc22ed68833467594152e54aabca7d6b5ad4ea47f49b91d593625058884d4c",
+      "sha256": "sha256:4acd713a44abe7e67a6ba931fd07030f2cd516dac140acb466f9e61485c543d5",
       "source_id": "schema.permit-consumption.v1",
       "title": "PermitConsumption"
     },
     "permit-issue-record.json": {
-      "sha256": "sha256:1578dd5a11e1d7f5601cadd5bd3020be50f6a467d49938e8d4f4b0f48881c2d5",
+      "sha256": "sha256:71032df6b0025e867f8d1817adf122171bbd8dd7c6fc3663cf03168149710dbc",
       "source_id": "schema.permit-issue-record.v1",
       "title": "PermitIssueRecord"
     },
     "policy-attestation.json": {
-      "sha256": "sha256:578493f7d7798ab5164be1c32f5a31c04d082e4c3d75691989130ce6d1c226d5",
+      "sha256": "sha256:6e0bf4b85b7df5354e15a83f45bb7a0c2ac22861a44c6ff20526e3fe2ebab7fb",
       "source_id": "schema.policy-attestation.v1",
       "title": "PolicyAttestation"
     },
     "policy-bundle-validation-context.json": {
-      "sha256": "sha256:a1f9d73fedff6ca0c1e6a6b421db884bb119ab1453bc0e9fc812f9efeb9d35b1",
+      "sha256": "sha256:4402bbf7492d6202e88a59c8c48223df1920a22b37ff9790ccee07af6e6d2f2a",
       "source_id": "schema.policy-bundle-validation-context.v1",
       "title": "PolicyBundleValidationContext"
     },
     "policy-bundle.json": {
-      "sha256": "sha256:3996c4e645c146a9de77a213fdb6a46adbfc2400fb37436857d351d0052afa72",
+      "sha256": "sha256:d62fc9e36ba4a9b15ed3512b22de1e8d93ce80613a5d17466153235a60249ccd",
       "source_id": "schema.policy-bundle.v1",
       "title": "PolicyBundle"
     },
     "policy-compile-input.json": {
-      "sha256": "sha256:ac8a749e2ef10805c67e64df5e21da0119f5c3b29bc03848848bfd896fbe663d",
+      "sha256": "sha256:31db838e7ebc1f5e26cc46b4918a2c3d822e35c22fae710929fc351983470402",
       "source_id": "schema.policy-compile-input.v1",
       "title": "PolicyCompileInput"
     },
     "policy-composition.json": {
-      "sha256": "sha256:be4fdf652e38191751adca888f9587ee4b45fce9bbe04dc56393310de0ab876d",
+      "sha256": "sha256:30382a7e65d652f4a011fe64dc7ef71114beb8f2ed34e23fde39f876aac2cfff",
       "source_id": "schema.policy-composition.v1",
       "title": "PolicyComposition"
     },
     "policy-dependency.json": {
-      "sha256": "sha256:6dccfd3237a4d742c95c4ef011c6c0fd5c856983b96f23710318374c04c4ce59",
+      "sha256": "sha256:dee50dd93d23c7bd59c3d6ecacfbe7c6bb26222fb100b773251fe2c6611d0bf7",
       "source_id": "schema.policy-dependency.v1",
       "title": "PolicyDependency"
     },
     "policy-expr.json": {
-      "sha256": "sha256:3836b5d5c81fcf3bd87cdda33d690ac4283a07c2adf06ab6ca54df8adf8ac1ee",
+      "sha256": "sha256:467450493e2fa322b45b5359f6a709364feccef540ae1c93d9c10e82dce3a662",
       "source_id": "schema.policy-expr.v1",
       "title": "PolicyExpr"
     },
     "policy-fragment.json": {
-      "sha256": "sha256:73ce81c833518b3dc41c4173f5e0eaeb8f329e0cac6aa5645c540a5983f696df",
+      "sha256": "sha256:03712133516b449aedf8be214768011b267972793adc4966a35d59b6cb901666",
       "source_id": "schema.policy-fragment.v1",
       "title": "PolicyFragment"
     },
     "policy-head.json": {
-      "sha256": "sha256:7de71482c056729c3793a201532bec2da30a999e9a2af89e3f4588844a91c410",
+      "sha256": "sha256:7c71a2b6a1b756f441dfd13bc0b7e68fb21c0f0525464e4eaeb60656f1cd7ff6",
       "source_id": "schema.policy-head.v1",
       "title": "PolicyHead"
     },
     "policy-operation-request.json": {
-      "sha256": "sha256:bfca73e6f3f89aaf0b600750f149638a936a4800aeffbb4adf820fd63828d107",
+      "sha256": "sha256:eb92164032b0d7e0c7a4a91060a4054e7cf7435b7a7b312a142a4791b73a3954",
       "source_id": "schema.policy-operation-request.v1",
       "title": "PolicyOperationRequest"
     },
     "policy-operation-result.json": {
-      "sha256": "sha256:206231c7c9139d09c689ae58fdf5bfa00dc5c190f8da06c4bce513d8ac44e56b",
+      "sha256": "sha256:780c2ece871bb953bcfb7a37aaaf528564bac1fb341931f8260ba6080d997aa5",
       "source_id": "schema.policy-operation-result.v1",
       "title": "PolicyOperationResult"
     },
     "policy-provenance-proof.json": {
-      "sha256": "sha256:16f47f342e71b082b9b27813182417897c14dabe99c13ce26ee5fab500213540",
+      "sha256": "sha256:b6c1e3977ef960438e6bf25a2d0a28caf95f4d426f89e77ed581a471ce24fac9",
       "source_id": "schema.policy-provenance-proof.v1",
       "title": "PolicyProvenanceProof"
     },
     "policy-rbac-input.json": {
-      "sha256": "sha256:8002755b556d8c47759ff4af531f4ecb246bc469ae079af7c8467f491244aa10",
+      "sha256": "sha256:1a1741a2394279c6da0d14c6f7f55d6652d15dd3b1cbdc491b5bdfc51e2f9370",
       "source_id": "schema.policy-rbac-input.v1",
       "title": "PolicyRBACInput"
     },
     "policy-rbac-inputs.json": {
-      "sha256": "sha256:45f9498c0be1e65b4bb33a055d38d66cd54399a83047a2d727d9a4b15ccafdc0",
+      "sha256": "sha256:7de981ccff2d8b6cdb9d6f6ebae6848f2c017bad04a2f4bda9f20a51abe308a3",
       "source_id": "schema.policy-rbac-inputs.v1",
       "title": "PolicyRBACInputs"
     },
     "policy-rule.json": {
-      "sha256": "sha256:5612af4bf94763fc0031f01ae26f12f909f31eba7549e2be7e1fb69aee67fce4",
+      "sha256": "sha256:dd9e581cf3f17e6fc93e48bd461be5b9e87f9effa40f7147eed5624da28247ac",
       "source_id": "schema.policy-rule.v1",
       "title": "PolicyRule"
     },
     "policy-scope.json": {
-      "sha256": "sha256:62c1c6fd31c90ca1d5a7be7f8bf040f198466c0ffc844a803f46f785d27823a0",
+      "sha256": "sha256:913a6cabe8cf5f4bd828dbb170623fd5067c5bb641acca5269793b6d2edd9f69",
       "source_id": "schema.policy-scope.v1",
       "title": "PolicyScope"
     },
     "policy-source.json": {
-      "sha256": "sha256:c07bf8152b86e5235a354fe67363d380085911a3a1df21a8eb3a077d94e5dabf",
+      "sha256": "sha256:216544c3cdb69e9f7000bd6ca78f8cd61dbc50da9b0fee4a96236df3f65f35d6",
       "source_id": "schema.policy-source.v1",
       "title": "PolicySource"
     },
     "principal-context.json": {
-      "sha256": "sha256:143c8c2b5e25562aafc72a8d31671c1e2d66483e623d9632b5163f6440bb448d",
+      "sha256": "sha256:1554feb55a1ee912405da96e6e2f5ba6b3551f7918d5c1e79ff81f7c342565d1",
       "source_id": "schema.principal-context.v1",
       "title": "PrincipalContext"
     },
     "problem.json": {
-      "sha256": "sha256:34ae083dc585c4239bee48edbe1376fb7633cc79ffa833a3331b79005362406a",
+      "sha256": "sha256:aef1050c5719526e99f9fee0789d90fae8ed69f3a9ae83a77c5bf624820a6ca4",
       "source_id": "schema.problem.v1",
       "title": "Problem"
     },
     "reconciliation-descriptor.json": {
-      "sha256": "sha256:a79706d0db43209f9eb12ceb9cdd8b79b2e245831b96769acd114caaa2c902aa",
+      "sha256": "sha256:d860855e91062a76340f7ef196b41533955f45c9c30cf08683effdefd65364da",
       "source_id": "schema.reconciliation-descriptor.v1",
       "title": "ReconciliationDescriptor"
     },
     "registration-facts.json": {
-      "sha256": "sha256:80da9cafc4a885dfcb3b607f93b038cb3268c3459d3b26a9e6cb6ce4c49349d1",
+      "sha256": "sha256:86a4a84193923c3dc861ce6056e6386ffc10f3a298bf5b47dfb93ce634b3dc93",
       "source_id": "schema.registration-facts.v1",
       "title": "RegistrationFacts"
     },
     "registration-snapshot.json": {
-      "sha256": "sha256:2532aadd1512316e03bca626d2249c8a0adae5a1a22ccf7ecaf859c48e7d0a5b",
+      "sha256": "sha256:fb5d1e303b387faeed3a819bf8e980c108a5838b2503b2ce474eb92ffe73a588",
       "source_id": "schema.registration-snapshot.v1",
       "title": "RegistrationSnapshot"
     },
     "registration-state-record.json": {
-      "sha256": "sha256:e7bea900f9f83526e5ea8ec2e1d14d7a9e0287087c12bdc378af6c4e7680da99",
+      "sha256": "sha256:25e173c9b3f5b797b8c339c41b64eb67d05b72618cecc8f938fdc5ac4e621892",
       "source_id": "schema.registration-state-record.v1",
       "title": "RegistrationStateRecord"
     },
     "replay-record.json": {
-      "sha256": "sha256:0596881ccffe929ad67674d23ea794e82bdd3791387d146e7e708f8982ff5e9a",
+      "sha256": "sha256:475e505165b1a8ccd87e890ad9d77d4c0536d7f53df58cf0d05ae54312294002",
       "source_id": "schema.replay-record.v1",
       "title": "ReplayRecord"
     },
     "request-binding.json": {
-      "sha256": "sha256:9e2d7ebf6ad94cdcbe06144c703192f2961cf427036422ed04bb8c900a0d9bbf",
+      "sha256": "sha256:19efe44623968bfb3f3326d1132ce98087b62fc99db5784c86acd91dbee41d85",
       "source_id": "schema.request-binding.v1",
       "title": "RequestBinding"
     },
     "resource-attribute.json": {
-      "sha256": "sha256:75fe35e10c2f9ee20d7cbd6e6434b31cc4a66057153beba2f6256b899e21e1f3",
+      "sha256": "sha256:09e6823fe5354db802953dd39cf6754f18280897c594cfee6cb9b9c480b1c12d",
       "source_id": "schema.resource-attribute.v1",
       "title": "ResourceAttribute"
     },
     "resource-descriptor.json": {
-      "sha256": "sha256:564f55ffd19c9154aa8dd0d8cf39399f2547415a843333ad48695898a9098d4e",
+      "sha256": "sha256:4fcd139e93ea4341bfd74b1b6658d3b40dc7df051487fab92697ec109a0b94e6",
       "source_id": "schema.resource-descriptor.v1",
       "title": "ResourceDescriptor"
     },
     "resource-facts.json": {
-      "sha256": "sha256:d9774e42059f2a5c8f80551258c06789b3a8b66e6e92eba2c7800f0dace1fef5",
+      "sha256": "sha256:b3236e9d725dce48551cc30de78559653b02c3dfb73c322ea1938a4404ae6c88",
       "source_id": "schema.resource-facts.v1",
       "title": "ResourceFacts"
     },
     "revocation-page.json": {
-      "sha256": "sha256:98ba7d79b46236214d8f4b6628005848ab110df2188866620cfa07253b90a51f",
+      "sha256": "sha256:ac538e96487a514e49de89f8cc310a704d2be58a76ec0e83c9d5b6b264ca82f8",
       "source_id": "schema.revocation-page.v1",
       "title": "RevocationPage"
     },
     "revocation.json": {
-      "sha256": "sha256:e30903ba33b5106792ad9378253267242044def733874fba13e22200e59e59d6",
+      "sha256": "sha256:dd97bf31250d057942f5d885842ba04f8db30f2bb669e1ba7fa10fc22872ea26",
       "source_id": "schema.revocation.v1",
       "title": "Revocation"
     },
     "role-binding.json": {
-      "sha256": "sha256:0bd30ebe5a8a3771f7738c36b9839567e86e47e85043fc4b3714961a0a12e997",
+      "sha256": "sha256:05d2d2c1c58df88364aef158b38fadba0494ef7a428d5d1155a87ecc9e539e11",
       "source_id": "schema.role-binding.v1",
       "title": "RoleBinding"
     },
     "role-definition.json": {
-      "sha256": "sha256:607e29eba35efdd8197f91929904ba7d5cbb442bbc1c0acd24300badef09a05d",
+      "sha256": "sha256:1039b529f9a0287dd4a895f37f92c340e043a0415c518e9a3bcb18e06218b5b7",
       "source_id": "schema.role-definition.v1",
       "title": "RoleDefinition"
     },
     "role-permission.json": {
-      "sha256": "sha256:367f51286dd8bc9b99553155a6cb767907f9e352e54e58473ce8b559750c555c",
+      "sha256": "sha256:3b872f46c9954f61e19cee3aaec0c6b826a6e499dceb4e25f5656dedb070e144",
       "source_id": "schema.role-permission.v1",
       "title": "RolePermission"
     },
     "root-rotation-proof.json": {
-      "sha256": "sha256:2abbbc95c54747d418fffea74f71333b8fdfedf0f596d5d6b4cfc81fdf981478",
+      "sha256": "sha256:3d2f8a9ccd9b5c639209f16a52b2625b4b2437ffd20ccb8834d160582a6989de",
       "source_id": "schema.root-rotation-proof.v1",
       "title": "RootRotationProof"
     },
     "sdk-requirement.json": {
-      "sha256": "sha256:d9758c7b07358b12b9791d6a6775c3ee2c700419621c465d48300d10ad0af3ba",
+      "sha256": "sha256:58a96b8501360b95c5b39d695c465afa5c4bfff73dc198bc08271ae8ea2cc58e",
       "source_id": "schema.sdk-requirement.v1",
       "title": "SdkRequirement"
     },
     "semantic-headers.json": {
-      "sha256": "sha256:a2e3b28faaaed0eea065d547404687bc9cd126f1ca69f846b18971f1ef023c17",
+      "sha256": "sha256:05ffe62ed3ef2058ca62e4576860be1529c54ae7e05823b424021747aedc6c1c",
       "source_id": "schema.semantic-headers.v1",
       "title": "SemanticHeaders"
     },
     "signing-key.json": {
-      "sha256": "sha256:57d07e53d7079796ee80efe9d24c92c6e8367f3ae46f49921549bc0f51f3740f",
+      "sha256": "sha256:becd8a7d7853f871f651bb814fc1ef58bb218bec955791b4640e85b7cf00d965",
       "source_id": "schema.signing-key.v1",
       "title": "SigningKey"
     },
     "snapshot-content.json": {
-      "sha256": "sha256:7682937c54710ae04278d1a11cd428a559b2240fb0ffc85f7780c71eba36e9f7",
+      "sha256": "sha256:914b1a1a76cc8bc42b9a15f98bbd0371a68b5ab0f73917e21ba96de48876e0a3",
       "source_id": "schema.snapshot-content.v1",
       "title": "SnapshotContent"
     },
     "snapshot-head.json": {
-      "sha256": "sha256:437a61ae995b118a75a7e7e4e7a4ae5b77e73a2ea15f60bcf9c2edcd8d53d6b1",
+      "sha256": "sha256:442cf69ebd6e07bffdfa755325922e2fbe3c9142d69ca02b0e556e5b96b59ee5",
       "source_id": "schema.snapshot-head.v1",
       "title": "SnapshotHead"
     },
     "trust-bundle.json": {
-      "sha256": "sha256:16a081ccb18dbe4e554551c498c33be6ba9627276201763113ef474355beb3ef",
+      "sha256": "sha256:f8ebf223b39df07444c1fa4134182bd2fc532be0d3fbe8da645e13d781cfc30f",
       "source_id": "schema.trust-bundle.v1",
       "title": "TrustBundle"
     },
     "trust-root.json": {
-      "sha256": "sha256:4486bc313e83e78681e1591ec5491785ec2a859f465e7b40d37bd41265ce4840",
+      "sha256": "sha256:6f419b32787a6220d74223cccf5499a9416edba4727260c0f437525b7202df87",
       "source_id": "schema.trust-root.v1",
       "title": "TrustRoot"
     },
+    "usage-dimensions.json": {
+      "sha256": "sha256:093759be38c34a860412f0b6d5f9a1687f2e4ea349117f3ac4d38f42a1d33f4d",
+      "source_id": "schema.usage-dimensions.v1",
+      "title": "UsageDimensions"
+    },
     "usage-meter-descriptor.json": {
-      "sha256": "sha256:93219082aed0c34e0caa1f6cd28cf337527e47815d12d5cca491dcaa085cbd8f",
+      "sha256": "sha256:c89db0ac7dd8e32a5e6aab07f08763e16d12a435aed8b314a5a8f98c79d81500",
       "source_id": "schema.usage-meter-descriptor.v1",
       "title": "UsageMeterDescriptor"
     },
+    "usage-record.json": {
+      "sha256": "sha256:8aa297f89636d4fd823f42e3f92e9c985fefc933910268af042406e1f4950d6e",
+      "source_id": "schema.usage-record.v1",
+      "title": "UsageRecord"
+    },
     "workload-descriptor.json": {
-      "sha256": "sha256:9d2f4acc628de19cbc6c767eabcc1e6458ac24ce5570007d4308941315053d09",
+      "sha256": "sha256:d6263a42079e1c8dcc18d0dd1863553f86260c4543863b723f734c3c3e7b9383",
       "source_id": "schema.workload-descriptor.v1",
       "title": "WorkloadDescriptor"
     },
     "workload-registration-descriptor-preimage.json": {
-      "sha256": "sha256:ac6f64f9f502b943ecbd889c1e08e7393dbf0776d2311d7e34597a69a3043242",
+      "sha256": "sha256:e3706cb996aff45f2d3f8e091c608162a0bdcd6476241fe0f6985d803ad26afd",
       "source_id": "schema.workload-registration-descriptor-preimage.v1",
       "title": "WorkloadRegistrationDescriptorPreimage"
     },
     "workload-registration-descriptor.json": {
-      "sha256": "sha256:5f25fb10e3eceb90fc17bf707a73c992c9089feb7c49da5a8189236489f390d5",
+      "sha256": "sha256:afa6b077e68a32b4cc42c411afdeea190b9cb0759fe11e7e2fecfcfbe8c6cb7a",
       "source_id": "schema.workload-registration-descriptor.v1",
       "title": "WorkloadRegistrationDescriptor"
     }

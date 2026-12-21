@@ -125,6 +125,13 @@ CONTEXT_ENVELOPE_SOURCE_ID = "vectors.context-envelope.v1"
 POLICY_INVENTORY_SOURCE_ID = "vectors.policy.v1"
 SNAPSHOT_SOURCE_ID = "vectors.snapshot.v1"
 FENCE_APPROVAL_SOURCE_ID = "vectors.fence-approval.v1"
+HTTP_EVENTS_SOURCE_ID = "vectors.http-events.v1"
+HTTP_EVENT_OPERATIONS = {
+    "http_request_digest", "idempotency_key_validate", "idempotency_record_validate", "idempotency_replay",
+    "cursor_issue", "cursor_verify", "cloud_event_validate", "cloud_event_inbox_apply",
+    "audit_record_validate", "usage_record_validate", "usage_ledger_apply", "compatibility_check",
+    "rolling_upgrade_check",
+}
 FENCE_APPROVAL_OPERATIONS = {
     "approval_operation_digest",
     "approval_request_scope_derive",
@@ -225,6 +232,10 @@ SOURCE_ROUTES: dict[str, dict[str, Any]] = {
         "adapter": "fence-approval",
         "operations": FENCE_APPROVAL_OPERATIONS,
     },
+    HTTP_EVENTS_SOURCE_ID: {
+        "adapter": "http-events",
+        "operations": HTTP_EVENT_OPERATIONS,
+    },
 }
 UNCOVERED = [
     "真实 Policy service/store、网络与业务 SQL/query executor",
@@ -321,6 +332,7 @@ def _projection_fields(operation: str) -> tuple[str, ...]:
     supported.update(CONTEXT_ENVELOPE_OPERATIONS)
     supported.update(SNAPSHOT_OPERATIONS)
     supported.update(FENCE_APPROVAL_OPERATIONS)
+    supported.update(HTTP_EVENT_OPERATIONS)
     if operation not in supported:
         raise ComparisonError(f"unsupported probe operation: {operation}")
     return FIELDS
@@ -1856,6 +1868,8 @@ def _load_vectors(catalog_path: Path, artifact: dict[str, Any], catalog: dict[st
     if artifact["source_id"] == FENCE_APPROVAL_SOURCE_ID:
         if document.get("test_only") is not True or document.get("production_trust_bundle") != "UNCOVERED":
             raise ComparisonError("S07 fence/approval vectors must be test-only with production trust UNCOVERED")
+    if artifact["source_id"] == HTTP_EVENTS_SOURCE_ID and document.get("test_only") is not True:
+        raise ComparisonError("S08 HTTP/event vectors must be explicitly test-only")
     return vectors
 
 
@@ -1888,6 +1902,9 @@ def _commands(
     elif route == "fence-approval":
         python = [sys.executable, str(REPOSITORY / "sdks/python/examples/fence-approval.py"), *common]
         typescript = ["node", str(REPOSITORY / "sdks/typescript/examples/fence-approval.mjs"), *common]
+    elif route == "http-events":
+        python = [sys.executable, str(REPOSITORY / "sdks/python/examples/http-events.py"), *common]
+        typescript = ["node", str(REPOSITORY / "sdks/typescript/examples/http-events.mjs"), *common]
     elif route == "problem":
         python = [sys.executable, str(HERE / "problem_probe.py"), "--vector", str(vector_path)]
         typescript = [
@@ -2114,9 +2131,13 @@ def main() -> int:
     fence_accepted = sum(vector["expected"]["accepted"] for vector in fence_vectors)
     if (len(fence_vectors), fence_accepted, len(fence_vectors) - fence_accepted) != (46, 18, 28):
         raise ComparisonError("S07 fence/approval inventory differs from 46=18/28")
-    if (len(all_vectors), accepted_count, rejected_count) != (539, 140, 399):
+    http_event_vectors = vector_documents[HTTP_EVENTS_SOURCE_ID][1]
+    http_event_accepted = sum(vector["expected"]["accepted"] for vector in http_event_vectors)
+    if (len(http_event_vectors), http_event_accepted, len(http_event_vectors) - http_event_accepted) != (22, 8, 14):
+        raise ComparisonError("S08 HTTP/event inventory differs from 22=8/14")
+    if (len(all_vectors), accepted_count, rejected_count) != (561, 148, 413):
         raise ComparisonError(
-            f"catalog vector inventory differs from 539=140/399: {len(all_vectors)}={accepted_count}/{rejected_count}"
+            f"catalog vector inventory differs from 561=148/413: {len(all_vectors)}={accepted_count}/{rejected_count}"
         )
     if len(comparisons) != len(all_vectors):
         raise ComparisonError(f"expected {len(all_vectors)} executed comparisons, got {len(comparisons)}")

@@ -26,6 +26,8 @@
     "dist/fence-approval.d.ts",
     "dist/identity-context.js",
     "dist/identity-context.d.ts",
+    "dist/http-events.js",
+    "dist/http-events.d.ts",
     "dist/json.js",
     "dist/json.d.ts",
     "dist/jws.js",

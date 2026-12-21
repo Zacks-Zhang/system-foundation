@@ -18,6 +18,7 @@ from foundation_sdk import (
 )
 from foundation_sdk.conformance_probe import run_vector
 from foundation_sdk.contract import parse_json
+from foundation_sdk.http_events import HTTP_EVENT_OPERATIONS, execute_http_event_operation
 
 
 def test_raw_json_parser_rejects_integers_outside_rfc8785_safe_range() -> None:
@@ -158,6 +159,12 @@ _FENCE_OPERATIONS = {
 
 
 def _run_vector(vector: dict) -> dict:
+    if vector["operation"] in HTTP_EVENT_OPERATIONS:
+        try:
+            material = execute_http_event_operation(vector["operation"], vector["input"])
+            return {"vector_id": vector["vector_id"], "canonical_hex": material.canonical.hex(), "digest": material.digest, "accepted": True, "error_code": None}
+        except ContractError as error:
+            return {"vector_id": vector["vector_id"], "canonical_hex": None, "digest": None, "accepted": False, "error_code": error.error_code}
     if vector["operation"] in _FENCE_OPERATIONS:
         return _FENCE_PROBE._run(vector)
     if vector["operation"] in _SNAPSHOT_OPERATIONS:
@@ -284,9 +291,9 @@ def test_all_vectors_and_rejection_zero_side_effects(
     monkeypatch.setattr("http.client.HTTPConnection.request", forbidden_effect)
     monkeypatch.setattr("http.client.HTTPSConnection.request", forbidden_effect)
     results = {vector_id: _run_vector(vector) for vector_id, vector in vectors.items()}
-    assert len(results) == 539
-    assert sum(result["accepted"] for result in results.values()) == 140
-    assert sum(not result["accepted"] for result in results.values()) == 399
+    assert len(results) == 561
+    assert sum(result["accepted"] for result in results.values()) == 148
+    assert sum(not result["accepted"] for result in results.values()) == 413
     registration = [
         result for vector_id, result in results.items()
         if vector_id.startswith("registration.")
@@ -299,6 +306,7 @@ def test_all_vectors_and_rejection_zero_side_effects(
         if vectors[vector_id]["operation"] not in _MANIFEST_OPERATIONS
         and vectors[vector_id]["operation"] not in _SNAPSHOT_OPERATIONS
             and vectors[vector_id]["operation"] not in _FENCE_OPERATIONS
+                and vectors[vector_id]["operation"] not in HTTP_EVENT_OPERATIONS
     ]
     assert len(historical) == 292
     assert sum(result["accepted"] for result in historical) == 71
@@ -359,6 +367,8 @@ def test_probe_cli_emits_stable_json_for_every_file(
             if name == "context-envelope.json"
             else [sys.executable, str(repository_root / "sdks/python/examples/snapshot.py")]
             if name == "snapshot.json"
+                    else [sys.executable, str(repository_root / "sdks/python/examples/http-events.py")]
+                    if name == "http-events.json"
                 else [sys.executable, str(repository_root / "sdks/python/examples/fence-approval.py")]
                 if name == "fence-approval.json"
             else [sys.executable, "-m", "foundation_sdk.conformance_probe"]
@@ -381,7 +391,7 @@ def test_probe_cli_emits_stable_json_for_every_file(
             assert set(result) >= {"vector_id", "canonical_hex", "digest", "accepted", "error_code"}
             _assert_result(vector, result, vectors)
             seen.append(result["vector_id"])
-    assert len(seen) == 539
+    assert len(seen) == 561
     assert "manifest.reject.event-schema-empty-node" in seen
     assert set(seen) == set(vectors)
 

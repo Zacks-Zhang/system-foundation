@@ -1,12 +1,12 @@
 {
   "artifact_type": "foundation-contract-vectors",
-  "catalog_digest": "sha256:897cba5c9249d4a4b5c5bc08fb149c2d789aea29346139d3e926884e1db46973",
+  "catalog_digest": "sha256:0bdfef0684c6ff4f6ca1f382cfe84b6550005c3177cbf05fe68885e0582c41e1",
   "contract_version": "1.0",
   "production_trust_bundle": "UNCOVERED",
   "production_trust_status": "UNVERIFIED/UNCOVERED",
   "source_id": "vectors.identity-context.v1",
   "test_only": true,
-  "vector_version": "0.8.0",
+  "vector_version": "0.9.0",
   "vectors": [
     {
       "expected": {

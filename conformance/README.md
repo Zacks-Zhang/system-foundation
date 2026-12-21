@@ -182,3 +182,7 @@ S04 的 58 条覆盖：规范化 method/path/query/header/body 字节与 content
 ## 覆盖边界
 
 通过只说明当前记录制品上的公共 SDK L0 行为、`policy/semantic_oracle/` 中实际列出的 test-only 参考语义，以及 S05-06 累计十八项 public operation（六项有界 AST/DataScope、四项 RBAC source/provenance 摘要、四项 fragment/bundle/typed validation proof 与四项 authorization/delegation/decision/head）的 314 条 stage-owned cases（85 + 85 + 85 + 59）。真实 Policy service/store、业务 SQL/query executor、Policy/Trust/Fence/Approval 全量生产语义、HTTP 生产服务、真实传输、真实 IdP/TrustBundle、持久 Replay/Nonce、Postgres、Collector、完整 L2/L3、部署、安全与性能验证、供应链准入、生产准入和 GA 均未完成。本结果不得外推为 FC-ALL、FS-00、FP-00、Core/SDK GA 或 OP261 完成。
+
+## S08 HTTP/event vectors
+
+vectors/http-events.json is routed through the http-events adapter for Python, TypeScript and L0 comparison. It covers idempotency replay/conflicts, cursor context binding, CloudEvent ordering/gap isolation, audit redaction, Usage decimal correction and compatibility rejection. Fixture secrets and signatures are test-only; production HTTP, collectors and delivery remain uncovered.

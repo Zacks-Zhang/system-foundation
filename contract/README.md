@@ -207,3 +207,9 @@ S07 在 Wire 第 8/9 章登记 17 个闭合对象：`FenceRequest`、`FenceSourc
 - `SERVER_SESSION` 作为独立 principal 形态、真实 Trust/Fence、HTTP/MCP/WebSocket 服务、Event/Audit/Usage 全量对象和真实组件不属于本片。
 - ReplayStore/NonceStore 仅为进程内测试 adapter；跨实例/重启持久化、原子数据库边界、灾备水位与恢复证明仍为 UNCOVERED。
 - 真实 Foundation/IdP/Postgres/Collector、真实副作用、完整 L2/L3、生产门禁与 Core/SDK GA 均未覆盖；测试 schema/vector 不能当作生产实现或互操作证据。
+
+## S08 HTTP / Event / Audit / Usage
+
+The generated catalog includes IdempotencyRecord, CursorBinding, CloudEvent, EventData, AuditRecord, UsageRecord, CorrectionScope and UsageDimensions. foundation-contract also emits the complete Chapter 10 OpenAPI path/header/status surface and vectors/http-events.json. Run foundation-contract generate after editing a machine block; never edit generated artifacts.
+
+The module foundation_contract.http_events implements original-response idempotency replay, Permit logical-digest priority, authenticated cursor binding, event inbox ordering/gap isolation, audit allowlists, decimal Usage corrections and compatibility checks. It is a pure contract model; it does not provide a production HTTP service or collector.

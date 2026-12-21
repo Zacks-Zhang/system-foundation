@@ -275,3 +275,7 @@ uv run --project sdks/python --frozen pytest sdks/python/tests
 ```
 
 真实 IdP/Keycloak、Manifest 接受/激活服务、RegistrationFacts 服务、Fence/Core、生产信任材料、注册 revision 分配、PEP、真实 Policy service/store、业务 SQL/query executor、Trust、Fence、Approval/Permit、HTTP/MCP/WebSocket 生产服务与真实传输、持久 Replay/Nonce、Async worker 调度、真实 Event/Audit/Usage、L2/L3 互操作和生产准入仍为 UNCOVERED。S05-05 只证明累计十八项 public operation（六项有界 AST/DataScope、四项 RBAC source/provenance 摘要、四项 fragment/bundle/typed validation proof 与四项 authorization/delegation/decision/head）在三端契约与 runnable case 上一致；`policy_bundle_compile` 输出的 bundle 未签名验证，self/provenance proof 不是 ALLOW、Grant、Permit 或执行证明，也不执行 PEP 决策。
+
+## S08 HTTP/event helpers
+
+foundation_sdk.http_events consumes the generated S08 schemas and vectors. It exposes HTTP_EVENT_OPERATIONS and execute_http_event_operation for language-neutral conformance, plus idempotency, cursor, CloudEvent, audit and Usage helpers. Run python sdks/python/examples/http-events.py to verify all accepted and rejected vectors with no transport or side effects.

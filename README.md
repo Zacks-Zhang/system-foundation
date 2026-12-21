@@ -142,3 +142,7 @@ CI（GitHub Actions）对上述 docs、contract、Python、TypeScript 和 confor
 ## 许可证
 
 本项目采用 [MIT 许可证](LICENSE)。
+
+## S08 HTTP/event contract surface
+
+Contract 1.0 generates the complete Chapter 10 OpenAPI shape, eight HTTP/event/audit/Usage schemas and cross-language vectors. Run the Contract, Python and TypeScript generators and the two http-events examples to reproduce this slice. The generated contract is not a running Foundation API or collector.

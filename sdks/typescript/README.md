@@ -222,3 +222,7 @@ node sdks/typescript/dist/conformance.js --catalog contract/generated/catalog.js
 `workload_key_thumbprint` 是被注册 workload 密钥的标识，不是 Foundation 注册签名的 `kid`。实现不会用前者查找签名 key，也不会选择 `registration_revision` 的首次值。
 
 依赖要求的 Node 下限为 22。当前包不实现生产 TrustBundle、bootstrap、远程 key URL 或真实注册密钥管理；这些仍是 UNCOVERED。测试私钥和 test-only root 只存在于测试与检查脚本中，不进入生产 tarball。
+
+## S08 HTTP/event helpers
+
+src/http-events.ts exports HTTP_EVENT_OPERATIONS and executeHttpEventOperation for the generated S08 vectors, together with idempotency, cursor, event, audit and Usage helpers. Run npm run build --prefix sdks/typescript and node sdks/typescript/examples/http-events.mjs. These helpers do not start an HTTP server, collector or delivery worker.

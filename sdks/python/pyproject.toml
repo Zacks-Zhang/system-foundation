@@ -26,6 +26,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/foundation_sdk"]
+include = ["/src/foundation_sdk/http_events.py"]
 exclude = [
   "/src/foundation_sdk/conformance_probe.py",
   "/**/__pycache__",
@@ -43,6 +44,7 @@ include = [
   "/src/foundation_sdk/policy.py",
   "/src/foundation_sdk/snapshot.py",
   "/src/foundation_sdk/fence_approval.py",
+  "/src/foundation_sdk/http_events.py",
   "/src/foundation_sdk/workload_jws.py",
   "/src/foundation_sdk/py.typed",
   "/src/foundation_sdk/_generated",

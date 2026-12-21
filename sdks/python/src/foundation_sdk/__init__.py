@@ -205,6 +205,15 @@ from .snapshot import (
     verify_root_rotation,
 )
 
+from .http_events import (
+    HTTP_EVENT_OPERATIONS,
+    execute_http_event_operation,
+    http_request_digest,
+    issue_cursor,
+    validate_idempotency_key,
+    verify_cursor,
+)
+
 _DIGEST = re.compile(r"sha256:[0-9a-f]{64}", re.ASCII)
 _ID = re.compile(r"[a-z][a-z0-9_-]{0,127}", re.ASCII)
 
@@ -450,4 +459,10 @@ __all__ = [
     "validate_snapshot_head",
     "validate_trust_bundle",
     "verify_root_rotation",
+    "HTTP_EVENT_OPERATIONS",
+    "execute_http_event_operation",
+    "http_request_digest",
+    "issue_cursor",
+    "validate_idempotency_key",
+    "verify_cursor",
 ]

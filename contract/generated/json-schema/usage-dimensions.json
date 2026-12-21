@@ -1,0 +1,18 @@
+{
+  "$id": "https://omni.foundation/schemas/usage-dimensions-v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": {
+    "maxLength": 256,
+    "type": "string"
+  },
+  "maxProperties": 16,
+  "propertyNames": {
+    "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_.-]{0,63}$"
+  },
+  "title": "UsageDimensions",
+  "type": "object",
+  "x-bounded-map": true,
+  "x-catalog-digest": "sha256:0bdfef0684c6ff4f6ca1f382cfe84b6550005c3177cbf05fe68885e0582c41e1",
+  "x-contract-version": "1.0",
+  "x-source-id": "schema.usage-dimensions.v1"
+}

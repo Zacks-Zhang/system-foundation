@@ -202,6 +202,14 @@ export function validateRegistrationFacts(
 }
 
 export { ContractError } from "./errors.js";
+export {
+  HTTP_EVENT_OPERATIONS,
+  executeHttpEventOperation,
+  httpRequestDigest,
+  issueCursor,
+  validateIdempotencyKey,
+  verifyCursor,
+} from "./http-events.js";
 export { canonicalize } from "./json.js";
 export {
   signWorkloadRegistrationDescriptor,
