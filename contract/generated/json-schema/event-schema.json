@@ -124,7 +124,7 @@
   "$ref": "#/$defs/SchemaNode",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "EventSchema",
-  "x-catalog-digest": "sha256:aeb76d7c8c8f273a01c8a8a7aa698ecb9fac3682a3bcb8cac5fc568eea90e41b",
+  "x-catalog-digest": "sha256:d5d2ec3d4e2e0a649db7e121ec13455f6417bf664effe55add9f3888a2ee1a62",
   "x-contract-version": "1.0",
   "x-source-id": "schema.event-schema.v1"
 }

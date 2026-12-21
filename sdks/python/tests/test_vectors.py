@@ -291,9 +291,9 @@ def test_all_vectors_and_rejection_zero_side_effects(
     monkeypatch.setattr("http.client.HTTPConnection.request", forbidden_effect)
     monkeypatch.setattr("http.client.HTTPSConnection.request", forbidden_effect)
     results = {vector_id: _run_vector(vector) for vector_id, vector in vectors.items()}
-    assert len(results) == 577
-    assert sum(result["accepted"] for result in results.values()) == 158
-    assert sum(not result["accepted"] for result in results.values()) == 419
+    assert len(results) == 591
+    assert sum(result["accepted"] for result in results.values()) == 162
+    assert sum(not result["accepted"] for result in results.values()) == 429
     registration = [
         result for vector_id, result in results.items()
         if vector_id.startswith("registration.")
@@ -391,7 +391,7 @@ def test_probe_cli_emits_stable_json_for_every_file(
             assert set(result) >= {"vector_id", "canonical_hex", "digest", "accepted", "error_code"}
             _assert_result(vector, result, vectors)
             seen.append(result["vector_id"])
-    assert len(seen) == 577
+    assert len(seen) == 591
     assert "manifest.reject.event-schema-empty-node" in seen
     assert set(seen) == set(vectors)
 

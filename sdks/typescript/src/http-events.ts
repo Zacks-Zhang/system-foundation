@@ -136,9 +136,9 @@ export function usageDimensionsDigest(value: unknown): string { return digest(US
 export function usageRecordDigest(record: Obj): string { return digest(USAGE_RECORD_DOMAIN, without(record, "record_digest", "signatures")); }
 const DECIMAL_SCALE = 10n ** 18n;
 function parseScaledDecimal(value: unknown, type: unknown): bigint {
-  if (typeof value !== "string" || value === "-0" || value === "-0.0") throw invalid("invalid decimal");
+  if (typeof value !== "string" || /^-0(?:\.0+)?$/.test(value)) throw invalid("invalid decimal");
   if (type === "INTEGER" && !/^(?:0|-?[1-9][0-9]*)$/.test(value)) throw invalid("invalid integer");
-  if (type === "DECIMAL_STRING" && !/^(?:0|[1-9][0-9]*|-[1-9][0-9]*)(?:\.[0-9]{1,18})?$/.test(value)) throw invalid("invalid decimal string");
+  if (type === "DECIMAL_STRING" && !/^-?(?:0|[1-9][0-9]*)(?:\.[0-9]{1,18})?$/.test(value)) throw invalid("invalid decimal string");
   const negative = value.startsWith("-");
   const unsigned = negative ? value.slice(1) : value;
   const [whole, fraction = ""] = unsigned.split(".");
@@ -165,7 +165,12 @@ function sameCanonical(left: unknown, right: unknown): boolean {
 function usageRecordValues(records: Obj | readonly Obj[]): Obj[] {
   return (Array.isArray(records) ? [...records] : Object.values(records)) as Obj[];
 }
-export function validateUsageRecord(record: unknown, records: Obj | readonly Obj[] = {}, requireSignatures = true): Obj {
+export function validateUsageRecord(
+  record: unknown,
+  records: Obj | readonly Obj[] = {},
+  requireSignatures = true,
+  seen: ReadonlySet<string> = new Set(),
+): Obj {
   const parsed = validate(record, usageRecordSchema, "UsageRecord");
   if (parsed.record_digest !== usageRecordDigest(parsed)) throw invalid("digest mismatch", "integrity_error");
   if (requireSignatures && (!Array.isArray(parsed.signatures) || parsed.signatures.length === 0)) throw invalid("signature required", "unauthenticated");
@@ -177,11 +182,14 @@ export function validateUsageRecord(record: unknown, records: Obj | readonly Obj
     const original = usageRecordValues(records).find((item) =>
       item.source_id === parsed.source_id && item.usage_id === parsed.corrects_usage_id);
     if (original === undefined) throw invalid("missing original");
-    if (parsed.record_kind === "REVERSAL" && original.record_kind !== "CHARGE") throw invalid("REVERSAL may only target CHARGE");
-    if (parsed.record_kind === "ADJUSTMENT" && !["CHARGE", "ADJUSTMENT"].includes(String(original.record_kind))) throw invalid("ADJUSTMENT target is invalid");
-    for (const field of ["tenant_id", "caller_id", "source_id", "meter", "unit"]) if (original[field] !== parsed[field]) throw invalid(`correction scope mismatch for ${field}`);
-    if (!sameCanonical(parsed.correction_scope, correctionScopeFor(original))) throw invalid("correction_scope does not equal the original record scope");
-    if (BigInt(String(parsed.source_position)) <= BigInt(String(original.source_position))) throw invalid("position must increase");
+    const originalKey = `${String(original.source_id)}\0${String(original.usage_id)}`;
+    if (seen.has(originalKey)) throw invalid("usage correction cycle detected");
+    const validatedOriginal = validateUsageRecord(original, records, false, new Set([...seen, originalKey]));
+    if (parsed.record_kind === "REVERSAL" && validatedOriginal.record_kind !== "CHARGE") throw invalid("REVERSAL may only target CHARGE");
+    if (parsed.record_kind === "ADJUSTMENT" && !["CHARGE", "ADJUSTMENT"].includes(String(validatedOriginal.record_kind))) throw invalid("ADJUSTMENT target is invalid");
+    for (const field of ["tenant_id", "caller_id", "source_id", "meter", "unit"]) if (validatedOriginal[field] !== parsed[field]) throw invalid(`correction scope mismatch for ${field}`);
+    if (!sameCanonical(parsed.correction_scope, correctionScopeFor(validatedOriginal))) throw invalid("correction_scope does not equal the original record scope");
+    if (BigInt(String(parsed.source_position)) <= BigInt(String(validatedOriginal.source_position))) throw invalid("position must increase");
   } else if (parsed.corrects_usage_id !== null || parsed.correction_scope !== null || parsed.correction_reason_code !== null) throw invalid("charge cannot correct");
   return parsed;
 }
@@ -191,8 +199,8 @@ export class UsageLedger {
   constructor(records: readonly Obj[] = []) { for (const record of records) this.append(record); }
   private key(record: Obj): string { return `${String(record.source_id)}\0${String(record.usage_id)}`; }
   get records(): Obj[] {
-    return [...this.stored.values()].sort((left, right) =>
-      Buffer.compare(Buffer.from(this.key(left)), Buffer.from(this.key(right))));
+    return structuredClone([...this.stored.values()].sort((left, right) =>
+      Buffer.compare(Buffer.from(this.key(left)), Buffer.from(this.key(right)))));
   }
   private raiseForCycle(record: Obj): void {
     const seen = new Set<string>([String(record.usage_id)]);
@@ -227,7 +235,7 @@ export class UsageLedger {
       }
     }
     this.raiseForCycle(parsed);
-    this.stored.set(storageKey, parsed); this.idempotency.set(idempotencyKey, usageId);
+    this.stored.set(storageKey, structuredClone(parsed)); this.idempotency.set(idempotencyKey, usageId);
     return this.projection();
   }
   projection(): Obj {
@@ -261,15 +269,41 @@ export function validateCloudEvent(
   expectedRedactionProfile?: string,
 ): Obj {
   const parsed = validate(event, cloudEventSchema, "CloudEvent");
+  if (!Array.isArray(critical) || critical.some((name) => typeof name !== "string" || name.length === 0)) {
+    throw invalid("critical extension names must be non-empty strings");
+  }
   if (critical.some((name) => !supported.includes(name))) throw invalid("unknown critical extension", "integrity_error");
+  const typeMatch = /^(.*\.v([1-9][0-9]*))$/.exec(String(parsed.type));
+  if (typeMatch === null || !String(parsed.dataschema).endsWith(`-v${typeMatch[2]}.json`)) {
+    throw invalid("dataschema major does not match CloudEvent type", "integrity_error");
+  }
+  const sequence = BigInt(String(parsed.omnisequence));
+  if (sequence < 1n) throw invalid("omnisequence must be at least 1");
+  const previous = parsed.omniprevioussequence;
+  if (sequence === 1n && previous !== null && previous !== undefined) throw invalid("first aggregate event cannot have previous sequence", "integrity_error");
+  if (previous !== null && previous !== undefined && BigInt(String(previous)) < 1n) {
+    throw invalid("omniprevioussequence must be at least 1");
+  }
+  if (sequence > 1n && (previous === null || previous === undefined || BigInt(String(previous)) !== sequence - 1n)) {
+    throw invalid("omniprevioussequence does not connect to the previous sequence", "integrity_error");
+  }
   const data = parsed.data as Obj;
   if (data.schema === "omni.foundation.audit-record.v1") {
     const audit = validateAuditRecord(data, auditAttributeAllowlist);
     if (expectedRedactionProfile !== undefined && audit.redaction_profile !== expectedRedactionProfile) {
       throw invalid("AuditRecord redaction_profile does not match the trusted context", "integrity_error");
     }
+    if (parsed.dataschema !== "https://omni.foundation/schemas/audit-record-v1.json") throw invalid("audit dataschema does not match AuditRecord", "integrity_error");
     if (parsed.id !== audit.audit_id || parsed.omniaggregateid !== audit.aggregate_id || parsed.omnisequence !== audit.sequence || parsed.omnisourceposition !== audit.source_position) throw invalid("event/audit mismatch", "integrity_error");
-  } else validateUsageRecord(data);
+    if (parsed.omniproducer !== audit.source_id) throw invalid("CloudEvent producer does not match AuditRecord", "integrity_error");
+    if (audit.tenant_id !== null && parsed.omnitenant !== audit.tenant_id) throw invalid("CloudEvent tenant does not match AuditRecord", "integrity_error");
+    if (audit.caller_id !== null && parsed.omnicaller !== audit.caller_id) throw invalid("CloudEvent caller does not match AuditRecord", "integrity_error");
+  } else if (data.schema === "omni.foundation.usage-record.v1") {
+    const usage = validateUsageRecord(data);
+    if (parsed.dataschema !== "https://omni.foundation/schemas/usage-record-v1.json") throw invalid("usage dataschema does not match UsageRecord", "integrity_error");
+    if (parsed.id !== usage.usage_id || parsed.omniaggregateid !== usage.aggregate_id || parsed.omnisequence !== usage.sequence || parsed.omnisourceposition !== usage.source_position) throw invalid("event/usage mismatch", "integrity_error");
+    if (parsed.omniproducer !== usage.source_id || parsed.omnitenant !== usage.tenant_id || parsed.omnicaller !== usage.caller_id) throw invalid("CloudEvent scope does not match UsageRecord", "integrity_error");
+  } else throw invalid("unsupported event data schema", "integrity_error");
   return parsed;
 }
 export function applyCloudEvent(
@@ -289,6 +323,10 @@ export function applyCloudEvent(
     throw invalid("same id different digest", "integrity_error");
   }
   if (sequences[seq] !== undefined && sequences[seq] !== d) throw invalid("same sequence different digest", "integrity_error");
+  if (stream.paused === true) {
+    if (seq !== stream.expected_sequence) return { action: "PAUSED", state: current, digest: d };
+    stream.paused = false;
+  }
   if (seq !== stream.expected_sequence) { stream.paused = true; return { action: BigInt(seq) > BigInt(String(stream.expected_sequence)) ? "REPLAY_REQUIRED" : "PAUSED", state: current, digest: d }; }
   events[id] = { digest: d, sequence: seq }; sequences[seq] = d; stream.expected_sequence = String(BigInt(seq) + 1n); stream.paused = false;
   return { action: "PROJECT", state: current, digest: d };
@@ -304,6 +342,10 @@ export function checkWireCompatibility(input: Obj): void {
   } as never);
   if (!result.accepted) throw invalid(result.reason ?? "incompatible");
   const critical = (input.critical_extensions as string[] | undefined) ?? [], supported = (input.supported_critical_extensions as string[] | undefined) ?? [];
+  if (!Array.isArray(critical) || !Array.isArray(supported)
+    || [...critical, ...supported].some((item) => typeof item !== "string" || item.length === 0)) {
+    throw invalid("critical extension names must be non-empty strings");
+  }
   if (critical.some((item) => !supported.includes(item))) throw invalid("unknown critical extension", "integrity_error");
   const enumValue = input.enum_value;
   if (enumValue !== undefined && enumValue !== null) {

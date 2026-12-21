@@ -1,6 +1,6 @@
 # Foundation Contract
 
-本包从 `docs/design/foundation/wire-contract.md` 的 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量。当前交付包含 S06 快照领域与 S07 Fence/Approval/Permit（17 个对象、46 条向量与 `foundation_contract.fence_approval` 参考状态机）。S05-06 累计十八项 public operation（S05-02 六项有界 AST/DataScope、S05-03 四项 RBAC source/provenance 摘要、S05-04 四项 fragment/bundle/typed validation proof 与 S05-05 四项 authorization/delegation/decision/head），并保留 T01/S02–S04 全部行为；它不是完整 Policy 实现、真实 Foundation Core、生产许可或 SDK GA。
+本包从 `docs/design/foundation/wire-contract.md` 的 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量。当前交付包含 S01–S08 领域对象，其中 S08 提供完整第 10 章 OpenAPI、显式 CloudEvent 上下文、精确 Usage/兼容语义与 52 条向量。S05-06 累计十八项 public operation；它不是生产 HTTP 服务、真实 Foundation Core、完整 Policy 实现或 SDK GA。
 
 ## 安装与生成
 
@@ -65,7 +65,7 @@ S05-06 不新增 operation、不改 Wire、不改任何生成物：它把三端 
 
 ## S04 对象与 schema
 
-生成 catalog 当前包含 101 个 schema、12 个向量文件和 114 个 artifacts（连同 catalog 共 115 个生成文件）。S04 在 T01/S02/S03 基线上新增：
+生成 catalog 当前包含 109 个 schema、13 个向量文件和 123 个 artifacts（连同 catalog 共 124 个生成文件）。S04 在 T01/S02/S03 基线上新增：
 
 - ContextEnvelope、AuthorizationScope、ResourceFacts、ActionInvocation；
 - RequestBinding、SemanticHeaders、HTTPBody；
@@ -140,7 +140,7 @@ Policy 唯一公共入口为 `foundation_contract.execute_policy_operation(raw_b
 
 ## 向量与回归
 
-`contract/generated/vectors/` 当前执行十二份共 539 条运行向量（140 accepted / 399 rejected；含 S07 的 46 条 18/28），并冻结另一份 92 条 inventory-only Policy vectors（32/60）。T01、RegistrationFacts、S02、S03 与 S04 的既有操作名和期望保持；Policy inventory 只用于追踪，不进入运行器。
+`contract/generated/vectors/` 当前执行十三份共 591 条运行向量（162 accepted / 429 rejected；含 S07 46 条与 S08 52 条），并冻结另一份 92 条 inventory-only Policy vectors（32/60）。T01、RegistrationFacts、S02–S08 的既有操作名和期望保持；Policy inventory 只用于追踪，不进入运行器。
 
 下游 runner 的输入和输出形状固定如下；`value_ref` 已由生成器展开为 `value`，跨语言实现不需要读取 Wire 的引用语法：
 

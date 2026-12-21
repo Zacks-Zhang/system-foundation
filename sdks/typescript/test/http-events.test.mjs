@@ -63,3 +63,15 @@ test("S08 unknown enum values require the declared reader feature", () => {
   assert.doesNotThrow(() => checkWireCompatibility(accepted.input));
   assert.throws(() => checkWireCompatibility(rejected.input), ContractError);
 });
+
+test("S08 UsageLedger isolates accepted records from input and getter mutation", () => {
+  const vector = document.vectors.find((item) => item.vector_id === "usage.accept.charge");
+  const input = structuredClone(vector.input.record);
+  const ledger = new UsageLedger();
+  ledger.append(input);
+  input.value = "999";
+  const exposed = ledger.records;
+  exposed[0].value = "777";
+  assert.equal(ledger.projection().value, "12");
+  assert.equal(ledger.records[0].value, "12");
+});

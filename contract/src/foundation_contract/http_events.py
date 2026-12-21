@@ -579,8 +579,11 @@ def usage_record_digest(record: Mapping[str, Any]) -> str:
     return _digest(USAGE_RECORD_DOMAIN, _without(parsed, "record_digest", "signatures"))
 
 
-def _decimal(value: Any, value_type: str, label: str) -> Decimal:
-    if not isinstance(value, str) or value in {"", "-0", "-0.0"}:
+_DECIMAL_SCALE = 10**18
+
+
+def _decimal(value: Any, value_type: str, label: str) -> int:
+    if not isinstance(value, str) or value == "" or re.fullmatch(r"-0(?:\.0+)?", value, re.ASCII):
         raise _invalid(f"{label} is not a canonical decimal")
     if value_type == "INTEGER" and re.fullmatch(r"0|-?[1-9][0-9]*", value, re.ASCII) is None:
         raise _invalid(f"{label} is not a canonical integer string")
@@ -590,20 +593,23 @@ def _decimal(value: Any, value_type: str, label: str) -> Decimal:
         re.ASCII,
     ) is None:
         raise _invalid(f"{label} is not a canonical decimal string")
-    try:
-        number = Decimal(value)
-    except Exception as error:
-        raise _invalid(f"{label} is not a decimal") from error
-    if not number.is_finite():
-        raise _invalid(f"{label} must be finite")
-    return number
+    negative = value.startswith("-")
+    unsigned = value[1:] if negative else value
+    whole, _, fraction = unsigned.partition(".")
+    scaled = int(whole) * _DECIMAL_SCALE + int((fraction + "0" * 18)[:18])
+    return -scaled if negative else scaled
 
 
-def _format_decimal(number: Decimal) -> str:
+def _format_decimal(number: int) -> str:
     if number == 0:
         return "0"
-    rendered = format(number, "f")
-    return rendered.rstrip("0").rstrip(".") if "." in rendered else rendered
+    negative = number < 0
+    absolute = -number if negative else number
+    whole, fraction = divmod(absolute, _DECIMAL_SCALE)
+    rendered = f"{whole}"
+    if fraction:
+        rendered += "." + f"{fraction:018d}".rstrip("0")
+    return ("-" if negative else "") + rendered
 
 
 def validate_usage_record(
@@ -692,8 +698,8 @@ class UsageLedger:
             original = candidate_records[(parsed["source_id"], root)]
             already = sum(
                 (_decimal(item["value"], item["value_type"], "value") for item in candidate_records.values()
-                 if item["record_kind"] == "REVERSAL" and item["corrects_usage_id"] == root),
-                Decimal(0),
+                 if item["source_id"] == parsed["source_id"] and item["record_kind"] == "REVERSAL" and item["corrects_usage_id"] == root),
+                0,
             )
             original_amount = _decimal(original["value"], original["value_type"], "value")
             if already + _decimal(parsed["value"], parsed["value_type"], "value") > original_amount:
@@ -724,7 +730,7 @@ class UsageLedger:
             cursor = original.get("corrects_usage_id")
 
     def _projection(self) -> UsageProjection:
-        total = charge = reversal = adjustment = Decimal(0)
+        total = charge = reversal = adjustment = 0
         for item in self._records.values():
             amount = _decimal(item["value"], item["value_type"], "value")
             if item["record_kind"] == "CHARGE":
