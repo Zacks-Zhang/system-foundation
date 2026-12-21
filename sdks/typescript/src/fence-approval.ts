@@ -386,6 +386,13 @@ function validateCurrentGrant(value: unknown, effectiveNow: string, allowedState
   return grant;
 }
 
+function validatePermitFenceProgression(proof: Obj, permit: Obj): void {
+  const proofEpoch = revision(proof.fence_epoch, "proof.fence_epoch"), permitEpoch = revision(permit.fence_epoch, "permit.fence_epoch");
+  if (proofEpoch < permitEpoch || (proofEpoch === permitEpoch && proof.fence_state_digest !== permit.fence_state_digest)) {
+    throw invalid("fence proof regresses or conflicts with Permit fence", "integrity_error");
+  }
+}
+
 function validatePermitFenceProof(proofValue: unknown, request: Obj, effectiveNow: string): Readonly<{ proof: Obj; grant: Obj }> {
   const proof = clone(validate(proofValue, fenceResponseSchema, "FenceResponse"));
   for (const forbiddenField of ["effect", "deny_code", "matched_rule_ids", "policy_attestation"]) {
@@ -417,8 +424,7 @@ function validatePermitFenceProof(proofValue: unknown, request: Obj, effectiveNo
     if (permit.grant_id !== grant.grant_id || permit.grant_digest !== grant.grant_digest || !sameValue(permit.binding, grant.binding)) {
       throw invalid("fence proof Permit binding mismatch", "integrity_error");
     }
-    const permitEpoch = revision(permit.fence_epoch, "permit.fence_epoch"), proofEpoch = revision(proof.fence_epoch, "proof.fence_epoch");
-    if (proofEpoch < permitEpoch || (proofEpoch === permitEpoch && permit.fence_state_digest !== proof.fence_state_digest)) throw invalid("fence proof regresses or conflicts with Permit fence", "integrity_error");
+    validatePermitFenceProgression(proof, permit);
   }
   return { proof, grant };
 }
@@ -471,6 +477,11 @@ export function issueOrRecoverExecutionPermit(stateValue: unknown, input: Obj): 
         if (record(staged.permit_revocations, "permit_revocations")[String(record(prior, "record").permit_id)] !== undefined) throw invalid("Permit is revoked", "grant_invalid");
         const originalPermit = validateExecutionPermit(original.execution_permit);
         if (now < time(originalPermit.not_before, "permit.not_before") || now >= time(originalPermit.expires_at, "permit.expires_at")) throw invalid("Permit is expired or not yet active", "snapshot_stale");
+        if (proof.execution_permit !== null) {
+          const embeddedPermit = validateExecutionPermit(proof.execution_permit);
+          if (embeddedPermit.permit_id !== originalPermit.permit_id || embeddedPermit.permit_digest !== originalPermit.permit_digest) throw invalid("recovery proof names a different Permit", "integrity_error");
+        }
+        validatePermitFenceProgression(proof, originalPermit);
         rememberCurrentFence(staged, proof, String(record(prior, "record").permit_id), String(record(original.execution_permit, "permit").permit_digest), String(record(original.approval_grant, "grant").grant_digest), String(record(request.authorization_scope, "scope").operation_digest));
         return { status: "RECOVERED", response: original };
       }
@@ -529,9 +540,7 @@ export function registerPermitConsumption(stateValue: unknown, permitValue: unkn
   });
 }
 
-export function startPermitSend(stateValue: unknown, permitId: string, ownerId: string, effectiveNow: string): FenceApprovalMaterial {
-  const state = emptyState(stateValue), current = validatePermitConsumption(record(state.consumptions, "consumptions")[permitId]);
-  if (current.consumption_state !== "REGISTERED") throw invalid("SEND_STARTED CAS has no winner", "forbidden");
+function validateSendAuthorization(state: Obj, permitId: string, effectiveNow: string): Readonly<{ permit: Obj; grant: Obj; fence: Obj }> {
   const knownPermit = record(state.permits, "permits")[permitId];
   if (knownPermit === undefined) throw invalid("Permit is not managed by this state", "grant_invalid");
   const permit = validateExecutionPermit(knownPermit);
@@ -548,11 +557,20 @@ export function startPermitSend(stateValue: unknown, permitId: string, ownerId: 
   if (fence.revoked !== false) throw invalid("current fence is revoked", "snapshot_stale");
   if (now < time(fence.issued_at, "fence.issued_at") || now >= time(fence.valid_until, "fence.valid_until")) throw invalid("current fence is not valid at send", "snapshot_stale");
   const binding = record(permit.binding, "binding");
+  const fenceEpoch = revision(fence.fence_epoch, "fence.fence_epoch"), permitEpoch = revision(permit.fence_epoch, "permit.fence_epoch");
   if (fence.operation_digest !== record(binding.authorization_scope, "scope").operation_digest
     || fence.grant_digest !== grant.grant_digest || fence.permit_digest !== permit.permit_digest
-    || revision(fence.fence_epoch, "fence.fence_epoch") < revision(permit.fence_epoch, "permit.fence_epoch")) {
+    || fenceEpoch < permitEpoch || (fenceEpoch === permitEpoch && fence.fence_state_digest !== permit.fence_state_digest)) {
     throw invalid("current fence does not bind this Permit and Grant", "integrity_error");
   }
+  return { permit, grant, fence };
+}
+
+export function startPermitSend(stateValue: unknown, permitId: string, ownerId: string, effectiveNow: string): FenceApprovalMaterial {
+  const state = emptyState(stateValue), current = validatePermitConsumption(record(state.consumptions, "consumptions")[permitId]);
+  if (current.consumption_state !== "REGISTERED") throw invalid("SEND_STARTED CAS has no winner", "forbidden");
+  validateSendAuthorization(state, permitId, effectiveNow);
+  const now = time(effectiveNow, "effective_now");
   if (now < time(current.registered_at, "registered_at")) throw invalid("send start time precedes registration", "integrity_error");
   if (String(ownerId).trim() === "") throw invalid("send owner must be a stable id");
   const updated = validatePermitConsumption({ ...current, consumption_state: "SEND_STARTED", send_owner_id: String(ownerId).trim(), send_started_at: effectiveNow, send_attempt_count: 1 });
@@ -560,13 +578,15 @@ export function startPermitSend(stateValue: unknown, permitId: string, ownerId: 
 }
 
 export function recordPermitOutcome(stateValue: unknown, permitId: string, ownerId: string, outcome: string, effectiveNow: string, providerIdempotent = false, attempt = false): FenceApprovalMaterial {
-  const current = validatePermitConsumption(record(emptyState(stateValue).consumptions, "consumptions")[permitId]);
+  const state = emptyState(stateValue), current = validatePermitConsumption(record(state.consumptions, "consumptions")[permitId]);
   if (current.consumption_state !== "SEND_STARTED") throw invalid("only SEND_STARTED records outcomes", "forbidden");
   if (current.send_owner_id !== ownerId) throw invalid("only the bound send owner can record outcomes or retry", "forbidden");
   let updated = clone(current);
   if (attempt) {
     if (!providerIdempotent) throw invalid("non-idempotent provider cannot retry", "forbidden");
     if (Number(updated.send_attempt_count) >= MAX_SEND_ATTEMPTS) throw invalid("idempotent provider retry budget is exhausted", "forbidden");
+    validateSendAuthorization(state, permitId, effectiveNow);
+    if (time(effectiveNow, "effective_now") < time(current.send_started_at, "send_started_at")) throw invalid("retry time precedes SEND_STARTED", "integrity_error");
     updated.send_attempt_count = Number(updated.send_attempt_count) + 1;
   } else if (outcome === "SUCCEEDED" || outcome === "FAILED") {
     updated.consumption_state = "SENT"; updated.business_outcome = outcome; updated.outcome_recorded_at = effectiveNow;

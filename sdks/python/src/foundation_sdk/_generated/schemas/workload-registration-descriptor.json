@@ -54,7 +54,7 @@
   ],
   "title": "WorkloadRegistrationDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:7338f89bedd8e78545f7336137d2f51309d4aa7c8d8050f2c7b396ee4c87f182",
+  "x-catalog-digest": "sha256:897cba5c9249d4a4b5c5bc08fb149c2d789aea29346139d3e926884e1db46973",
   "x-contract-version": "1.0",
   "x-source-id": "schema.workload-registration-descriptor.v1"
 }

@@ -2,7 +2,7 @@
 
 system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权、日志与审计，以及业务模块强制接入使用的 Foundation SDK。Foundation 不承载知识库、模型、Agent 等具体业务概念。
 
-> 当前交付在 S06 快照纵切之上新增 S07 Fence / Approval / Permit 领域契约与三端参考语义：共 101 个 schema（S07 新增 17 个对象）、12 个向量文件（529 条运行向量，其中 S07 36 条）与 18 个 Policy operation，同时保留 T01、S02–S06 行为。S07 固定 Application scope 派生、Case 幂等、自批/重复审批拒绝、回调重放、唯一 Grant 消费、Permit 逻辑幂等恢复、只读 discover、消费 CAS、单一发送 owner 与撤销后的对账边界；三端只交付 Contract SDK 语义，真实 primary 数据库、Flowable、provider 副作用、生产密钥与 Fence 服务仍为 UNCOVERED。
+> 当前交付在 S06 快照纵切之上新增 S07 Fence / Approval / Permit 领域契约与三端参考语义：共 101 个 schema（S07 新增 17 个对象）、12 个向量文件（539 条运行向量，其中 S07 46 条）与 18 个 Policy operation，同时保留 T01、S02–S06 行为。S07 固定 Application scope 派生、Case 幂等、自批/重复审批拒绝、回调重放、唯一 Grant 消费、Permit 逻辑幂等恢复、只读 discover、消费 CAS、单一发送 owner、撤销后的对账边界以及同 epoch 精确 fence state digest 绑定；三端只交付 Contract SDK 语义，真实 primary 数据库、Flowable、provider 副作用、生产密钥与 Fence 服务仍为 UNCOVERED。
 
 ## 当前内容
 
@@ -16,9 +16,9 @@ system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权�
 - [L0 conformance](conformance/README.md)：按 catalog source/operation 路由，比较 Python、TypeScript 与 source expected 三方结果，并验证 wheel、sdist 和 npm tarball 的内容及隔离安装。
 - [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts、S02–S04 与 S05 机器契约、S05-06 的无机器契约变更说明、无数据迁移的前提和未覆盖边界。
 
-当前 Wire source SHA-256 为 `sha256:4c4539b008a01370546be14607c523604eefddcf177c01c946fd3994871b7096`，catalog identity 为 `sha256:7338f89bedd8e78545f7336137d2f51309d4aa7c8d8050f2c7b396ee4c87f182`，catalog 文件 SHA-256 为 `sha256:1ae5b41c2eeb74f675a9282cb8dd915cec1a69787e0b1849ee81bc221789dc11`，OpenAPI SHA-256 为 `sha256:40f6df73d052854a6f82e7bec55d1c4a7c57364a03d1f0b991ae25a450ec2a65`，Policy inventory 向量 SHA-256 为 `sha256:11cc4f0dbc8278c8691d973410cf9b55553d514a7109fa36c7e0630ec7b7da83`，S07 向量 SHA-256 为 `sha256:02f8a38d7dacbe063c7f9231381cc24fa68b98a454b6239ae72cd13232550957`；catalog/schema/vector 版本为 `0.8.0`，Contract `1.0` 与 `min_reader_minor=0` 不变。
+当前 Wire source SHA-256 为 `sha256:b6efc6c2bfd080f983f25b8f681a41005e48cd2c897a93e10ae146e0376c3959`，catalog identity 为 `sha256:897cba5c9249d4a4b5c5bc08fb149c2d789aea29346139d3e926884e1db46973`，catalog 文件 SHA-256 为 `sha256:23b20a4248b64ac56d1a631455bab93875b4f8abb092e3659e8c0ea0afddc6d0`，OpenAPI SHA-256 为 `sha256:16cd1924027796a0e6e5ca2d8cc466fbc9159b7b92e4ea3979a01f2087f0123a`，Policy inventory 向量 SHA-256 为 `sha256:e8b329641dfbbfa87137387314bdb3054ce8634099ed8b6b44f2c047fda67d56`，S07 向量 SHA-256 为 `sha256:51b4ad7770133a8260751771e255b331257f788df01ae5027685a166da8c3f85`；catalog/schema/vector 版本为 `0.8.0`，Contract `1.0` 与 `min_reader_minor=0` 不变。
 
-按当前机器源复算，可运行向量为十二份合计 529 条（138 accepted / 391 rejected），其中 S07 覆盖 36 条（16 accepted / 20 rejected）；另有 92 条 Policy inventory-only vectors（32 accepted / 60 rejected），不计作 callable 实现。S05-06 的累计 public allowlist 保持 18 个 Policy operation；S07 向量由 Contract、Python SDK 与 TypeScript SDK 的同一冻结参考状态机执行。真实 Policy 服务、Fence primary、Flowable、持久 permit/consumption、provider 副作用、网络与完整 SDK 仍为 UNCOVERED。
+按当前机器源复算，可运行向量为十二份合计 539 条（140 accepted / 399 rejected），其中 S07 覆盖 46 条（18 accepted / 28 rejected）；另有 92 条 Policy inventory-only vectors（32 accepted / 60 rejected），不计作 callable 实现。S05-06 的累计 public allowlist 保持 18 个 Policy operation；S07 向量由 Contract、Python SDK 与 TypeScript SDK 的同一冻结参考状态机执行。真实 Policy 服务、Fence primary、Flowable、持久 permit/consumption、provider 副作用、网络与完整 SDK 仍为 UNCOVERED。
 
 F3（OP447）在 Wire 机器块 `catalog.s04.v1.features` 登记 `policy-ast-v1` 与 `policy-rbac-v1`（五项按字母序）。Contract、Python SDK 与 TypeScript SDK 的规则 feature 闭合推导据此加入 marker：`rule_origin == "ROLE_BINDING"` 推导 `policy-rbac-v1`，`conditions` 或 `data_scope` 非 null 时再推导 `policy-ast-v1`，`DIRECT` 规则推导集合不变；含 RBAC 规则的 fragment 与 bundle 因此可以通过闭合检查并进入 bundle 编译与验证。已知缺口 OP451 仍存在：S05-03 编译器写入的 `required_features` 与三端 marker 推导只在 marker 层面一致，未逐项一致，本 PR 不修改编译器。
 
@@ -119,7 +119,7 @@ bash conformance/run-l0.sh
 bash conformance/check-isolation.sh
 ```
 
-两个入口默认在操作系统临时目录重新构建三种制品。L0 执行当前 529 条向量（138/391），其中历史六文件 170 条（含 T01 RegistrationFacts）、S02/S03/S04 225 条、S06 98 条、S07 36 条；三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并执行双语言公共入口可运行的当前 catalog 向量。最终制品级计数、逐向量结果和报告哈希以本 PR 的实际 conformance 证据为准。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；详细路由、报告和显式制品参数见 [conformance/README.md](conformance/README.md)。
+两个入口默认在操作系统临时目录重新构建三种制品。L0 执行当前 539 条向量（140/399），其中历史六文件 170 条（含 T01 RegistrationFacts）、S02/S03/S04 225 条、S06 98 条、S07 46 条；三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并执行双语言公共入口可运行的当前 catalog 向量。最终制品级计数、逐向量结果和报告哈希以本 PR 的实际 conformance 证据为准。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；详细路由、报告和显式制品参数见 [conformance/README.md](conformance/README.md)。
 
 CI（GitHub Actions）对上述 docs、contract、Python、TypeScript 和 conformance 五类检查分别提供真实信号。GitHub 的 `main` 由分支保护约束：变更只能通过 Pull Request 合并，`contract`、`python`、`typescript`、`conformance`、`docs` 五项检查为必需检查，PR 分支必须与 `main` 保持最新（strict），管理员同样受约束（`enforce_admins`）；禁止 force push 和删除 `main`，并要求线性历史。平台仅允许 squash merge。GitHub 的必需批准数为 0（仓库当前只有一个可操作的 GitHub 账号），非作者独立审查仍是项目合并门禁，不由平台批准数代替。平台配置、合并门禁与边界见 [docs/governance.md](docs/governance.md)。
 

@@ -334,6 +334,13 @@ def _validate_current_grant(grant: Any, *, effective_now: str, allowed_states: s
     return parsed
 
 
+def _validate_permit_fence_progression(proof: Mapping[str, Any], permit: Mapping[str, Any]) -> None:
+    proof_epoch = _revision(proof["fence_epoch"], "proof.fence_epoch")
+    permit_epoch = _revision(permit["fence_epoch"], "permit.fence_epoch")
+    if proof_epoch < permit_epoch or (proof_epoch == permit_epoch and proof["fence_state_digest"] != permit["fence_state_digest"]):
+        raise _invalid("fence proof regresses or conflicts with the Permit fence", "integrity_error")
+
+
 def _validate_permit_fence_proof(
     proof: Any,
     *,
@@ -394,10 +401,7 @@ def _validate_permit_fence_proof(
             or permit["binding"] != grant["binding"]
         ):
             raise _invalid("fence proof Permit binding mismatch", "integrity_error")
-        permit_epoch = _revision(permit["fence_epoch"], "permit.fence_epoch")
-        proof_epoch = _revision(parsed["fence_epoch"], "proof.fence_epoch")
-        if proof_epoch < permit_epoch or (proof_epoch == permit_epoch and permit["fence_state_digest"] != parsed["fence_state_digest"]):
-            raise _invalid("fence proof regresses or conflicts with the Permit fence", "integrity_error")
+        _validate_permit_fence_progression(parsed, permit)
     return parsed, grant
 
 
@@ -974,6 +978,11 @@ def issue_or_recover_execution_permit(
                 original_permit = validate_execution_permit(original["execution_permit"], catalog_path=catalog_path)
                 if now < _parse_time(original_permit["not_before"], "permit.not_before") or now >= _parse_time(original_permit["expires_at"], "permit.expires_at"):
                     raise _invalid("Permit is expired or not yet active", "snapshot_stale")
+                if parsed["fence_proof"]["execution_permit"] is not None:
+                    embedded_permit = validate_execution_permit(parsed["fence_proof"]["execution_permit"], catalog_path=catalog_path)
+                    if embedded_permit["permit_id"] != original_permit["permit_id"] or embedded_permit["permit_digest"] != original_permit["permit_digest"]:
+                        raise _invalid("recovery proof names a different Permit", "integrity_error")
+                _validate_permit_fence_progression(parsed["fence_proof"], original_permit)
                 _remember_current_fence(
                     staged,
                     parsed["fence_proof"],
@@ -1154,11 +1163,14 @@ def _validate_send_authorization(state: Mapping[str, Any], permit_id: str, effec
         raise _invalid("current fence is revoked", "snapshot_stale")
     if now < _parse_time(fence.get("issued_at"), "fence.issued_at") or now >= _parse_time(fence.get("valid_until"), "fence.valid_until"):
         raise _invalid("current fence is not valid at send", "snapshot_stale")
+    fence_epoch = _revision(fence.get("fence_epoch"), "fence.fence_epoch")
+    permit_epoch = _revision(permit["fence_epoch"], "permit.fence_epoch")
     if (
         fence.get("operation_digest") != permit["binding"]["authorization_scope"]["operation_digest"]
         or fence.get("grant_digest") != grant["grant_digest"]
         or fence.get("permit_digest") != permit["permit_digest"]
-        or _revision(fence.get("fence_epoch"), "fence.fence_epoch") < _revision(permit["fence_epoch"], "permit.fence_epoch")
+        or fence_epoch < permit_epoch
+        or (fence_epoch == permit_epoch and fence.get("fence_state_digest") != permit["fence_state_digest"])
     ):
         raise _invalid("current fence does not bind this Permit and Grant", "integrity_error")
     return permit, grant, fence
@@ -1208,6 +1220,11 @@ def record_permit_outcome(
             raise _invalid("non-idempotent provider cannot retry after SEND_STARTED", "forbidden")
         if updated["send_attempt_count"] >= MAX_SEND_ATTEMPTS:
             raise _invalid("idempotent provider retry budget is exhausted", "forbidden")
+        _validate_send_authorization(base, permit_id, effective_now)
+        now = _parse_time(effective_now, "effective_now")
+        send_started_at = _parse_time(current.get("send_started_at"), "send_started_at")
+        if now < send_started_at:
+            raise _invalid("retry time precedes SEND_STARTED", "integrity_error")
         updated["send_attempt_count"] += 1
         return _run_transaction(state, lambda staged: (staged["consumptions"].__setitem__(permit_id, validate_permit_consumption(updated)), {"status": "ATTEMPT", "consumption": updated, "state_digest": _state_digest(staged)})[1])
     updated["outcome_recorded_at"] = effective_now

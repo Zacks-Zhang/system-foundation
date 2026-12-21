@@ -560,6 +560,118 @@ def test_send_owner_retry_budget_and_terminal_outcome_are_bound() -> None:
     assert after_terminal.value.error_code == "forbidden"
 
 
+def test_retry_revalidates_current_authorization_without_side_effects() -> None:
+    _, _, registered = _issued_and_registered()
+    started = start_permit_send(
+        registered.value["state"], permit_id="permit-1", owner_id="pod-a",
+        effective_now="2026-12-10T00:00:02.000Z",
+    )
+    base = started.value["state"]
+    revoked_grant_state = copy.deepcopy(base)
+    revoked_grant_state["grants"]["grant-1"] = revoke_approval_grant(
+        revoked_grant_state["grants"]["grant-1"],
+        effective_now="2026-12-10T00:00:02.100Z",
+        signer=lambda _payload, _domain: "fixture.signature.part",
+        catalog_path=CATALOG,
+    )
+    revoked_permit_state = copy.deepcopy(base)
+    revoked_permit_state["permit_revocations"]["permit-1"] = {"revocation_revision": "1"}
+    revoked_fence_state = copy.deepcopy(base)
+    revoked_fence_state["current_fences"]["permit-1"]["revoked"] = True
+    cases = (
+        (base, "2026-12-10T00:00:04.001Z", "snapshot_stale"),
+        (revoked_grant_state, "2026-12-10T00:00:02.200Z", "grant_invalid"),
+        (revoked_permit_state, "2026-12-10T00:00:02.200Z", "grant_invalid"),
+        (revoked_fence_state, "2026-12-10T00:00:02.200Z", "snapshot_stale"),
+        (base, "not-a-time", "invalid_request"),
+        (base, "2026-12-10T00:00:01.900Z", "integrity_error"),
+    )
+    for state, effective_now, error_code in cases:
+        before = copy.deepcopy(state)
+        with pytest.raises(ContractError) as rejected:
+            record_permit_outcome(
+                state, permit_id="permit-1", owner_id="pod-a", outcome="UNKNOWN",
+                effective_now=effective_now, provider_idempotent=True, attempt=True,
+            )
+        assert rejected.value.error_code == error_code
+        assert state == before
+
+
+def test_recovery_and_send_bind_the_same_epoch_to_the_exact_fence_state() -> None:
+    initial_grant, issued, registered = _issued_and_registered()
+    response = issued.value["response"]
+    permit = response["execution_permit"]
+    consumed_grant = response["approval_grant"]
+    key = "permit-key-00000001"
+
+    same_proof = fence_response(initial_grant)
+    assert same_proof["fence_epoch"] == permit["fence_epoch"]
+    assert same_proof["fence_state_digest"] == permit["fence_state_digest"]
+    recovered = issue_or_recover_execution_permit(
+        issued.value["state"], request=permit_request(same_proof, key, "MDEyMzQ1Njc4OWFiY2RlZg"),
+        tenant_id="acme", caller_id="portal", workload_id="wl-api", idempotency_key=key,
+        second_fence_verified=True, second_fence_verified_for_scope=True,
+        signer=lambda _payload, _domain: "fixture.signature.part",
+        effective_now="2026-12-10T00:00:01.000Z", permit_id="permit-2",
+        use_nonce="MDEyMzQ1Njc4OWFiY2RlZg", issued_at="2026-12-10T00:00:01.000Z",
+        expires_at="2026-12-10T00:00:04.000Z", catalog_path=CATALOG,
+    )
+    assert recovered.value["status"] == "RECOVERED"
+
+    conflict_proof = fence_response(
+        consumed_grant, permit=None, nonce="YWJjZGVmZ2hpamtsbW5vcA",
+        request_id="request-fence-conflict", fence_epoch=permit["fence_epoch"],
+    )
+    assert conflict_proof["fence_state_digest"] != permit["fence_state_digest"]
+    before_recovery = copy.deepcopy(issued.value["state"])
+    with pytest.raises(ContractError) as conflict_recovery:
+        issue_or_recover_execution_permit(
+            issued.value["state"], request=permit_request(conflict_proof, key, "YWJjZGVmZ2hpamtsbW5vcA"),
+            tenant_id="acme", caller_id="portal", workload_id="wl-api", idempotency_key=key,
+            second_fence_verified=True, second_fence_verified_for_scope=True,
+            signer=lambda _payload, _domain: "fixture.signature.part",
+            effective_now="2026-12-10T00:00:01.500Z", permit_id="permit-2",
+            use_nonce="MDEyMzQ1Njc4OWFiY2RlZg", issued_at="2026-12-10T00:00:01.000Z",
+            expires_at="2026-12-10T00:00:04.000Z", catalog_path=CATALOG,
+        )
+    assert conflict_recovery.value.error_code == "integrity_error"
+    assert issued.value["state"] == before_recovery
+
+    conflict_send_state = copy.deepcopy(registered.value["state"])
+    conflict_send_state["current_fences"]["permit-1"]["fence_state_digest"] = D("f")
+    before_send = copy.deepcopy(conflict_send_state)
+    with pytest.raises(ContractError) as conflict_send:
+        start_permit_send(
+            conflict_send_state, permit_id="permit-1", owner_id="pod-a",
+            effective_now="2026-12-10T00:00:02.000Z",
+        )
+    assert conflict_send.value.error_code == "integrity_error"
+    assert conflict_send_state == before_send
+
+    higher_proof = fence_response(
+        consumed_grant, permit=permit, nonce="YWJjZGVmZ2hpamtsbW5vcA",
+        request_id="request-fence-recovery", fence_epoch="2",
+    )
+    higher = issue_or_recover_execution_permit(
+        issued.value["state"], request=permit_request(higher_proof, key, "YWJjZGVmZ2hpamtsbW5vcA"),
+        tenant_id="acme", caller_id="portal", workload_id="wl-api", idempotency_key=key,
+        second_fence_verified=True, second_fence_verified_for_scope=True,
+        signer=lambda _payload, _domain: "fixture.signature.part",
+        effective_now="2026-12-10T00:00:01.000Z", permit_id="permit-2",
+        use_nonce="MDEyMzQ1Njc4OWFiY2RlZg", issued_at="2026-12-10T00:00:01.000Z",
+        expires_at="2026-12-10T00:00:04.000Z", catalog_path=CATALOG,
+    )
+    consumption = copy.deepcopy(registered.value["state"]["consumptions"]["permit-1"])
+    higher_registered = register_permit_consumption(
+        higher.value["state"], permit=permit, consumption=consumption, catalog_path=CATALOG,
+    )
+    higher_started = start_permit_send(
+        higher_registered.value["state"], permit_id="permit-1", owner_id="pod-a",
+        effective_now="2026-12-10T00:00:02.000Z",
+    )
+    assert higher_started.value["status"] == "OWNER"
+
+
 def test_discover_rejects_wrong_operation_binding() -> None:
     _, issued, _ = _issued_and_registered()
     with pytest.raises(ContractError) as mismatch:

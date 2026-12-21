@@ -29,7 +29,7 @@ function run(vector) {
 
 test("S07 vector inventory is closed and test-only", () => {
   assert.equal(document.test_only, true);
-  assert.equal(document.vectors.length, 36);
+  assert.equal(document.vectors.length, 46);
   for (const vector of document.vectors) assert.ok(FENCE_APPROVAL_OPERATIONS.includes(vector.operation));
 });
 
