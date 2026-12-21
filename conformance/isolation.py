@@ -29,6 +29,20 @@ REPOSITORY = HERE.parent
 # execute the same oracle as the checkout.
 POLICY_ORACLE_STAGES = ("S05-02", "S05-03", "S05-04", "S05-05", "S05-06")
 DEFAULT_POLICY_ORACLE_STAGE = "S05-06"
+CONSUMER_VECTOR_DOMAINS = (
+    ("workload_jws", "workload-registration-jws.json"),
+    ("registration_facts", "registration-facts.json"),
+    ("manifest", "manifest.json"),
+    ("identity_context", "identity-context.json"),
+    ("context_envelope", "context-envelope.json"),
+    ("snapshot", "snapshot.json"),
+    ("compatibility", "compatibility.json"),
+    ("jcs", "jcs.json"),
+    ("workload_registration", "workload-registration.json"),
+    ("problem", "problem.json"),
+    ("fence_approval", "fence-approval.json"),
+    ("http_events", "http-events.json"),
+)
 PYTHON_DEPENDENCIES = sorted([
     "cryptography==46.0.3",
     "jsonschema==4.26.0",
@@ -395,15 +409,12 @@ CONTENT_RULES = [
     ("signature_verification_switch", re.compile(rb"disable[_-]?(?:jws[_-]?)?(?:signature[_-]?)?verif|skip[_-]?(?:jws|signature)[_-]?verif|allow[_-]?unsigned", re.I)),
 ]
 UNCOVERED = [
-    "Policy/Trust/Fence/Approval 全量与 HTTP 生产服务",
-    "真实 IdP/TrustBundle、持久 Replay/Nonce、Postgres 与 Collector",
+    "真实 Keycloak、PostgreSQL、Foundation API、worker 与 Portal BFF",
+    "真实 Collector、生产事件投递与持久并发组件",
+    "完整 L2/L3、生产部署、真实副作用、性能、安全、HA、灾备与容量验证",
+    "生产发布、供应链准入与 GA",
     "extensions/evidence_extensions 的外部 namespace 注册权威校验",
-    "HTTP、Event、Audit、Usage 全量路径与真实组件",
-    "真实 Foundation/Fence/Core、生产 TrustBundle/bootstrap 与真实注册签名密钥管理",
-    "registration_revision 首次分配值、并发和恢复分配规则",
-    "完整 L2/L3 互操作、生产部署、生产准入与真实副作用",
-    "安全、性能、灾备与容量验证",
-    "签名发布、包仓库发布、供应链准入与 GA",
+    "registration_revision 首次分配值、并发与恢复分配规则",
 ]
 
 
@@ -811,6 +822,7 @@ import json
 import sys
 import base64
 from datetime import datetime, timezone
+import hashlib
 from foundation_sdk import (
     HTTPBody,
     InMemoryNonceStore,
@@ -823,14 +835,20 @@ from foundation_sdk import (
     authorization_scope_digest,
     build_request_binding,
     canonicalize,
+    canonicalize_json,
+    check_compatibility,
     check_manifest_submission,
     context_envelope_digest,
     derive_approval_request,
+    descriptor_digest,
+    execute_fence_approval_operation,
+    execute_http_event_operation,
     execution_context_digest,
     execute_snapshot_operation,
     external_subject_digest,
     field_projection_digest,
     http_body_digest,
+    map_error,
     normalize_semantic_headers,
     parse_time,
     principal_context_digest,
@@ -846,6 +864,7 @@ from foundation_sdk import (
     validate_effective_action,
     validate_actor_context,
     validate_delegation_chain,
+    validate_descriptor,
     validate_manifest,
     validate_manifest_set,
     validate_namespace_ownership,
@@ -1252,13 +1271,146 @@ for vector in snapshot_document["vectors"]:
 snapshot_accepted = sum(item["accepted"] for item in snapshot_results)
 assert len(snapshot_results) == len(snapshot_document["vectors"])
 assert len({item["vector_id"] for item in snapshot_results}) == len(snapshot_results)
-print(json.dumps({"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest, "registration_facts": {"vectors": 25, "accepted": registration_accepted, "rejected": 25 - registration_accepted}, "manifest": {"vectors": 103, "accepted": manifest_accepted, "rejected": 103 - manifest_accepted}, "identity_context": {"vectors": 64, "accepted": identity_accepted, "rejected": 64 - identity_accepted}, "context_envelope": {"vectors": 58, "accepted": context_accepted, "rejected": 58 - context_accepted}, "snapshot": {"vectors": len(snapshot_results), "accepted": snapshot_accepted, "rejected": len(snapshot_results) - snapshot_accepted, "mismatches": snapshot_mismatches}}))
+def check_expected(vectors, results):
+    assert len(results) == len(vectors)
+    assert len({item["vector_id"] for item in results}) == len(results)
+    for vector, result in zip(vectors, results, strict=True):
+        for field, value in vector["expected"].items():
+            if field == "equivalent_to":
+                continue
+            if field == "digest_not_equal":
+                assert result.get("digest") != value, (vector["vector_id"], field, result.get("digest"), value)
+                continue
+            assert result.get(field) == value, (vector["vector_id"], field, result.get(field), value)
+        if "forbidden_side_effects" in vector:
+            assert vector["forbidden_side_effects"] == ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]
+    return sum(item["accepted"] for item in results)
+
+compatibility_document = json.load(open(sys.argv[7], encoding="utf-8"))
+compatibility_results = []
+for vector in compatibility_document["vectors"]:
+    result = {"vector_id": vector["vector_id"], "accepted": False, "error_code": None}
+    try:
+        checked = check_compatibility(**vector["input"])
+        result.update(accepted=checked.accepted, error_code=checked.error_code)
+        if checked.reason is not None:
+            result["reason"] = checked.reason
+    except ContractError as error:
+        result["error_code"] = error.error_code
+    compatibility_results.append(result)
+compatibility_accepted = check_expected(compatibility_document["vectors"], compatibility_results)
+assert (len(compatibility_results), compatibility_accepted) == (11, 3)
+
+jcs_document = json.load(open(sys.argv[8], encoding="utf-8"))
+jcs_results = []
+for vector in jcs_document["vectors"]:
+    result = {"vector_id": vector["vector_id"], "accepted": False, "error_code": None, "canonical_hex": None}
+    try:
+        inputs = vector["input"]
+        if "raw_base64" in inputs:
+            canonical = canonicalize_json(base64.b64decode(inputs["raw_base64"], validate=True))
+        else:
+            canonical = canonicalize(inputs["value"])
+        result.update(accepted=True, canonical_hex=canonical.hex())
+    except (ContractError, ValueError) as error:
+        result["error_code"] = error.error_code if isinstance(error, ContractError) else "invalid_request"
+    jcs_results.append(result)
+jcs_accepted = check_expected(jcs_document["vectors"], jcs_results)
+assert (len(jcs_results), jcs_accepted) == (16, 9)
+
+workload_document = json.load(open(sys.argv[9], encoding="utf-8"))
+preimage_fields = ("schema", "contract_version", "workload_id", "registration_revision", "manifest_digest", "workload_key_thumbprint")
+workload_results = []
+for vector in workload_document["vectors"]:
+    result = {"vector_id": vector["vector_id"], "accepted": False, "error_code": None, "canonical_hex": None, "digest": None}
+    try:
+        operation = vector["operation"]
+        inputs = vector["input"]
+        value = inputs.get("value")
+        if operation == "descriptor":
+            candidate = base64.b64decode(inputs["raw_base64"], validate=True) if "raw_base64" in inputs else value
+            parsed = validate_descriptor(candidate, full=vector.get("form") == "full")
+            preimage = {field: parsed[field] for field in preimage_fields}
+            result.update(accepted=True, canonical_hex=canonicalize(preimage).hex(), digest=descriptor_digest(preimage))
+        elif operation == "digest":
+            result.update(accepted=True, canonical_hex=canonicalize(value).hex(), digest=descriptor_digest(value, domain=vector.get("domain")))
+        elif operation == "digest_without_separator":
+            correct = descriptor_digest(value)
+            wrong = "sha256:" + hashlib.sha256((value.get("schema", "") if isinstance(value, dict) else "").encode() + canonicalize(value)).hexdigest()
+            assert correct != wrong
+            result.update(error_code="integrity_error", digest_not_equal=correct)
+        else:
+            raise ContractError("invalid_request", "unsupported installed Workload operation")
+    except ContractError as error:
+        result["error_code"] = error.error_code
+    workload_results.append(result)
+workload_accepted = check_expected(workload_document["vectors"], workload_results)
+assert (len(workload_results), workload_accepted) == (28, 11)
+
+problem_document = json.load(open(sys.argv[10], encoding="utf-8"))
+problem_results = []
+for vector in problem_document["vectors"]:
+    result = {"vector_id": vector["vector_id"], "accepted": False, "error_code": None, "response": None, "status": None}
+    try:
+        inputs = dict(vector["input"])
+        cause = inputs.pop("cause")
+        response = map_error(cause, **inputs)
+        result.update(accepted=True, response=response, status=response["body"]["status"])
+    except ContractError as error:
+        result["error_code"] = error.error_code
+    problem_results.append(result)
+problem_accepted = check_expected(problem_document["vectors"], problem_results)
+assert (len(problem_results), problem_accepted) == (15, 5)
+
+fence_document = json.load(open(sys.argv[11], encoding="utf-8"))
+fence_results = []
+for vector in fence_document["vectors"]:
+    result = {"vector_id": vector["vector_id"], "accepted": False, "error_code": None, "canonical_hex": None, "digest": None}
+    try:
+        material = execute_fence_approval_operation(vector["operation"], vector["input"], signer=lambda _payload, _domain: "fixture.signature.part")
+        result.update(accepted=True, canonical_hex=material.canonical.hex(), digest=material.digest)
+    except ContractError as error:
+        result["error_code"] = error.error_code
+    fence_results.append(result)
+fence_accepted = check_expected(fence_document["vectors"], fence_results)
+assert (len(fence_results), fence_accepted) == (46, 18)
+
+http_document = json.load(open(sys.argv[12], encoding="utf-8"))
+http_results = []
+for vector in http_document["vectors"]:
+    result = {"vector_id": vector["vector_id"], "accepted": False, "error_code": None, "canonical_hex": None, "digest": None}
+    try:
+        material = execute_http_event_operation(vector["operation"], vector["input"])
+        result.update(accepted=True, canonical_hex=material.canonical.hex(), digest=material.digest)
+    except ContractError as error:
+        result["error_code"] = error.error_code
+    http_results.append(result)
+http_accepted = check_expected(http_document["vectors"], http_results)
+assert (len(http_results), http_accepted) == (80, 26)
+
+summary = {"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest,
+    "workload_jws": {"vectors": len(golden_document["vectors"]), "accepted": sum(v["expected"]["accepted"] for v in golden_document["vectors"]), "rejected": sum(not v["expected"]["accepted"] for v in golden_document["vectors"])},
+    "registration_facts": {"vectors": len(registration_results), "accepted": registration_accepted, "rejected": len(registration_results) - registration_accepted},
+    "manifest": {"vectors": len(manifest_results), "accepted": manifest_accepted, "rejected": len(manifest_results) - manifest_accepted},
+    "identity_context": {"vectors": len(identity_results), "accepted": identity_accepted, "rejected": len(identity_results) - identity_accepted},
+    "context_envelope": {"vectors": len(context_results), "accepted": context_accepted, "rejected": len(context_results) - context_accepted},
+    "snapshot": {"vectors": len(snapshot_results), "accepted": snapshot_accepted, "rejected": len(snapshot_results) - snapshot_accepted, "mismatches": snapshot_mismatches},
+    "compatibility": {"vectors": len(compatibility_results), "accepted": compatibility_accepted, "rejected": len(compatibility_results) - compatibility_accepted},
+    "jcs": {"vectors": len(jcs_results), "accepted": jcs_accepted, "rejected": len(jcs_results) - jcs_accepted},
+    "workload_registration": {"vectors": len(workload_results), "accepted": workload_accepted, "rejected": len(workload_results) - workload_accepted},
+    "problem": {"vectors": len(problem_results), "accepted": problem_accepted, "rejected": len(problem_results) - problem_accepted},
+    "fence_approval": {"vectors": len(fence_results), "accepted": fence_accepted, "rejected": len(fence_results) - fence_accepted},
+    "http_events": {"vectors": len(http_results), "accepted": http_accepted, "rejected": len(http_results) - http_accepted}}
+print(json.dumps(summary))
+
 '''
 
 NODE_CONSUMER = r'''
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
+import { evaluate, parse } from "@humanwhocodes/momoa";
 import {
   ContractError,
   HttpBody,
@@ -1271,15 +1423,20 @@ import {
   authorizationScopeDigest,
   buildRequestBinding,
   canonicalize,
+  checkCompatibility,
   checkManifestSubmission,
   contextEnvelopeDigest,
   deriveApprovalRequest,
+  descriptorDigest,
+  executeFenceApprovalOperation,
+  executeHttpEventOperation,
   executionContextDigest,
   executeSnapshotOperation,
   executionContextMaterial,
   externalSubjectMaterial,
   fieldProjectionMaterial,
   httpBodyDigest,
+  mapError,
   normalizeSemanticHeaders,
   principalContextMaterial,
   rawEnvelopeDigest,
@@ -1294,6 +1451,7 @@ import {
   validateEffectiveAction,
   validateActorContext,
   validateDelegationChain,
+  validateDescriptor,
   validateManifest,
   validateManifestSet,
   validateNamespaceOwnership,
@@ -1760,7 +1918,223 @@ for (const vector of snapshotDocument.vectors) {
 const snapshotAccepted = snapshotResults.filter((item) => item.accepted).length;
 assert.equal(snapshotResults.length, snapshotDocument.vectors.length);
 assert.equal(new Set(snapshotResults.map((item) => item.vector_id)).size, snapshotResults.length);
-console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest, registration_facts: { vectors: 25, accepted: registrationAccepted, rejected: 25 - registrationAccepted }, manifest: { vectors: 103, accepted: manifestAccepted, rejected: 103 - manifestAccepted }, identity_context: { vectors: 64, accepted: identityAccepted, rejected: 64 - identityAccepted }, context_envelope: { vectors: 58, accepted: contextAccepted, rejected: 58 - contextAccepted }, snapshot: { vectors: snapshotResults.length, accepted: snapshotAccepted, rejected: snapshotResults.length - snapshotAccepted, mismatches: snapshotMismatches } }));
+function checkExpected(vectors, results) {
+  assert.equal(results.length, vectors.length);
+  assert.equal(new Set(results.map((item) => item.vector_id)).size, results.length);
+  for (let index = 0; index < vectors.length; index += 1) {
+    const vector = vectors[index];
+    const result = results[index];
+    for (const [field, value] of Object.entries(vector.expected)) {
+      if (field === "equivalent_to") continue;
+      if (field === "digest_not_equal") {
+        assert.notDeepEqual(result.digest, value, `${vector.vector_id}:${field}`);
+        continue;
+      }
+      assert.deepEqual(result[field], value, `${vector.vector_id}:${field}`);
+    }
+    if (Object.hasOwn(vector, "forbidden_side_effects")) {
+      assert.deepEqual(vector.forbidden_side_effects, ["business_write", "grant_consumption", "permit_issuance", "success_audit", "external_send"]);
+    }
+  }
+  return results.filter((item) => item.accepted).length;
+}
+
+function assertUnicodeScalars(value) {
+  for (let index = 0; index < value.length; index += 1) {
+    const unit = value.charCodeAt(index);
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      const next = value.charCodeAt(index + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) throw new ContractError("invalid_request", "lone UTF-16 surrogate");
+      index += 1;
+    } else if (unit >= 0xdc00 && unit <= 0xdfff) {
+      throw new ContractError("invalid_request", "lone UTF-16 surrogate");
+    }
+  }
+}
+
+function checkRawNode(node) {
+  if (node.type === "Object") {
+    const keys = new Set();
+    for (const member of node.members) {
+      assert.equal(member.name.type, "String");
+      assertUnicodeScalars(member.name.value);
+      if (keys.has(member.name.value)) throw new ContractError("invalid_request", "duplicate object key");
+      keys.add(member.name.value);
+      checkRawNode(member.value);
+    }
+  } else if (node.type === "Array") {
+    for (const element of node.elements) checkRawNode(element.value);
+  } else if (node.type === "String") {
+    assertUnicodeScalars(node.value);
+  } else if (node.type === "Number") {
+    if (!Number.isFinite(node.value)) throw new ContractError("invalid_request", "non-finite number");
+  }
+}
+
+function parseRawJson(raw) {
+  let source;
+  try {
+    source = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw);
+  } catch {
+    throw new ContractError("invalid_request", "invalid UTF-8");
+  }
+  if (source.charCodeAt(0) === 0xfeff) throw new ContractError("invalid_request", "BOM is forbidden");
+  let document;
+  try {
+    document = parse(source, { ranges: true });
+  } catch {
+    throw new ContractError("invalid_request", "malformed JSON");
+  }
+  checkRawNode(document.body);
+  return evaluate(document);
+}
+
+const compatibilityDocument = JSON.parse(await readFile(process.argv[8], "utf8"));
+const compatibilityResults = compatibilityDocument.vectors.map((vector) => {
+  const result = { vector_id: vector.vector_id, accepted: false, error_code: null };
+  try {
+    const checked = checkCompatibility(vector.input);
+    result.accepted = checked.accepted;
+    result.error_code = checked.error_code;
+    if (checked.reason !== null && checked.reason !== undefined) result.reason = checked.reason;
+  } catch (error) {
+    if (!(error instanceof ContractError)) throw error;
+    result.error_code = error.error_code;
+  }
+  return result;
+});
+const compatibilityAccepted = checkExpected(compatibilityDocument.vectors, compatibilityResults);
+assert.equal(compatibilityResults.length, 11);
+assert.equal(compatibilityAccepted, 3);
+
+const jcsDocument = JSON.parse(await readFile(process.argv[9], "utf8"));
+const jcsResults = jcsDocument.vectors.map((vector) => {
+  const result = { vector_id: vector.vector_id, accepted: false, error_code: null, canonical_hex: null };
+  try {
+    const inputs = vector.input;
+    const value = inputs.raw_base64 === undefined
+      ? inputs.value
+      : parseRawJson(new Uint8Array(Buffer.from(inputs.raw_base64, "base64")));
+    result.canonical_hex = Buffer.from(canonicalize(value)).toString("hex");
+    result.accepted = true;
+  } catch (error) {
+    if (!(error instanceof ContractError)) throw error;
+    result.error_code = error.error_code;
+  }
+  return result;
+});
+const jcsAccepted = checkExpected(jcsDocument.vectors, jcsResults);
+assert.equal(jcsResults.length, 16);
+assert.equal(jcsAccepted, 9);
+
+const workloadDocument = JSON.parse(await readFile(process.argv[10], "utf8"));
+const preimageFields = ["schema", "contract_version", "workload_id", "registration_revision", "manifest_digest", "workload_key_thumbprint"];
+const workloadResults = workloadDocument.vectors.map((vector) => {
+  const result = { vector_id: vector.vector_id, accepted: false, error_code: null, canonical_hex: null, digest: null };
+  try {
+    const operation = vector.operation;
+    const inputs = vector.input;
+    const value = inputs.value;
+    if (operation === "descriptor") {
+      const candidate = inputs.raw_base64 === undefined
+        ? value
+        : new Uint8Array(Buffer.from(inputs.raw_base64, "base64"));
+      const parsed = validateDescriptor(candidate, { full: vector.form === "full" });
+      const preimage = Object.fromEntries(preimageFields.map((field) => [field, parsed[field]]));
+      result.canonical_hex = Buffer.from(canonicalize(preimage)).toString("hex");
+      result.digest = descriptorDigest(preimage);
+      result.accepted = true;
+    } else if (operation === "digest") {
+      result.canonical_hex = Buffer.from(canonicalize(value)).toString("hex");
+      result.digest = descriptorDigest(value, vector.domain === undefined ? {} : { domain: vector.domain });
+      result.accepted = true;
+    } else if (operation === "digest_without_separator") {
+      const correct = descriptorDigest(value);
+      const canonical = Buffer.from(canonicalize(value));
+      const wrong = `sha256:${createHash("sha256").update(String(value.schema)).update(canonical).digest("hex")}`;
+      assert.notEqual(correct, wrong);
+      result.error_code = "integrity_error";
+      result.digest_not_equal = correct;
+    } else {
+      throw new ContractError("invalid_request", "unsupported installed Workload operation");
+    }
+  } catch (error) {
+    if (!(error instanceof ContractError)) throw error;
+    result.error_code = error.error_code;
+  }
+  return result;
+});
+const workloadAccepted = checkExpected(workloadDocument.vectors, workloadResults);
+assert.equal(workloadResults.length, 28);
+assert.equal(workloadAccepted, 11);
+
+const problemDocument = JSON.parse(await readFile(process.argv[11], "utf8"));
+const problemResults = problemDocument.vectors.map((vector) => {
+  const result = { vector_id: vector.vector_id, accepted: false, error_code: null, response: null, status: null };
+  try {
+    result.response = mapError(vector.input);
+    result.status = result.response.body.status;
+    result.accepted = true;
+  } catch (error) {
+    if (!(error instanceof ContractError)) throw error;
+    result.error_code = error.error_code;
+  }
+  return result;
+});
+const problemAccepted = checkExpected(problemDocument.vectors, problemResults);
+assert.equal(problemResults.length, 15);
+assert.equal(problemAccepted, 5);
+
+const fenceDocument = JSON.parse(await readFile(process.argv[12], "utf8"));
+const fenceResults = fenceDocument.vectors.map((vector) => {
+  const result = { vector_id: vector.vector_id, accepted: false, error_code: null, canonical_hex: null, digest: null };
+  try {
+    const material = executeFenceApprovalOperation(vector.operation, { ...vector.input, signer: () => "fixture.signature.part" });
+    result.canonical_hex = Buffer.from(material.canonical).toString("hex");
+    result.digest = material.digest;
+    result.accepted = true;
+  } catch (error) {
+    if (!(error instanceof ContractError)) throw error;
+    result.error_code = error.error_code;
+  }
+  return result;
+});
+const fenceAccepted = checkExpected(fenceDocument.vectors, fenceResults);
+assert.equal(fenceResults.length, 46);
+assert.equal(fenceAccepted, 18);
+
+const httpDocument = JSON.parse(await readFile(process.argv[13], "utf8"));
+const httpResults = httpDocument.vectors.map((vector) => {
+  const result = { vector_id: vector.vector_id, accepted: false, error_code: null, canonical_hex: null, digest: null };
+  try {
+    const material = executeHttpEventOperation(vector.operation, vector.input);
+    result.canonical_hex = Buffer.from(material.canonical).toString("hex");
+    result.digest = material.digest;
+    result.accepted = true;
+  } catch (error) {
+    if (!(error instanceof ContractError)) throw error;
+    result.error_code = error.error_code;
+  }
+  return result;
+});
+const httpAccepted = checkExpected(httpDocument.vectors, httpResults);
+assert.equal(httpResults.length, 80);
+assert.equal(httpAccepted, 26);
+
+const goldenAccepted = goldenDocument.vectors.filter((item) => item.expected.accepted).length;
+console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest,
+  workload_jws: { vectors: goldenDocument.vectors.length, accepted: goldenAccepted, rejected: goldenDocument.vectors.length - goldenAccepted },
+  registration_facts: { vectors: registrationResults.length, accepted: registrationAccepted, rejected: registrationResults.length - registrationAccepted },
+  manifest: { vectors: manifestResults.length, accepted: manifestAccepted, rejected: manifestResults.length - manifestAccepted },
+  identity_context: { vectors: identityResults.length, accepted: identityAccepted, rejected: identityResults.length - identityAccepted },
+  context_envelope: { vectors: contextResults.length, accepted: contextAccepted, rejected: contextResults.length - contextAccepted },
+  snapshot: { vectors: snapshotResults.length, accepted: snapshotAccepted, rejected: snapshotResults.length - snapshotAccepted, mismatches: snapshotMismatches },
+  compatibility: { vectors: compatibilityResults.length, accepted: compatibilityAccepted, rejected: compatibilityResults.length - compatibilityAccepted },
+  jcs: { vectors: jcsResults.length, accepted: jcsAccepted, rejected: jcsResults.length - jcsAccepted },
+  workload_registration: { vectors: workloadResults.length, accepted: workloadAccepted, rejected: workloadResults.length - workloadAccepted },
+  problem: { vectors: problemResults.length, accepted: problemAccepted, rejected: problemResults.length - problemAccepted },
+  fence_approval: { vectors: fenceResults.length, accepted: fenceAccepted, rejected: fenceResults.length - fenceAccepted },
+  http_events: { vectors: httpResults.length, accepted: httpAccepted, rejected: httpResults.length - httpAccepted }}));
 '''
 
 
@@ -2048,6 +2422,54 @@ def _policy_clock_control_findings(
     return findings
 
 
+def _policy_stage_findings(
+    artifact: str, summary: Any
+) -> list[dict[str, str]]:
+    expected = {
+        "stage": "S05-06",
+        "stage_case_count": 314,
+        "case_count": 296,
+        "excluded_control_case_count": 18,
+    }
+    if not isinstance(summary, dict):
+        return [
+            _finding(
+                artifact,
+                "policy_stage_missing",
+                "policy-oracle",
+                "installed artifact did not report the final Policy stage",
+            )
+        ]
+    findings = [
+        _finding(
+            artifact,
+            "policy_stage_drift",
+            field,
+            f"expected {field}={value!r}, got {summary.get(field)!r}",
+        )
+        for field, value in expected.items()
+        if summary.get(field) != value
+    ]
+    clock = summary.get("clock_control")
+    if (
+        not isinstance(clock, dict)
+        or clock.get("deterministic_slice") is not True
+        or clock.get("repeat_count") != 2
+        or not isinstance(clock.get("result_sha256"), list)
+        or len(clock["result_sha256"]) != 2
+        or len(set(clock["result_sha256"])) != 1
+    ):
+        findings.append(
+            _finding(
+                artifact,
+                "policy_control_drift",
+                "clock_control",
+                "the final Policy stage must execute deterministic repeated frozen-clock public cases",
+            )
+        )
+    return findings
+
+
 def _policy_oracle_summary(
     plan: dict[str, Any],
     results: list[Any],
@@ -2172,9 +2594,48 @@ def _snapshot_consumer_findings(
     ]
 
 
+def _consumer_domain_findings(
+    artifact: str,
+    domain: str,
+    document: dict[str, Any],
+    summary: Any,
+) -> list[dict[str, str]]:
+    vectors = document["vectors"]
+    accepted = sum(1 for vector in vectors if vector["expected"]["accepted"])
+    expected = {
+        "vectors": len(vectors),
+        "accepted": accepted,
+        "rejected": len(vectors) - accepted,
+    }
+    if domain == "snapshot":
+        expected["mismatches"] = 0
+    if not isinstance(summary, dict):
+        return [
+            _finding(
+                artifact,
+                f"{domain}_consumer_mismatch",
+                domain,
+                f"isolated {domain} consumer returned no summary: {summary!r}",
+            )
+        ]
+    return [
+        _finding(
+            artifact,
+            f"{domain}_consumer_mismatch",
+            domain,
+            f"expected {field}={value!r}, got {summary.get(field)!r}",
+        )
+        for field, value in expected.items()
+        if summary.get(field) != value
+    ]
+
+
 def _python_install(
-    artifact: str, path: Path, golden: Path, manifest: Path, identity: Path, context: Path, snapshot: Path,
-    oracle: dict[str, Any], temporary: Path,
+    artifact: str,
+    path: Path,
+    vectors: list[Path],
+    oracle: dict[str, Any],
+    temporary: Path,
 ) -> dict[str, Any]:
     directory = temporary / artifact
     directory.mkdir()
@@ -2185,9 +2646,8 @@ def _python_install(
     run(command, cwd=directory, env=environment)
     consumer = directory / "consumer.py"
     consumer.write_text(PYTHON_CONSUMER, encoding="utf-8")
-    registration = golden.with_name("registration-facts.json")
     output = run(
-        [str(python), "-I", str(consumer), str(golden), str(registration), str(manifest), str(identity), str(context), str(snapshot)],
+        [str(python), "-I", str(consumer), *[str(vector) for vector in vectors]],
         cwd=directory,
         env=environment,
     )
@@ -2225,8 +2685,10 @@ def _python_install(
 
 
 def _node_install(
-    path: Path, golden: Path, manifest: Path, identity: Path, context: Path, snapshot: Path,
-    oracle: dict[str, Any], temporary: Path
+    path: Path,
+    vectors: list[Path],
+    oracle: dict[str, Any],
+    temporary: Path,
 ) -> dict[str, Any]:
     directory = temporary / "typescript_tarball"
     directory.mkdir()
@@ -2236,9 +2698,8 @@ def _node_install(
     run(command, cwd=directory, env=environment)
     consumer = directory / "consumer.mjs"
     consumer.write_text(NODE_CONSUMER, encoding="utf-8")
-    registration = golden.with_name("registration-facts.json")
     output = run(
-        ["node", str(consumer), str(golden), str(registration), str(manifest), str(identity), str(context), str(snapshot)],
+        ["node", str(consumer), *[str(vector) for vector in vectors]],
         cwd=directory,
         env=environment,
     )
@@ -2278,18 +2739,17 @@ def _node_install(
 def verify_installations(
     artifacts: dict[str, object], policy_stage: str = DEFAULT_POLICY_ORACLE_STAGE
 ) -> list[dict[str, Any]]:
-    golden = REPOSITORY / "contract/generated/vectors/workload-registration-jws.json"
-    manifest = REPOSITORY / "contract/generated/vectors/manifest.json"
-    identity = REPOSITORY / "contract/generated/vectors/identity-context.json"
-    context = REPOSITORY / "contract/generated/vectors/context-envelope.json"
-    snapshot = REPOSITORY / "contract/generated/vectors/snapshot.json"
+    vectors = [
+        REPOSITORY / "contract/generated/vectors" / filename
+        for _, filename in CONSUMER_VECTOR_DOMAINS
+    ]
     oracle = _policy_oracle_plan(policy_stage)
     with tempfile.TemporaryDirectory(prefix="fc04b-isolated-consumers-") as directory:
         temporary = Path(directory)
         return [
-            _python_install("python_wheel", Path(artifacts["python_wheel"]), golden, manifest, identity, context, snapshot, oracle, temporary),
-            _python_install("python_sdist", Path(artifacts["python_sdist"]), golden, manifest, identity, context, snapshot, oracle, temporary),
-            _node_install(Path(artifacts["typescript_tarball"]), golden, manifest, identity, context, snapshot, oracle, temporary),
+            _python_install("python_wheel", Path(artifacts["python_wheel"]), vectors, oracle, temporary),
+            _python_install("python_sdist", Path(artifacts["python_sdist"]), vectors, oracle, temporary),
+            _node_install(Path(artifacts["typescript_tarball"]), vectors, oracle, temporary),
         ]
 
 
@@ -2321,6 +2781,15 @@ def main() -> int:
     source_result = inspect_sources()
     archive_result = inspect_artifacts(artifacts)
     findings = [*source_result["findings"], *archive_result["findings"]]
+    if args.policy_stage != DEFAULT_POLICY_ORACLE_STAGE:
+        findings.append(
+            _finding(
+                "policy-oracle",
+                "policy_stage_drift",
+                "stage",
+                f"final gate requires {DEFAULT_POLICY_ORACLE_STAGE}, got {args.policy_stage}",
+            )
+        )
     failed = bool(findings)
     installations = [] if failed else verify_installations(artifacts, args.policy_stage)
     oracle_findings = [
@@ -2331,41 +2800,100 @@ def main() -> int:
     if oracle_findings:
         findings = [*findings, *oracle_findings]
         failed = True
-    snapshot_path = REPOSITORY / "contract/generated/vectors/snapshot.json"
-    snapshot_document = json.loads(snapshot_path.read_text(encoding="utf-8"))
-    snapshot_findings = [
+    policy_stage_findings = [
         finding
         for installation in installations
-        for finding in _snapshot_consumer_findings(
-            installation["artifact"], snapshot_document, installation["consumer"].get("snapshot")
+        for finding in _policy_stage_findings(
+            installation["artifact"], installation["policy_oracle"]
         )
     ]
-    if snapshot_findings:
-        findings = [*findings, *snapshot_findings]
+    if policy_stage_findings:
+        findings = [*findings, *policy_stage_findings]
+        failed = True
+    consumer_documents: dict[str, tuple[Path, dict[str, Any]]] = {}
+    consumer_findings: list[dict[str, str]] = []
+    for domain, filename in CONSUMER_VECTOR_DOMAINS:
+        path = REPOSITORY / "contract/generated/vectors" / filename
+        document = json.loads(path.read_text(encoding="utf-8"))
+        consumer_documents[domain] = (path, document)
+        for installation in installations:
+            consumer_findings.extend(
+                _consumer_domain_findings(
+                    installation["artifact"],
+                    domain,
+                    document,
+                    installation["consumer"].get(domain),
+                )
+            )
+    if consumer_findings:
+        findings = [*findings, *consumer_findings]
         failed = True
     catalog_path = REPOSITORY / "contract/generated/catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-    manifest_document = json.loads((REPOSITORY / "contract/generated/vectors/manifest.json").read_text(encoding="utf-8"))
+    catalog_inventory = {
+        "artifacts": len(catalog["artifacts"]),
+        "schemas": sum(item["kind"] == "json-schema" for item in catalog["artifacts"]),
+        "vector_artifacts": sum(item["kind"] == "vectors" for item in catalog["artifacts"]),
+        "openapi_artifacts": sum(item["kind"] == "openapi" for item in catalog["artifacts"]),
+    }
+    expected_catalog_inventory = {
+        "artifacts": 123,
+        "schemas": 109,
+        "vector_artifacts": 13,
+        "openapi_artifacts": 1,
+    }
+    if catalog_inventory != expected_catalog_inventory:
+        findings.append(
+            _finding(
+                "catalog",
+                "catalog_inventory_mismatch",
+                "catalog",
+                f"expected {expected_catalog_inventory}, got {catalog_inventory}",
+            )
+        )
+        failed = True
+    manifest_document = consumer_documents["manifest"][1]
     manifest_accepted = sum(vector["expected"]["accepted"] for vector in manifest_document["vectors"])
-    identity_document = json.loads((REPOSITORY / "contract/generated/vectors/identity-context.json").read_text(encoding="utf-8"))
+    identity_document = consumer_documents["identity_context"][1]
     identity_accepted = sum(vector["expected"]["accepted"] for vector in identity_document["vectors"])
-    context_path = REPOSITORY / "contract/generated/vectors/context-envelope.json"
-    context_document = json.loads(context_path.read_text(encoding="utf-8"))
+    context_path, context_document = consumer_documents["context_envelope"]
     context_accepted = sum(vector["expected"]["accepted"] for vector in context_document["vectors"])
+    snapshot_path, snapshot_document = consumer_documents["snapshot"]
     snapshot_accepted = sum(vector["expected"]["accepted"] for vector in snapshot_document["vectors"])
     snapshot_mismatches = 0
     for installation in installations:
         summary = installation["consumer"].get("snapshot")
         if isinstance(summary, dict) and isinstance(summary.get("mismatches"), int):
             snapshot_mismatches += summary["mismatches"]
+    consumer_domains = []
+    for domain, filename in CONSUMER_VECTOR_DOMAINS:
+        path, document = consumer_documents[domain]
+        accepted = sum(vector["expected"]["accepted"] for vector in document["vectors"])
+        consumer_domains.append({
+            "domain": domain,
+            "source_id": document["source_id"],
+            "path": str(path),
+            "sha256": sha256(path),
+            "vector_count": len(document["vectors"]),
+            "accepted_count": accepted,
+            "rejected_count": len(document["vectors"]) - accepted,
+            "executed_by_artifacts": [
+                {
+                    "artifact": installation["artifact"],
+                    "summary": installation["consumer"].get(domain),
+                }
+                for installation in installations
+            ],
+        })
     # Isolation has a different report structure and deliberately declares no L0 report schema.
     report = {
         "status": "FAIL" if failed else "PASS",
-        "kit": {"name": "S04-L0", "level": "S04/OP305 L0"},
-        "scope": "Python/TypeScript ContextEnvelope/AuthorizationScope/ActionInvocation/RequestBinding/Replay-Nonce/AsyncContext plus retained identity, Manifest and T01 regression production sources, wheel/sdist/npm archives, dependencies, exports, forbidden material and isolated public-API consumers; no production admission",
+        "kit": {"name": "FC/FS-00-L0", "level": "FC-FS-00/OP306 L0"},
+        "scope": "FC/FS-00 S02-S08 conformance, Policy S05-06 public cases, wheel/sdist/npm installation isolation and public-API execution of all 12 runnable vector sources; no production admission",
         "git_head": run(["git", "rev-parse", "HEAD"], cwd=REPOSITORY).strip(),
-        "catalog": {"path": str(catalog_path), "sha256": sha256(catalog_path), "catalog_version": catalog["catalog_version"], "catalog_digest": catalog["catalog_digest"]},
+        "catalog": {"path": str(catalog_path), "sha256": sha256(catalog_path), "catalog_version": catalog["catalog_version"], "catalog_digest": catalog["catalog_digest"], "artifact_counts": catalog_inventory},
         "schemas": _schema_metadata(catalog),
+        "consumer_domains": consumer_domains,
         "manifest": {
             "vector_count": len(manifest_document["vectors"]),
             "accepted_count": manifest_accepted,
@@ -2448,7 +2976,29 @@ def main() -> int:
                 ),
                 file=sys.stderr,
             )
-    print(json.dumps({"status": report["status"], "findings": len(findings), "isolated_consumers": len(installations), "policy_oracle": {"stage": args.policy_stage, "case_count": report["policy_oracle"]["artifacts"][0]["case_count"] if installations else 0, "mismatches": len(oracle_findings)}, "context": {"vectors": len(context_document["vectors"]), "accepted": context_accepted, "rejected": len(context_document["vectors"]) - context_accepted}, "snapshot": {"vectors": len(snapshot_document["vectors"]), "accepted": snapshot_accepted, "rejected": len(snapshot_document["vectors"]) - snapshot_accepted, "mismatches": snapshot_mismatches}, "report": str(args.output), "sha256": sha256(args.output)}, ensure_ascii=False))
+    first_policy = report["policy_oracle"]["artifacts"][0] if installations else {}
+    print(json.dumps({
+        "status": report["status"],
+        "findings": len(findings),
+        "isolated_consumers": len(installations),
+        "policy_oracle": {
+            "stage": args.policy_stage,
+            "stage_case_count": first_policy.get("stage_case_count", 0),
+            "case_count": first_policy.get("case_count", 0),
+            "excluded_control_case_count": first_policy.get("excluded_control_case_count", 0),
+            "mismatches": len(oracle_findings),
+        },
+        "domains": {
+            domain: {
+                "vectors": len(document["vectors"]),
+                "accepted": sum(vector["expected"]["accepted"] for vector in document["vectors"]),
+                "rejected": sum(not vector["expected"]["accepted"] for vector in document["vectors"]),
+            }
+            for domain, (_, document) in consumer_documents.items()
+        },
+        "report": str(args.output),
+        "sha256": sha256(args.output),
+    }, ensure_ascii=False))
     return 1 if failed else 0
 
 
@@ -2456,5 +3006,5 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except (RuntimeError, OSError, zipfile.BadZipFile, tarfile.TarError, json.JSONDecodeError) as error:
-        print(f"S04 isolation FAIL: {error}", file=sys.stderr)
+        print(f"FC/FS-00 isolation FAIL: {error}", file=sys.stderr)
         raise SystemExit(1)

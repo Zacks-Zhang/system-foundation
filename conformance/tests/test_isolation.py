@@ -15,8 +15,10 @@ from common import prepare_artifacts, sha256
 from isolation import (
     NODE_EXPORTS,
     PYTHON_EXPORTS,
+    _consumer_domain_findings,
     _policy_clock_control_findings,
     _policy_oracle_plan,
+    _policy_stage_findings,
     _snapshot_consumer_findings,
     inspect_artifacts,
     inspect_sources,
@@ -114,7 +116,7 @@ def run_injection(artifacts, artifact: str, mutated: Path, tmp_path: Path, rule:
     assert completed.returncode == 1, completed.stderr
     report = json.loads(report_path.read_text())
     assert report["status"] == "FAIL"
-    assert report["kit"] == {"name": "S04-L0", "level": "S04/OP305 L0"}
+    assert report["kit"] == {"name": "FC/FS-00-L0", "level": "FC-FS-00/OP306 L0"}
     assert report["install_verification"] == []
     assert rule in {finding["rule"] for finding in report["findings"]}
     assert sha256(original) == before
@@ -212,6 +214,12 @@ def test_identity_and_context_three_artifact_execution_are_exact(artifacts):
     public_cases = [item for item in stage_cases if not item["oracle_controls"]]
     assert len(public_cases) == 296
     for installation in installations:
+        assert set(installation["consumer"]) == {
+            "status", "signature_golden", "digest", "workload_jws",
+            "registration_facts", "manifest", "identity_context", "context_envelope",
+            "snapshot", "compatibility", "jcs", "workload_registration",
+            "problem", "fence_approval", "http_events",
+        }
         identity = installation["consumer"]["identity_context"]
         assert identity == {"vectors": 64, "accepted": 14, "rejected": 50}
         context = installation["consumer"]["context_envelope"]
@@ -251,6 +259,51 @@ def test_identity_and_context_three_artifact_execution_are_exact(artifacts):
         assert clock["control_advancing_clock_ms"] == 1000
         assert clock["control_advancing"]["accepted"] is False
         assert clock["control_advancing"]["error_code"] == "invalid_request"
+
+
+def test_all_twelve_runnable_domains_are_executed_by_each_artifact(artifacts):
+    from isolation import CONSUMER_VECTOR_DOMAINS, verify_installations
+
+    installations = verify_installations(artifacts)
+    assert len(installations) == 3
+    for installation in installations:
+        for domain, filename in CONSUMER_VECTOR_DOMAINS:
+            document = json.loads(
+                (REPOSITORY / "contract/generated/vectors" / filename).read_text(encoding="utf-8")
+            )
+            accepted = sum(vector["expected"]["accepted"] for vector in document["vectors"])
+            expected = {
+                "vectors": len(document["vectors"]),
+                "accepted": accepted,
+                "rejected": len(document["vectors"]) - accepted,
+            }
+            if domain == "snapshot":
+                expected["mismatches"] = 0
+            summary = installation["consumer"][domain]
+            assert {field: summary[field] for field in expected} == expected
+            assert _consumer_domain_findings(
+                installation["artifact"], domain, document, summary
+            ) == []
+
+
+def test_consumer_domain_findings_reject_missing_or_tampered_results():
+    document = json.loads(
+        (REPOSITORY / "contract/generated/vectors/http-events.json").read_text(encoding="utf-8")
+    )
+    valid = {"vectors": 80, "accepted": 26, "rejected": 54}
+    assert _consumer_domain_findings("python_wheel", "http_events", document, valid) == []
+    for tampered in (
+        {"vectors": 79, "accepted": 26, "rejected": 53},
+        {"vectors": 80, "accepted": 25, "rejected": 55},
+        None,
+    ):
+        findings = _consumer_domain_findings(
+            "python_wheel", "http_events", document, tampered
+        )
+        assert findings
+        assert {finding["rule"] for finding in findings} == {
+            "http_events_consumer_mismatch"
+        }
 
 
 def test_artifact_policy_oracle_rejects_a_tampered_published_result():
@@ -303,6 +356,36 @@ def test_policy_clock_control_requires_frozen_acceptance_and_advancing_rejection
         assert {"artifact", "case_id", "expected", "actual"} <= finding.keys()
         assert finding["artifact"] == "python_wheel"
         assert finding["case_id"] == "case.rel-bundle-provenance-context"
+
+
+def test_policy_stage_and_control_inventory_drift_fail():
+    plan = _policy_oracle_plan("S05-06")
+    valid = {
+        "stage": "S05-06",
+        "stage_case_count": 314,
+        "case_count": 296,
+        "excluded_control_case_count": 18,
+        "clock_control": {
+            "deterministic_slice": True,
+            "repeat_count": 2,
+            "result_sha256": ["sha256:" + "1" * 64, "sha256:" + "1" * 64],
+        },
+    }
+    assert plan["stage"] == "S05-06"
+    assert plan["stage_case_count"] == 314
+    assert len(plan["excluded"]) == 18
+    assert _policy_stage_findings("python_wheel", valid) == []
+    for mutation in (
+        {"stage": "S05-05"},
+        {"stage_case_count": 313},
+        {"excluded_control_case_count": 19},
+        {"clock_control": {**valid["clock_control"], "deterministic_slice": False}},
+    ):
+        findings = _policy_stage_findings("python_wheel", {**valid, **mutation})
+        assert findings
+        assert {finding["rule"] for finding in findings} <= {
+            "policy_stage_drift", "policy_control_drift"
+        }
 
 
 def test_snapshot_consumer_findings_reject_incomplete_or_mismatched_results():

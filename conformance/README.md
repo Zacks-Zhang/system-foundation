@@ -12,8 +12,32 @@ bash conformance/run-policy-oracle.sh --stage S05-03   # previous stages stay ru
 bash conformance/run-policy-oracle.sh --stage S05-02   # previous stage stays runnable with unchanged case results
 PYTHONPATH=conformance uv run --project conformance --frozen python -m policy.semantic_oracle.runner
 bash conformance/run-l0.sh
-bash conformance/check-isolation.sh
+bash conformance/check-isolation.sh --policy-stage S05-06
 ```
+
+## T05 final FC/FS-00 gate
+
+`bash conformance/run-l0.sh` is the final recorded-artifact L0 gate. It executes all 12 runnable vector files (619 cases: 166 accepted / 453 rejected) in Python and TypeScript, verifies each expected result and cross-language equality, and runs the final Policy stage `S05-06` with 18 callable operations, zero future operations, 314 stage-owned cases and 534 fixtures under the deterministic L0 clock. The report schema version is `6.0.0`, the kit is `FC/FS-00-L0 1.0.0`, and the report profile is `FC-FS-00/OP306 L0`.
+
+`conformance/full-coverage.json` is the independent FC/FS-00 object inventory derived from implementation-plan section 2.2. It registers 112 unique object/semantic IDs and binds each ID to resolvable catalog schemas, final-stage operations or runnable vector sources. The gate independently requires all 109 schemas, all 100 runnable operations and all 12 runnable vector sources to be referenced, and reports missing, duplicate, unknown and empty mappings instead of deriving the required object set from the current catalog.
+
+`bash conformance/check-isolation.sh --policy-stage S05-06` builds or accepts the real wheel, sdist and npm tarball, installs each artifact independently, and executes every one of the 12 runnable vector domains through the installed public API. Each artifact must match all 619 source cases by domain; the three artifacts also execute the 296 public-request Policy cases twice with deterministic result digests, retain the 18 harness-control exclusions explicitly, and reject the same public request when the production deadline advances to 1000 ms. CI and `scripts/check_workflow.py` pin the explicit `S05-06` argument.
+
+| 可运行领域 | 向量 | accepted | rejected | wheel | sdist | npm tarball |
+| --- | ---: | ---: | ---: | :---: | :---: | :---: |
+| Descriptor JWS | 75 | 6 | 69 | PASS | PASS | PASS |
+| RegistrationFacts | 25 | 7 | 18 | PASS | PASS | PASS |
+| Manifest | 103 | 27 | 76 | PASS | PASS | PASS |
+| Identity/Context | 64 | 14 | 50 | PASS | PASS | PASS |
+| Context Envelope | 58 | 16 | 42 | PASS | PASS | PASS |
+| Snapshot | 98 | 24 | 74 | PASS | PASS | PASS |
+| Compatibility | 11 | 3 | 8 | PASS | PASS | PASS |
+| JCS | 16 | 9 | 7 | PASS | PASS | PASS |
+| Workload descriptor/digest | 28 | 11 | 17 | PASS | PASS | PASS |
+| Problem | 15 | 5 | 10 | PASS | PASS | PASS |
+| Fence/Approval/Permit | 46 | 18 | 28 | PASS | PASS | PASS |
+| HTTP/Event/Audit/Usage | 80 | 26 | 54 | PASS | PASS | PASS |
+| **合计** | **619** | **166** | **453** | **PASS** | **PASS** | **PASS** |
 
 ## S05-04 executable semantic oracle
 
@@ -109,7 +133,7 @@ This oracle is not a Policy service or production dispatcher. The delivered RBAC
 
 `run-l0.sh` 在启动任何 TypeScript probe 前进入 `sdks/typescript`，执行锁定安装和构建：`npm ci --ignore-scripts --no-audit --no-fund`、`npm run build`。随后 Python/TypeScript 对 catalog 中的每一种向量逐条执行，并比较 source expected、Python 和 TypeScript 三方结果。Policy 阶段通过 `l0.py` 的 `run_policy_stage` 在确定性时钟下执行：`run_stage` 期间包装 runner 的两个 observed dispatcher，对所有未带 fixture 注入的 dispatch 注入 `injected_ms=0`，使 50 ms 聚合时限与 10 ms 局部时限的判定不依赖主机负载；fixture 自带的 `injected_monotonic_elapsed_ms` 原样保留，时限拒绝仍由注入时钟确定性触发。
 
-`check-isolation.sh` 默认把当前 Python/TypeScript 源码复制到 OS 临时目录，构建 wheel、sdist 和 npm tarball，再从三个安装制品分别导入公共 API。也可以显式提供三种已有制品；三者必须同时设置：
+`check-isolation.sh --policy-stage S05-06` 把当前 Python/TypeScript 源码复制到 OS 临时目录，构建 wheel、sdist 和 npm tarball，再从三个安装制品分别导入公共 API。也可以显式提供三种已有制品；三者必须同时设置：
 
 ```bash
 export FC04A_PYTHON_WHEEL=/path/foundation_sdk-0.1.0-py3-none-any.whl
@@ -170,19 +194,19 @@ I05 新增 4 条 `revocation_validate` 边界向量：`effective_at` 比 `record
 
 S04 的 58 条覆盖：规范化 method/path/query/header/body 字节与 content-type 绑定；重复、敏感、认证 token alias 或 structural credential header name、重复 query、body/header 篡改、1026-byte contentType、缺失 content-type 和 canonicalization 错配拒绝；ResourceFacts、collection/instance、最小字段投影和 scope attenuation；ActionInvocation 只接受已验签 Envelope 产生的 `VerifiedAuthorizationScope` seal，拒绝裸 scope/self-reported write；封闭 ContextEnvelope、真实 Ed25519 验签、camelCase private-key alias、extension 内 structural credential key、NumericDate overflow、无身份复制/凭证/自摘要；LOCAL_READ 的 jti 消费、重复或错绑拒绝、store unavailable；nonce 与 jti owner 字段分离；`async_context_validate` 保持纯记录验签，`async_context_restore` 必须提供当前 Actor/non-null current actor，并拒绝 delegation/assertion 从 null 变为 non-null、session revision 漂移、delegation remaining depth 漂移、派生 `scope_digest`、凭证、过期 continuation 和错 owner/key。所有 context trust inputs 明确 `test_only=true` 且 `production_trust_bundle=UNCOVERED`；context golden marker 摘要为 `sha256:3a1bf58e82a2100f2df39f8dd2dd6f98501a39ff21ccf4316323929ff12674b9`。
 
-报告写入 `conformance/reports/l0-report.json`，包含 catalog/source/artifact digest、schema inventory、OpenAPI 摘要、各域计数、context test profile、逐 operation 三向结果和 UNCOVERED。报告文件由 `report.schema.json` 校验。报告目录被忽略，不提交本机路径或临时结果。
+最终报告写入 `conformance/reports/l0-report.json`，包含固定 catalog/source/artifact digest、123=109 schema + 13 vector + 1 OpenAPI 库存、OpenAPI 摘要、112 对象覆盖、最终 S05-06 阶段、619/166/453 逐领域计数、每个 operation 的闭合投影、三向结果和 UNCOVERED。报告文件由 schema `6.0.0` 严格校验；旧 S04/OP305 身份不再能通过。报告目录被忽略，不提交本机路径或临时结果。
 
 ## 制品隔离
 
-`check-isolation.sh` 检查源码与三种归档中的生产依赖、文件名、公开导出、schema title、验签调用和内容边界。wheel、sdist、npm tarball 三个隔离消费者分别执行完整 S04 的 58 条 context 向量，每端必须得到 16 accepted / 42 rejected；同时执行完整 S06 的 98 条 snapshot 向量，每端必须得到 24 accepted / 74 rejected / 0 mismatch，并保留历史、T01、S02 和 S03 向量回归及独立 test-only Descriptor JWS golden。三个消费者都使用隔离环境中的 `VerifiedAuthorizationScope`/`restoreAsyncContextRecord` 与 `execute_snapshot_operation`/`executeSnapshotOperation` 公共路径，不能从源码模块或 conformance 进程借用 seal 或消费者结果。
+`check-isolation.sh --policy-stage S05-06` 检查源码与三种归档中的生产依赖、文件名、公开导出、schema title、验签调用和内容边界。wheel、sdist 与 npm tarball 三个隔离消费者分别执行全部 12 个运行向量领域：compatibility、JCS、WorkloadRegistration、Problem、RegistrationFacts、Manifest、Identity、Context、Snapshot、Fence/Approval、HTTP/Event/Audit/Usage/Compatibility 以及 descriptor JWS。每件制品必须逐领域匹配 619=166/453，并核对公开 API 投影；任一领域缺失、结果重复、接受错误或内容篡改均失败。
 
 归档不得含 conformance runner、测试向量、测试私钥、test-only trust root、test-only 运行时故障入口、远程取钥、contract generator、关闭验签开关或 fake Foundation 生产组件。Python wheel/sdist 必须含 `context_envelope.py` 及 context schema 文件；npm tarball 必须含 `dist/context-envelope.js`、对应 `.d.ts` 和生成模块中的 ContextEnvelope/AsyncContextRecord/RequestBinding 等 schema。Python 与 TypeScript context 模块必须保留真实 Ed25519 验签调用，绕过验签负例必须使隔离检查失败。隔离报告写入 `conformance/reports/isolation-report.json`。
 
-隔离检查同时执行制品级 Policy oracle：三个隔离安装环境各自在冻结的 0ms 单调时钟下运行当前阶段（默认 `S05-06`）的全部 296 条无控制公共请求 case 两次，并与 case 的 `expected` 逐条比对；两次结果 SHA-256 必须一致，任何不一致都会以 `policy_oracle_mismatch` 或 `policy_oracle_nondeterministic` 进入隔离报告并使检查失败。每个制品还用同一未改公共请求运行独立推进时钟控制：冻结时钟下必须保持原 accepted 结果，推进 1000ms 后必须由生产 deadline 逻辑返回 `invalid_request`。失败诊断逐条记录 `artifact`、`case_id`、`expected` 与 `actual`，并写入隔离报告及 stderr。报告的 `policy_oracle` 段记录阶段、296 条 case 总数、被排除的注入控制 case 及其控制项、每个制品的确定性哈希、控制探针与 operation 集；生产 10ms/50ms 预算和原 296 case 集合不变。
+隔离检查同时执行制品级 Policy oracle：三个隔离安装环境各自在冻结的 0ms 单调时钟下运行最终 `S05-06` 的 296 条无控制公共请求 case 两次，并与 case 的 `expected` 逐条比对；两次结果 SHA-256 必须一致。314 条 stage-owned case 中另外 18 条依赖 harness 注入的 case 必须逐项保留为排除控制清单，不能静默消失。每个制品还用同一未改公共请求运行独立推进时钟控制：冻结时钟下必须保持原 accepted 结果，推进 1000ms 后必须由生产 deadline 逻辑返回 `invalid_request`。失败诊断逐条记录 `artifact`、`case_id`、`expected` 与 `actual`，并写入隔离报告及 stderr。
 
 ## 覆盖边界
 
-通过只说明当前记录制品上的公共 SDK L0 行为、`policy/semantic_oracle/` 中实际列出的 test-only 参考语义，以及 S05-06 累计十八项 public operation（六项有界 AST/DataScope、四项 RBAC source/provenance 摘要、四项 fragment/bundle/typed validation proof 与四项 authorization/delegation/decision/head）的 314 条 stage-owned cases（85 + 85 + 85 + 59）。真实 Policy service/store、业务 SQL/query executor、Policy/Trust/Fence/Approval 全量生产语义、HTTP 生产服务、真实传输、真实 IdP/TrustBundle、持久 Replay/Nonce、Postgres、Collector、完整 L2/L3、部署、安全与性能验证、供应链准入、生产准入和 GA 均未完成。本结果不得外推为 FC-ALL、FS-00、FP-00、Core/SDK GA 或 OP261 完成。
+通过只说明当前记录制品上的公共 Python/TypeScript L0 行为、完整 FC/FS-00 对象的 112 条覆盖清单、12 类 619 条向量、三制品隔离与 S05-06 的 296 条公共 Policy case。真实 Keycloak、PostgreSQL、Foundation API、worker、Portal BFF、Collector、持久并发、完整 L2/L3、生产部署、安全/性能/灾备、供应链准入、发布与 GA 仍为 **UNCOVERED**；不得外推为 FC-ALL、FS-00、FP-00、Core/SDK GA 或 OP261 完成。
 
 ## S08 HTTP/event vectors
 

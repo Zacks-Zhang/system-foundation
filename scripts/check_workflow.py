@@ -51,7 +51,7 @@ CONFORMANCE_COMMANDS = [
     "uv sync --project conformance --frozen",
     "uv run --project conformance --frozen pytest conformance/tests",
     "bash conformance/run-l0.sh",
-    "bash conformance/check-isolation.sh",
+    "bash conformance/check-isolation.sh --policy-stage S05-06",
 ]
 WORKFLOWS = {
     "docs.yml": {"docs": DOCS_COMMANDS},

@@ -1,0 +1,1842 @@
+{
+  "schema_version": "1.0.0",
+  "scope": "FC/FS-00 complete object and semantic coverage inventory",
+  "selection_policy": "Implementation-plan section 2.2 named object and semantic object IDs only: common scalar keywords, the JWS mechanism, AND/OR/ALL literals, the abstract Delegation grouping, the Operand union, generic Request and the duplicate VerificationEvidence alias are covered through parent objects and operations instead of being double-counted.",
+  "authority": {
+    "source": ".local-run/employees/fc-all-plan/implementation-plan.md",
+    "source_section": "2.2",
+    "source_sha256": "9d46971eb4172e2c7fc1c372629db8141952a3d6811249753a03f9800f30c565",
+    "baseline_main": "bfbe396d4f5bea7e41497bf732cbbbebb31a8453",
+    "baseline_tree": "d6c6c26be881330ae6427c9bf58cf04c474f41ae",
+    "contract_version": "1.0",
+    "catalog_version": "0.9.0",
+    "catalog_digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
+    "catalog_artifact_count": 123,
+    "schema_artifact_count": 109,
+    "vector_artifact_count": 13,
+    "openapi_artifact_count": 1,
+    "required_object_count": 112
+  },
+  "policy_stage": {
+    "stage": "S05-06",
+    "implemented_operation_count": 18,
+    "runnable_operation_count": 18,
+    "future_operation_count": 0,
+    "stage_owned_case_count": 314,
+    "fixture_count": 534,
+    "public_case_count": 296,
+    "excluded_control_case_count": 18,
+    "side_effect_count": 0
+  },
+  "objects": [
+    {
+      "id": "Manifest",
+      "domain": "S02",
+      "schemas": [
+        "schema.common-types.v1",
+        "schema.manifest.v1"
+      ],
+      "operations": [
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1"
+      ]
+    },
+    {
+      "id": "WorkloadDescriptor",
+      "domain": "S02",
+      "schemas": [
+        "schema.workload-descriptor.v1"
+      ],
+      "operations": [
+        "compatibility",
+        "descriptor",
+        "digest",
+        "digest_without_separator",
+        "jcs",
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate"
+      ],
+      "vector_sources": [
+        "vectors.compatibility.v1",
+        "vectors.jcs.v1",
+        "vectors.manifest.v1",
+        "vectors.workload-registration.v1"
+      ]
+    },
+    {
+      "id": "EnvironmentBinding",
+      "domain": "S02",
+      "schemas": [
+        "schema.environment-binding.v1"
+      ],
+      "operations": [
+        "descriptor",
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1"
+      ]
+    },
+    {
+      "id": "ReconciliationDescriptor",
+      "domain": "S02",
+      "schemas": [
+        "schema.reconciliation-descriptor.v1"
+      ],
+      "operations": [
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1"
+      ]
+    },
+    {
+      "id": "WorkloadRegistrationDescriptor",
+      "domain": "S02",
+      "schemas": [
+        "schema.workload-registration-descriptor-preimage.v1",
+        "schema.workload-registration-descriptor.v1"
+      ],
+      "operations": [
+        "descriptor",
+        "digest",
+        "digest_without_separator",
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate",
+        "workload_jws_sign",
+        "workload_jws_verify"
+      ],
+      "vector_sources": [
+        "vectors.compatibility.v1",
+        "vectors.jcs.v1",
+        "vectors.manifest.v1",
+        "vectors.workload-registration-jws.v1",
+        "vectors.workload-registration.v1"
+      ]
+    },
+    {
+      "id": "RegistrationStateRecord",
+      "domain": "S02",
+      "schemas": [
+        "schema.registration-state-record.v1"
+      ],
+      "operations": [
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate",
+        "registration_facts_execute",
+        "registration_facts_read",
+        "snapshot_load"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1",
+        "vectors.registration-facts.v1"
+      ]
+    },
+    {
+      "id": "RegistrationCoverage",
+      "domain": "S02",
+      "schemas": [
+        "schema.snapshot-content.v1"
+      ],
+      "operations": [
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate",
+        "registration_coverage_digest",
+        "snapshot_load"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1"
+      ]
+    },
+    {
+      "id": "ManifestSet",
+      "domain": "S02",
+      "schemas": [
+        "schema.manifest-set.v1"
+      ],
+      "operations": [
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1"
+      ]
+    },
+    {
+      "id": "ResourceDescriptor",
+      "domain": "S02",
+      "schemas": [
+        "schema.resource-descriptor.v1"
+      ],
+      "operations": [
+        "effective_action_validate",
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1"
+      ]
+    },
+    {
+      "id": "ResourceAttribute",
+      "domain": "S02",
+      "schemas": [
+        "schema.resource-attribute.v1"
+      ],
+      "operations": [
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1"
+      ]
+    },
+    {
+      "id": "ActionDescriptor",
+      "domain": "S02",
+      "schemas": [
+        "schema.action-descriptor.v1"
+      ],
+      "operations": [
+        "effective_action_validate",
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1"
+      ]
+    },
+    {
+      "id": "EffectiveActionDescriptor",
+      "domain": "S02",
+      "schemas": [
+        "schema.effective-action-descriptor.v1"
+      ],
+      "operations": [
+        "effective_action_validate",
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1"
+      ]
+    },
+    {
+      "id": "ApiDescriptor",
+      "domain": "S02",
+      "schemas": [
+        "schema.api-descriptor.v1"
+      ],
+      "operations": [
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1"
+      ]
+    },
+    {
+      "id": "ApiOperation",
+      "domain": "S02",
+      "schemas": [
+        "schema.api-operation.v1"
+      ],
+      "operations": [
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1"
+      ]
+    },
+    {
+      "id": "SdkRequirement",
+      "domain": "S02",
+      "schemas": [
+        "schema.sdk-requirement.v1"
+      ],
+      "operations": [
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1"
+      ]
+    },
+    {
+      "id": "ApprovalRequestOperation",
+      "domain": "S02",
+      "schemas": [
+        "schema.approval-request-operation.v1"
+      ],
+      "operations": [
+        "approval_request_derive",
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1"
+      ]
+    },
+    {
+      "id": "ApprovalRequestPayload",
+      "domain": "S02",
+      "schemas": [
+        "schema.approval-request-operation.v1"
+      ],
+      "operations": [
+        "approval_request_derive",
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1"
+      ]
+    },
+    {
+      "id": "HookDescriptor",
+      "domain": "S02",
+      "schemas": [
+        "schema.hook-descriptor.v1"
+      ],
+      "operations": [
+        "hook_expression_validate",
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1"
+      ]
+    },
+    {
+      "id": "MicrofrontendDescriptor",
+      "domain": "S02",
+      "schemas": [
+        "schema.microfrontend-csp.v1",
+        "schema.microfrontend-descriptor.v1"
+      ],
+      "operations": [
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1"
+      ]
+    },
+    {
+      "id": "EventDescriptor",
+      "domain": "S02",
+      "schemas": [
+        "schema.event-descriptor.v1"
+      ],
+      "operations": [
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1"
+      ]
+    },
+    {
+      "id": "DataSchema",
+      "domain": "S02",
+      "schemas": [
+        "schema.data-schema.v1"
+      ],
+      "operations": [
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1"
+      ]
+    },
+    {
+      "id": "EventSchema",
+      "domain": "S02",
+      "schemas": [
+        "schema.event-schema.v1"
+      ],
+      "operations": [
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1"
+      ]
+    },
+    {
+      "id": "UsageMeterDescriptor",
+      "domain": "S02",
+      "schemas": [
+        "schema.usage-meter-descriptor.v1"
+      ],
+      "operations": [
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate",
+        "usage_record_validate"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1"
+      ]
+    },
+    {
+      "id": "NamespaceOwnership",
+      "domain": "S02",
+      "schemas": [
+        "schema.namespace-ownership.v1"
+      ],
+      "operations": [
+        "manifest_set_validate",
+        "manifest_submission",
+        "manifest_validate",
+        "namespace_validate",
+        "urn_validate"
+      ],
+      "vector_sources": [
+        "vectors.manifest.v1"
+      ]
+    },
+    {
+      "id": "PrincipalContext",
+      "domain": "S03",
+      "schemas": [
+        "schema.principal-context.v1"
+      ],
+      "operations": [
+        "actor_assertion_verify",
+        "actor_context_validate",
+        "delegation_validate",
+        "execution_context_digest",
+        "principal_context_digest"
+      ],
+      "vector_sources": [
+        "vectors.identity-context.v1"
+      ]
+    },
+    {
+      "id": "ExecutionContext",
+      "domain": "S03",
+      "schemas": [
+        "schema.execution-context.v1"
+      ],
+      "operations": [
+        "actor_assertion_verify",
+        "actor_context_validate",
+        "delegation_validate",
+        "execution_context_digest"
+      ],
+      "vector_sources": [
+        "vectors.identity-context.v1"
+      ]
+    },
+    {
+      "id": "ActorContext",
+      "domain": "S03",
+      "schemas": [
+        "schema.actor-context.v1"
+      ],
+      "operations": [
+        "actor_assertion_verify",
+        "actor_context_validate",
+        "delegation_validate"
+      ],
+      "vector_sources": [
+        "vectors.identity-context.v1"
+      ]
+    },
+    {
+      "id": "ActorAssertionReference",
+      "domain": "S03",
+      "schemas": [
+        "schema.actor-assertion-reference.v1"
+      ],
+      "operations": [
+        "actor_assertion_verify",
+        "actor_context_validate",
+        "delegation_validate"
+      ],
+      "vector_sources": [
+        "vectors.identity-context.v1"
+      ]
+    },
+    {
+      "id": "AssertionActorContext",
+      "domain": "S03",
+      "schemas": [
+        "schema.assertion-actor-context.v1"
+      ],
+      "operations": [
+        "actor_assertion_verify",
+        "actor_context_validate",
+        "delegation_validate"
+      ],
+      "vector_sources": [
+        "vectors.identity-context.v1"
+      ]
+    },
+    {
+      "id": "AssertionExecutionFacts",
+      "domain": "S03",
+      "schemas": [
+        "schema.assertion-execution-facts.v1"
+      ],
+      "operations": [
+        "actor_assertion_verify",
+        "actor_context_validate",
+        "delegation_validate"
+      ],
+      "vector_sources": [
+        "vectors.identity-context.v1"
+      ]
+    },
+    {
+      "id": "ActorAssertion",
+      "domain": "S03",
+      "schemas": [
+        "schema.actor-assertion-verification-evidence.v1",
+        "schema.actor-assertion.v1"
+      ],
+      "operations": [
+        "actor_assertion_digest",
+        "actor_assertion_verify",
+        "actor_context_validate",
+        "delegation_validate"
+      ],
+      "vector_sources": [
+        "vectors.identity-context.v1"
+      ]
+    },
+    {
+      "id": "ExternalSubject",
+      "domain": "S03",
+      "schemas": [
+        "schema.external-subject.v1"
+      ],
+      "operations": [
+        "actor_assertion_verify",
+        "actor_context_validate",
+        "delegation_validate",
+        "external_subject_digest"
+      ],
+      "vector_sources": [
+        "vectors.identity-context.v1"
+      ]
+    },
+    {
+      "id": "DelegationGrant",
+      "domain": "S03",
+      "schemas": [
+        "schema.delegation-grant.v1"
+      ],
+      "operations": [
+        "actor_assertion_verify",
+        "actor_context_validate",
+        "delegation_validate"
+      ],
+      "vector_sources": [
+        "vectors.identity-context.v1"
+      ]
+    },
+    {
+      "id": "DelegationChain",
+      "domain": "S03",
+      "schemas": [
+        "schema.delegation-grant.v1"
+      ],
+      "operations": [
+        "actor_assertion_verify",
+        "actor_context_validate",
+        "delegation_validate"
+      ],
+      "vector_sources": [
+        "vectors.identity-context.v1"
+      ]
+    },
+    {
+      "id": "Envelope",
+      "domain": "S04",
+      "schemas": [
+        "schema.context-envelope.v1"
+      ],
+      "operations": [
+        "action_invocation_validate",
+        "async_context_restore",
+        "async_context_validate",
+        "authorization_scope_validate",
+        "context_envelope_validate",
+        "http_body_digest",
+        "nonce_consume",
+        "raw_envelope_digest",
+        "replay_consume",
+        "request_binding_build",
+        "request_binding_validate",
+        "resource_facts_validate",
+        "scope_attenuate",
+        "semantic_headers_digest"
+      ],
+      "vector_sources": [
+        "vectors.context-envelope.v1"
+      ]
+    },
+    {
+      "id": "AuthorizationScope",
+      "domain": "S04",
+      "schemas": [
+        "schema.authorization-scope.v1"
+      ],
+      "operations": [
+        "action_invocation_validate",
+        "async_context_restore",
+        "async_context_validate",
+        "authorization_scope_validate",
+        "context_envelope_validate",
+        "http_body_digest",
+        "nonce_consume",
+        "raw_envelope_digest",
+        "replay_consume",
+        "request_binding_build",
+        "request_binding_validate",
+        "resource_facts_validate",
+        "scope_attenuate",
+        "semantic_headers_digest"
+      ],
+      "vector_sources": [
+        "vectors.context-envelope.v1"
+      ]
+    },
+    {
+      "id": "FieldProjection",
+      "domain": "S04",
+      "schemas": [
+        "schema.field-projection.v1"
+      ],
+      "operations": [
+        "action_invocation_validate",
+        "async_context_restore",
+        "async_context_validate",
+        "authorization_scope_validate",
+        "context_envelope_validate",
+        "field_projection_digest",
+        "http_body_digest",
+        "nonce_consume",
+        "raw_envelope_digest",
+        "replay_consume",
+        "request_binding_build",
+        "request_binding_validate",
+        "resource_facts_validate",
+        "scope_attenuate",
+        "semantic_headers_digest"
+      ],
+      "vector_sources": [
+        "vectors.context-envelope.v1"
+      ]
+    },
+    {
+      "id": "DataScope",
+      "domain": "S05",
+      "schemas": [
+        "schema.data-scope.v1"
+      ],
+      "operations": [
+        "authorization_data_scope_validate",
+        "data_scope_compile",
+        "data_scope_digest",
+        "data_scope_validate",
+        "delegation_constraints_validate",
+        "policy_decision"
+      ],
+      "vector_sources": [
+        "vectors.context-envelope.v1"
+      ]
+    },
+    {
+      "id": "ResourceFacts",
+      "domain": "S04",
+      "schemas": [
+        "schema.resource-facts.v1"
+      ],
+      "operations": [
+        "action_invocation_validate",
+        "async_context_restore",
+        "async_context_validate",
+        "authorization_scope_validate",
+        "context_envelope_validate",
+        "http_body_digest",
+        "nonce_consume",
+        "raw_envelope_digest",
+        "replay_consume",
+        "request_binding_build",
+        "request_binding_validate",
+        "resource_facts_validate",
+        "scope_attenuate",
+        "semantic_headers_digest"
+      ],
+      "vector_sources": [
+        "vectors.context-envelope.v1"
+      ]
+    },
+    {
+      "id": "ActionInvocation",
+      "domain": "S04",
+      "schemas": [
+        "schema.action-invocation.v1"
+      ],
+      "operations": [
+        "action_invocation_validate",
+        "async_context_restore",
+        "async_context_validate",
+        "authorization_scope_validate",
+        "context_envelope_validate",
+        "http_body_digest",
+        "nonce_consume",
+        "raw_envelope_digest",
+        "replay_consume",
+        "request_binding_build",
+        "request_binding_validate",
+        "resource_facts_validate",
+        "scope_attenuate",
+        "semantic_headers_digest"
+      ],
+      "vector_sources": [
+        "vectors.context-envelope.v1"
+      ]
+    },
+    {
+      "id": "RequestBinding",
+      "domain": "S04",
+      "schemas": [
+        "schema.request-binding.v1"
+      ],
+      "operations": [
+        "action_invocation_validate",
+        "async_context_restore",
+        "async_context_validate",
+        "authorization_scope_validate",
+        "context_envelope_validate",
+        "http_body_digest",
+        "nonce_consume",
+        "raw_envelope_digest",
+        "replay_consume",
+        "request_binding_build",
+        "request_binding_validate",
+        "resource_facts_validate",
+        "scope_attenuate",
+        "semantic_headers_digest"
+      ],
+      "vector_sources": [
+        "vectors.context-envelope.v1"
+      ]
+    },
+    {
+      "id": "SemanticHeaders",
+      "domain": "S04",
+      "schemas": [
+        "schema.semantic-headers.v1"
+      ],
+      "operations": [
+        "action_invocation_validate",
+        "async_context_restore",
+        "async_context_validate",
+        "authorization_scope_validate",
+        "context_envelope_validate",
+        "http_body_digest",
+        "nonce_consume",
+        "raw_envelope_digest",
+        "replay_consume",
+        "request_binding_build",
+        "request_binding_validate",
+        "resource_facts_validate",
+        "scope_attenuate",
+        "semantic_headers_digest"
+      ],
+      "vector_sources": [
+        "vectors.context-envelope.v1"
+      ]
+    },
+    {
+      "id": "HTTPBody",
+      "domain": "S04",
+      "schemas": [
+        "schema.http-body.v1"
+      ],
+      "operations": [
+        "action_invocation_validate",
+        "async_context_restore",
+        "async_context_validate",
+        "authorization_scope_validate",
+        "context_envelope_validate",
+        "http_body_digest",
+        "nonce_consume",
+        "raw_envelope_digest",
+        "replay_consume",
+        "request_binding_build",
+        "request_binding_validate",
+        "resource_facts_validate",
+        "scope_attenuate",
+        "semantic_headers_digest"
+      ],
+      "vector_sources": [
+        "vectors.context-envelope.v1"
+      ]
+    },
+    {
+      "id": "ReplayStore",
+      "domain": "S04",
+      "schemas": [
+        "schema.replay-record.v1"
+      ],
+      "operations": [
+        "action_invocation_validate",
+        "async_context_restore",
+        "async_context_validate",
+        "authorization_scope_validate",
+        "context_envelope_validate",
+        "http_body_digest",
+        "nonce_consume",
+        "raw_envelope_digest",
+        "replay_consume",
+        "request_binding_build",
+        "request_binding_validate",
+        "resource_facts_validate",
+        "scope_attenuate",
+        "semantic_headers_digest"
+      ],
+      "vector_sources": [
+        "vectors.context-envelope.v1"
+      ]
+    },
+    {
+      "id": "ReplayGuard",
+      "domain": "S04",
+      "schemas": [
+        "schema.replay-record.v1"
+      ],
+      "operations": [
+        "action_invocation_validate",
+        "async_context_restore",
+        "async_context_validate",
+        "authorization_scope_validate",
+        "context_envelope_validate",
+        "http_body_digest",
+        "nonce_consume",
+        "raw_envelope_digest",
+        "replay_consume",
+        "request_binding_build",
+        "request_binding_validate",
+        "resource_facts_validate",
+        "scope_attenuate",
+        "semantic_headers_digest"
+      ],
+      "vector_sources": [
+        "vectors.context-envelope.v1"
+      ]
+    },
+    {
+      "id": "NonceStore",
+      "domain": "S04",
+      "schemas": [
+        "schema.nonce-record.v1"
+      ],
+      "operations": [
+        "action_invocation_validate",
+        "async_context_restore",
+        "async_context_validate",
+        "authorization_scope_validate",
+        "context_envelope_validate",
+        "http_body_digest",
+        "nonce_consume",
+        "raw_envelope_digest",
+        "replay_consume",
+        "request_binding_build",
+        "request_binding_validate",
+        "resource_facts_validate",
+        "scope_attenuate",
+        "semantic_headers_digest"
+      ],
+      "vector_sources": [
+        "vectors.context-envelope.v1"
+      ]
+    },
+    {
+      "id": "AsyncContextRecord",
+      "domain": "S04",
+      "schemas": [
+        "schema.async-context-record.v1"
+      ],
+      "operations": [
+        "action_invocation_validate",
+        "async_context_restore",
+        "async_context_validate",
+        "authorization_scope_validate",
+        "context_envelope_validate",
+        "http_body_digest",
+        "nonce_consume",
+        "raw_envelope_digest",
+        "replay_consume",
+        "request_binding_build",
+        "request_binding_validate",
+        "resource_facts_validate",
+        "scope_attenuate",
+        "semantic_headers_digest"
+      ],
+      "vector_sources": [
+        "vectors.context-envelope.v1"
+      ]
+    },
+    {
+      "id": "PolicyScope",
+      "domain": "S05",
+      "schemas": [
+        "schema.policy-scope.v1"
+      ],
+      "operations": [
+        "policy_scope_validate"
+      ],
+      "vector_sources": []
+    },
+    {
+      "id": "PolicyBundle",
+      "domain": "S05",
+      "schemas": [
+        "schema.policy-bundle-validation-context.v1",
+        "schema.policy-bundle.v1",
+        "schema.policy-compile-input.v1",
+        "schema.policy-operation-request.v1",
+        "schema.policy-operation-result.v1",
+        "schema.policy-provenance-proof.v1"
+      ],
+      "operations": [
+        "policy_bundle_compile",
+        "policy_bundle_provenance_validate",
+        "policy_bundle_self_validate"
+      ],
+      "vector_sources": []
+    },
+    {
+      "id": "PolicyDependency",
+      "domain": "S05",
+      "schemas": [
+        "schema.policy-dependency.v1"
+      ],
+      "operations": [
+        "policy_bundle_compile",
+        "policy_bundle_provenance_validate"
+      ],
+      "vector_sources": []
+    },
+    {
+      "id": "PolicyFragment",
+      "domain": "S05",
+      "schemas": [
+        "schema.policy-fragment.v1"
+      ],
+      "operations": [
+        "policy_bundle_compile",
+        "policy_fragment_digest"
+      ],
+      "vector_sources": []
+    },
+    {
+      "id": "PolicyRule",
+      "domain": "S05",
+      "schemas": [
+        "schema.policy-rule.v1"
+      ],
+      "operations": [
+        "policy_decision",
+        "policy_expr_validate"
+      ],
+      "vector_sources": []
+    },
+    {
+      "id": "RoleDefinition",
+      "domain": "S05",
+      "schemas": [
+        "schema.role-definition.v1"
+      ],
+      "operations": [
+        "policy_decision",
+        "policy_rbac_compile",
+        "policy_rbac_inputs_digest"
+      ],
+      "vector_sources": []
+    },
+    {
+      "id": "RolePermission",
+      "domain": "S05",
+      "schemas": [
+        "schema.role-permission.v1"
+      ],
+      "operations": [
+        "policy_decision",
+        "policy_rbac_compile",
+        "policy_rbac_inputs_digest"
+      ],
+      "vector_sources": []
+    },
+    {
+      "id": "RoleBinding",
+      "domain": "S05",
+      "schemas": [
+        "schema.role-binding.v1"
+      ],
+      "operations": [
+        "policy_decision",
+        "policy_rbac_compile",
+        "policy_rbac_inputs_digest"
+      ],
+      "vector_sources": []
+    },
+    {
+      "id": "PolicyHead",
+      "domain": "S05",
+      "schemas": [
+        "schema.policy-head.v1"
+      ],
+      "operations": [
+        "policy_head_validate"
+      ],
+      "vector_sources": []
+    },
+    {
+      "id": "PolicySource",
+      "domain": "S05",
+      "schemas": [
+        "schema.policy-source.v1"
+      ],
+      "operations": [
+        "policy_source_digest"
+      ],
+      "vector_sources": []
+    },
+    {
+      "id": "PolicyComposition",
+      "domain": "S05",
+      "schemas": [
+        "schema.policy-composition.v1"
+      ],
+      "operations": [
+        "policy_composition_digest"
+      ],
+      "vector_sources": []
+    },
+    {
+      "id": "RBACInput",
+      "domain": "S05",
+      "schemas": [
+        "schema.policy-rbac-input.v1"
+      ],
+      "operations": [
+        "policy_decision",
+        "policy_rbac_compile",
+        "policy_rbac_inputs_digest"
+      ],
+      "vector_sources": []
+    },
+    {
+      "id": "PolicyRBACInputs",
+      "domain": "S05",
+      "schemas": [
+        "schema.policy-rbac-inputs.v1"
+      ],
+      "operations": [
+        "policy_decision",
+        "policy_rbac_compile",
+        "policy_rbac_inputs_digest"
+      ],
+      "vector_sources": []
+    },
+    {
+      "id": "AttestationRequest",
+      "domain": "S06",
+      "schemas": [
+        "schema.attestation-request.v1"
+      ],
+      "operations": [
+        "attestation_request_digest",
+        "bootstrap_request_digest",
+        "policy_attestation_validate",
+        "snapshot_load"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "PolicyAttestation",
+      "domain": "S06",
+      "schemas": [
+        "schema.policy-attestation.v1"
+      ],
+      "operations": [
+        "attestation_request_digest",
+        "policy_attestation_validate",
+        "snapshot_load"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "TrustBundle",
+      "domain": "S06",
+      "schemas": [
+        "schema.trust-bundle.v1"
+      ],
+      "operations": [
+        "bootstrap_pin_validate",
+        "snapshot_load",
+        "trust_bundle_validate"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "TrustRoot",
+      "domain": "S06",
+      "schemas": [
+        "schema.trust-root.v1"
+      ],
+      "operations": [
+        "bootstrap_pin_validate",
+        "root_rotation_verify",
+        "snapshot_load",
+        "trust_root_digest"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "RootRotationProof",
+      "domain": "S06",
+      "schemas": [
+        "schema.root-rotation-proof.v1"
+      ],
+      "operations": [
+        "root_rotation_verify",
+        "snapshot_load",
+        "trust_root_digest"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "SigningKey",
+      "domain": "S06",
+      "schemas": [
+        "schema.signing-key.v1"
+      ],
+      "operations": [
+        "root_rotation_verify",
+        "snapshot_load",
+        "trust_bundle_validate"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "IssuerTrust",
+      "domain": "S06",
+      "schemas": [
+        "schema.issuer-trust.v1"
+      ],
+      "operations": [
+        "root_rotation_verify",
+        "snapshot_load",
+        "trust_bundle_validate"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "BootstrapTrustPin",
+      "domain": "S06",
+      "schemas": [
+        "schema.bootstrap-trust-pin.v1"
+      ],
+      "operations": [
+        "bootstrap_pin_validate",
+        "snapshot_load",
+        "trust_root_digest"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "BootstrapRequest",
+      "domain": "S06",
+      "schemas": [
+        "schema.bootstrap-request.v1"
+      ],
+      "operations": [
+        "bootstrap_pin_validate",
+        "bootstrap_request_digest",
+        "snapshot_load"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "BootstrapResponse",
+      "domain": "S06",
+      "schemas": [
+        "schema.bootstrap-response.v1"
+      ],
+      "operations": [
+        "bootstrap_pin_validate",
+        "snapshot_load",
+        "trust_bundle_validate"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "IdentitySnapshot",
+      "domain": "S06",
+      "schemas": [
+        "schema.identity-snapshot.v1"
+      ],
+      "operations": [
+        "identity_org_unit_match",
+        "identity_snapshot_validate",
+        "snapshot_load"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "ClientMappingRecord",
+      "domain": "S06",
+      "schemas": [
+        "schema.identity-snapshot.v1"
+      ],
+      "operations": [
+        "identity_org_unit_match",
+        "identity_snapshot_validate",
+        "snapshot_load"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "CallerRecord",
+      "domain": "S06",
+      "schemas": [
+        "schema.identity-snapshot.v1"
+      ],
+      "operations": [
+        "identity_org_unit_match",
+        "identity_snapshot_validate",
+        "snapshot_load"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "UserRecord",
+      "domain": "S06",
+      "schemas": [
+        "schema.identity-snapshot.v1"
+      ],
+      "operations": [
+        "identity_org_unit_match",
+        "identity_snapshot_validate",
+        "snapshot_load"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "MembershipRecord",
+      "domain": "S06",
+      "schemas": [
+        "schema.identity-snapshot.v1"
+      ],
+      "operations": [
+        "identity_org_unit_match",
+        "identity_snapshot_validate",
+        "snapshot_load"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "OrgUnitRecord",
+      "domain": "S06",
+      "schemas": [
+        "schema.identity-snapshot.v1"
+      ],
+      "operations": [
+        "identity_org_unit_match",
+        "identity_snapshot_validate",
+        "snapshot_load"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "SessionRecord",
+      "domain": "S06",
+      "schemas": [
+        "schema.identity-snapshot.v1"
+      ],
+      "operations": [
+        "identity_org_unit_match",
+        "identity_snapshot_validate",
+        "snapshot_load"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "DelegationRecord",
+      "domain": "S06",
+      "schemas": [
+        "schema.identity-snapshot.v1"
+      ],
+      "operations": [
+        "identity_org_unit_match",
+        "identity_snapshot_validate",
+        "snapshot_load"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "Revocation",
+      "domain": "S06",
+      "schemas": [
+        "schema.revocation.v1"
+      ],
+      "operations": [
+        "identity_snapshot_validate",
+        "revocation_validate",
+        "snapshot_load"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "RevocationPage",
+      "domain": "S06",
+      "schemas": [
+        "schema.revocation-page.v1"
+      ],
+      "operations": [
+        "revocation_page_apply",
+        "revocation_validate",
+        "snapshot_load"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "RegistrationSnapshot",
+      "domain": "S06",
+      "schemas": [
+        "schema.registration-snapshot.v1"
+      ],
+      "operations": [
+        "registration_coverage_digest",
+        "registration_snapshot_validate",
+        "snapshot_load"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "SnapshotHead",
+      "domain": "S06",
+      "schemas": [
+        "schema.snapshot-head.v1"
+      ],
+      "operations": [
+        "snapshot_head_validate",
+        "snapshot_load"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "SnapshotContent",
+      "domain": "S06",
+      "schemas": [
+        "schema.snapshot-content.v1"
+      ],
+      "operations": [
+        "registration_coverage_digest",
+        "snapshot_content_digest",
+        "snapshot_load"
+      ],
+      "vector_sources": [
+        "vectors.snapshot.v1"
+      ]
+    },
+    {
+      "id": "PolicyExpr",
+      "domain": "S05",
+      "schemas": [
+        "schema.policy-expr.v1"
+      ],
+      "operations": [
+        "hook_expression_validate",
+        "policy_decision",
+        "policy_expr_validate"
+      ],
+      "vector_sources": []
+    },
+    {
+      "id": "FenceRequest",
+      "domain": "S07",
+      "schemas": [
+        "schema.fence-request.v1"
+      ],
+      "operations": [
+        "fence_state_digest"
+      ],
+      "vector_sources": [
+        "vectors.fence-approval.v1"
+      ]
+    },
+    {
+      "id": "FenceSource",
+      "domain": "S07",
+      "schemas": [
+        "schema.fence-source.v1"
+      ],
+      "operations": [
+        "fence_state_digest"
+      ],
+      "vector_sources": [
+        "vectors.fence-approval.v1"
+      ]
+    },
+    {
+      "id": "FenceObserved",
+      "domain": "S07",
+      "schemas": [
+        "schema.fence-observed.v1"
+      ],
+      "operations": [
+        "fence_state_digest"
+      ],
+      "vector_sources": [
+        "vectors.fence-approval.v1"
+      ]
+    },
+    {
+      "id": "FenceResponse",
+      "domain": "S07",
+      "schemas": [
+        "schema.fence-response.v1"
+      ],
+      "operations": [
+        "fence_state_digest"
+      ],
+      "vector_sources": [
+        "vectors.fence-approval.v1"
+      ]
+    },
+    {
+      "id": "FenceIdentityFacts",
+      "domain": "S07",
+      "schemas": [
+        "schema.fence-response.v1"
+      ],
+      "operations": [
+        "fence_state_digest"
+      ],
+      "vector_sources": [
+        "vectors.fence-approval.v1"
+      ]
+    },
+    {
+      "id": "FenceAttestation",
+      "domain": "S07",
+      "schemas": [
+        "schema.fence-attestation.v1"
+      ],
+      "operations": [
+        "fence_state_digest"
+      ],
+      "vector_sources": [
+        "vectors.fence-approval.v1"
+      ]
+    },
+    {
+      "id": "RegistrationFacts",
+      "domain": "S07",
+      "schemas": [
+        "schema.registration-facts.v1"
+      ],
+      "operations": [
+        "fence_state_digest",
+        "registration_facts_execute",
+        "registration_facts_read"
+      ],
+      "vector_sources": [
+        "vectors.fence-approval.v1",
+        "vectors.registration-facts.v1"
+      ]
+    },
+    {
+      "id": "FenceState",
+      "domain": "S07",
+      "schemas": [
+        "schema.fence-response.v1"
+      ],
+      "operations": [
+        "fence_state_digest"
+      ],
+      "vector_sources": [
+        "vectors.fence-approval.v1"
+      ]
+    },
+    {
+      "id": "FenceEvidence",
+      "domain": "S07",
+      "schemas": [
+        "schema.fence-evidence.v1"
+      ],
+      "operations": [
+        "fence_state_digest"
+      ],
+      "vector_sources": [
+        "vectors.fence-approval.v1"
+      ]
+    },
+    {
+      "id": "ApprovalOperation",
+      "domain": "S07",
+      "schemas": [
+        "schema.approval-operation.v1"
+      ],
+      "operations": [
+        "approval_case_create",
+        "approval_operation_digest",
+        "approval_request_scope_derive",
+        "fence_state_digest"
+      ],
+      "vector_sources": [
+        "vectors.fence-approval.v1"
+      ]
+    },
+    {
+      "id": "ApprovalCase",
+      "domain": "S07",
+      "schemas": [
+        "schema.approval-case.v1"
+      ],
+      "operations": [
+        "approval_case_create",
+        "approval_case_decide",
+        "fence_state_digest"
+      ],
+      "vector_sources": [
+        "vectors.fence-approval.v1"
+      ]
+    },
+    {
+      "id": "ApprovalDecision",
+      "domain": "S07",
+      "schemas": [
+        "schema.approval-decision.v1"
+      ],
+      "operations": [
+        "approval_case_decide",
+        "fence_state_digest"
+      ],
+      "vector_sources": [
+        "vectors.fence-approval.v1"
+      ]
+    },
+    {
+      "id": "ApprovalGrant",
+      "domain": "S07",
+      "schemas": [
+        "schema.approval-grant.v1"
+      ],
+      "operations": [
+        "approval_case_decide",
+        "approval_grant_revoke",
+        "fence_state_digest"
+      ],
+      "vector_sources": [
+        "vectors.fence-approval.v1"
+      ]
+    },
+    {
+      "id": "PermitIssueRecord",
+      "domain": "S07",
+      "schemas": [
+        "schema.permit-issue-record.v1"
+      ],
+      "operations": [
+        "execution_permit_digest",
+        "execution_permit_discover",
+        "execution_permit_issue_or_recover",
+        "fence_state_digest"
+      ],
+      "vector_sources": [
+        "vectors.fence-approval.v1"
+      ]
+    },
+    {
+      "id": "ExecutionPermitRequest",
+      "domain": "S07",
+      "schemas": [
+        "schema.execution-permit-request.v1"
+      ],
+      "operations": [
+        "execution_permit_issue_or_recover",
+        "execution_permit_logical_digest",
+        "fence_state_digest"
+      ],
+      "vector_sources": [
+        "vectors.fence-approval.v1"
+      ]
+    },
+    {
+      "id": "ExecutionPermitResponse",
+      "domain": "S07",
+      "schemas": [
+        "schema.execution-permit-response.v1"
+      ],
+      "operations": [
+        "execution_permit_digest",
+        "execution_permit_discover",
+        "execution_permit_issue_or_recover",
+        "fence_state_digest"
+      ],
+      "vector_sources": [
+        "vectors.fence-approval.v1"
+      ]
+    },
+    {
+      "id": "ExecutionPermitDiscoveryResponse",
+      "domain": "S07",
+      "schemas": [
+        "schema.execution-permit-discovery-response.v1"
+      ],
+      "operations": [
+        "execution_permit_discover",
+        "fence_state_digest"
+      ],
+      "vector_sources": [
+        "vectors.fence-approval.v1"
+      ]
+    },
+    {
+      "id": "ExecutionPermit",
+      "domain": "S07",
+      "schemas": [
+        "schema.execution-permit.v1"
+      ],
+      "operations": [
+        "execution_permit_digest",
+        "execution_permit_issue_or_recover",
+        "fence_state_digest"
+      ],
+      "vector_sources": [
+        "vectors.fence-approval.v1"
+      ]
+    },
+    {
+      "id": "PermitConsumption",
+      "domain": "S07",
+      "schemas": [
+        "schema.permit-consumption.v1"
+      ],
+      "operations": [
+        "fence_state_digest",
+        "permit_consumption_register",
+        "permit_send_outcome",
+        "permit_send_start"
+      ],
+      "vector_sources": [
+        "vectors.fence-approval.v1"
+      ]
+    },
+    {
+      "id": "ApprovalCallback",
+      "domain": "S07",
+      "schemas": [
+        "schema.approval-callback.v1"
+      ],
+      "operations": [
+        "approval_callback_apply",
+        "fence_state_digest"
+      ],
+      "vector_sources": [
+        "vectors.fence-approval.v1"
+      ]
+    },
+    {
+      "id": "Problem",
+      "domain": "S08",
+      "schemas": [
+        "schema.problem.v1"
+      ],
+      "operations": [
+        "problem"
+      ],
+      "vector_sources": [
+        "vectors.problem.v1"
+      ]
+    },
+    {
+      "id": "IdempotencyRecord",
+      "domain": "S08",
+      "schemas": [
+        "schema.cursor-binding.v1",
+        "schema.idempotency-record.v1"
+      ],
+      "operations": [
+        "cursor_issue",
+        "cursor_verify",
+        "http_request_digest",
+        "idempotency_key_validate",
+        "idempotency_record_validate",
+        "idempotency_replay"
+      ],
+      "vector_sources": [
+        "vectors.http-events.v1"
+      ]
+    },
+    {
+      "id": "CloudEvent",
+      "domain": "S08",
+      "schemas": [
+        "schema.cloud-event.v1"
+      ],
+      "operations": [
+        "cloud_event_inbox_apply",
+        "cloud_event_validate"
+      ],
+      "vector_sources": [
+        "vectors.http-events.v1"
+      ]
+    },
+    {
+      "id": "EventData",
+      "domain": "S08",
+      "schemas": [
+        "schema.event-data.v1"
+      ],
+      "operations": [
+        "cloud_event_inbox_apply",
+        "cloud_event_validate"
+      ],
+      "vector_sources": [
+        "vectors.http-events.v1"
+      ]
+    },
+    {
+      "id": "AuditRecord",
+      "domain": "S08",
+      "schemas": [
+        "schema.audit-record.v1"
+      ],
+      "operations": [
+        "audit_record_validate"
+      ],
+      "vector_sources": [
+        "vectors.http-events.v1"
+      ]
+    },
+    {
+      "id": "UsageRecord",
+      "domain": "S08",
+      "schemas": [
+        "schema.usage-record.v1"
+      ],
+      "operations": [
+        "usage_ledger_apply",
+        "usage_record_validate"
+      ],
+      "vector_sources": [
+        "vectors.http-events.v1"
+      ]
+    },
+    {
+      "id": "CorrectionScope",
+      "domain": "S08",
+      "schemas": [
+        "schema.correction-scope.v1"
+      ],
+      "operations": [
+        "usage_ledger_apply",
+        "usage_record_validate"
+      ],
+      "vector_sources": [
+        "vectors.http-events.v1"
+      ]
+    },
+    {
+      "id": "UsageDimensions",
+      "domain": "S08",
+      "schemas": [
+        "schema.usage-dimensions.v1"
+      ],
+      "operations": [
+        "compatibility_check",
+        "rolling_upgrade_check",
+        "usage_ledger_apply",
+        "usage_record_validate"
+      ],
+      "vector_sources": [
+        "vectors.compatibility.v1",
+        "vectors.http-events.v1"
+      ]
+    }
+  ]
+}
