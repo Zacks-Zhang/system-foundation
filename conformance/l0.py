@@ -150,6 +150,54 @@ FINAL_POLICY_STAGE = {
     "side_effect_count": 0,
 }
 FINAL_OBJECT_COUNT = 112
+FINAL_OBJECT_IDS = frozenset(
+    """
+    ActionDescriptor ActionInvocation ActorAssertion ActorAssertionReference ActorContext
+    ApiDescriptor ApiOperation ApprovalCallback ApprovalCase ApprovalDecision ApprovalGrant
+    ApprovalOperation ApprovalRequestOperation ApprovalRequestPayload AssertionActorContext
+    AssertionExecutionFacts AsyncContextRecord AttestationRequest AuditRecord AuthorizationScope
+    BootstrapRequest BootstrapResponse BootstrapTrustPin CallerRecord ClientMappingRecord CloudEvent
+    CorrectionScope DataSchema DataScope DelegationChain DelegationGrant DelegationRecord
+    EffectiveActionDescriptor Envelope EnvironmentBinding EventData EventDescriptor EventSchema
+    ExecutionContext ExecutionPermit ExecutionPermitDiscoveryResponse ExecutionPermitRequest
+    ExecutionPermitResponse ExternalSubject FenceAttestation FenceEvidence FenceIdentityFacts
+    FenceObserved FenceRequest FenceResponse FenceSource FenceState FieldProjection HTTPBody
+    HookDescriptor IdempotencyRecord IdentitySnapshot IssuerTrust Manifest ManifestSet
+    MembershipRecord MicrofrontendDescriptor NamespaceOwnership NonceStore OrgUnitRecord
+    PermitConsumption PermitIssueRecord PolicyAttestation PolicyBundle PolicyComposition
+    PolicyDependency PolicyExpr PolicyFragment PolicyHead PolicyRBACInputs PolicyRule PolicyScope
+    PolicySource PrincipalContext Problem RBACInput ReconciliationDescriptor RegistrationCoverage
+    RegistrationFacts RegistrationSnapshot RegistrationStateRecord ReplayGuard ReplayStore
+    RequestBinding ResourceAttribute ResourceDescriptor ResourceFacts Revocation RevocationPage
+    RoleBinding RoleDefinition RolePermission RootRotationProof SdkRequirement SemanticHeaders
+    SessionRecord SigningKey SnapshotContent SnapshotHead TrustBundle TrustRoot UsageDimensions
+    UsageMeterDescriptor UsageRecord UserRecord WorkloadDescriptor WorkloadRegistrationDescriptor
+    """.split()
+)
+FINAL_OBJECT_MAPPING_SHA256 = "748aefd056548978667ac7c764bf7d31415fe95ff6b817403e117f777c5d9be3"
+FINAL_SCHEMA_ALIASES = {
+    "ApprovalRequestPayload": ("schema.approval-request-operation.v1",),
+    "CallerRecord": ("schema.identity-snapshot.v1",),
+    "ClientMappingRecord": ("schema.identity-snapshot.v1",),
+    "DelegationChain": ("schema.delegation-grant.v1",),
+    "DelegationRecord": ("schema.identity-snapshot.v1",),
+    "Envelope": ("schema.context-envelope.v1",),
+    "FenceIdentityFacts": ("schema.fence-response.v1",),
+    "FenceState": ("schema.fence-response.v1",),
+    "MembershipRecord": ("schema.identity-snapshot.v1",),
+    "NonceStore": ("schema.nonce-record.v1",),
+    "OrgUnitRecord": ("schema.identity-snapshot.v1",),
+    "RBACInput": ("schema.policy-rbac-input.v1",),
+    "RegistrationCoverage": ("schema.snapshot-content.v1",),
+    "ReplayGuard": ("schema.replay-record.v1",),
+    "ReplayStore": ("schema.replay-record.v1",),
+    "SessionRecord": ("schema.identity-snapshot.v1",),
+    "UserRecord": ("schema.identity-snapshot.v1",),
+}
+FINAL_SCHEMA_ONLY_OBJECTS = {
+    "ApprovalRequestPayload": ("schema.approval-request-operation.v1",),
+    "FenceIdentityFacts": ("schema.fence-response.v1",),
+}
 HTTP_EVENT_OPERATIONS = {
     "http_request_digest", "idempotency_key_validate", "idempotency_record_validate", "idempotency_replay",
     "cursor_issue", "cursor_verify", "cloud_event_validate", "cloud_event_inbox_apply",
@@ -1956,6 +2004,26 @@ def _check_final_policy_stage(
     return actual
 
 
+def _full_coverage_mapping_digest(entries: list[dict[str, Any]]) -> str:
+    normalized = [
+        {
+            "id": item["id"],
+            "domain": item["domain"],
+            "schemas": sorted(item["schemas"]),
+            "operations": sorted(item["operations"]),
+            "vector_sources": sorted(item["vector_sources"]),
+        }
+        for item in sorted(entries, key=lambda item: item["id"])
+    ]
+    encoded = json.dumps(
+        normalized,
+        ensure_ascii=True,
+        separators=(",", ":"),
+        sort_keys=True,
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
 def validate_full_coverage(
     repository: Path,
     inspected: dict[str, Any],
@@ -2007,26 +2075,40 @@ def validate_full_coverage(
     entries = document.get("objects")
     if not isinstance(entries, list) or any(not isinstance(item, dict) for item in entries):
         raise ComparisonError("full coverage objects must be an object array")
+    expected_entry_keys = {"id", "domain", "schemas", "operations", "vector_sources"}
+    if any(set(item) != expected_entry_keys for item in entries):
+        raise ComparisonError("full coverage object entries must use the closed semantic fields")
     ids = [item.get("id") for item in entries]
     if any(not isinstance(identifier, str) or not identifier for identifier in ids):
         raise ComparisonError("full coverage object IDs must be non-empty strings")
     duplicates = len(ids) - len(set(ids))
-    missing = max(0, FINAL_OBJECT_COUNT - len(set(ids)))
-    if duplicates or missing:
+    actual_ids = set(ids)
+    missing_ids = FINAL_OBJECT_IDS - actual_ids
+    extra_ids = actual_ids - FINAL_OBJECT_IDS
+    if duplicates or missing_ids or extra_ids:
         raise ComparisonError(
-            f"full coverage object set is incomplete: required={FINAL_OBJECT_COUNT}; "
-            f"unique={len(set(ids))}; missing={missing}; duplicate={duplicates}"
+            "full coverage authoritative object IDs differ: "
+            f"required={FINAL_OBJECT_COUNT}; missing={len(missing_ids)}; "
+            f"extra={len(extra_ids)}; duplicate={duplicates}; "
+            f"missing_ids={sorted(missing_ids)}; extra_ids={sorted(extra_ids)}"
         )
     if len(entries) != FINAL_OBJECT_COUNT:
         raise ComparisonError(
             f"full coverage object count differs from {FINAL_OBJECT_COUNT}: actual={len(entries)}"
         )
     schema_ids = {item["source_id"] for item in inspected["schemas"]}
+    schema_titles = {item["source_id"]: item["title"] for item in inspected["schemas"]}
     runnable_sources = {
         source_id
         for source_id in vector_documents
         if source_id != POLICY_INVENTORY_SOURCE_ID
     }
+    operations_by_source = {
+        source_id: {vector["operation"] for vector in vectors}
+        for source_id, (_, vectors) in vector_documents.items()
+        if source_id != POLICY_INVENTORY_SOURCE_ID
+    }
+    policy_operations = set(policy_stage.get("runnable_operations", ()))
     runnable_ops = {
         vector["operation"]
         for source_id, (_, vectors) in vector_documents.items()
@@ -2039,6 +2121,7 @@ def validate_full_coverage(
     used_schemas: set[str] = set()
     used_ops: set[str] = set()
     used_sources: set[str] = set()
+    semantic_errors: list[str] = []
     for item in entries:
         identifier = item["id"]
         schemas = item.get("schemas")
@@ -2050,8 +2133,41 @@ def validate_full_coverage(
         if not all(isinstance(value, str) and value for value in schemas + operations + sources):
             unknown.append(identifier)
             continue
+        if any(len(values) != len(set(values)) for values in (schemas, operations, sources)):
+            shells.append(f"{identifier}:duplicate_mapping")
+            continue
         if not (schemas or operations or sources):
             shells.append(identifier)
+            continue
+        schema_alias = FINAL_SCHEMA_ALIASES.get(identifier)
+        if schema_alias is not None:
+            if set(schemas) != set(schema_alias):
+                semantic_errors.append(
+                    f"{identifier}:schema-alias:{sorted(schemas)}!={list(schema_alias)}"
+                )
+        elif identifier not in {schema_titles.get(schema_id) for schema_id in schemas}:
+            semantic_errors.append(f"{identifier}:schema-title")
+        if sources:
+            for source in sources:
+                if source in operations_by_source and not (
+                    operations_by_source[source] & set(operations)
+                ):
+                    semantic_errors.append(
+                        f"{identifier}:vector-source-no-operation-intersection:{source}"
+                    )
+        elif operations:
+            if not set(operations) <= policy_operations:
+                semantic_errors.append(
+                    f"{identifier}:source-less-operation-not-in-policy-stage"
+                )
+        elif identifier not in FINAL_SCHEMA_ONLY_OBJECTS:
+            semantic_errors.append(f"{identifier}:unregistered-schema-only-object")
+        if identifier in FINAL_SCHEMA_ONLY_OBJECTS and (
+            operations
+            or sources
+            or set(schemas) != set(FINAL_SCHEMA_ONLY_OBJECTS[identifier])
+        ):
+            semantic_errors.append(f"{identifier}:schema-only-relation")
         for value in schemas:
             if value not in schema_ids:
                 unknown.append(f"{identifier}:schema:{value}")
@@ -2067,9 +2183,10 @@ def validate_full_coverage(
                 unknown.append(f"{identifier}:vector_source:{value}")
             else:
                 used_sources.add(value)
-    if unknown or shells:
+    if unknown or shells or semantic_errors:
         raise ComparisonError(
-            f"full coverage contains unresolved mappings: unknown={unknown}; shells={shells}"
+            "full coverage contains unresolved mappings: "
+            f"unknown={unknown}; shells={shells}; semantics={semantic_errors}"
         )
     missing_schemas = sorted(schema_ids - used_schemas)
     missing_ops = sorted(runnable_ops - used_ops)
@@ -2078,6 +2195,12 @@ def validate_full_coverage(
         raise ComparisonError(
             "full coverage omits frozen catalog semantics: "
             f"schemas={missing_schemas}; operations={missing_ops}; vector_sources={missing_sources}"
+        )
+    mapping_digest = _full_coverage_mapping_digest(entries)
+    if mapping_digest != FINAL_OBJECT_MAPPING_SHA256:
+        raise ComparisonError(
+            "full coverage frozen semantic mapping differs from the authoritative digest: "
+            f"expected={FINAL_OBJECT_MAPPING_SHA256}; actual={mapping_digest}"
         )
     return {
         "path": str(path),

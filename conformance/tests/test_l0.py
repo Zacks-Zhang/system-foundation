@@ -1208,6 +1208,40 @@ def test_report_schema_is_valid():
     Draft202012Validator.check_schema(schema)
 
 
+def test_report_schema_freezes_every_closed_projection():
+    schema = json.loads((Path(__file__).parents[1] / "report.schema.json").read_text())
+    projection = schema["properties"]["test_profile"]["properties"]["closed_projections"]
+    assert projection["additionalProperties"] is False
+    assert len(projection["required"]) == 82
+    assert set(projection["required"]) == set(projection["properties"])
+    values = {
+        operation: list(projection["properties"][operation]["const"])
+        for operation in projection["required"]
+    }
+    validator = Draft202012Validator({"$defs": schema["$defs"], **projection})
+    assert validator.is_valid(values)
+
+    missing = deepcopy(values)
+    missing.pop(projection["required"][0])
+    assert not validator.is_valid(missing)
+
+    forged = deepcopy(values)
+    forged["UnrelatedPlaceholder"] = ["vector_id", "accepted", "error_code", "response"]
+    assert not validator.is_valid(forged)
+
+    tampered = deepcopy(values)
+    tampered[projection["required"][0]].append("unexpected_projection")
+    assert not validator.is_valid(tampered)
+
+
+def test_report_schema_closes_artifact_and_source_expectations():
+    schema = json.loads((Path(__file__).parents[1] / "report.schema.json").read_text())
+    assert schema["$defs"]["artifactIdentity"]["additionalProperties"] is False
+    assert schema["$defs"]["schemaArtifact"]["additionalProperties"] is False
+    assert schema["$defs"]["vectorArtifact"]["additionalProperties"] is False
+    assert schema["$defs"]["sourceExpected"]["additionalProperties"] is False
+
+
 def test_report_schema_rejects_stale_s04_identity():
     schema = json.loads((Path(__file__).parents[1] / "report.schema.json").read_text())
     assert not Draft202012Validator(schema["properties"]["report_schema_version"]).is_valid("5.2.0")
@@ -1333,6 +1367,55 @@ def test_full_coverage_rejects_incomplete_duplicate_unknown_and_shell(tmp_path, 
             policy,
             coverage_path=path,
         )
+
+
+@pytest.mark.parametrize(
+    "mutation,match",
+    [
+        ("placeholder", "authoritative object IDs differ"),
+        ("swap", "schema-title"),
+        ("no-intersection", "vector-source-no-operation-intersection"),
+    ],
+)
+def test_full_coverage_rejects_forged_ids_swapped_mappings_and_unrelated_sources(
+    tmp_path, mutation, match
+):
+    inspected, vector_documents, policy = _full_coverage_inputs()
+    coverage = json.loads(l0.FULL_COVERAGE_PATH.read_text(encoding="utf-8"))
+    if mutation == "placeholder":
+        coverage["objects"][0]["id"] = "UnrelatedPlaceholder"
+    elif mutation == "swap":
+        manifest = next(item for item in coverage["objects"] if item["id"] == "Manifest")
+        workload = next(
+            item for item in coverage["objects"] if item["id"] == "WorkloadDescriptor"
+        )
+        for field in ("schemas", "operations", "vector_sources"):
+            manifest[field], workload[field] = workload[field], manifest[field]
+    else:
+        dimensions = next(
+            item for item in coverage["objects"] if item["id"] == "UsageDimensions"
+        )
+        dimensions["vector_sources"] = ["vectors.compatibility.v1"]
+    path = tmp_path / "full-coverage.json"
+    path.write_text(json.dumps(coverage), encoding="utf-8")
+    with pytest.raises(ComparisonError, match=match):
+        validate_full_coverage(
+            REPOSITORY,
+            inspected,
+            vector_documents,
+            policy,
+            coverage_path=path,
+        )
+
+
+def test_full_coverage_schema_only_nested_objects_are_explicit():
+    coverage = json.loads(l0.FULL_COVERAGE_PATH.read_text(encoding="utf-8"))
+    schema_only = {
+        item["id"]: tuple(item["schemas"])
+        for item in coverage["objects"]
+        if not item["operations"] and not item["vector_sources"]
+    }
+    assert schema_only == l0.FINAL_SCHEMA_ONLY_OBJECTS
 
 
 def test_final_catalog_inventory_count_drift_fails(tmp_path):

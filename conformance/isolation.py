@@ -411,6 +411,10 @@ CONTENT_RULES = [
 UNCOVERED = [
     "真实 Keycloak、PostgreSQL、Foundation API、worker 与 Portal BFF",
     "真实 Collector、生产事件投递与持久并发组件",
+    "持久 Replay/Nonce store、跨重启重放约束、清理保留期与并发消费语义",
+    "真实 IdP、TrustBundle 发布/bootstrap、fresh 在线 attestation 与生产密钥管理",
+    "真实 Policy service/store、PolicyHead/Decision/LocalPEP、PolicyBundle 发布与生产 dispatcher",
+    "真实 Fence/Approval 服务、grant/permit 生命周期、回调、外部副作用与生产状态机",
     "完整 L2/L3、生产部署、真实副作用、性能、安全、HA、灾备与容量验证",
     "生产发布、供应链准入与 GA",
     "extensions/evidence_extensions 的外部 namespace 注册权威校验",
@@ -821,6 +825,7 @@ PYTHON_CONSUMER = r'''
 import json
 import sys
 import base64
+import re
 from datetime import datetime, timezone
 import hashlib
 from foundation_sdk import (
@@ -879,22 +884,114 @@ from foundation_sdk import (
 )
 
 golden_document = json.load(open(sys.argv[1], encoding="utf-8"))
-golden = {item["vector_id"]: item for item in golden_document["vectors"]}
-sign = golden["workload.jws.golden.sign-one"]
-verify = golden["workload.jws.golden.verify-one"]
-inputs = sign["input"]
-signed = sign_workload_registration_descriptor(inputs["value"], private_key_jwk=inputs["test_only_private_jwk"], kid=inputs["kid"], typ=inputs["typ"])
-assert signed["signatures"] == sign["expected"]["jws"]
-assert signed["descriptor_digest"] == sign["expected"]["digest"]
-trust = verify["input"]["test_only_trust"]
+_TEST_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", re.ASCII)
+_TEST_TRUST_PROFILE = "fc01b-independent-test-only-trust-view-v1"
+_TEST_KEY_FIELDS = {
+    "test_only", "kid", "root_id", "issuer", "usages", "public_key_jwk",
+    "not_before", "valid_until", "state", "key_revision",
+}
+
+def parse_test_time(value):
+    if not isinstance(value, str) or not _TEST_TIME.fullmatch(value):
+        raise ContractError("invalid_request", "test-only time must use YYYY-MM-DDTHH:mm:ss.sssZ")
+    try:
+        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
+    except ValueError as error:
+        raise ContractError("invalid_request", "invalid test-only time") from error
+
 class TrustView:
+    def __init__(self, value):
+        if not isinstance(value, dict) or set(value) != {"test_only", "profile", "warning", "keys"}:
+            raise ContractError("invalid_request", "test-only trust view has forbidden or missing members")
+        if value["test_only"] is not True or value["profile"] != _TEST_TRUST_PROFILE:
+            raise ContractError("invalid_request", "test-only trust profile marker is required")
+        if not isinstance(value["warning"], str) or "not a production TrustBundle" not in value["warning"]:
+            raise ContractError("invalid_request", "test-only trust warning is required")
+        if not isinstance(value["keys"], list) or not value["keys"]:
+            raise ContractError("invalid_request", "test-only trust keys must be non-empty")
+        self._keys = {}
+        for entry in value["keys"]:
+            if not isinstance(entry, dict) or set(entry) != _TEST_KEY_FIELDS or entry["test_only"] is not True:
+                raise ContractError("invalid_request", "test-only SigningKey fixture is not closed")
+            kid = entry["kid"]
+            if not isinstance(kid, str) or kid in self._keys:
+                raise ContractError("invalid_request", "test-only SigningKey kid is invalid or duplicated")
+            if not isinstance(entry["usages"], list) or not all(isinstance(item, str) for item in entry["usages"]):
+                raise ContractError("invalid_request", "test-only SigningKey usages must be strings")
+            self._keys[kid] = entry
+
     def get_workload_registration_key(self, kid, *, issuer, effective_now):
-        assert issuer == verify["input"]["issuer"]
-        assert effective_now == datetime(2026, 1, 1, tzinfo=timezone.utc)
-        return next(item["public_key_jwk"] for item in trust["keys"] if item["kid"] == kid)
-verified = verify_workload_registration_descriptor(signed, trust_view=TrustView(), issuer=verify["input"]["issuer"], effective_now=datetime(2026, 1, 1, tzinfo=timezone.utc))
-assert verified.payload.hex() == sign["expected"]["canonical_hex"]
-assert list(verified.verified_kids) == verify["expected"]["verified_kids"]
+        entry = self._keys.get(kid)
+        if entry is None:
+            raise ContractError("unauthenticated", "unknown local test-only kid")
+        not_before = parse_test_time(entry["not_before"])
+        valid_until = parse_test_time(entry["valid_until"])
+        if (
+            entry["issuer"] != issuer
+            or "CONTENT" not in entry["usages"]
+            or "ATTESTATION" in entry["usages"]
+            or "FENCE_ATTESTATION" in entry["usages"]
+            or entry["state"] != "ACTIVE"
+            or not not_before <= effective_now < valid_until
+        ):
+            raise ContractError("unauthenticated", "test-only SigningKey is not eligible for Descriptor content verification")
+        return entry["public_key_jwk"]
+
+workload_jws_results = []
+for vector in golden_document["vectors"]:
+    operation = vector["operation"]
+    inputs = vector["input"]
+    result = {
+        "vector_id": vector["vector_id"],
+        "accepted": False,
+        "error_code": None,
+        "canonical_hex": None,
+        "digest": None,
+        "jws": None,
+        "verified_kids": None,
+    }
+    try:
+        if operation == "workload_jws_sign":
+            descriptor = sign_workload_registration_descriptor(
+                inputs["value"],
+                private_key_jwk=inputs["test_only_private_jwk"],
+                kid=inputs["kid"],
+                typ=inputs["typ"],
+            )
+            preimage = {field: descriptor[field] for field in (
+                "contract_version", "manifest_digest", "registration_revision",
+                "schema", "workload_id", "workload_key_thumbprint",
+            )}
+            result.update(
+                accepted=True,
+                canonical_hex=canonicalize(preimage).hex(),
+                digest=descriptor["descriptor_digest"],
+                jws=descriptor["signatures"],
+            )
+        elif operation == "workload_jws_verify":
+            verified = verify_workload_registration_descriptor(
+                inputs["value"],
+                trust_view=TrustView(inputs["test_only_trust"]),
+                issuer=inputs["issuer"],
+                effective_now=parse_test_time(inputs["effective_now"]),
+            )
+            result.update(
+                accepted=True,
+                canonical_hex=verified.payload.hex(),
+                digest=verified.descriptor_digest,
+                jws=verified.descriptor["signatures"],
+                verified_kids=list(verified.verified_kids),
+            )
+        else:
+            raise ContractError("invalid_request", f"unsupported JWS operation: {operation}")
+    except ContractError as error:
+        result["error_code"] = error.error_code
+    expected = vector["expected"]
+    for field, expected_value in expected.items():
+        assert field in result, (vector["vector_id"], field)
+        assert result[field] == expected_value, (vector["vector_id"], field, result[field], expected_value)
+    workload_jws_results.append(result)
+workload_jws_accepted = sum(1 for item in workload_jws_results if item["accepted"])
 
 registration_document = json.load(open(sys.argv[2], encoding="utf-8"))
 registration_results = []
@@ -1388,8 +1485,9 @@ for vector in http_document["vectors"]:
 http_accepted = check_expected(http_document["vectors"], http_results)
 assert (len(http_results), http_accepted) == (80, 26)
 
-summary = {"status": "PASS", "signature_golden": True, "digest": verified.descriptor_digest,
-    "workload_jws": {"vectors": len(golden_document["vectors"]), "accepted": sum(v["expected"]["accepted"] for v in golden_document["vectors"]), "rejected": sum(not v["expected"]["accepted"] for v in golden_document["vectors"])},
+golden_verify_result = next(item for item in workload_jws_results if item["vector_id"] == "workload.jws.golden.verify-one")
+summary = {"status": "PASS", "signature_golden": True, "digest": golden_verify_result["digest"],
+    "workload_jws": {"vectors": len(workload_jws_results), "accepted": workload_jws_accepted, "rejected": len(workload_jws_results) - workload_jws_accepted},
     "registration_facts": {"vectors": len(registration_results), "accepted": registration_accepted, "rejected": len(registration_results) - registration_accepted},
     "manifest": {"vectors": len(manifest_results), "accepted": manifest_accepted, "rejected": len(manifest_results) - manifest_accepted},
     "identity_context": {"vectors": len(identity_results), "accepted": identity_accepted, "rejected": len(identity_results) - identity_accepted},
@@ -1466,22 +1564,133 @@ import {
 } from "@foundation/sdk-core";
 
 const goldenDocument = JSON.parse(await readFile(process.argv[2], "utf8"));
-const golden = new Map(goldenDocument.vectors.map((item) => [item.vector_id, item]));
-const sign = golden.get("workload.jws.golden.sign-one");
-const verify = golden.get("workload.jws.golden.verify-one");
-const inputs = sign.input;
-const signed = signWorkloadRegistrationDescriptor(inputs.value, { privateKeyJwk: inputs.test_only_private_jwk, kid: inputs.kid, typ: inputs.typ });
-assert.deepEqual(signed.signatures, sign.expected.jws);
-assert.equal(signed.descriptor_digest, sign.expected.digest);
-const trust = verify.input.test_only_trust;
-const trustView = { getWorkloadRegistrationKey(kid, context) {
-  assert.equal(context.issuer, verify.input.issuer);
-  assert.equal(context.effectiveNow.toISOString(), "2026-01-01T00:00:00.000Z");
-  return trust.keys.find((item) => item.kid === kid).public_key_jwk;
-} };
-const verified = verifyWorkloadRegistrationDescriptor(signed, { trustView, issuer: verify.input.issuer, effectiveNow: new Date(verify.input.effective_now) });
-assert.equal(Buffer.from(verified.payload).toString("hex"), sign.expected.canonical_hex);
-assert.deepEqual(verified.verifiedKids, verify.expected.verified_kids);
+const TEST_TIME = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/;
+const TEST_TRUST_PROFILE = "fc01b-independent-test-only-trust-view-v1";
+const TEST_KEY_FIELDS = [
+  "test_only", "kid", "root_id", "issuer", "usages", "public_key_jwk",
+  "not_before", "valid_until", "state", "key_revision",
+];
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function exactKeys(value, expected) {
+  const actual = Object.keys(value);
+  return actual.length === expected.length && expected.every((key) => Object.hasOwn(value, key));
+}
+function parseTestTime(value) {
+  if (typeof value !== "string" || !TEST_TIME.test(value)) {
+    throw new ContractError("invalid_request", "test-only time must use YYYY-MM-DDTHH:mm:ss.sssZ");
+  }
+  const milliseconds = Date.parse(value);
+  if (!Number.isFinite(milliseconds) || new Date(milliseconds).toISOString() !== value) {
+    throw new ContractError("invalid_request", "invalid test-only time");
+  }
+  return new Date(milliseconds);
+}
+class TrustView {
+  #keys = new Map();
+  constructor(value) {
+    if (!isRecord(value) || !exactKeys(value, ["test_only", "profile", "warning", "keys"])) {
+      throw new ContractError("invalid_request", "test-only trust view has forbidden or missing members");
+    }
+    if (value.test_only !== true || value.profile !== TEST_TRUST_PROFILE) {
+      throw new ContractError("invalid_request", "test-only trust profile marker is required");
+    }
+    if (typeof value.warning !== "string" || !value.warning.includes("not a production TrustBundle")) {
+      throw new ContractError("invalid_request", "test-only trust warning is required");
+    }
+    if (!Array.isArray(value.keys) || value.keys.length === 0) {
+      throw new ContractError("invalid_request", "test-only trust keys must be non-empty");
+    }
+    for (const entry of value.keys) {
+      if (!isRecord(entry) || !exactKeys(entry, TEST_KEY_FIELDS) || entry.test_only !== true) {
+        throw new ContractError("invalid_request", "test-only SigningKey fixture is not closed");
+      }
+      if (typeof entry.kid !== "string" || this.#keys.has(entry.kid)) {
+        throw new ContractError("invalid_request", "test-only SigningKey kid is invalid or duplicated");
+      }
+      if (!Array.isArray(entry.usages) || entry.usages.some((usage) => typeof usage !== "string")) {
+        throw new ContractError("invalid_request", "test-only SigningKey usages must be strings");
+      }
+      this.#keys.set(entry.kid, entry);
+    }
+  }
+  getWorkloadRegistrationKey(kid, context) {
+    const entry = this.#keys.get(kid);
+    if (entry === undefined) {
+      throw new ContractError("unauthenticated", "unknown local test-only kid");
+    }
+    const notBefore = parseTestTime(entry.not_before).getTime();
+    const validUntil = parseTestTime(entry.valid_until).getTime();
+    if (
+      entry.issuer !== context.issuer
+      || !entry.usages.includes("CONTENT")
+      || entry.usages.includes("ATTESTATION")
+      || entry.usages.includes("FENCE_ATTESTATION")
+      || entry.state !== "ACTIVE"
+      || !(notBefore <= context.effectiveNow.getTime() && context.effectiveNow.getTime() < validUntil)
+    ) {
+      throw new ContractError("unauthenticated", "test-only SigningKey is not eligible for Descriptor content verification");
+    }
+    return entry.public_key_jwk;
+  }
+}
+
+const workloadJwsResults = [];
+for (const vector of goldenDocument.vectors) {
+  const result = {
+    vector_id: vector.vector_id,
+    accepted: false,
+    error_code: null,
+    canonical_hex: null,
+    digest: null,
+    jws: null,
+    verified_kids: null,
+  };
+  try {
+    if (vector.operation === "workload_jws_sign") {
+      const descriptor = signWorkloadRegistrationDescriptor(vector.input.value, {
+        privateKeyJwk: vector.input.test_only_private_jwk,
+        kid: vector.input.kid,
+        typ: vector.input.typ,
+      });
+      const preimage = Object.fromEntries([
+        "contract_version", "manifest_digest", "registration_revision",
+        "schema", "workload_id", "workload_key_thumbprint",
+      ].map((field) => [field, descriptor[field]]));
+      Object.assign(result, {
+        accepted: true,
+        canonical_hex: Buffer.from(canonicalize(preimage)).toString("hex"),
+        digest: descriptor.descriptor_digest,
+        jws: descriptor.signatures,
+      });
+    } else if (vector.operation === "workload_jws_verify") {
+      const verified = verifyWorkloadRegistrationDescriptor(vector.input.value, {
+        trustView: new TrustView(vector.input.test_only_trust),
+        issuer: vector.input.issuer,
+        effectiveNow: parseTestTime(vector.input.effective_now),
+      });
+      Object.assign(result, {
+        accepted: true,
+        canonical_hex: Buffer.from(verified.payload).toString("hex"),
+        digest: verified.descriptorDigest,
+        jws: verified.descriptor.signatures,
+        verified_kids: verified.verifiedKids,
+      });
+    } else {
+      throw new ContractError("invalid_request", "unsupported JWS operation");
+    }
+  } catch (error) {
+    if (!(error instanceof ContractError)) throw error;
+    result.error_code = error.error_code;
+  }
+  for (const [field, expected] of Object.entries(vector.expected)) {
+    assert.ok(Object.hasOwn(result, field), `${vector.vector_id}:${field}`);
+    assert.ok(isDeepStrictEqual(result[field], expected), `${vector.vector_id}:${field}`);
+  }
+  workloadJwsResults.push(result);
+}
+const workloadJwsAccepted = workloadJwsResults.filter((item) => item.accepted).length;
 
 const registrationDocument = JSON.parse(await readFile(process.argv[3], "utf8"));
 const registrationResults = [];
@@ -2121,9 +2330,9 @@ const httpAccepted = checkExpected(httpDocument.vectors, httpResults);
 assert.equal(httpResults.length, 80);
 assert.equal(httpAccepted, 26);
 
-const goldenAccepted = goldenDocument.vectors.filter((item) => item.expected.accepted).length;
-console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: verified.descriptorDigest,
-  workload_jws: { vectors: goldenDocument.vectors.length, accepted: goldenAccepted, rejected: goldenDocument.vectors.length - goldenAccepted },
+const goldenVerifyResult = workloadJwsResults.find((item) => item.vector_id === "workload.jws.golden.verify-one");
+console.log(JSON.stringify({ status: "PASS", signature_golden: true, digest: goldenVerifyResult.digest,
+  workload_jws: { vectors: workloadJwsResults.length, accepted: workloadJwsAccepted, rejected: workloadJwsResults.length - workloadJwsAccepted },
   registration_facts: { vectors: registrationResults.length, accepted: registrationAccepted, rejected: registrationResults.length - registrationAccepted },
   manifest: { vectors: manifestResults.length, accepted: manifestAccepted, rejected: manifestResults.length - manifestAccepted },
   identity_context: { vectors: identityResults.length, accepted: identityAccepted, rejected: identityResults.length - identityAccepted },

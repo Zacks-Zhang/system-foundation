@@ -438,6 +438,38 @@ def test_tampered_snapshot_consumer_result_fails_isolation_gate(artifacts, tmp_p
     assert sha256(mutated) != before
 
 
+def test_tampered_non_golden_jws_rejection_fails_isolation_gate(artifacts, tmp_path):
+    original = Path(artifacts["python_wheel"])
+    mutated = replace_entry(
+        original,
+        tmp_path / original.name,
+        "foundation_sdk/workload_jws.py",
+        b"    except InvalidSignature as error:\n"
+        b"        raise ContractError(\"integrity_error\", \"Ed25519 Compact JWS signature mismatch\") from error\n",
+        b"    except InvalidSignature:\n        return\n",
+    )
+    before = sha256(original)
+    report_path = tmp_path / "isolation.json"
+    env = dict(
+        os.environ,
+        PYTHONDONTWRITEBYTECODE="1",
+        FC04A_PYTHON_WHEEL=str(mutated),
+        FC04A_PYTHON_SDIST=str(artifacts["python_sdist"]),
+        FC04A_TS_TARBALL=str(artifacts["typescript_tarball"]),
+    )
+    completed = subprocess.run(
+        ["bash", str(REPOSITORY / "conformance/check-isolation.sh"), "--output", str(report_path)],
+        cwd=REPOSITORY,
+        env=env,
+        text=True,
+        capture_output=True,
+    )
+    assert completed.returncode == 1, completed.stderr
+    assert "workload.jws.reject.trust.wrong-public-key" in completed.stderr
+    assert sha256(original) == before
+    assert sha256(mutated) != before
+
+
 def test_forbidden_production_samples_fail_without_mutating_original(artifacts, tmp_path, artifact, entry, content, rule):
     original = Path(artifacts[artifact])
     mutated = inject(original, tmp_path / original.name, entry, content)

@@ -117,8 +117,6 @@
         "workload_jws_verify"
       ],
       "vector_sources": [
-        "vectors.compatibility.v1",
-        "vectors.jcs.v1",
         "vectors.manifest.v1",
         "vectors.workload-registration-jws.v1",
         "vectors.workload-registration.v1"
@@ -305,15 +303,8 @@
       "schemas": [
         "schema.approval-request-operation.v1"
       ],
-      "operations": [
-        "approval_request_derive",
-        "manifest_set_validate",
-        "manifest_submission",
-        "manifest_validate"
-      ],
-      "vector_sources": [
-        "vectors.manifest.v1"
-      ]
+      "operations": [],
+      "vector_sources": []
     },
     {
       "id": "HookDescriptor",
@@ -674,9 +665,7 @@
         "delegation_constraints_validate",
         "policy_decision"
       ],
-      "vector_sources": [
-        "vectors.context-envelope.v1"
-      ]
+      "vector_sources": []
     },
     {
       "id": "ResourceFacts",
@@ -1492,12 +1481,8 @@
       "schemas": [
         "schema.fence-response.v1"
       ],
-      "operations": [
-        "fence_state_digest"
-      ],
-      "vector_sources": [
-        "vectors.fence-approval.v1"
-      ]
+      "operations": [],
+      "vector_sources": []
     },
     {
       "id": "FenceAttestation",
@@ -1834,7 +1819,6 @@
         "usage_record_validate"
       ],
       "vector_sources": [
-        "vectors.compatibility.v1",
         "vectors.http-events.v1"
       ]
     }
