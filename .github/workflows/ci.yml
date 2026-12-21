@@ -123,8 +123,7 @@ jobs:
         run: uv run --project conformance --frozen pytest conformance/tests
       - name: Run cross-language L0
         run: bash conformance/run-l0.sh
-      # The isolation entry point verifies the current stage twice: the
-      # checkout against the stage oracle and every published archive against
-      # the same cases, so the conformance job always runs the S05-06 oracle.
-      - name: Verify artifacts, isolated consumers and the S05-06 Policy oracle
-        run: bash conformance/check-isolation.sh
+      # Pin the final stage explicitly for both the checkout oracle and every
+      # installed archive so a default change cannot silently drift the gate.
+      - name: Verify artifacts, isolated consumers and the explicit S05-06 Policy oracle
+        run: bash conformance/check-isolation.sh --policy-stage S05-06

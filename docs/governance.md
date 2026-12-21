@@ -56,6 +56,8 @@
 
 本地和 CI 均覆盖 docs、contract、Python、TypeScript、conformance 五类真实检查，包括依赖安装、生成漂移、静态检查、测试、构建、跨语言向量和隔离制品验证。工具链固定为 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8；Python 使用 frozen lockfile，TypeScript 使用 `npm ci`。各 job 的 `timeout-minutes` 依据 GitHub Actions 实测 job 耗时逐 job 推导：`新上限 = max(2 × 该 job 最慢成功耗时, 2 × 仓库已观测工具下载步骤最慢耗时)`，向上取整到 5 分钟且不超过 60 分钟；计算值不高于现值时保持现值。job 耗时取 GitHub Actions job 记录的 `completed_at − started_at`，只统计 success；步骤耗时取 job 日志中相邻 `##[group]Run` 行的时间戳之差（最后一个步骤取其后的 Post/清理行，被取消的步骤取日志末行）。工具下载步骤指 Set up Python、Set up uv、Set up Node.js，统计全部已观测 job（含失败与取消的 job），因为冷启动慢样本出现在这类 job 中；被 job 上限取消且仍在运行的工具下载步骤是唯一例外：它不提供耗时样本，也不触发上限上调，因为它的耗时被上限本身截断，只是真实耗时的下界，用它推导会形成“上限取消 job → 截断样本 → 再上调上限”的循环。统一上限常量 `MAX_TIMEOUT_MINUTES` 等于 `.github/workflows/` 中各 job 上限的最大值（当前 20 分钟），调整时必须同步该常量。
 
+T05 的最终 conformance 门禁还固定验证 112 个对象/语义 ID、12 类 619 条运行向量和 S05-06 的 314 条 stage-owned Policy case。conformance job 与 `scripts/check_workflow.py` 必须显式执行 `bash conformance/check-isolation.sh --policy-stage S05-06`；wheel、sdist、npm tarball 三个隔离制品必须逐领域匹配全部运行向量，并在冻结/推进时钟控制下执行 296 条公共 Policy case、保留 18 条 harness 控制排除清单。删除领域、弱化报告 schema、改写旧 S04/OP305 身份、改变阶段默认值或隐藏控制项均属于门禁失败；只有这些证据和五项 required checks 成立，才能声明 FC/FS-00 的 L0 门禁通过。真实 Keycloak/PostgreSQL/API/worker/BFF、Collector、持久并发、完整 L2/L3、生产部署、发布与 GA 仍不得由该门禁声明通过。
+
 历史 Gitea 样本（2026-12-06 快照）仅作历史证据保留，不再作为当前 GitHub Actions 平台的上限推导依据：
 
 | job | 上限（分钟） | 历史 Gitea 推导 |

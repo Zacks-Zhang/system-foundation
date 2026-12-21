@@ -126,6 +126,78 @@ POLICY_INVENTORY_SOURCE_ID = "vectors.policy.v1"
 SNAPSHOT_SOURCE_ID = "vectors.snapshot.v1"
 FENCE_APPROVAL_SOURCE_ID = "vectors.fence-approval.v1"
 HTTP_EVENTS_SOURCE_ID = "vectors.http-events.v1"
+FULL_COVERAGE_PATH = HERE / "full-coverage.json"
+FINAL_STAGE = "S05-06"
+FINAL_BASELINE_MAIN = "bfbe396d4f5bea7e41497bf732cbbbebb31a8453"
+FINAL_BASELINE_TREE = "d6c6c26be881330ae6427c9bf58cf04c474f41ae"
+FINAL_IMPLEMENTATION_PLAN_SHA256 = "9d46971eb4172e2c7fc1c372629db8141952a3d6811249753a03f9800f30c565"
+FINAL_CATALOG_INVENTORY = {
+    "artifacts": 123,
+    "schemas": 109,
+    "vector_artifacts": 13,
+    "runnable_vector_artifacts": 12,
+    "openapi_artifacts": 1,
+}
+FINAL_POLICY_STAGE = {
+    "stage": FINAL_STAGE,
+    "implemented_operation_count": 18,
+    "runnable_operation_count": 18,
+    "future_operation_count": 0,
+    "stage_owned_case_count": 314,
+    "fixture_count": 534,
+    "public_case_count": 296,
+    "excluded_control_case_count": 18,
+    "side_effect_count": 0,
+}
+FINAL_OBJECT_COUNT = 112
+FINAL_OBJECT_IDS = frozenset(
+    """
+    ActionDescriptor ActionInvocation ActorAssertion ActorAssertionReference ActorContext
+    ApiDescriptor ApiOperation ApprovalCallback ApprovalCase ApprovalDecision ApprovalGrant
+    ApprovalOperation ApprovalRequestOperation ApprovalRequestPayload AssertionActorContext
+    AssertionExecutionFacts AsyncContextRecord AttestationRequest AuditRecord AuthorizationScope
+    BootstrapRequest BootstrapResponse BootstrapTrustPin CallerRecord ClientMappingRecord CloudEvent
+    CorrectionScope DataSchema DataScope DelegationChain DelegationGrant DelegationRecord
+    EffectiveActionDescriptor Envelope EnvironmentBinding EventData EventDescriptor EventSchema
+    ExecutionContext ExecutionPermit ExecutionPermitDiscoveryResponse ExecutionPermitRequest
+    ExecutionPermitResponse ExternalSubject FenceAttestation FenceEvidence FenceIdentityFacts
+    FenceObserved FenceRequest FenceResponse FenceSource FenceState FieldProjection HTTPBody
+    HookDescriptor IdempotencyRecord IdentitySnapshot IssuerTrust Manifest ManifestSet
+    MembershipRecord MicrofrontendDescriptor NamespaceOwnership NonceStore OrgUnitRecord
+    PermitConsumption PermitIssueRecord PolicyAttestation PolicyBundle PolicyComposition
+    PolicyDependency PolicyExpr PolicyFragment PolicyHead PolicyRBACInputs PolicyRule PolicyScope
+    PolicySource PrincipalContext Problem RBACInput ReconciliationDescriptor RegistrationCoverage
+    RegistrationFacts RegistrationSnapshot RegistrationStateRecord ReplayGuard ReplayStore
+    RequestBinding ResourceAttribute ResourceDescriptor ResourceFacts Revocation RevocationPage
+    RoleBinding RoleDefinition RolePermission RootRotationProof SdkRequirement SemanticHeaders
+    SessionRecord SigningKey SnapshotContent SnapshotHead TrustBundle TrustRoot UsageDimensions
+    UsageMeterDescriptor UsageRecord UserRecord WorkloadDescriptor WorkloadRegistrationDescriptor
+    """.split()
+)
+FINAL_OBJECT_MAPPING_SHA256 = "748aefd056548978667ac7c764bf7d31415fe95ff6b817403e117f777c5d9be3"
+FINAL_SCHEMA_ALIASES = {
+    "ApprovalRequestPayload": ("schema.approval-request-operation.v1",),
+    "CallerRecord": ("schema.identity-snapshot.v1",),
+    "ClientMappingRecord": ("schema.identity-snapshot.v1",),
+    "DelegationChain": ("schema.delegation-grant.v1",),
+    "DelegationRecord": ("schema.identity-snapshot.v1",),
+    "Envelope": ("schema.context-envelope.v1",),
+    "FenceIdentityFacts": ("schema.fence-response.v1",),
+    "FenceState": ("schema.fence-response.v1",),
+    "MembershipRecord": ("schema.identity-snapshot.v1",),
+    "NonceStore": ("schema.nonce-record.v1",),
+    "OrgUnitRecord": ("schema.identity-snapshot.v1",),
+    "RBACInput": ("schema.policy-rbac-input.v1",),
+    "RegistrationCoverage": ("schema.snapshot-content.v1",),
+    "ReplayGuard": ("schema.replay-record.v1",),
+    "ReplayStore": ("schema.replay-record.v1",),
+    "SessionRecord": ("schema.identity-snapshot.v1",),
+    "UserRecord": ("schema.identity-snapshot.v1",),
+}
+FINAL_SCHEMA_ONLY_OBJECTS = {
+    "ApprovalRequestPayload": ("schema.approval-request-operation.v1",),
+    "FenceIdentityFacts": ("schema.fence-response.v1",),
+}
 HTTP_EVENT_OPERATIONS = {
     "http_request_digest", "idempotency_key_validate", "idempotency_record_validate", "idempotency_replay",
     "cursor_issue", "cursor_verify", "cloud_event_validate", "cloud_event_inbox_apply",
@@ -1729,6 +1801,21 @@ def inspect_catalog(repository: Path = REPOSITORY) -> dict[str, Any]:
         raise ComparisonError("catalog contains an unknown artifact kind")
     if len(openapi_artifacts) != 1:
         raise ComparisonError(f"expected exactly one OpenAPI artifact, got {len(openapi_artifacts)}")
+    catalog_inventory = {
+        "artifacts": len(artifacts),
+        "schemas": len(schema_artifacts),
+        "vector_artifacts": len(vector_artifacts),
+        "openapi_artifacts": len(openapi_artifacts),
+    }
+    expected_inventory = {
+        key: FINAL_CATALOG_INVENTORY[key]
+        for key in catalog_inventory
+    }
+    if catalog_inventory != expected_inventory:
+        raise ComparisonError(
+            "catalog inventory differs from the frozen FC/FS-00 baseline: "
+            f"expected={expected_inventory}; actual={catalog_inventory}"
+        )
     schema_inventory = []
     common_types_document = None
     for artifact in schema_artifacts:
@@ -1813,6 +1900,7 @@ def inspect_catalog(repository: Path = REPOSITORY) -> dict[str, Any]:
         "object_schema_count": sum(schema["object"] for schema in schema_inventory),
         "title_count": len(titles),
         "vector_file_count": len(vector_artifacts),
+        "catalog_inventory": catalog_inventory,
         "source": {**source, "actual_sha256": actual_source},
         "catalog_digest": digest,
     }
@@ -1871,6 +1959,264 @@ def _load_vectors(catalog_path: Path, artifact: dict[str, Any], catalog: dict[st
     if artifact["source_id"] == HTTP_EVENTS_SOURCE_ID and document.get("test_only") is not True:
         raise ComparisonError("S08 HTTP/event vectors must be explicitly test-only")
     return vectors
+
+
+def _check_final_policy_stage(
+    stage_report: dict[str, Any], *, repository: Path = REPOSITORY
+) -> dict[str, Any]:
+    from policy.oracle.runner import stage_oracle_cases
+
+    if not isinstance(stage_report, dict) or stage_report.get("status") != "PASS":
+        raise ComparisonError("final Policy stage did not return a PASS report")
+    if stage_report.get("stage") != FINAL_STAGE:
+        raise ComparisonError(
+            f"final Policy stage drift: expected={FINAL_STAGE}; actual={stage_report.get('stage')!r}"
+        )
+    cases = stage_oracle_cases(FINAL_STAGE, repository=repository)
+    excluded = [item for item in cases if item["oracle_controls"]]
+    public = [item for item in cases if not item["oracle_controls"]]
+    actual = {
+        "stage": stage_report.get("stage"),
+        "implemented_operation_count": stage_report.get("implemented_operation_count"),
+        "runnable_operation_count": len(stage_report.get("runnable_operations", ())),
+        "future_operation_count": stage_report.get("future_operation_count"),
+        "stage_owned_case_count": stage_report.get("stage_owned_case_count"),
+        "fixture_count": stage_report.get("fixture_count"),
+        "public_case_count": len(public),
+        "excluded_control_case_count": len(excluded),
+        "side_effect_count": stage_report.get("effects", {}).get("side_effect_count"),
+    }
+    if actual != FINAL_POLICY_STAGE:
+        raise ComparisonError(
+            "final Policy stage differs from the FC/FS-00 contract: "
+            f"expected={FINAL_POLICY_STAGE}; actual={actual}"
+        )
+    if stage_report.get("dispatcher_callable_count") != 18:
+        raise ComparisonError(
+            "final Policy dispatcher callable count differs from 18: "
+            f"actual={stage_report.get('dispatcher_callable_count')!r}"
+        )
+    if len(stage_report.get("cases", ())) != FINAL_POLICY_STAGE["stage_owned_case_count"]:
+        raise ComparisonError("final Policy stage case execution count differs from 314")
+    case_ids = [item.get("case_id") for item in stage_report.get("cases", ())]
+    if len(case_ids) != len(set(case_ids)):
+        raise ComparisonError("final Policy stage contains duplicate case IDs")
+    return actual
+
+
+def _full_coverage_mapping_digest(entries: list[dict[str, Any]]) -> str:
+    normalized = [
+        {
+            "id": item["id"],
+            "domain": item["domain"],
+            "schemas": sorted(item["schemas"]),
+            "operations": sorted(item["operations"]),
+            "vector_sources": sorted(item["vector_sources"]),
+        }
+        for item in sorted(entries, key=lambda item: item["id"])
+    ]
+    encoded = json.dumps(
+        normalized,
+        ensure_ascii=True,
+        separators=(",", ":"),
+        sort_keys=True,
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def validate_full_coverage(
+    repository: Path,
+    inspected: dict[str, Any],
+    vector_documents: dict[str, tuple[dict[str, Any], list[dict[str, Any]]]],
+    policy_stage: dict[str, Any],
+    *,
+    coverage_path: Path | None = None,
+) -> dict[str, Any]:
+    path = coverage_path or FULL_COVERAGE_PATH
+    document = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(document, dict) or document.get("schema_version") != "1.0.0":
+        raise ComparisonError("full coverage inventory schema_version must be 1.0.0")
+    authority = document.get("authority")
+    if not isinstance(authority, dict):
+        raise ComparisonError("full coverage inventory authority must be an object")
+    catalog = inspected["catalog"]
+    expected_authority = {
+        "source": ".local-run/employees/fc-all-plan/implementation-plan.md",
+        "source_section": "2.2",
+        "source_sha256": FINAL_IMPLEMENTATION_PLAN_SHA256,
+        "baseline_main": FINAL_BASELINE_MAIN,
+        "baseline_tree": FINAL_BASELINE_TREE,
+        "contract_version": catalog["contract_version"],
+        "catalog_version": catalog["catalog_version"],
+        "catalog_digest": catalog["catalog_digest"],
+        "catalog_artifact_count": inspected["catalog_inventory"]["artifacts"],
+        "schema_artifact_count": inspected["catalog_inventory"]["schemas"],
+        "vector_artifact_count": inspected["catalog_inventory"]["vector_artifacts"],
+        "openapi_artifact_count": inspected["catalog_inventory"]["openapi_artifacts"],
+        "required_object_count": FINAL_OBJECT_COUNT,
+    }
+    if authority != expected_authority:
+        raise ComparisonError(
+            "full coverage authority differs from the frozen baseline: "
+            f"expected={expected_authority}; actual={authority}"
+        )
+    if document.get("scope") != "FC/FS-00 complete object and semantic coverage inventory":
+        raise ComparisonError("full coverage inventory scope must be FC/FS-00")
+    if document.get("selection_policy") != (
+        "Implementation-plan section 2.2 named object and semantic object IDs only: "
+        "common scalar keywords, the JWS mechanism, AND/OR/ALL literals, the abstract "
+        "Delegation grouping, the Operand union, generic Request and the duplicate "
+        "VerificationEvidence alias are covered through parent objects and operations "
+        "instead of being double-counted."
+    ):
+        raise ComparisonError("full coverage selection policy drifted from the frozen inventory")
+    if document.get("policy_stage") != FINAL_POLICY_STAGE:
+        raise ComparisonError("full coverage Policy stage differs from S05-06 final contract")
+    entries = document.get("objects")
+    if not isinstance(entries, list) or any(not isinstance(item, dict) for item in entries):
+        raise ComparisonError("full coverage objects must be an object array")
+    expected_entry_keys = {"id", "domain", "schemas", "operations", "vector_sources"}
+    if any(set(item) != expected_entry_keys for item in entries):
+        raise ComparisonError("full coverage object entries must use the closed semantic fields")
+    ids = [item.get("id") for item in entries]
+    if any(not isinstance(identifier, str) or not identifier for identifier in ids):
+        raise ComparisonError("full coverage object IDs must be non-empty strings")
+    duplicates = len(ids) - len(set(ids))
+    actual_ids = set(ids)
+    missing_ids = FINAL_OBJECT_IDS - actual_ids
+    extra_ids = actual_ids - FINAL_OBJECT_IDS
+    if duplicates or missing_ids or extra_ids:
+        raise ComparisonError(
+            "full coverage authoritative object IDs differ: "
+            f"required={FINAL_OBJECT_COUNT}; missing={len(missing_ids)}; "
+            f"extra={len(extra_ids)}; duplicate={duplicates}; "
+            f"missing_ids={sorted(missing_ids)}; extra_ids={sorted(extra_ids)}"
+        )
+    if len(entries) != FINAL_OBJECT_COUNT:
+        raise ComparisonError(
+            f"full coverage object count differs from {FINAL_OBJECT_COUNT}: actual={len(entries)}"
+        )
+    schema_ids = {item["source_id"] for item in inspected["schemas"]}
+    schema_titles = {item["source_id"]: item["title"] for item in inspected["schemas"]}
+    runnable_sources = {
+        source_id
+        for source_id in vector_documents
+        if source_id != POLICY_INVENTORY_SOURCE_ID
+    }
+    operations_by_source = {
+        source_id: {vector["operation"] for vector in vectors}
+        for source_id, (_, vectors) in vector_documents.items()
+        if source_id != POLICY_INVENTORY_SOURCE_ID
+    }
+    policy_operations = set(policy_stage.get("runnable_operations", ()))
+    runnable_ops = {
+        vector["operation"]
+        for source_id, (_, vectors) in vector_documents.items()
+        if source_id != POLICY_INVENTORY_SOURCE_ID
+        for vector in vectors
+    }
+    runnable_ops.update(policy_stage.get("runnable_operations", ()))
+    unknown: list[str] = []
+    shells: list[str] = []
+    used_schemas: set[str] = set()
+    used_ops: set[str] = set()
+    used_sources: set[str] = set()
+    semantic_errors: list[str] = []
+    for item in entries:
+        identifier = item["id"]
+        schemas = item.get("schemas")
+        operations = item.get("operations")
+        sources = item.get("vector_sources")
+        if not all(isinstance(value, list) for value in (schemas, operations, sources)):
+            shells.append(identifier)
+            continue
+        if not all(isinstance(value, str) and value for value in schemas + operations + sources):
+            unknown.append(identifier)
+            continue
+        if any(len(values) != len(set(values)) for values in (schemas, operations, sources)):
+            shells.append(f"{identifier}:duplicate_mapping")
+            continue
+        if not (schemas or operations or sources):
+            shells.append(identifier)
+            continue
+        schema_alias = FINAL_SCHEMA_ALIASES.get(identifier)
+        if schema_alias is not None:
+            if set(schemas) != set(schema_alias):
+                semantic_errors.append(
+                    f"{identifier}:schema-alias:{sorted(schemas)}!={list(schema_alias)}"
+                )
+        elif identifier not in {schema_titles.get(schema_id) for schema_id in schemas}:
+            semantic_errors.append(f"{identifier}:schema-title")
+        if sources:
+            for source in sources:
+                if source in operations_by_source and not (
+                    operations_by_source[source] & set(operations)
+                ):
+                    semantic_errors.append(
+                        f"{identifier}:vector-source-no-operation-intersection:{source}"
+                    )
+        elif operations:
+            if not set(operations) <= policy_operations:
+                semantic_errors.append(
+                    f"{identifier}:source-less-operation-not-in-policy-stage"
+                )
+        elif identifier not in FINAL_SCHEMA_ONLY_OBJECTS:
+            semantic_errors.append(f"{identifier}:unregistered-schema-only-object")
+        if identifier in FINAL_SCHEMA_ONLY_OBJECTS and (
+            operations
+            or sources
+            or set(schemas) != set(FINAL_SCHEMA_ONLY_OBJECTS[identifier])
+        ):
+            semantic_errors.append(f"{identifier}:schema-only-relation")
+        for value in schemas:
+            if value not in schema_ids:
+                unknown.append(f"{identifier}:schema:{value}")
+            else:
+                used_schemas.add(value)
+        for value in operations:
+            if value not in runnable_ops:
+                unknown.append(f"{identifier}:operation:{value}")
+            else:
+                used_ops.add(value)
+        for value in sources:
+            if value not in runnable_sources:
+                unknown.append(f"{identifier}:vector_source:{value}")
+            else:
+                used_sources.add(value)
+    if unknown or shells or semantic_errors:
+        raise ComparisonError(
+            "full coverage contains unresolved mappings: "
+            f"unknown={unknown}; shells={shells}; semantics={semantic_errors}"
+        )
+    missing_schemas = sorted(schema_ids - used_schemas)
+    missing_ops = sorted(runnable_ops - used_ops)
+    missing_sources = sorted(runnable_sources - used_sources)
+    if missing_schemas or missing_ops or missing_sources:
+        raise ComparisonError(
+            "full coverage omits frozen catalog semantics: "
+            f"schemas={missing_schemas}; operations={missing_ops}; vector_sources={missing_sources}"
+        )
+    mapping_digest = _full_coverage_mapping_digest(entries)
+    if mapping_digest != FINAL_OBJECT_MAPPING_SHA256:
+        raise ComparisonError(
+            "full coverage frozen semantic mapping differs from the authoritative digest: "
+            f"expected={FINAL_OBJECT_MAPPING_SHA256}; actual={mapping_digest}"
+        )
+    return {
+        "path": str(path),
+        "sha256": sha256(path),
+        "schema_version": document["schema_version"],
+        "minimum_object_count": FINAL_OBJECT_COUNT,
+        "registered_object_count": len(entries),
+        "missing_count": 0,
+        "duplicate_count": 0,
+        "unknown_reference_count": 0,
+        "shell_mapping_count": 0,
+        "schema_reference_count": len(used_schemas),
+        "operation_reference_count": len(used_ops),
+        "vector_source_count": len(used_sources),
+        "objects": entries,
+    }
 
 
 def _commands(
@@ -2013,7 +2359,7 @@ def _operation_summary(vectors: list[dict[str, Any]]) -> dict[str, dict[str, int
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="S04 context binding and catalog-driven cross-language L0")
+    parser = argparse.ArgumentParser(description="FC/FS-00 final catalog-driven cross-language L0")
     parser.add_argument("--output", type=Path, default=HERE / "reports/l0-report.json")
     args = parser.parse_args()
     started = datetime.now(timezone.utc)
@@ -2038,7 +2384,19 @@ def main() -> int:
             check_fence_approval_semantics(vectors)
     if str(HERE) not in sys.path:
         sys.path.insert(0, str(HERE))
-    policy_s05_05 = run_policy_stage("S05-05")
+    policy_s05_06 = run_policy_stage(FINAL_STAGE)
+    policy_stage = _check_final_policy_stage(policy_s05_06)
+    runnable_vector_artifact_count = len(vector_documents) - 1
+    if runnable_vector_artifact_count != FINAL_CATALOG_INVENTORY["runnable_vector_artifacts"]:
+        raise ComparisonError(
+            "runnable vector artifact count differs from 12: "
+            f"actual={runnable_vector_artifact_count}"
+        )
+    if POLICY_INVENTORY_SOURCE_ID not in vector_documents:
+        raise ComparisonError("catalog is missing the non-runnable Policy inventory")
+    full_coverage = validate_full_coverage(
+        REPOSITORY, inspected, vector_documents, policy_s05_06
+    )
     artifacts = prepare_artifacts(REPOSITORY)
     python_env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=str(REPOSITORY / "sdks/python/src"))
     comparisons: list[dict[str, Any]] = []
@@ -2180,16 +2538,25 @@ def main() -> int:
             "typescript": comparison["typescript"],
         })
     report_schema_path = HERE / "report.schema.json"
+    all_operations = sorted({comparison["operation"] for comparison in comparisons})
+    closed_projections = {
+        operation: ["vector_id", "accepted", "error_code", "response"]
+        if operation == "problem"
+        else list(_projection_fields(operation))
+        for operation in all_operations
+    }
     report = {
-        "report_schema_version": "5.2.0",
+        "report_schema_version": "6.0.0",
         "status": "PASS",
-        "scope": "S04 ContextEnvelope/AuthorizationScope/ActionInvocation/RequestBinding/Replay-Nonce/AsyncContext catalog-driven Python and TypeScript L0 on recorded artifacts",
+        "scope": "FC/FS-00 complete catalog-driven Python and TypeScript L0 on recorded S02-S08 artifacts",
         "kit": {
-            "name": "S04-L0",
-            "version": "0.4.0",
+            "name": "FC/FS-00-L0",
+            "version": "1.0.0",
             "implementation": _source_digest([
                 HERE / "l0.py",
                 HERE / "common.py",
+                HERE / "full-coverage.json",
+                HERE / "isolation.py",
                 HERE / "problem_probe.py",
                 HERE / "problem_probe.mjs",
                 HERE / "run-l0.sh",
@@ -2228,6 +2595,10 @@ def main() -> int:
             "recomputed_catalog_digest": inspected["catalog_digest"],
             "digest_algorithm": CATALOG_DIGEST_ALGORITHM,
             "artifact_count": inspected["artifact_count"],
+            "artifact_counts": {
+                **inspected["catalog_inventory"],
+                "runnable_vector_artifacts": runnable_vector_artifact_count,
+            },
             "artifact_digests": inspected["artifact_digests"],
         },
         "report_schema": {"path": str(report_schema_path), "sha256": sha256(report_schema_path)},
@@ -2245,9 +2616,14 @@ def main() -> int:
             "accepted": accepted_count,
             "rejected": rejected_count,
             "vector_file_count": inspected["vector_file_count"],
+            "runnable_vector_file_count": runnable_vector_artifact_count,
+            "policy_inventory_file_count": 1,
+            "policy_inventory_vector_count": len(vector_documents[POLICY_INVENTORY_SOURCE_ID][1]),
         },
         "operation_counts": _operation_summary(all_vectors),
         "domain_summaries": domain_summaries,
+        "object_coverage": full_coverage,
+        "policy_stage": policy_stage,
         "historical_regression": {
             "source_ids": sorted(HISTORICAL_SOURCE_IDS),
             "vector_count": len(legacy_vectors),
@@ -2310,30 +2686,18 @@ def main() -> int:
         "implementations": implementations,
         "git_head": run(["git", "rev-parse", "HEAD"], cwd=REPOSITORY).strip(),
         "test_profile": {
-            "name": "foundation-s04-context-binding-cross-language-l0-v5",
-            "requirement": "S04/OP305",
+            "name": "foundation-fc-fs-00-final-cross-language-l0-v6",
+            "requirement": "FC-FS-00/OP306 L0",
             "level": "L0",
             "source_sha256": inspected["source"]["actual_sha256"],
             "vector_count": len(all_vectors),
             "accepted_count": accepted_count,
             "rejected_count": rejected_count,
+            "object_count": full_coverage["registered_object_count"],
             "context_vector_count": len(context_vectors),
             "context_accepted_count": context_accepted,
             "context_rejected_count": len(context_vectors) - context_accepted,
-            "closed_projections": {
-                "standard": list(FIELDS),
-                "jws": list(FIELDS + JWS_FIELDS),
-                "approval_request_derive": list(FIELDS + APPROVAL_FIELDS),
-                "actor_context_validate": list(FIELDS + ACTOR_CONTEXT_FIELDS),
-                "actor_assertion_verify": list(FIELDS + ACTOR_ASSERTION_FIELDS),
-                "delegation_validate": list(FIELDS + DELEGATION_FIELDS),
-                "manifest_submission": list(FIELDS + SUBMISSION_FIELDS),
-                "context_envelope_validate": list(FIELDS + CONTEXT_ENVELOPE_FIELDS),
-                "replay_consume": list(FIELDS + REPLAY_FIELDS),
-                "async_context_validate": list(FIELDS + ASYNC_CONTEXT_FIELDS),
-                "async_context_restore": list(FIELDS + ASYNC_CONTEXT_FIELDS),
-                "problem": ["vector_id", "accepted", "error_code", "response"],
-            },
+            "closed_projections": closed_projections,
         },
         "vectors": comparisons,
         "samples": samples,
@@ -2351,7 +2715,8 @@ def main() -> int:
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({
         "status": "PASS",
-        "scope": "S04/OP305-L0",
+        "scope": "FC/FS-00/OP306-L0",
+        "stage": FINAL_STAGE,
         "catalog_digest": catalog["catalog_digest"],
         "catalog": {
             "schemas": inspected["schema_count"],
@@ -2369,14 +2734,21 @@ def main() -> int:
         "identity_context": {"vectors": len(identity_vectors), "accepted": identity_accepted, "rejected": len(identity_vectors) - identity_accepted},
         "context_envelope": {"vectors": len(context_vectors), "accepted": context_accepted, "rejected": len(context_vectors) - context_accepted},
         "problem": {"positives": problem["positive_count"], "negatives": problem["negative_invalid_request_count"]},
-        "policy_s05_05": {
-            "implemented_operation_count": policy_s05_05["implemented_operation_count"],
-            "runnable_operation_count": len(policy_s05_05["runnable_operations"]),
-            "case_count": policy_s05_05["stage_owned_case_count"],
-            "budget_case_count": policy_s05_05["budget_case_count"],
-            "fixture_count": policy_s05_05["fixture_count"],
-            "future_operation_count": policy_s05_05["future_operation_count"],
-            "side_effect_count": policy_s05_05["effects"]["side_effect_count"],
+        "object_coverage": {
+            "count": full_coverage["registered_object_count"],
+            "missing": full_coverage["missing_count"],
+            "duplicate": full_coverage["duplicate_count"],
+            "unknown_references": full_coverage["unknown_reference_count"],
+        },
+        "policy_s05_06": {
+            "implemented_operation_count": policy_s05_06["implemented_operation_count"],
+            "runnable_operation_count": len(policy_s05_06["runnable_operations"]),
+            "case_count": policy_s05_06["stage_owned_case_count"],
+            "public_case_count": policy_stage["public_case_count"],
+            "excluded_control_case_count": policy_stage["excluded_control_case_count"],
+            "fixture_count": policy_s05_06["fixture_count"],
+            "future_operation_count": policy_s05_06["future_operation_count"],
+            "side_effect_count": policy_s05_06["effects"]["side_effect_count"],
         },
         "report": str(args.output),
         "sha256": sha256(args.output),
@@ -2388,5 +2760,5 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except (ComparisonError, RuntimeError, OSError, subprocess.SubprocessError, json.JSONDecodeError) as error:
-        print(f"S04-L0 FAIL: {error}", file=sys.stderr)
+        print(f"FC/FS-00-L0 FAIL: {error}", file=sys.stderr)
         raise SystemExit(1)

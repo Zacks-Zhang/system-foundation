@@ -4,6 +4,8 @@ system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权�
 
 > 当前交付在 S01–S07 之上新增 S08 HTTP / Event / Audit / Usage / Compatibility 领域契约与三端参考语义：共 109 个 schema（S08 新增 8 个对象）、13 个向量制品（12 个可运行向量文件共 619 条，含 S08 80 条；另 1 个 Policy inventory 92 条）与 18 个 Policy operation。S08 完整 OpenAPI 与 RFC 9457 Problem、显式审计 allowlist/redaction、精确十进制 Usage、CloudEvent 连续性及兼容拒绝规则由三端共享；真实 HTTP、Collector、生产投递与 GA 仍为 UNCOVERED。
 
+T05 最终门禁在固定制品上核对 112 个对象/语义 ID、123/109/13/1 catalog 库存、619=166/453 双语言向量、S05-06 的 18 operation/314 case/534 fixture，以及 wheel、sdist、npm tarball 对全部 12 类向量的隔离执行。三制品还各执行 296 条公共 Policy case；另外 18 条依赖 harness 控制项的 case 必须显式排除并保留冻结/推进时钟控制。报告 schema 为 `6.0.0`，不再接受 S04/OP305 身份。
+
 ## 当前内容
 
 - [设计索引](docs/design/foundation/README.md)：强制依赖、产品矩阵、交付顺序和工程工作包。
@@ -13,7 +15,7 @@ system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权�
 - [契约工具](contract/README.md)：从 Wire 机器块生成 catalog、109 份 closed schema、13 份向量、完整第 10 章 OpenAPI 与 123 个 artifacts，并提供 S02–S08 参考语义。
 - [Python SDK](sdks/python/README.md)：Python 3.12 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力。
 - [TypeScript SDK](sdks/typescript/README.md)：Node.js 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力；当前不包含 Web 运行时。
-- [L0 conformance](conformance/README.md)：按 catalog source/operation 路由，比较 Python、TypeScript 与 source expected 三方结果，并验证 wheel、sdist 和 npm tarball 的内容及隔离安装。
+- [L0 conformance](conformance/README.md)：按 catalog source/operation 路由，比较 Python、TypeScript 与 source expected 三方结果，验证 FC/FS-00 的 112 对象覆盖、全部 12 类运行向量和 wheel/sdist/npm tarball 隔离安装。
 - [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts、S02–S04 与 S05 机器契约、S05-06 的无机器契约变更说明、无数据迁移的前提和未覆盖边界。
 
 当前 Wire source SHA-256 为 `sha256:b9434e7f40aefd3a1f54275c7a76d837af4cb774379249afd7e4664ec7bb56f5`，catalog identity 为 `sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74`，catalog 文件 SHA-256 为 `sha256:6afb6c6302de2b437b6212400c6ab964167a529445e2063b2af29fe51ac21bdc`，OpenAPI SHA-256 为 `sha256:b61ef484ffafd2df1483d845aee32564b1da57c4c4a13b2db4916518aa851639`，Policy inventory 向量 SHA-256 为 `sha256:0c7aec94563eaf1e9b9979e241a9cbe5adab43a7b735c5d467a1ccce276ec4ab`；catalog/schema/vector 版本为 `0.9.0`，Contract `1.0` 与 `min_reader_minor=0` 不变。
@@ -116,10 +118,10 @@ node sdks/typescript/scripts/check-package.mjs
 uv sync --project conformance --frozen
 uv run --project conformance --frozen pytest conformance/tests
 bash conformance/run-l0.sh
-bash conformance/check-isolation.sh
+bash conformance/check-isolation.sh --policy-stage S05-06
 ```
 
-两个入口默认在操作系统临时目录重新构建三种制品。L0 执行当前 619 条运行向量（166/453），来自 12 个运行文件：历史六文件 170 条（含 T01 RegistrationFacts）、S02/S03/S04 225 条、S06 98 条、S07 46 条与 S08 80 条；另 1 个 Policy inventory 92 条（32/60）；三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并执行双语言公共入口可运行的当前 catalog 向量。最终制品级计数、逐向量结果和报告哈希以本 PR 的实际 conformance 证据为准。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；详细路由、报告和显式制品参数见 [conformance/README.md](conformance/README.md)。
+两个入口默认在操作系统临时目录重新构建三种制品。L0 执行 619 条运行向量（166/453），独立校验 112 个对象/语义 ID 的完整覆盖，并以最终 S05-06 运行 Policy。三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并逐领域执行全部 12 类运行向量及 296 条公共 Policy case；18 条控制项排除清单、双跑确定性、推进时钟拒绝和三制品逐领域结果都写入隔离报告。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；报告 schema、对象覆盖和三制品矩阵见 [conformance/README.md](conformance/README.md)。
 
 CI（GitHub Actions）对上述 docs、contract、Python、TypeScript 和 conformance 五类检查分别提供真实信号。GitHub 的 `main` 由分支保护约束：变更只能通过 Pull Request 合并，`contract`、`python`、`typescript`、`conformance`、`docs` 五项检查为必需检查，PR 分支必须与 `main` 保持最新（strict），管理员同样受约束（`enforce_admins`）；禁止 force push 和删除 `main`，并要求线性历史。平台仅允许 squash merge。GitHub 的必需批准数为 0（仓库当前只有一个可操作的 GitHub 账号），非作者独立审查仍是项目合并门禁，不由平台批准数代替。平台配置、合并门禁与边界见 [docs/governance.md](docs/governance.md)。
 
@@ -129,7 +131,7 @@ CI（GitHub Actions）对上述 docs、contract、Python、TypeScript 和 confor
 2. 并行实现最小 Foundation Core 与生产 SDK，并完成真实组件联合验证。
 3. 在兼容矩阵明确后发布 Core 和 SDK，再接入业务模块。
 
-上述均为后续工程事项；S04 局部 L0 结果不得外推为 FC-ALL、FS-00、FP-00、Core/SDK GA、完整协议互操作、真实 IdP/TrustBundle、安全、性能或灾备结论。
+上述均为后续工程事项；S02–S08 的 L0 与三制品结果不得外推为 FC-ALL、FS-00、FP-00、Core/SDK GA、真实 Keycloak/Postgres/API/worker/BFF/Collector、完整 L2/L3、生产部署或 GA 结论。
 
 ## 贡献
 

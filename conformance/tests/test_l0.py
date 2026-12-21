@@ -20,6 +20,7 @@ from l0 import (
     CONTEXT_ENVELOPE_FIELDS,
     CONTEXT_ENVELOPE_SOURCE_ID,
     DELEGATION_FIELDS,
+    FINAL_POLICY_STAGE,
     FIELDS,
     IDENTITY_SOURCE_ID,
     REPLAY_FIELDS,
@@ -40,7 +41,10 @@ from l0 import (
     compare_probe_results,
     inspect_catalog,
     _commands,
+    _check_final_policy_stage,
+    _load_vectors,
     _projection_fields,
+    validate_full_coverage,
 )
 from policy.oracle import runner
 from policy.semantic_oracle.reference import evaluate, load_feature_catalog
@@ -396,7 +400,7 @@ def test_invalid_catalog_openapi_json_fails_cli(tmp_path):
     output = tmp_path / "l0-report.json"
     completed = _run_temporary_l0(temporary_repository, output)
     assert completed.returncode == 1
-    assert "S04-L0 FAIL" in completed.stderr
+    assert "FC/FS-00-L0 FAIL" in completed.stderr
     assert "Expecting value" in completed.stderr
     assert "artifact digest mismatch" not in completed.stderr
     assert not output.exists()
@@ -1202,6 +1206,232 @@ def test_unknown_or_incompatible_source_route_fails_closed():
 def test_report_schema_is_valid():
     schema = json.loads((Path(__file__).parents[1] / "report.schema.json").read_text())
     Draft202012Validator.check_schema(schema)
+
+
+def test_report_schema_freezes_every_closed_projection():
+    schema = json.loads((Path(__file__).parents[1] / "report.schema.json").read_text())
+    projection = schema["properties"]["test_profile"]["properties"]["closed_projections"]
+    assert projection["additionalProperties"] is False
+    assert len(projection["required"]) == 82
+    assert set(projection["required"]) == set(projection["properties"])
+    values = {
+        operation: list(projection["properties"][operation]["const"])
+        for operation in projection["required"]
+    }
+    validator = Draft202012Validator({"$defs": schema["$defs"], **projection})
+    assert validator.is_valid(values)
+
+    missing = deepcopy(values)
+    missing.pop(projection["required"][0])
+    assert not validator.is_valid(missing)
+
+    forged = deepcopy(values)
+    forged["UnrelatedPlaceholder"] = ["vector_id", "accepted", "error_code", "response"]
+    assert not validator.is_valid(forged)
+
+    tampered = deepcopy(values)
+    tampered[projection["required"][0]].append("unexpected_projection")
+    assert not validator.is_valid(tampered)
+
+
+def test_report_schema_closes_artifact_and_source_expectations():
+    schema = json.loads((Path(__file__).parents[1] / "report.schema.json").read_text())
+    assert schema["$defs"]["artifactIdentity"]["additionalProperties"] is False
+    assert schema["$defs"]["schemaArtifact"]["additionalProperties"] is False
+    assert schema["$defs"]["vectorArtifact"]["additionalProperties"] is False
+    assert schema["$defs"]["sourceExpected"]["additionalProperties"] is False
+
+
+def test_report_schema_rejects_stale_s04_identity():
+    schema = json.loads((Path(__file__).parents[1] / "report.schema.json").read_text())
+    assert not Draft202012Validator(schema["properties"]["report_schema_version"]).is_valid("5.2.0")
+    assert not Draft202012Validator(schema["properties"]["scope"]).is_valid(
+        "S04 ContextEnvelope/AuthorizationScope catalog-driven Python and TypeScript L0"
+    )
+    kit_schema = {"$defs": schema["$defs"], **schema["properties"]["kit"]}
+    stale_kit = {
+        "name": "S04-L0",
+        "version": "0.4.0",
+        "implementation": {
+            "algorithm": "path-sha256-v1",
+            "digest": "0" * 64,
+            "files": [{"path": "stale", "sha256": "0" * 64}],
+        },
+    }
+    assert not Draft202012Validator(kit_schema).is_valid(stale_kit)
+    profile = schema["properties"]["test_profile"]["properties"]
+    assert not Draft202012Validator(profile["requirement"]).is_valid("S04/OP305")
+
+
+def _final_policy_stage_report():
+    return {
+        "status": "PASS",
+        "stage": "S05-06",
+        "implemented_operation_count": 18,
+        "runnable_operations": [f"operation-{index}" for index in range(18)],
+        "dispatcher_callable_count": 18,
+        "future_operation_count": 0,
+        "stage_owned_case_count": 314,
+        "fixture_count": 534,
+        "effects": {"side_effect_count": 0},
+        "cases": [{"case_id": f"case-{index}"} for index in range(314)],
+    }
+
+
+@pytest.mark.parametrize(
+    "mutation,match",
+    [
+        ({"stage": "S05-05"}, "final Policy stage drift"),
+        ({"stage_owned_case_count": 313}, "stage_owned_case_count"),
+        ({"fixture_count": 533}, "fixture_count"),
+        ({"future_operation_count": 1}, "future_operation_count"),
+        ({"dispatcher_callable_count": 17}, "dispatcher callable count"),
+        ({"effects": {"side_effect_count": 1}}, "side_effect_count"),
+    ],
+)
+def test_final_policy_stage_drift_fails(monkeypatch, mutation, match):
+    cases = [
+        {
+            "case_id": f"case-{index}",
+            "oracle_controls": {"injected_ms": 0} if index < 18 else {},
+        }
+        for index in range(314)
+    ]
+    monkeypatch.setattr(runner, "stage_oracle_cases", lambda *args, **kwargs: cases)
+    report = _final_policy_stage_report()
+    report.update(mutation)
+    with pytest.raises(ComparisonError, match=match):
+        _check_final_policy_stage(report)
+
+
+def test_final_policy_control_case_drift_fails(monkeypatch):
+    cases = [
+        {
+            "case_id": f"case-{index}",
+            "oracle_controls": {"injected_ms": 0} if index < 19 else {},
+        }
+        for index in range(314)
+    ]
+    monkeypatch.setattr(runner, "stage_oracle_cases", lambda *args, **kwargs: cases)
+    with pytest.raises(ComparisonError, match="excluded_control_case_count"):
+        _check_final_policy_stage(_final_policy_stage_report())
+
+
+def _full_coverage_inputs():
+    inspected = inspect_catalog()
+    catalog_path = inspected["catalog_path"]
+    catalog = inspected["catalog"]
+    vector_documents = {
+        artifact["source_id"]: (
+            artifact,
+            _load_vectors(catalog_path, artifact, catalog),
+        )
+        for artifact in inspected["vector_artifacts"]
+    }
+    policy = {
+        "runnable_operations": catalog["policy_operation_registry"]["stage_allowlists"]["S05-06"]
+    }
+    return inspected, vector_documents, policy
+
+
+@pytest.mark.parametrize(
+    "mutation,match",
+    [
+        ("missing", "missing=1"),
+        ("duplicate", "duplicate=1"),
+        ("unknown", "unresolved mappings"),
+        ("shell", "shells="),
+        ("count", "authority differs"),
+    ],
+)
+def test_full_coverage_rejects_incomplete_duplicate_unknown_and_shell(tmp_path, mutation, match):
+    inspected, vector_documents, policy = _full_coverage_inputs()
+    coverage = json.loads(l0.FULL_COVERAGE_PATH.read_text(encoding="utf-8"))
+    if mutation == "missing":
+        coverage["objects"].pop()
+    elif mutation == "duplicate":
+        coverage["objects"].append(deepcopy(coverage["objects"][0]))
+    elif mutation == "unknown":
+        coverage["objects"][0]["schemas"].append("schema.unknown.v1")
+    elif mutation == "shell":
+        coverage["objects"][0].update(schemas=[], operations=[], vector_sources=[])
+    else:
+        coverage["authority"]["catalog_artifact_count"] = 122
+    path = tmp_path / "full-coverage.json"
+    path.write_text(json.dumps(coverage), encoding="utf-8")
+    with pytest.raises(ComparisonError, match=match):
+        validate_full_coverage(
+            REPOSITORY,
+            inspected,
+            vector_documents,
+            policy,
+            coverage_path=path,
+        )
+
+
+@pytest.mark.parametrize(
+    "mutation,match",
+    [
+        ("placeholder", "authoritative object IDs differ"),
+        ("swap", "schema-title"),
+        ("no-intersection", "vector-source-no-operation-intersection"),
+    ],
+)
+def test_full_coverage_rejects_forged_ids_swapped_mappings_and_unrelated_sources(
+    tmp_path, mutation, match
+):
+    inspected, vector_documents, policy = _full_coverage_inputs()
+    coverage = json.loads(l0.FULL_COVERAGE_PATH.read_text(encoding="utf-8"))
+    if mutation == "placeholder":
+        coverage["objects"][0]["id"] = "UnrelatedPlaceholder"
+    elif mutation == "swap":
+        manifest = next(item for item in coverage["objects"] if item["id"] == "Manifest")
+        workload = next(
+            item for item in coverage["objects"] if item["id"] == "WorkloadDescriptor"
+        )
+        for field in ("schemas", "operations", "vector_sources"):
+            manifest[field], workload[field] = workload[field], manifest[field]
+    else:
+        dimensions = next(
+            item for item in coverage["objects"] if item["id"] == "UsageDimensions"
+        )
+        dimensions["vector_sources"] = ["vectors.compatibility.v1"]
+    path = tmp_path / "full-coverage.json"
+    path.write_text(json.dumps(coverage), encoding="utf-8")
+    with pytest.raises(ComparisonError, match=match):
+        validate_full_coverage(
+            REPOSITORY,
+            inspected,
+            vector_documents,
+            policy,
+            coverage_path=path,
+        )
+
+
+def test_full_coverage_schema_only_nested_objects_are_explicit():
+    coverage = json.loads(l0.FULL_COVERAGE_PATH.read_text(encoding="utf-8"))
+    schema_only = {
+        item["id"]: tuple(item["schemas"])
+        for item in coverage["objects"]
+        if not item["operations"] and not item["vector_sources"]
+    }
+    assert schema_only == l0.FINAL_SCHEMA_ONLY_OBJECTS
+
+
+def test_final_catalog_inventory_count_drift_fails(tmp_path):
+    repository = _temporary_contract_repository(tmp_path)
+    generated = repository / "contract/generated"
+    catalog_path = generated / "catalog.json"
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    catalog["artifacts"].pop()
+    catalog["artifact_identities"] = [
+        {field: artifact[field] for field in l0.ARTIFACT_IDENTITY_FIELDS}
+        for artifact in catalog["artifacts"]
+    ]
+    catalog["catalog_digest"] = _recompute_catalog_digest(catalog)
+    catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+    with pytest.raises(ComparisonError, match="catalog inventory differs"):
+        inspect_catalog(repository)
 
 
 def test_node_export_parser_includes_runtime_functions_but_not_types():
