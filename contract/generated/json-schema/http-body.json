@@ -226,7 +226,7 @@
   ],
   "title": "HTTPBody",
   "type": "object",
-  "x-catalog-digest": "sha256:d5d2ec3d4e2e0a649db7e121ec13455f6417bf664effe55add9f3888a2ee1a62",
+  "x-catalog-digest": "sha256:2bdf69c5b6b4b894af76cc5509e39dc0737fa2e27cd8e9f8713c4669907a99c6",
   "x-contract-version": "1.0",
   "x-source-id": "schema.http-body.v1"
 }

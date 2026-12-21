@@ -617,6 +617,7 @@ def validate_usage_record(
     *,
     records: Mapping[str, Mapping[str, Any]] | None = None,
     require_signatures: bool = True,
+    _seen: frozenset[tuple[str, str]] = frozenset(),
 ) -> dict[str, Any]:
     parsed = _validate(record, "UsageRecord")
     if parsed["record_digest"] != usage_record_digest(parsed):
@@ -645,7 +646,16 @@ def validate_usage_record(
     if kind != "CHARGE":
         if corrected is None:
             raise _invalid("every correction must reference an available original record")
-        original = validate_usage_record(corrected, records=records, require_signatures=False)
+        current_key = (parsed["source_id"], parsed["usage_id"])
+        referenced_key = (parsed["source_id"], parsed["corrects_usage_id"])
+        if referenced_key in _seen or referenced_key == current_key:
+            raise _invalid("usage correction cycle detected")
+        original = validate_usage_record(
+            corrected,
+            records=records,
+            require_signatures=False,
+            _seen=_seen | {current_key},
+        )
         if original["record_kind"] != "CHARGE" and not (kind == "ADJUSTMENT" and original["record_kind"] == "ADJUSTMENT"):
             raise _invalid("REVERSAL may only target CHARGE; ADJUSTMENT may target CHARGE or ADJUSTMENT")
         for field in ("tenant_id", "caller_id", "source_id", "meter", "unit"):
@@ -767,8 +777,10 @@ def check_wire_compatibility(
     )
     if not result.accepted:
         raise _invalid(f"wire compatibility rejected: {result.reason}")
-    critical = critical_extensions or []
-    supported = supported_critical_extensions or []
+    critical = [] if critical_extensions is None else critical_extensions
+    supported = [] if supported_critical_extensions is None else supported_critical_extensions
+    if not isinstance(critical, list) or not isinstance(supported, list):
+        raise _invalid("critical extension declarations must be string arrays")
     if any(not isinstance(item, str) or not item for item in [*critical, *supported]):
         raise _invalid("critical extension names must be non-empty strings")
     if not set(critical).issubset(supported):

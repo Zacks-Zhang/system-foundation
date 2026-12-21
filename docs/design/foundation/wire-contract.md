@@ -78840,6 +78840,149 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
           "error_code": "invalid_request"
         },
         "provenance": "S08 Contract 1.0 reference semantics"
+      },
+      {
+        "vector_id": "usage.record.reject.correction-cycle",
+        "operation": "usage_record_validate",
+        "input": {
+          "record": {
+            "schema": "omni.foundation.usage-record.v1",
+            "contract_version": "1.0",
+            "usage_id": "cycle-a",
+            "source_id": "billing",
+            "source_position": "2",
+            "aggregate_type": "USAGE",
+            "aggregate_id": "agg-usage",
+            "sequence": "2",
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "tenant_id": "acme",
+            "caller_id": "portal",
+            "principal_digest": null,
+            "meter": "urn:omni:meter:billing:tokens",
+            "unit": "token",
+            "value_type": "INTEGER",
+            "value": "1",
+            "dimensions": {
+              "model": "gpt"
+            },
+            "record_kind": "ADJUSTMENT",
+            "corrects_usage_id": "cycle-b",
+            "correction_reason_code": "corrected",
+            "correction_scope": {
+              "schema": "omni.foundation.correction-scope.v1",
+              "contract_version": "1.0",
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "dimensions_digest": "sha256:f3631aad302ee4125487eff49945b4985f26d2edf359e2e5f777d4b45faebb76"
+            },
+            "idempotency_key": "usage-key-cycle-a-1234567890",
+            "record_digest": "sha256:763812db22c8348f994e6d308194d3edea04cf310eb17cfb8cc32d8833d70300",
+            "signatures": [
+              "fixture.signature.part"
+            ]
+          },
+          "records": {
+            "cycle-a": {
+              "schema": "omni.foundation.usage-record.v1",
+              "contract_version": "1.0",
+              "usage_id": "cycle-a",
+              "source_id": "billing",
+              "source_position": "2",
+              "aggregate_type": "USAGE",
+              "aggregate_id": "agg-usage",
+              "sequence": "2",
+              "occurred_at": "2026-12-21T00:00:00.000Z",
+              "recorded_at": "2026-12-21T00:00:01.000Z",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "principal_digest": null,
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "value_type": "INTEGER",
+              "value": "1",
+              "dimensions": {
+                "model": "gpt"
+              },
+              "record_kind": "ADJUSTMENT",
+              "corrects_usage_id": "cycle-b",
+              "correction_reason_code": "corrected",
+              "correction_scope": {
+                "schema": "omni.foundation.correction-scope.v1",
+                "contract_version": "1.0",
+                "meter": "urn:omni:meter:billing:tokens",
+                "unit": "token",
+                "dimensions_digest": "sha256:f3631aad302ee4125487eff49945b4985f26d2edf359e2e5f777d4b45faebb76"
+              },
+              "idempotency_key": "usage-key-cycle-a-1234567890",
+              "record_digest": "sha256:763812db22c8348f994e6d308194d3edea04cf310eb17cfb8cc32d8833d70300",
+              "signatures": [
+                "fixture.signature.part"
+              ]
+            },
+            "cycle-b": {
+              "schema": "omni.foundation.usage-record.v1",
+              "contract_version": "1.0",
+              "usage_id": "cycle-b",
+              "source_id": "billing",
+              "source_position": "2",
+              "aggregate_type": "USAGE",
+              "aggregate_id": "agg-usage",
+              "sequence": "2",
+              "occurred_at": "2026-12-21T00:00:00.000Z",
+              "recorded_at": "2026-12-21T00:00:01.000Z",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "principal_digest": null,
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "value_type": "INTEGER",
+              "value": "1",
+              "dimensions": {
+                "model": "gpt"
+              },
+              "record_kind": "ADJUSTMENT",
+              "corrects_usage_id": "cycle-a",
+              "correction_reason_code": "corrected",
+              "correction_scope": {
+                "schema": "omni.foundation.correction-scope.v1",
+                "contract_version": "1.0",
+                "meter": "urn:omni:meter:billing:tokens",
+                "unit": "token",
+                "dimensions_digest": "sha256:f3631aad302ee4125487eff49945b4985f26d2edf359e2e5f777d4b45faebb76"
+              },
+              "idempotency_key": "usage-key-cycle-b-1234567890",
+              "record_digest": "sha256:db64eecf225afed0f660ce5e817c4d7588aa647b7dab262419a78e03168f8266",
+              "signatures": [
+                "fixture.signature.part"
+              ]
+            }
+          }
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "S08 Contract 1.0 reference semantics"
+      },
+      {
+        "vector_id": "compatibility.reject.non-array-critical-extensions",
+        "operation": "compatibility_check",
+        "input": {
+          "contract_version": "1.0",
+          "reader_major": 1,
+          "reader_minor": 0,
+          "min_reader_minor": 0,
+          "required_features": [],
+          "reader_features": [],
+          "critical_extensions": "future",
+          "supported_critical_extensions": "future"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "S08 Contract 1.0 reference semantics"
       }
     ]
   }

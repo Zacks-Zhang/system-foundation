@@ -1,6 +1,6 @@
 {
   "artifact_type": "foundation-contract-vectors",
-  "catalog_digest": "sha256:d5d2ec3d4e2e0a649db7e121ec13455f6417bf664effe55add9f3888a2ee1a62",
+  "catalog_digest": "sha256:2bdf69c5b6b4b894af76cc5509e39dc0737fa2e27cd8e9f8713c4669907a99c6",
   "contract_version": "1.0",
   "production_trust_bundle": "UNCOVERED",
   "production_trust_status": "UNVERIFIED/UNCOVERED",
@@ -3778,6 +3778,163 @@
       "operation": "compatibility_check",
       "provenance": "S08 Contract 1.0 reference semantics",
       "vector_id": "compatibility.reject.empty-critical-extension"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "record": {
+          "aggregate_id": "agg-usage",
+          "aggregate_type": "USAGE",
+          "caller_id": "portal",
+          "contract_version": "1.0",
+          "correction_reason_code": "corrected",
+          "correction_scope": {
+            "contract_version": "1.0",
+            "dimensions_digest": "sha256:f3631aad302ee4125487eff49945b4985f26d2edf359e2e5f777d4b45faebb76",
+            "meter": "urn:omni:meter:billing:tokens",
+            "schema": "omni.foundation.correction-scope.v1",
+            "unit": "token"
+          },
+          "corrects_usage_id": "cycle-b",
+          "dimensions": {
+            "model": "gpt"
+          },
+          "idempotency_key": "usage-key-cycle-a-1234567890",
+          "meter": "urn:omni:meter:billing:tokens",
+          "occurred_at": "2026-12-21T00:00:00.000Z",
+          "principal_digest": null,
+          "record_digest": "sha256:763812db22c8348f994e6d308194d3edea04cf310eb17cfb8cc32d8833d70300",
+          "record_kind": "ADJUSTMENT",
+          "recorded_at": "2026-12-21T00:00:01.000Z",
+          "schema": "omni.foundation.usage-record.v1",
+          "sequence": "2",
+          "signatures": [
+            "fixture.signature.part"
+          ],
+          "source_id": "billing",
+          "source_position": "2",
+          "tenant_id": "acme",
+          "unit": "token",
+          "usage_id": "cycle-a",
+          "value": "1",
+          "value_type": "INTEGER"
+        },
+        "records": {
+          "cycle-a": {
+            "aggregate_id": "agg-usage",
+            "aggregate_type": "USAGE",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "correction_reason_code": "corrected",
+            "correction_scope": {
+              "contract_version": "1.0",
+              "dimensions_digest": "sha256:f3631aad302ee4125487eff49945b4985f26d2edf359e2e5f777d4b45faebb76",
+              "meter": "urn:omni:meter:billing:tokens",
+              "schema": "omni.foundation.correction-scope.v1",
+              "unit": "token"
+            },
+            "corrects_usage_id": "cycle-b",
+            "dimensions": {
+              "model": "gpt"
+            },
+            "idempotency_key": "usage-key-cycle-a-1234567890",
+            "meter": "urn:omni:meter:billing:tokens",
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "principal_digest": null,
+            "record_digest": "sha256:763812db22c8348f994e6d308194d3edea04cf310eb17cfb8cc32d8833d70300",
+            "record_kind": "ADJUSTMENT",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "schema": "omni.foundation.usage-record.v1",
+            "sequence": "2",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "billing",
+            "source_position": "2",
+            "tenant_id": "acme",
+            "unit": "token",
+            "usage_id": "cycle-a",
+            "value": "1",
+            "value_type": "INTEGER"
+          },
+          "cycle-b": {
+            "aggregate_id": "agg-usage",
+            "aggregate_type": "USAGE",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "correction_reason_code": "corrected",
+            "correction_scope": {
+              "contract_version": "1.0",
+              "dimensions_digest": "sha256:f3631aad302ee4125487eff49945b4985f26d2edf359e2e5f777d4b45faebb76",
+              "meter": "urn:omni:meter:billing:tokens",
+              "schema": "omni.foundation.correction-scope.v1",
+              "unit": "token"
+            },
+            "corrects_usage_id": "cycle-a",
+            "dimensions": {
+              "model": "gpt"
+            },
+            "idempotency_key": "usage-key-cycle-b-1234567890",
+            "meter": "urn:omni:meter:billing:tokens",
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "principal_digest": null,
+            "record_digest": "sha256:db64eecf225afed0f660ce5e817c4d7588aa647b7dab262419a78e03168f8266",
+            "record_kind": "ADJUSTMENT",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "schema": "omni.foundation.usage-record.v1",
+            "sequence": "2",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "billing",
+            "source_position": "2",
+            "tenant_id": "acme",
+            "unit": "token",
+            "usage_id": "cycle-b",
+            "value": "1",
+            "value_type": "INTEGER"
+          }
+        }
+      },
+      "operation": "usage_record_validate",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "usage.record.reject.correction-cycle"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "contract_version": "1.0",
+        "critical_extensions": "future",
+        "min_reader_minor": 0,
+        "reader_features": [],
+        "reader_major": 1,
+        "reader_minor": 0,
+        "required_features": [],
+        "supported_critical_extensions": "future"
+      },
+      "operation": "compatibility_check",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "compatibility.reject.non-array-critical-extensions"
     }
   ]
 }

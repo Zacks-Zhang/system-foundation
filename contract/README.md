@@ -1,6 +1,6 @@
 # Foundation Contract
 
-本包从 `docs/design/foundation/wire-contract.md` 的 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量。当前交付包含 S01–S08 领域对象，其中 S08 提供完整第 10 章 OpenAPI、显式 CloudEvent 上下文、精确 Usage/兼容语义与 52 条向量。S05-06 累计十八项 public operation；它不是生产 HTTP 服务、真实 Foundation Core、完整 Policy 实现或 SDK GA。
+本包从 `docs/design/foundation/wire-contract.md` 的 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量。当前交付包含 S01–S08 领域对象，其中 S08 提供完整第 10 章 OpenAPI、显式 CloudEvent 上下文、精确 Usage/兼容语义与 54 条向量。S05-06 累计十八项 public operation；它不是生产 HTTP 服务、真实 Foundation Core、完整 Policy 实现或 SDK GA。
 
 ## 安装与生成
 
@@ -140,7 +140,7 @@ Policy 唯一公共入口为 `foundation_contract.execute_policy_operation(raw_b
 
 ## 向量与回归
 
-`contract/generated/vectors/` 当前执行十三份共 591 条运行向量（162 accepted / 429 rejected；含 S07 46 条与 S08 52 条），并冻结另一份 92 条 inventory-only Policy vectors（32/60）。T01、RegistrationFacts、S02–S08 的既有操作名和期望保持；Policy inventory 只用于追踪，不进入运行器。
+`contract/generated/vectors/` 当前 13 个向量制品包含十二份共 593 条运行向量（162 accepted / 431 rejected；含 S07 46 条与 S08 54 条），另冻结一份 92 条 inventory-only Policy vectors（32/60）。T01、RegistrationFacts、S02–S08 的既有操作名和期望保持；Policy inventory 只用于追踪，不进入运行器。
 
 下游 runner 的输入和输出形状固定如下；`value_ref` 已由生成器展开为 `value`，跨语言实现不需要读取 Wire 的引用语法：
 

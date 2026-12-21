@@ -119,7 +119,7 @@ export FC04A_TS_TARBALL=/path/foundation-sdk-core-0.1.0.tgz
 
 ## Catalog、schema 与路由
 
-当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:d5d2ec3d4e2e0a649db7e121ec13455f6417bf664effe55add9f3888a2ee1a62`、catalog 文件 SHA-256 `sha256:c089d12f801736e3dfe83d8c68d49ed94ba56ffbd95743a1764b1dd203180f36`、Wire SHA-256 `sha256:da17817e167252a1ce018b0ae9cd89e4dc147dfd74004db148ba2b916c9cf35b`、OpenAPI SHA-256 `sha256:f76eb1e77e847c7fe112b56e02103b81e8052a95eb376f04b4d318dab61bdcdb`。catalog/schema/vector 版本为 `0.9.0`。Catalog 包含 109 个 JSON Schema、13 个向量文件和 1 个 OpenAPI，共 123 个制品；109 个 schema 均有唯一 title，其中 104 个是顶层 object。
+当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:2bdf69c5b6b4b894af76cc5509e39dc0737fa2e27cd8e9f8713c4669907a99c6`、catalog 文件 SHA-256 `sha256:b93d6a08652f938b73dd2c9668bd7dfff9d54ef6e95ff0ff0e39b1e6b04b88c4`、Wire SHA-256 `sha256:10bb893497630630b1b28615bae020a989fbc8ced6e7115529bc3d9a7801d3b8`、OpenAPI SHA-256 `sha256:5cb23a7c094fe4a864adab7392094a81a5093664c506779376c926531e44f3ac`。catalog/schema/vector 版本为 `0.9.0`。Catalog 包含 109 个 JSON Schema、13 个向量文件和 1 个 OpenAPI，共 123 个制品；109 个 schema 均有唯一 title，其中 104 个是顶层 object。
 
 Runner 会独立校验：
 
@@ -145,7 +145,7 @@ Runner 会独立校验：
 
 ## 实际计数
 
-当前 13 个文件共执行 591 条唯一向量，其中 162 accepted、429 rejected；S08 的 52 条向量由专用适配器调用 Python/TypeScript 公共参考入口，22 accepted / 30 rejected。
+当前 13 个向量制品中，12 个运行文件共执行 593 条唯一向量（162 accepted / 431 rejected）；S08 的 54 条向量由专用适配器调用 Python/TypeScript 公共参考入口（22 accepted / 32 rejected），另 1 个文件是 92 条 Policy inventory（32/60）。
 
 | 域 | 向量 | accepted | rejected |
 | --- | ---: | ---: | ---: |
@@ -155,10 +155,10 @@ Runner 会独立校验：
 | S04 ContextEnvelope/Scope/Invocation/RequestBinding/Replay-Nonce/Async | 58 | 16 | 42 |
 | S06 Trust/Identity/Registration/Snapshot | 98 | 24 | 74 |
 | S07 Fence/Approval/Permit | 46 | 18 | 28 |
-| S08 HTTP/Event/Audit/Usage/Compatibility | 52 | 22 | 30 |
+| S08 HTTP/Event/Audit/Usage/Compatibility | 54 | 22 | 32 |
 | S05-01 Policy inventory-only | 92 | 32 | 60 |
 
-S05-01 inventory 不计入上述 591 条运行向量；表中历史六文件回归 170 条已经包含 T01 RegistrationFacts 的 25 条，不能再次相加。其余 Policy oracle、fixture 与 stage-owned case 计数保持原历史值，S05-06 allowlist 仍为 18 项且 `future_operation_count=0`。
+S05-01 inventory 不计入运行向量：13 个向量制品为 12 个运行文件共 593 条（162 accepted / 431 rejected）加 1 个 Policy inventory 92 条（32 accepted / 60 rejected）。历史六文件回归为 170 条运行向量；表中历史六文件已包含 T01 RegistrationFacts 的 25 条，不能再次相加。其余 Policy oracle、fixture 与 stage-owned case 计数保持原历史值，S05-06 allowlist 仍为 18 项且 `future_operation_count=0`。
 
 S06 的 98 条通过 `vectors.snapshot.v1`（`kind: vectors`、`test_only: true`、`production_trust_bundle: UNCOVERED`）以 snapshot 适配器执行：Python 探针为 `sdks/python/examples/snapshot.py --catalog … --vector contract/generated/vectors/snapshot.json`，Node 探针为 `node sdks/typescript/dist/conformance.js --catalog … --vector …`；`bash conformance/run-l0.sh` 会对每条向量执行双语言探针、按闭合投影逐字段比对并与 Wire expected 对照。`check_snapshot_semantics` 在执行前固定 98=24/74 的清单、16 个 operation 的完整覆盖、accepted/rejected 投影形状，以及该函数自身的必需负向清单与逐项稳定错误码。固定 5000ms 撤销时间窗口由全部 98 条通用向量、4 条真实重签边界向量及三端 `test_snapshot`/`snapshot.test.mjs` 共同覆盖，不在 `check_snapshot_semantics` 的必需负向清单中重复声明。向量中的密钥、根与 TrustBundle 全部为 test_only 材料；真实 bootstrap、fresh 在线 attestation、生产 KMS 与 root 保护仍为 UNCOVERED，不得用 fixture 冒充。
 
@@ -168,7 +168,7 @@ I05 新增 4 条 `revocation_validate` 边界向量：`effective_at` 比 `record
 
 历史回归继续覆盖 JCS、兼容性、Problem、RegistrationFacts 和 Descriptor JWS。S02 保留 Manifest、effective category、审批提升、URN/namespace 和 submission 行为；S03 保留 UTC 毫秒、registered crit/base64、四种 RegistrationFacts 状态、identity trust 三元事实、逐 proof workload 绑定、Principal/Execution/ActorContext、ActorAssertion、ExternalSubject、FieldProjection 与 Delegation 的既有验证。`registration_revision` 首值、并发和恢复分配规则仍未选择。
 
-S04 的 58 条覆盖：规范化 method/path/query/header/body 字节与 content-type 绑定；重复、敏感、认证 token alias 或 structural credential header name、重复 query、body/header 篡改、1026-byte contentType、缺失 content-type 和 canonicalization 错配拒绝；ResourceFacts、collection/instance、最小字段投影和 scope attenuation；ActionInvocation 只接受已验签 Envelope 产生的 `VerifiedAuthorizationScope` seal，拒绝裸 scope/self-reported write；封闭 ContextEnvelope、真实 Ed25519 验签、camelCase private-key alias、extension 内 structural credential key、NumericDate overflow、无身份复制/凭证/自摘要；LOCAL_READ 的 jti 消费、重复或错绑拒绝、store unavailable；nonce 与 jti owner 字段分离；`async_context_validate` 保持纯记录验签，`async_context_restore` 必须提供当前 Actor/non-null current actor，并拒绝 delegation/assertion 从 null 变为 non-null、session revision 漂移、delegation remaining depth 漂移、派生 `scope_digest`、凭证、过期 continuation 和错 owner/key。所有 context trust inputs 明确 `test_only=true` 且 `production_trust_bundle=UNCOVERED`；context golden marker 摘要为 `sha256:3a1bf58e82a2100f2df39f8dd2dd6f98501a39ff21ccf4296323929ff12674b9`。
+S04 的 58 条覆盖：规范化 method/path/query/header/body 字节与 content-type 绑定；重复、敏感、认证 token alias 或 structural credential header name、重复 query、body/header 篡改、1026-byte contentType、缺失 content-type 和 canonicalization 错配拒绝；ResourceFacts、collection/instance、最小字段投影和 scope attenuation；ActionInvocation 只接受已验签 Envelope 产生的 `VerifiedAuthorizationScope` seal，拒绝裸 scope/self-reported write；封闭 ContextEnvelope、真实 Ed25519 验签、camelCase private-key alias、extension 内 structural credential key、NumericDate overflow、无身份复制/凭证/自摘要；LOCAL_READ 的 jti 消费、重复或错绑拒绝、store unavailable；nonce 与 jti owner 字段分离；`async_context_validate` 保持纯记录验签，`async_context_restore` 必须提供当前 Actor/non-null current actor，并拒绝 delegation/assertion 从 null 变为 non-null、session revision 漂移、delegation remaining depth 漂移、派生 `scope_digest`、凭证、过期 continuation 和错 owner/key。所有 context trust inputs 明确 `test_only=true` 且 `production_trust_bundle=UNCOVERED`；context golden marker 摘要为 `sha256:3a1bf58e82a2100f2df39f8dd2dd6f98501a39ff21ccf4316323929ff12674b9`。
 
 报告写入 `conformance/reports/l0-report.json`，包含 catalog/source/artifact digest、schema inventory、OpenAPI 摘要、各域计数、context test profile、逐 operation 三向结果和 UNCOVERED。报告文件由 `report.schema.json` 校验。报告目录被忽略，不提交本机路径或临时结果。
 

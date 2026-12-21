@@ -2,10 +2,10 @@
 
 本包提供 Python 3.12 的生成类型、JCS/摘要、Manifest/Resource/Action/URN、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation，以及 ContextEnvelope、AuthorizationScope、ActionInvocation、RequestBinding、Replay/Nonce 与 AsyncContextRecord 语义。当前不是完整 SDK GA，不包含真实 IdP/Fence/Core、生产 TrustBundle、持久 replay 或本地 PEP。
 
-当前 catalog 包含 109 份 JSON Schema、123 个 artifacts、591 条运行向量（162 accepted / 429 rejected），并另有 92 条 inventory-only Policy vectors（32 accepted / 60 rejected）。
+当前 catalog 包含 109 份 JSON Schema、123 个 artifacts；13 个向量制品由 12 个可运行文件（593 条，162 accepted / 431 rejected）和 1 个 Policy inventory（92 条，32 accepted / 60 rejected）组成。
 
-- Catalog digest：`sha256:d5d2ec3d4e2e0a649db7e121ec13455f6417bf664effe55add9f3888a2ee1a62`
-- Catalog file SHA-256：`c089d12f801736e3dfe83d8c68d49ed94ba56ffbd95743a1764b1dd203180f36`
+- Catalog digest：`sha256:2bdf69c5b6b4b894af76cc5509e39dc0737fa2e27cd8e9f8713c4669907a99c6`
+- Catalog file SHA-256：`b93d6a08652f938b73dd2c9668bd7dfff9d54ef6e95ff0ff0e39b1e6b04b88c4`
 - Identity vector file SHA-256（`contract/generated/vectors/identity-context.json`）：`c027946906746d568a0d19e708a1904fea5366729fc3a4165e9126e4fe5b1681`
 - Context vector file SHA-256（`contract/generated/vectors/context-envelope.json`）：`c0be7870c24e17ffe1608ca2c1ac56188b2a86273cad4c6605229f648e3486b2`
 
