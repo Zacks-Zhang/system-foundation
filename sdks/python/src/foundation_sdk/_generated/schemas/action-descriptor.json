@@ -261,7 +261,7 @@
   ],
   "title": "ActionDescriptor",
   "type": "object",
-  "x-catalog-digest": "sha256:fab5507a7982cf1b1a635fd643d565330aee4da86eb75898db5bccb36d9746b1",
+  "x-catalog-digest": "sha256:7338f89bedd8e78545f7336137d2f51309d4aa7c8d8050f2c7b396ee4c87f182",
   "x-contract-version": "1.0",
   "x-source-id": "schema.action-descriptor.v1"
 }

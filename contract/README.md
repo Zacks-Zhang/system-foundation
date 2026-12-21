@@ -1,6 +1,6 @@
 # Foundation Contract
 
-本包从 `docs/design/foundation/wire-contract.md` 的 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量。当前交付包含 S06 快照领域与 S07 Fence/Approval/Permit（17 个对象、20 条向量与 `foundation_contract.fence_approval` 参考状态机）。S05-06 累计十八项 public operation（S05-02 六项有界 AST/DataScope、S05-03 四项 RBAC source/provenance 摘要、S05-04 四项 fragment/bundle/typed validation proof 与 S05-05 四项 authorization/delegation/decision/head），并保留 T01/S02–S04 全部行为；它不是完整 Policy 实现、真实 Foundation Core、生产许可或 SDK GA。
+本包从 `docs/design/foundation/wire-contract.md` 的 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量。当前交付包含 S06 快照领域与 S07 Fence/Approval/Permit（17 个对象、36 条向量与 `foundation_contract.fence_approval` 参考状态机）。S05-06 累计十八项 public operation（S05-02 六项有界 AST/DataScope、S05-03 四项 RBAC source/provenance 摘要、S05-04 四项 fragment/bundle/typed validation proof 与 S05-05 四项 authorization/delegation/decision/head），并保留 T01/S02–S04 全部行为；它不是完整 Policy 实现、真实 Foundation Core、生产许可或 SDK GA。
 
 ## 安装与生成
 
@@ -140,7 +140,7 @@ Policy 唯一公共入口为 `foundation_contract.execute_policy_operation(raw_b
 
 ## 向量与回归
 
-`contract/generated/vectors/` 当前执行十二份共 513 条运行向量（137 accepted / 376 rejected；含 S07 的 20 条 15/5），并冻结另一份 92 条 inventory-only Policy vectors（32/60）。T01、RegistrationFacts、S02、S03 与 S04 的既有操作名和期望保持；Policy inventory 只用于追踪，不进入运行器。
+`contract/generated/vectors/` 当前执行十二份共 529 条运行向量（138 accepted / 391 rejected；含 S07 的 36 条 16/20），并冻结另一份 92 条 inventory-only Policy vectors（32/60）。T01、RegistrationFacts、S02、S03 与 S04 的既有操作名和期望保持；Policy inventory 只用于追踪，不进入运行器。
 
 下游 runner 的输入和输出形状固定如下；`value_ref` 已由生成器展开为 `value`，跨语言实现不需要读取 Wire 的引用语法：
 
@@ -196,7 +196,7 @@ S06 在 Wire 第 6.2–6.6 章追加 17 个闭合 `json-schema` 机器块与 `ve
 
 S07 在 Wire 第 8/9 章登记 17 个闭合对象：`FenceRequest`、`FenceSource`、`FenceObserved`、`FenceResponse`、`FenceAttestation`、`FenceEvidence`、`ApprovalOperation`、`ApprovalCase`、`ApprovalDecision`、`ApprovalGrant`、`ExecutionPermitRequest`、`ExecutionPermit`、`ExecutionPermitResponse`、`ExecutionPermitDiscoveryResponse`、`PermitIssueRecord`、`PermitConsumption` 与 `ApprovalCallback`。`execute_fence_approval_operation` 是 test/参考状态机入口，要求敏感输出显式注入 signer；向量本身只提供输入、接受/拒绝与零副作用断言，不持有生产密钥。
 
-实现覆盖 Application scope 从目标签名 scope 派生而不替换目标、Case 四元组幂等、自批与重复审批拒绝、回调重放、Grant 一次消费、Permit 以固定 `logical_operation_digest` 恢复、只读 discover、消费状态 CAS、唯一发送 owner 与结果未知/重试边界。真实 primary 事务、Flowable 回调验证、生产 signer/KMS、provider 幂等合同和持久恢复仍为 UNCOVERED。
+实现覆盖 Application scope 从目标签名 scope 派生而不替换目标、Case 四元组幂等、自批与重复审批拒绝、回调重放、Grant 一次消费、Permit 以固定 `logical_operation_digest` 恢复、只读 discover、消费状态 CAS、唯一发送 owner 与结果未知/重试边界。签发、恢复和发送都会复核当前 fence、Grant 状态与时间窗、Permit 有效期及撤销；`record_permit_outcome` 现在要求显式 `owner_id`，只有同一 owner 可在幂等 provider 上做最多三次发送尝试，attempt 不写 `outcome_recorded_at`，终态后调用零副作用拒绝。真实 primary 事务、Flowable 回调验证、生产 signer/KMS、provider 幂等合同和持久恢复仍为 UNCOVERED。
 
 ## 未覆盖边界
 

@@ -856,11 +856,11 @@ def check_snapshot_semantics(vectors: list[dict[str, Any]]) -> None:
 
 def check_fence_approval_semantics(vectors: list[dict[str, Any]]) -> None:
     """Pin S07 state-machine, recovery and side-effect boundaries."""
-    if len(vectors) != 20:
-        raise ComparisonError("S07 fence/approval inventory must contain 20 vectors")
+    if len(vectors) != 36:
+        raise ComparisonError("S07 fence/approval inventory must contain 36 vectors")
     accepted = sum(vector["expected"]["accepted"] for vector in vectors)
-    if (accepted, len(vectors) - accepted) != (15, 5):
-        raise ComparisonError("S07 fence/approval inventory differs from 20=15/5")
+    if (accepted, len(vectors) - accepted) != (16, 20):
+        raise ComparisonError("S07 fence/approval inventory differs from 36=16/20")
     by_id = {vector["vector_id"]: vector for vector in vectors}
     required = {
         "fence.approval-request-scope.reject.disguised-action": "invalid_request",
@@ -868,12 +868,30 @@ def check_fence_approval_semantics(vectors: list[dict[str, Any]]) -> None:
         "fence.case.reject.self-approval": "forbidden",
         "fence.consumption.reject.second-owner": "forbidden",
         "fence.consumption.reject.non-idempotent-retry": "forbidden",
+        "fence.permit.reject.invalid-proof-digest": "integrity_error",
+        "fence.permit.reject.future-grant": "grant_invalid",
+        "fence.permit.reject.expired-grant": "grant_invalid",
+        "fence.permit.reject.expired-permit-window": "snapshot_stale",
+        "fence.permit.reject.permit-outlives-grant": "grant_invalid",
+        "fence.permit.reject.expired-permit-recovery": "snapshot_stale",
+        "fence.permit.reject.revoked-permit-recovery": "grant_invalid",
+        "fence.permit-send.reject.revoked-grant": "grant_invalid",
+        "fence.permit-send.reject.expired-permit": "snapshot_stale",
+        "fence.permit-send.reject.revoked-permit": "grant_invalid",
+        "fence.permit-send.reject.before-registration": "integrity_error",
+        "fence.consumption.reject.wrong-owner-outcome": "forbidden",
+        "fence.consumption.reject.retry-budget-exhausted": "forbidden",
+        "fence.consumption.reject.after-terminal": "forbidden",
+        "fence.permit.discover.reject.wrong-operation": "idempotency_conflict",
     }
     for vector_id, code in required.items():
         vector = by_id.get(vector_id)
         if vector is None or vector["expected"]["accepted"] or vector["expected"]["error_code"] != code:
             raise ComparisonError(f"S07 required negative vector differs: {vector_id}")
-    for vector_id in ("fence.permit.accept.discover-read-only", "fence.case.accept.replay", "fence.callback.accept.replay"):
+    for vector_id in (
+        "fence.permit.accept.discover-read-only", "fence.case.accept.replay",
+        "fence.callback.accept.replay", "fence.consumption.accept.same-owner-idempotent-retry",
+    ):
         if vector_id not in by_id or not by_id[vector_id]["expected"]["accepted"]:
             raise ComparisonError(f"S07 replay/read-only vector missing: {vector_id}")
 
@@ -2085,11 +2103,11 @@ def main() -> int:
         raise ComparisonError("S06 snapshot inventory differs from 98=24/74")
     fence_vectors = vector_documents[FENCE_APPROVAL_SOURCE_ID][1]
     fence_accepted = sum(vector["expected"]["accepted"] for vector in fence_vectors)
-    if (len(fence_vectors), fence_accepted, len(fence_vectors) - fence_accepted) != (20, 15, 5):
-        raise ComparisonError("S07 fence/approval inventory differs from 20=15/5")
-    if (len(all_vectors), accepted_count, rejected_count) != (513, 137, 376):
+    if (len(fence_vectors), fence_accepted, len(fence_vectors) - fence_accepted) != (36, 16, 20):
+        raise ComparisonError("S07 fence/approval inventory differs from 36=16/20")
+    if (len(all_vectors), accepted_count, rejected_count) != (529, 138, 391):
         raise ComparisonError(
-            f"catalog vector inventory differs from 513=137/376: {len(all_vectors)}={accepted_count}/{rejected_count}"
+            f"catalog vector inventory differs from 529=138/391: {len(all_vectors)}={accepted_count}/{rejected_count}"
         )
     if len(comparisons) != len(all_vectors):
         raise ComparisonError(f"expected {len(all_vectors)} executed comparisons, got {len(comparisons)}")

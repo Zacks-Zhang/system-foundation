@@ -14,6 +14,7 @@ import {
   executionPermitRequestSchema,
   executionPermitResponseSchema,
   executionPermitSchema,
+  fenceResponseSchema,
   permitConsumptionSchema,
 } from "./_generated/index.js";
 import { ContractError } from "./errors.js";
@@ -51,6 +52,8 @@ const APPROVAL_GRANT_DOMAIN = "omni.foundation.approval-grant.v1";
 const EXECUTION_PERMIT_REQUEST_DOMAIN = "omni.foundation.execution-permit-request.v1";
 const EXECUTION_PERMIT_DOMAIN = "omni.foundation.execution-permit.v1";
 const EXECUTION_PERMIT_RESPONSE_DOMAIN = "omni.foundation.execution-permit-response.v1";
+const FENCE_RESPONSE_DOMAIN = "omni.foundation.fence-response.v1";
+const FENCE_ATTESTATION_DOMAIN = "omni.foundation.fence-attestation.v1";
 const FENCE_IDENTITY_FACTS_DOMAIN = "omni.foundation.fence-identity-facts.v1";
 const FENCE_STATE_DOMAIN = "omni.foundation.fence-state.v1";
 const REGISTRATION_FACTS_DOMAIN = "omni.foundation.registration-facts.v1";
@@ -60,6 +63,7 @@ const APPROVAL_REQUEST_PAYLOAD_DOMAIN = "omni.foundation.approval-request-payloa
 const FIELD_PROJECTION_DOMAIN = "omni.foundation.field-projection.v1";
 const RESULT_DOMAIN = "omni.foundation.fence-approval-reference-result.v1";
 const CASE_CREATE_OPERATION = "APPROVAL_CASE_CREATE";
+const MAX_SEND_ATTEMPTS = 3;
 
 const ajv = new Ajv2020({ allErrors: true, ownProperties: true, strict: true, strictRequired: false, validateFormats: true });
 const addFormats = addFormatsModule.default;
@@ -111,6 +115,10 @@ function digest(domain: string, value: unknown): string {
   input[domain.length] = 0;
   input.set(canonical, domain.length + 1);
   return `sha256:${bytesToHex(sha256(input))}`;
+}
+
+function sameValue(left: unknown, right: unknown): boolean {
+  return Buffer.from(canonicalize(left)).equals(Buffer.from(canonicalize(right)));
 }
 
 function material(value: unknown): FenceApprovalMaterial {
@@ -205,17 +213,27 @@ export function deriveApprovalRequestScope(input: Obj): Readonly<{ scope: Obj; d
 export function validateApprovalCase(value: unknown): Obj {
   const item = clone(validate(value, approvalCaseSchema, "ApprovalCase"));
   const binding = record(item.binding, "binding");
+  if (binding.tenant_id === null || binding.caller_id === null) throw invalid("ApprovalCase needs tenant and caller");
   if (item.approval_operation_digest !== approvalOperationDigest(binding)) throw invalid("ApprovalCase operation digest mismatch", "integrity_error");
-  time(item.created_at, "created_at"); time(item.updated_at, "updated_at"); time(item.expires_at, "expires_at");
+  const created = time(item.created_at, "created_at"), updated = time(item.updated_at, "updated_at"), expires = time(item.expires_at, "expires_at");
+  if (updated < created || expires < updated || expires > created + 30 * 24 * 60 * 60 * 1000) throw invalid("ApprovalCase time window is invalid");
+  if (!Array.isArray(item.approvals) || item.approvals.length > Number(item.required_approvals)) throw invalid("ApprovalCase decisions exceed the requirement");
   assertDigest(item, APPROVAL_CASE_DOMAIN, "case_digest");
   return item;
 }
 
 export function validateApprovalGrant(value: unknown): Obj {
   const item = clone(validate(value, approvalGrantSchema, "ApprovalGrant"));
+  const binding = record(item.binding, "binding");
+  if (binding.tenant_id === null || binding.caller_id === null) throw invalid("ApprovalGrant needs tenant and caller");
+  const approvers = item.approver_principal_digests as unknown[];
+  if (approvers.length !== new Set(approvers).size) throw invalid("approver principal digests must be distinct");
   if (item.remaining_uses !== 1 - (item.issued_permit_count as number)) throw invalid("Grant uses disagree");
   if (item.state === "ACTIVE" && (item.issued_permit_count !== 0 || item.remaining_uses !== 1)) throw invalid("ACTIVE Grant must be unused", "grant_invalid");
   if (item.state === "EXHAUSTED" && (item.issued_permit_count !== 1 || item.remaining_uses !== 0)) throw invalid("EXHAUSTED Grant must be consumed", "grant_invalid");
+  if ((item.state === "REVOKED") !== (item.revoked_at !== null)) throw invalid("revoked_at must be present only for REVOKED", "grant_invalid");
+  if ((item.state === "REVOKED") !== (item.revocation_revision !== null)) throw invalid("revocation_revision must be present only for REVOKED", "grant_invalid");
+  if (time(item.expires_at, "expires_at") < time(item.not_before, "not_before")) throw invalid("Grant expires before not_before", "grant_invalid");
   assertDigest(item, APPROVAL_GRANT_DOMAIN, "grant_digest");
   return item;
 }
@@ -238,12 +256,15 @@ export function validatePermitConsumption(value: unknown): Obj {
     state === "SENT" ? outcome === "SUCCEEDED" || outcome === "FAILED" : outcome === "UNKNOWN";
   if (!valid) throw invalid("consumption state and outcome disagree");
   if ((item.send_owner_id === null) !== (state === "REGISTERED")) throw invalid("send owner disagrees with state");
+  const required = state === "REGISTERED" ? [true, false, false] : state === "SEND_STARTED" ? [true, true, false] : [true, true, true];
+  const actual = [item.registered_at !== null, item.send_started_at !== null, item.outcome_recorded_at !== null];
+  if (!required.every((value, index) => value === actual[index])) throw invalid("PermitConsumption timestamps disagree with state");
   return item;
 }
 
 function emptyState(value: unknown): Obj {
   const state = value === undefined || value === null ? {} : clone(record(value, "state"));
-  for (const key of ["cases", "grants", "permits", "responses", "case_idempotency", "permit_issue_records", "permit_operation_index", "callbacks", "callback_sequences", "used_fence_nonces", "consumptions"]) {
+  for (const key of ["cases", "grants", "permits", "responses", "case_idempotency", "permit_issue_records", "permit_operation_index", "callbacks", "callback_sequences", "used_fence_nonces", "current_fences", "permit_revocations", "consumptions"]) {
     const current = state[key];
     if (current === undefined) state[key] = {};
     else record(current, `state.${key}`);
@@ -357,30 +378,108 @@ function validatePermitResponse(value: unknown): Obj {
   return response;
 }
 
+function validateCurrentGrant(value: unknown, effectiveNow: string, allowedStates: readonly string[]): Obj {
+  const grant = validateApprovalGrant(value);
+  if (!allowedStates.includes(String(grant.state))) throw invalid("Grant state is not allowed", "grant_invalid");
+  const now = time(effectiveNow, "effective_now");
+  if (now < time(grant.not_before, "grant.not_before") || now >= time(grant.expires_at, "grant.expires_at")) throw invalid("Grant is not current", "grant_invalid");
+  return grant;
+}
+
+function validatePermitFenceProof(proofValue: unknown, request: Obj, effectiveNow: string): Readonly<{ proof: Obj; grant: Obj }> {
+  const proof = clone(validate(proofValue, fenceResponseSchema, "FenceResponse"));
+  for (const forbiddenField of ["effect", "deny_code", "matched_rule_ids", "policy_attestation"]) {
+    if (Object.hasOwn(proof, forbiddenField)) throw invalid("fence proof contains forbidden decision fields", "integrity_error");
+  }
+  const now = time(effectiveNow, "effective_now"), issued = time(proof.issued_at, "proof.issued_at"), validUntil = time(proof.valid_until, "proof.valid_until");
+  if (issued > now || now >= validUntil || validUntil - issued > 5000) throw invalid("Permit fence proof is not current", "snapshot_stale");
+  assertDigest(proof, FENCE_RESPONSE_DOMAIN, "response_digest");
+  const attestation = record(proof.fence_attestation, "fence_attestation");
+  assertDigest(attestation, FENCE_ATTESTATION_DOMAIN, "attestation_digest");
+  if (proof.fence_state_digest !== fenceStateDigest(proof)) throw invalid("fence proof state digest mismatch", "integrity_error");
+  const components = record(attestation.component_digests, "component_digests");
+  if (components.policy_bundle_digest !== record(proof.policy_bundle, "policy_bundle").content_digest
+    || components.trust_bundle_digest !== record(proof.trust_bundle, "trust_bundle").content_digest
+    || components.identity_facts_digest !== digest(FENCE_IDENTITY_FACTS_DOMAIN, proof.identity_facts)
+    || components.revocation_page_digest !== record(proof.revocation_page, "revocation_page").page_digest
+    || components.registration_facts_digest !== digest(REGISTRATION_FACTS_DOMAIN, proof.registration_facts)) {
+    throw invalid("fence proof component digest mismatch", "integrity_error");
+  }
+  const registration = record(proof.registration_facts, "registration_facts");
+  if (record(registration.manifest, "manifest").state !== "ACTIVE" || record(registration.workload, "workload").state !== "ACTIVE") throw invalid("registration facts are not active", "forbidden");
+  const grant = validateCurrentGrant(proof.approval_grant, effectiveNow, ["ACTIVE", "EXHAUSTED"]);
+  if (request.grant_id !== grant.grant_id || request.grant_digest !== grant.grant_digest) throw invalid("request does not bind proof Grant", "context_mismatch");
+  const binding = record(grant.binding, "binding");
+  if (!sameValue(binding.authorization_scope, request.authorization_scope) || binding.principal_digest !== request.principal_digest) throw invalid("fence Grant is bound to another operation", "context_mismatch");
+  if (proof.execution_permit !== null) {
+    const permit = validateExecutionPermit(proof.execution_permit);
+    if (now < time(permit.not_before, "permit.not_before") || now >= time(permit.expires_at, "permit.expires_at")) throw invalid("fence proof Permit is expired or not yet active", "snapshot_stale");
+    if (permit.grant_id !== grant.grant_id || permit.grant_digest !== grant.grant_digest || !sameValue(permit.binding, grant.binding)) {
+      throw invalid("fence proof Permit binding mismatch", "integrity_error");
+    }
+    const permitEpoch = revision(permit.fence_epoch, "permit.fence_epoch"), proofEpoch = revision(proof.fence_epoch, "proof.fence_epoch");
+    if (proofEpoch < permitEpoch || (proofEpoch === permitEpoch && permit.fence_state_digest !== proof.fence_state_digest)) throw invalid("fence proof regresses or conflicts with Permit fence", "integrity_error");
+  }
+  return { proof, grant };
+}
+
+export function validateExecutionPermitRequest(requestValue: unknown, input: Obj): Obj {
+  const request = clone(validate(requestValue, executionPermitRequestSchema, "ExecutionPermitRequest"));
+  nonce(request.nonce);
+  executionPermitLogicalDigest(request, input);
+  validatePermitFenceProof(request.fence_proof, request, String(input.effective_now ?? record(request.fence_proof, "fence_proof").issued_at));
+  return request;
+}
+
+function rememberCurrentFence(staged: Obj, proof: Obj, permitId: string, permitDigest: string, grantDigest: string, operationDigest: string): void {
+  record(staged.current_fences, "current_fences")[permitId] = {
+    response_digest: proof.response_digest,
+    fence_epoch: proof.fence_epoch,
+    fence_state_digest: proof.fence_state_digest,
+    issued_at: proof.issued_at,
+    valid_until: proof.valid_until,
+    operation_digest: operationDigest,
+    grant_digest: grantDigest,
+    permit_digest: permitDigest,
+    revoked: false,
+  };
+}
+
 export function issueOrRecoverExecutionPermit(stateValue: unknown, input: Obj): FenceApprovalMaterial {
   if (input.second_fence_verified !== true || input.second_fence_verified_for_scope !== true) throw invalid("Permit issuance needs second fresh fence", "snapshot_stale");
   const signer = typeof input.signer === "function" ? input.signer as (payload: Uint8Array, domain: string) => string : undefined;
   if (signer === undefined) throw invalid("Permit issuance needs an approval signer", "invalid_request");
-  const request = validate(input.request, executionPermitRequestSchema, "ExecutionPermitRequest");
-  nonce(request.nonce);
+  const request = validateExecutionPermitRequest(input.request, input);
   const logical = executionPermitLogicalDigest(request, input);
-  if (time(input.effective_now, "effective_now") >= time(record(request.fence_proof, "fence_proof").valid_until, "fence valid_until")) throw invalid("fence proof expired", "snapshot_stale");
   const proof = record(request.fence_proof, "fence_proof");
   const boundGrant = record(proof.approval_grant, "fence approval_grant");
   const grantId = String(request.grant_id);
+  const now = time(String(input.effective_now), "effective_now"), permitNotBefore = time(String(input.issued_at), "permit.not_before"), permitExpiresAt = time(String(input.expires_at), "permit.expires_at");
+  if (now < permitNotBefore || now >= permitExpiresAt) throw invalid("Permit is not current at issuance", "snapshot_stale");
   const owner = `${String(input.tenant_id)}\u0000${String(input.caller_id)}\u0000${grantId}\u0000${String(input.idempotency_key)}`;
   const operationKey = `${String(input.tenant_id)}\u0000${String(input.caller_id)}\u0000${grantId}\u0000${String(record(request.authorization_scope, "scope").operation_digest)}`;
   return runTransaction(stateValue, (staged) => {
+    const grants = record(staged.grants, "grants");
+    if (grants[grantId] === undefined) throw invalid("Grant not found", "not_found");
+    const currentGrant = validateCurrentGrant(grants[grantId], String(input.effective_now), ["ACTIVE", "EXHAUSTED"]);
+    if (!sameValue(currentGrant.binding, boundGrant.binding)) throw invalid("Grant binding changed", "grant_invalid");
     const records = record(staged.permit_issue_records, "permit_issue_records");
     const prior = records[owner];
     if (prior !== undefined) {
-      if (record(prior, "record").logical_operation_digest === logical) return { status: "RECOVERED", response: record(staged.responses, "responses")[owner] };
+      if (record(prior, "record").logical_operation_digest === logical) {
+        const original = record(record(staged.responses, "responses")[owner], "original response");
+        if (record(staged.permit_revocations, "permit_revocations")[String(record(prior, "record").permit_id)] !== undefined) throw invalid("Permit is revoked", "grant_invalid");
+        const originalPermit = validateExecutionPermit(original.execution_permit);
+        if (now < time(originalPermit.not_before, "permit.not_before") || now >= time(originalPermit.expires_at, "permit.expires_at")) throw invalid("Permit is expired or not yet active", "snapshot_stale");
+        rememberCurrentFence(staged, proof, String(record(prior, "record").permit_id), String(record(original.execution_permit, "permit").permit_digest), String(record(original.approval_grant, "grant").grant_digest), String(record(request.authorization_scope, "scope").operation_digest));
+        return { status: "RECOVERED", response: original };
+      }
       throw invalid("same key has another logical operation", "idempotency_conflict");
     }
     if (record(staged.permit_operation_index, "index")[operationKey] !== undefined) throw invalid("Permit already exists", "idempotency_conflict");
-    const grants = record(staged.grants, "grants"), grant = validateApprovalGrant(grants[grantId]);
-    if (grant.state === "REVOKED" || grant.state === "EXPIRED") throw invalid("Grant invalid", "grant_invalid");
-    if (grant.state !== "ACTIVE" || grant.remaining_uses !== 1) throw invalid("Grant cannot issue another Permit", "grant_invalid");
+    if (currentGrant.state !== "ACTIVE" || currentGrant.remaining_uses !== 1) throw invalid("Grant cannot issue another Permit", "grant_invalid");
+    if (permitNotBefore < time(currentGrant.not_before, "grant.not_before") || permitExpiresAt > time(currentGrant.expires_at, "grant.expires_at")) throw invalid("Permit time window is not contained by its Grant", "grant_invalid");
+    const grant = currentGrant;
     const consumed = seal({ ...grant, issued_permit_count: 1, remaining_uses: 0, state: "EXHAUSTED", approval_revision: String(revision(grant.approval_revision, "approval_revision") + 1n) }, APPROVAL_GRANT_DOMAIN, "grant_digest", signer);
     let permit = seal({ schema: "omni.foundation.execution-permit.v1", contract_version: "1.0", permit_id: input.permit_id, grant_id: grantId, grant_digest: consumed.grant_digest, binding: grant.binding, permit_use_index: 1, max_uses: 1, use_nonce: input.use_nonce, issued_at: input.issued_at, not_before: input.issued_at, expires_at: input.expires_at, fence_epoch: proof.fence_epoch, fence_state_digest: proof.fence_state_digest, fence_response_digest: proof.response_digest, permit_digest: "sha256:" + "0".repeat(64) }, EXECUTION_PERMIT_DOMAIN, "permit_digest", signer);
     permit = validateExecutionPermit(permit);
@@ -391,6 +490,7 @@ export function issueOrRecoverExecutionPermit(stateValue: unknown, input: Obj): 
     record(staged.responses, "responses")[owner] = response;
     records[owner] = { logical_operation_digest: logical, permit_id: input.permit_id, permit_digest: permit.permit_digest, consumed_grant_digest: consumed.grant_digest, response_digest: response.response_digest };
     record(staged.permit_operation_index, "index")[operationKey] = input.permit_id;
+    rememberCurrentFence(staged, proof, String(input.permit_id), String(permit.permit_digest), String(consumed.grant_digest), String(record(request.authorization_scope, "scope").operation_digest));
     return { status: "ISSUED", response };
   });
 }
@@ -401,13 +501,27 @@ export function discoverExecutionPermit(stateValue: unknown, input: Obj): FenceA
   const grant = record(state.grants, "grants")[grantId];
   if (grant === undefined) throw invalid("Grant not found", "not_found");
   const issue = record(state.permit_issue_records, "permit_issue_records")[key] as Obj | undefined;
+  const operationKey = `${String(input.tenant_id)}\u0000${String(input.caller_id)}\u0000${grantId}\u0000${String(input.operation_digest)}`;
+  if (issue !== undefined && record(state.permit_operation_index, "permit_operation_index")[operationKey] !== issue.permit_id) {
+    throw invalid("discovery key and operation disagree", "idempotency_conflict");
+  }
   return material({ status: "DISCOVERED", approval_grant: grant, execution_permit: issue === undefined ? null : record(state.permits, "permits")[String(issue.permit_id)], read_only: true, state_digest: digest(RESULT_DOMAIN, state) });
 }
 
 export function registerPermitConsumption(stateValue: unknown, permitValue: unknown, consumptionValue: unknown): FenceApprovalMaterial {
   const permit = validateExecutionPermit(permitValue), consumption = validatePermitConsumption(consumptionValue);
   if (consumption.consumption_state !== "REGISTERED" || consumption.permit_id !== permit.permit_id || consumption.permit_digest !== permit.permit_digest) throw invalid("consumption must register the exact Permit", "integrity_error");
+  if (consumption.send_attempt_count !== 0) throw invalid("new consumption must start with zero attempts");
+  const binding = record(permit.binding, "binding");
+  if (consumption.tenant_id !== binding.tenant_id || consumption.caller_id !== binding.caller_id || consumption.operation_digest !== record(binding.authorization_scope, "scope").operation_digest) throw invalid("consumption changes Permit binding", "context_mismatch");
+  const registeredAt = time(consumption.registered_at, "registered_at");
+  if (registeredAt < time(permit.not_before, "permit.not_before") || registeredAt >= time(permit.expires_at, "permit.expires_at")) throw invalid("Permit is not current at registration", "snapshot_stale");
   return runTransaction(stateValue, (staged) => {
+    const known = record(staged.permits, "permits")[String(consumption.permit_id)];
+    if (known === undefined || !sameValue(validateExecutionPermit(known), permit)) throw invalid("consumption refers to an unknown or changed Permit", "integrity_error");
+    if (record(staged.permit_revocations, "permit_revocations")[String(permit.permit_id)] !== undefined) throw invalid("Permit is revoked", "grant_invalid");
+    const grant = validateCurrentGrant(record(staged.grants, "grants")[String(permit.grant_id)], String(consumption.registered_at), ["EXHAUSTED"]);
+    if (grant.grant_digest !== permit.grant_digest || !sameValue(grant.binding, permit.binding)) throw invalid("Permit does not bind consumed Grant", "grant_invalid");
     const table = record(staged.consumptions, "consumptions");
     if (table[String(consumption.permit_id)] !== undefined) throw invalid("Permit already registered", "forbidden");
     table[String(consumption.permit_id)] = consumption;
@@ -418,16 +532,41 @@ export function registerPermitConsumption(stateValue: unknown, permitValue: unkn
 export function startPermitSend(stateValue: unknown, permitId: string, ownerId: string, effectiveNow: string): FenceApprovalMaterial {
   const state = emptyState(stateValue), current = validatePermitConsumption(record(state.consumptions, "consumptions")[permitId]);
   if (current.consumption_state !== "REGISTERED") throw invalid("SEND_STARTED CAS has no winner", "forbidden");
-  const updated = validatePermitConsumption({ ...current, consumption_state: "SEND_STARTED", send_owner_id: ownerId, send_started_at: effectiveNow });
+  const knownPermit = record(state.permits, "permits")[permitId];
+  if (knownPermit === undefined) throw invalid("Permit is not managed by this state", "grant_invalid");
+  const permit = validateExecutionPermit(knownPermit);
+  const now = time(effectiveNow, "effective_now");
+  if (now < time(permit.not_before, "permit.not_before") || now >= time(permit.expires_at, "permit.expires_at")) throw invalid("Permit is expired or not yet active", "snapshot_stale");
+  if (record(state.permit_revocations, "permit_revocations")[permitId] !== undefined) throw invalid("Permit is revoked", "grant_invalid");
+  const grantValue = record(state.grants, "grants")[String(permit.grant_id)];
+  if (grantValue === undefined) throw invalid("Permit Grant is missing", "grant_invalid");
+  const grant = validateCurrentGrant(grantValue, effectiveNow, ["EXHAUSTED"]);
+  if (grant.grant_digest !== permit.grant_digest || !sameValue(grant.binding, permit.binding)) throw invalid("Permit no longer binds current Grant", "grant_invalid");
+  const fenceValue = record(state.current_fences, "current_fences")[permitId];
+  if (fenceValue === undefined) throw invalid("send requires a current verified fence", "snapshot_stale");
+  const fence = record(fenceValue, "current fence");
+  if (fence.revoked !== false) throw invalid("current fence is revoked", "snapshot_stale");
+  if (now < time(fence.issued_at, "fence.issued_at") || now >= time(fence.valid_until, "fence.valid_until")) throw invalid("current fence is not valid at send", "snapshot_stale");
+  const binding = record(permit.binding, "binding");
+  if (fence.operation_digest !== record(binding.authorization_scope, "scope").operation_digest
+    || fence.grant_digest !== grant.grant_digest || fence.permit_digest !== permit.permit_digest
+    || revision(fence.fence_epoch, "fence.fence_epoch") < revision(permit.fence_epoch, "permit.fence_epoch")) {
+    throw invalid("current fence does not bind this Permit and Grant", "integrity_error");
+  }
+  if (now < time(current.registered_at, "registered_at")) throw invalid("send start time precedes registration", "integrity_error");
+  if (String(ownerId).trim() === "") throw invalid("send owner must be a stable id");
+  const updated = validatePermitConsumption({ ...current, consumption_state: "SEND_STARTED", send_owner_id: String(ownerId).trim(), send_started_at: effectiveNow, send_attempt_count: 1 });
   return runTransaction(state, (staged) => { record(staged.consumptions, "consumptions")[permitId] = updated; return { status: "OWNER", consumption: updated }; });
 }
 
-export function recordPermitOutcome(stateValue: unknown, permitId: string, outcome: string, effectiveNow: string, providerIdempotent = false, attempt = false): FenceApprovalMaterial {
+export function recordPermitOutcome(stateValue: unknown, permitId: string, ownerId: string, outcome: string, effectiveNow: string, providerIdempotent = false, attempt = false): FenceApprovalMaterial {
   const current = validatePermitConsumption(record(emptyState(stateValue).consumptions, "consumptions")[permitId]);
   if (current.consumption_state !== "SEND_STARTED") throw invalid("only SEND_STARTED records outcomes", "forbidden");
+  if (current.send_owner_id !== ownerId) throw invalid("only the bound send owner can record outcomes or retry", "forbidden");
   let updated = clone(current);
   if (attempt) {
     if (!providerIdempotent) throw invalid("non-idempotent provider cannot retry", "forbidden");
+    if (Number(updated.send_attempt_count) >= MAX_SEND_ATTEMPTS) throw invalid("idempotent provider retry budget is exhausted", "forbidden");
     updated.send_attempt_count = Number(updated.send_attempt_count) + 1;
   } else if (outcome === "SUCCEEDED" || outcome === "FAILED") {
     updated.consumption_state = "SENT"; updated.business_outcome = outcome; updated.outcome_recorded_at = effectiveNow;
@@ -463,7 +602,7 @@ export function executeFenceApprovalOperation(operation: string, inputs: Obj): F
     case "execution_permit_discover": return discoverExecutionPermit(inputs.state, inputs);
     case "permit_consumption_register": return registerPermitConsumption(inputs.state, inputs.permit, inputs.consumption);
     case "permit_send_start": return startPermitSend(inputs.state, String(inputs.permit_id), String(inputs.owner_id), String(inputs.effective_now));
-    case "permit_send_outcome": return recordPermitOutcome(inputs.state, String(inputs.permit_id), String(inputs.outcome), String(inputs.effective_now), inputs.provider_idempotent === true, inputs.attempt === true);
+    case "permit_send_outcome": return recordPermitOutcome(inputs.state, String(inputs.permit_id), String(inputs.owner_id), String(inputs.outcome), String(inputs.effective_now), inputs.provider_idempotent === true, inputs.attempt === true);
     case "fence_state_digest": { const value = fenceStateDigest(inputs.response); return { canonical: canonicalize({ fence_state_digest: value }), digest: value, value }; }
     default: throw invalid("unsupported fence/approval operation");
   }

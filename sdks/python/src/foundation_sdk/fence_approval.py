@@ -47,6 +47,7 @@ REGISTERED = "REGISTERED"
 SEND_STARTED = "SEND_STARTED"
 SENT = "SENT"
 OUTCOME_UNKNOWN = "OUTCOME_UNKNOWN"
+MAX_SEND_ATTEMPTS = 3
 
 FENCE_OPERATIONS = {
     "approval_operation_digest",
@@ -254,8 +255,6 @@ def verification_evidence_digest(
     evidence = _validate(value, "FenceEvidence")
     if evidence["mode"] != mode:
         raise _invalid("FenceEvidence mode differs from the verification preimage")
-    if evidence["verification_evidence_digest"] != evidence["verification_evidence_digest"]:
-        raise AssertionError("unreachable")
     expected = _digest(VERIFICATION_EVIDENCE_DOMAIN, preimage)
     if evidence["verification_evidence_digest"] != expected:
         raise _invalid("verification_evidence_digest mismatch", "integrity_error")
@@ -323,6 +322,83 @@ def fence_state_digest(response: Any, *, catalog_path: Any = None) -> str:
         "fence_epoch": parsed["fence_epoch"],
     }
     return _digest(FENCE_STATE_DOMAIN, preimage)
+
+
+def _validate_current_grant(grant: Any, *, effective_now: str, allowed_states: set[str], catalog_path: Any = None) -> dict[str, Any]:
+    parsed = validate_approval_grant(grant, catalog_path=catalog_path)
+    now = _parse_time(effective_now, "effective_now")
+    if parsed["state"] not in allowed_states:
+        raise _invalid(f"Grant state {parsed['state']} is not allowed", "grant_invalid")
+    if now < _parse_time(parsed["not_before"], "grant.not_before") or now >= _parse_time(parsed["expires_at"], "grant.expires_at"):
+        raise _invalid("Grant is not current at effective_now", "grant_invalid")
+    return parsed
+
+
+def _validate_permit_fence_proof(
+    proof: Any,
+    *,
+    request: Mapping[str, Any],
+    effective_now: str,
+    catalog_path: Any = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    parsed = copy.deepcopy(_validate(proof, "FenceResponse", catalog_path=catalog_path))
+    forbidden = {"effect", "deny_code", "matched_rule_ids", "policy_attestation"}
+    if forbidden & set(parsed):
+        raise _invalid("fence proof contains forbidden decision fields", "integrity_error")
+    now = _parse_time(effective_now, "effective_now")
+    issued = _parse_time(parsed["issued_at"], "proof.issued_at")
+    valid_until = _parse_time(parsed["valid_until"], "proof.valid_until")
+    if issued > now or now >= valid_until or valid_until - issued > timedelta(seconds=5):
+        raise _invalid("Permit fence proof is not current", "snapshot_stale")
+    _recompute_digest(parsed, FENCE_RESPONSE_DOMAIN, "response_digest")
+    attestation = parsed["fence_attestation"]
+    _recompute_digest(attestation, FENCE_ATTESTATION_DOMAIN, "attestation_digest")
+    expected_state = fence_state_digest(parsed, catalog_path=catalog_path)
+    if parsed["fence_state_digest"] != expected_state:
+        raise _invalid("fence proof state digest mismatch", "integrity_error")
+    components = attestation["component_digests"]
+    facts_digest = _digest(FENCE_IDENTITY_FACTS_DOMAIN, parsed["identity_facts"])
+    registration_digest = _digest(REGISTRATION_FACTS_DOMAIN, parsed["registration_facts"])
+    if (
+        components["policy_bundle_digest"] != parsed["policy_bundle"]["content_digest"]
+        or components["trust_bundle_digest"] != parsed["trust_bundle"]["content_digest"]
+        or components["identity_facts_digest"] != facts_digest
+        or components["revocation_page_digest"] != parsed["revocation_page"]["page_digest"]
+        or components["registration_facts_digest"] != registration_digest
+    ):
+        raise _invalid("fence proof component digest mismatch", "integrity_error")
+    registration = parsed["registration_facts"]
+    if registration["manifest"]["state"] != "ACTIVE" or registration["workload"]["state"] != "ACTIVE":
+        raise _invalid("fence proof registration facts are not active", "forbidden")
+    grant = parsed["approval_grant"]
+    if grant is None:
+        raise _invalid("Permit fence proof requires a current Grant", "grant_invalid")
+    grant = _validate_current_grant(
+        grant,
+        effective_now=effective_now,
+        allowed_states={ACTIVE_GRANT, EXHAUSTED_GRANT},
+        catalog_path=catalog_path,
+    )
+    if request["grant_id"] != grant["grant_id"] or request["grant_digest"] != grant["grant_digest"]:
+        raise _invalid("Permit request does not bind the proof Grant", "context_mismatch")
+    if grant["binding"]["authorization_scope"] != request["authorization_scope"] or grant["binding"]["principal_digest"] != request["principal_digest"]:
+        raise _invalid("fence Grant is bound to a different operation", "context_mismatch")
+    permit = parsed["execution_permit"]
+    if permit is not None:
+        permit = validate_execution_permit(permit, catalog_path=catalog_path)
+        if now < _parse_time(permit["not_before"], "permit.not_before") or now >= _parse_time(permit["expires_at"], "permit.expires_at"):
+            raise _invalid("fence proof Permit is expired or not yet active", "snapshot_stale")
+        if (
+            permit["grant_id"] != grant["grant_id"]
+            or permit["grant_digest"] != grant["grant_digest"]
+            or permit["binding"] != grant["binding"]
+        ):
+            raise _invalid("fence proof Permit binding mismatch", "integrity_error")
+        permit_epoch = _revision(permit["fence_epoch"], "permit.fence_epoch")
+        proof_epoch = _revision(parsed["fence_epoch"], "proof.fence_epoch")
+        if proof_epoch < permit_epoch or (proof_epoch == permit_epoch and permit["fence_state_digest"] != parsed["fence_state_digest"]):
+            raise _invalid("fence proof regresses or conflicts with the Permit fence", "integrity_error")
+    return parsed, grant
 
 
 def validate_fence_response(
@@ -497,7 +573,10 @@ def _empty_state(state: Any) -> dict[str, Any]:
         result.setdefault(key, {})
         if not isinstance(result[key], dict):
             raise _invalid(f"state.{key} must be an object")
-    for key in ("case_idempotency", "permit_issue_records", "permit_operation_index", "callbacks", "callback_sequences", "used_fence_nonces"):
+    for key in (
+        "case_idempotency", "permit_issue_records", "permit_operation_index", "callbacks",
+        "callback_sequences", "used_fence_nonces", "current_fences", "permit_revocations",
+    ):
         result.setdefault(key, {})
         if not isinstance(result[key], dict):
             raise _invalid(f"state.{key} must be an object")
@@ -755,6 +834,7 @@ def validate_execution_permit_request(
     caller_id: str,
     workload_id: str,
     idempotency_key: str,
+    effective_now: str | None = None,
     catalog_path: Any = None,
 ) -> dict[str, Any]:
     parsed = copy.deepcopy(_validate(request, "ExecutionPermitRequest", catalog_path=catalog_path))
@@ -767,16 +847,13 @@ def validate_execution_permit_request(
         idempotency_key=idempotency_key,
         catalog_path=catalog_path,
     )
-    proof = _validate(parsed["fence_proof"], "FenceResponse", catalog_path=catalog_path)
-    _recompute_digest(proof, FENCE_RESPONSE_DOMAIN, "response_digest")
-    if proof["fence_state_digest"] != fence_state_digest(proof, catalog_path=catalog_path):
-        raise _invalid("fence proof state digest mismatch", "integrity_error")
-    if proof["approval_grant"] is None:
-        raise _invalid("ExecutionPermit requires a CRITICAL EXECUTE fence with Grant", "grant_invalid")
-    if proof["approval_grant"]["binding"]["authorization_scope"] != parsed["authorization_scope"]:
-        raise _invalid("fence Grant is bound to a different AuthorizationScope", "context_mismatch")
-    if proof["approval_grant"]["binding"]["principal_digest"] != parsed["principal_digest"]:
-        raise _invalid("fence Grant is bound to a different principal", "context_mismatch")
+    now = effective_now if effective_now is not None else parsed["fence_proof"]["issued_at"]
+    _validate_permit_fence_proof(
+        parsed["fence_proof"],
+        request=parsed,
+        effective_now=now,
+        catalog_path=catalog_path,
+    )
     return parsed
 
 
@@ -797,6 +874,28 @@ def _seal_reference(
     result[digest_field] = _digest(domain, result)
     result["signatures"] = [signer(canonicalize(result), domain)]
     return result
+
+
+def _remember_current_fence(
+    staged: dict[str, Any],
+    proof: Mapping[str, Any],
+    *,
+    permit_id: str,
+    permit_digest: str,
+    grant_digest: str,
+    operation_digest: str,
+) -> None:
+    staged["current_fences"][permit_id] = {
+        "response_digest": proof["response_digest"],
+        "fence_epoch": proof["fence_epoch"],
+        "fence_state_digest": proof["fence_state_digest"],
+        "issued_at": proof["issued_at"],
+        "valid_until": proof["valid_until"],
+        "operation_digest": operation_digest,
+        "grant_digest": grant_digest,
+        "permit_digest": permit_digest,
+        "revoked": False,
+    }
 
 
 def issue_or_recover_execution_permit(
@@ -824,8 +923,15 @@ def issue_or_recover_execution_permit(
     # by the trusted fence adapter; the reference kernel still enforces both.
     if second_fence_verified is not True or second_fence_verified_for_scope is not True:
         raise _invalid("Permit issuance requires the second fresh fence for this operation", "snapshot_stale")
-    parsed = _validate(request, "ExecutionPermitRequest", catalog_path=catalog_path)
-    _nonce_bytes(parsed["nonce"])
+    parsed = validate_execution_permit_request(
+        request,
+        tenant_id=tenant_id,
+        caller_id=caller_id,
+        workload_id=workload_id,
+        idempotency_key=idempotency_key,
+        effective_now=effective_now,
+        catalog_path=catalog_path,
+    )
     logical = execution_permit_logical_digest(
         parsed,
         tenant_id=tenant_id,
@@ -834,39 +940,56 @@ def issue_or_recover_execution_permit(
         idempotency_key=idempotency_key,
         catalog_path=catalog_path,
     )
-    if effective_now >= parsed["fence_proof"]["valid_until"]:
-        raise _invalid("fence proof is expired", "snapshot_stale")
     bound_grant = parsed["fence_proof"]["approval_grant"]
-    if bound_grant is None:
-        raise _invalid("Permit request requires a current Grant in its fence proof", "grant_invalid")
+    assert bound_grant is not None
     grant_id = parsed["grant_id"]
+    now = _parse_time(effective_now, "effective_now")
+    permit_not_before = _parse_time(issued_at, "permit.not_before")
+    permit_expires_at = _parse_time(expires_at, "permit.expires_at")
+    if now < permit_not_before or now >= permit_expires_at:
+        raise _invalid("Permit is not current at issuance", "snapshot_stale")
     owner_key = f"{tenant_id}\u0000{caller_id}\u0000{grant_id}\u0000{idempotency_key}"
     operation_key = f"{tenant_id}\u0000{caller_id}\u0000{grant_id}\u0000{parsed['authorization_scope']['operation_digest']}"
 
     def apply(staged: dict[str, Any]) -> dict[str, Any]:
+        grant = staged["grants"].get(grant_id)
+        if grant is None:
+            raise _invalid("Grant not found", "not_found")
+        grant = _validate_current_grant(
+            grant,
+            effective_now=effective_now,
+            allowed_states={ACTIVE_GRANT, EXHAUSTED_GRANT},
+            catalog_path=catalog_path,
+        )
+        if grant["binding"] != bound_grant["binding"]:
+            raise _invalid("Grant binding changed", "grant_invalid")
         previous = staged["permit_issue_records"].get(owner_key)
         if previous is not None:
             if previous["logical_operation_digest"] == logical:
                 original = staged["responses"].get(owner_key)
                 if original is None:
                     raise _invalid("PermitIssueRecord has no original response", "integrity_error")
+                if previous["permit_id"] in staged["permit_revocations"]:
+                    raise _invalid("Permit is revoked", "grant_invalid")
+                original_permit = validate_execution_permit(original["execution_permit"], catalog_path=catalog_path)
+                if now < _parse_time(original_permit["not_before"], "permit.not_before") or now >= _parse_time(original_permit["expires_at"], "permit.expires_at"):
+                    raise _invalid("Permit is expired or not yet active", "snapshot_stale")
+                _remember_current_fence(
+                    staged,
+                    parsed["fence_proof"],
+                    permit_id=previous["permit_id"],
+                    permit_digest=original["execution_permit"]["permit_digest"],
+                    grant_digest=original["approval_grant"]["grant_digest"],
+                    operation_digest=parsed["authorization_scope"]["operation_digest"],
+                )
                 return {"status": "RECOVERED", "response": original, "state_digest": _state_digest(staged)}
             raise _invalid("same idempotency key has a different logical operation", "idempotency_conflict")
         if operation_key in staged["permit_operation_index"]:
             raise _invalid("a Permit already exists for this Grant and operation", "idempotency_conflict")
-        grant = staged["grants"].get(grant_id)
-        if grant is None:
-            raise _invalid("Grant not found", "not_found")
-        grant = validate_approval_grant(grant, catalog_path=catalog_path)
-        if grant["binding"] != bound_grant["binding"]:
-            raise _invalid("Grant binding changed", "grant_invalid")
-        if grant["state"] in {"REVOKED", "EXPIRED"}:
-            raise _invalid("Grant is revoked or expired", "grant_invalid")
-        if grant["state"] == EXHAUSTED_GRANT:
-            # Recovery is possible only through the original idempotency key.
-            raise _invalid("an exhausted Grant cannot issue a new Permit", "grant_invalid")
         if grant["state"] != ACTIVE_GRANT or grant["remaining_uses"] != 1:
             raise _invalid("Grant is not ACTIVE with one remaining use", "grant_invalid")
+        if permit_not_before < _parse_time(grant["not_before"], "grant.not_before") or permit_expires_at > _parse_time(grant["expires_at"], "grant.expires_at"):
+            raise _invalid("Permit time window is not contained by its Grant", "grant_invalid")
         consumed = copy.deepcopy(grant)
         consumed["issued_permit_count"] = 1
         consumed["remaining_uses"] = 0
@@ -901,6 +1024,14 @@ def issue_or_recover_execution_permit(
             "consumed_grant_digest": consumed["grant_digest"], "response_digest": response["response_digest"],
         }
         staged["permit_operation_index"][operation_key] = permit_id
+        _remember_current_fence(
+            staged,
+            parsed["fence_proof"],
+            permit_id=permit_id,
+            permit_digest=permit["permit_digest"],
+            grant_digest=consumed["grant_digest"],
+            operation_digest=parsed["authorization_scope"]["operation_digest"],
+        )
         return {"status": "ISSUED", "response": response, "state_digest": _state_digest(staged)}
 
     return _run_transaction(state, apply)
@@ -948,12 +1079,35 @@ def register_permit_consumption(
     parsed = validate_permit_consumption(consumption, catalog_path=catalog_path)
     if parsed["consumption_state"] != REGISTERED:
         raise _invalid("new consumption must start in REGISTERED")
+    if parsed["send_attempt_count"] != 0:
+        raise _invalid("new consumption must start with zero send attempts")
     if parsed["permit_id"] != parsed_permit["permit_id"] or parsed["permit_digest"] != parsed_permit["permit_digest"]:
         raise _invalid("PermitConsumption does not bind the exact Permit", "integrity_error")
     if parsed["operation_digest"] != parsed_permit["binding"]["authorization_scope"]["operation_digest"]:
         raise _invalid("PermitConsumption changes operation_digest", "integrity_error")
+    if parsed["tenant_id"] != parsed_permit["binding"]["tenant_id"] or parsed["caller_id"] != parsed_permit["binding"]["caller_id"]:
+        raise _invalid("PermitConsumption changes tenant or caller", "context_mismatch")
+    registered_at = _parse_time(parsed["registered_at"], "registered_at")
+    if registered_at < _parse_time(parsed_permit["not_before"], "permit.not_before") or registered_at >= _parse_time(parsed_permit["expires_at"], "permit.expires_at"):
+        raise _invalid("Permit is not current at registration", "snapshot_stale")
 
     def apply(staged: dict[str, Any]) -> dict[str, Any]:
+        known = staged["permits"].get(parsed["permit_id"])
+        if known is None or validate_execution_permit(known, catalog_path=catalog_path) != parsed_permit:
+            raise _invalid("PermitConsumption refers to an unknown or changed Permit", "integrity_error")
+        grant = staged["grants"].get(parsed_permit["grant_id"])
+        if grant is None:
+            raise _invalid("Permit Grant is not managed by this state", "grant_invalid")
+        if parsed["permit_id"] in staged["permit_revocations"]:
+            raise _invalid("Permit is revoked", "grant_invalid")
+        grant = _validate_current_grant(
+            grant,
+            effective_now=parsed["registered_at"],
+            allowed_states={EXHAUSTED_GRANT},
+            catalog_path=catalog_path,
+        )
+        if grant["grant_digest"] != parsed_permit["grant_digest"] or grant["binding"] != parsed_permit["binding"]:
+            raise _invalid("Permit does not bind the current consumed Grant", "grant_invalid")
         if parsed["permit_id"] in staged["consumptions"]:
             raise _invalid("Permit was already registered", "forbidden")
         staged["consumptions"][parsed["permit_id"]] = parsed
@@ -972,30 +1126,71 @@ def start_permit_send(
     return _start_permit_send(state, permit_id, owner_id, effective_now)
 
 
+def _validate_send_authorization(state: Mapping[str, Any], permit_id: str, effective_now: str, *, catalog_path: Any = None) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    permit = state["permits"].get(permit_id)
+    if permit is None:
+        raise _invalid("Permit is not managed by this state", "grant_invalid")
+    permit = validate_execution_permit(permit, catalog_path=catalog_path)
+    now = _parse_time(effective_now, "effective_now")
+    if now < _parse_time(permit["not_before"], "permit.not_before") or now >= _parse_time(permit["expires_at"], "permit.expires_at"):
+        raise _invalid("Permit is expired or not yet active", "snapshot_stale")
+    if permit_id in state["permit_revocations"]:
+        raise _invalid("Permit is revoked", "grant_invalid")
+    grant = state["grants"].get(permit["grant_id"])
+    if grant is None:
+        raise _invalid("Permit Grant is missing", "grant_invalid")
+    grant = _validate_current_grant(
+        grant,
+        effective_now=effective_now,
+        allowed_states={EXHAUSTED_GRANT},
+        catalog_path=catalog_path,
+    )
+    if grant["grant_digest"] != permit["grant_digest"] or grant["binding"] != permit["binding"]:
+        raise _invalid("Permit no longer binds the current consumed Grant", "grant_invalid")
+    fence = state["current_fences"].get(permit_id)
+    if not isinstance(fence, dict):
+        raise _invalid("send requires a current verified fence", "snapshot_stale")
+    if fence.get("revoked") is not False:
+        raise _invalid("current fence is revoked", "snapshot_stale")
+    if now < _parse_time(fence.get("issued_at"), "fence.issued_at") or now >= _parse_time(fence.get("valid_until"), "fence.valid_until"):
+        raise _invalid("current fence is not valid at send", "snapshot_stale")
+    if (
+        fence.get("operation_digest") != permit["binding"]["authorization_scope"]["operation_digest"]
+        or fence.get("grant_digest") != grant["grant_digest"]
+        or fence.get("permit_digest") != permit["permit_digest"]
+        or _revision(fence.get("fence_epoch"), "fence.fence_epoch") < _revision(permit["fence_epoch"], "permit.fence_epoch")
+    ):
+        raise _invalid("current fence does not bind this Permit and Grant", "integrity_error")
+    return permit, grant, fence
+
+
 def _start_permit_send(state: Any, permit_id: str, owner_id: str, effective_now: str) -> FenceApprovalMaterial:
     base = _empty_state(state)
     current = base["consumptions"][permit_id]
     current = validate_permit_consumption(current)
     if current["consumption_state"] != REGISTERED:
         raise _invalid("only REGISTERED consumption can win SEND_STARTED CAS", "forbidden")
+    _validate_send_authorization(base, permit_id, effective_now)
     owner = owner_id.strip()
     if not owner:
         raise _invalid("send owner must be a stable id")
     now = _parse_time(effective_now, "effective_now")
-    if now >= _parse_time(current["registered_at"], "registered_at") and current["send_started_at"] is None:
-        updated = copy.deepcopy(current)
-        updated["consumption_state"] = SEND_STARTED
-        updated["send_owner_id"] = owner
-        updated["send_started_at"] = effective_now
-        updated = validate_permit_consumption(updated)
-        return _run_transaction(state, lambda staged: (staged["consumptions"].__setitem__(permit_id, updated), {"status": "OWNER", "consumption": updated, "state_digest": _state_digest(staged)})[1])
-    raise _invalid("send start time precedes registration", "integrity_error")
+    if now < _parse_time(current["registered_at"], "registered_at") or current["send_started_at"] is not None:
+        raise _invalid("send start time precedes registration", "integrity_error")
+    updated = copy.deepcopy(current)
+    updated["consumption_state"] = SEND_STARTED
+    updated["send_owner_id"] = owner
+    updated["send_started_at"] = effective_now
+    updated["send_attempt_count"] = 1
+    updated = validate_permit_consumption(updated)
+    return _run_transaction(state, lambda staged: (staged["consumptions"].__setitem__(permit_id, updated), {"status": "OWNER", "consumption": updated, "state_digest": _state_digest(staged)})[1])
 
 
 def record_permit_outcome(
     state: Any,
     *,
     permit_id: str,
+    owner_id: str,
     outcome: str,
     effective_now: str,
     provider_idempotent: bool = False,
@@ -1005,13 +1200,17 @@ def record_permit_outcome(
     current = validate_permit_consumption(base["consumptions"][permit_id])
     if current["consumption_state"] != SEND_STARTED:
         raise _invalid("only SEND_STARTED can record an outcome", "forbidden")
+    if current["send_owner_id"] != owner_id:
+        raise _invalid("only the bound send owner can record outcomes or retry", "forbidden")
     updated = copy.deepcopy(current)
-    updated["outcome_recorded_at"] = effective_now
     if attempt:
         if not provider_idempotent:
             raise _invalid("non-idempotent provider cannot retry after SEND_STARTED", "forbidden")
+        if updated["send_attempt_count"] >= MAX_SEND_ATTEMPTS:
+            raise _invalid("idempotent provider retry budget is exhausted", "forbidden")
         updated["send_attempt_count"] += 1
         return _run_transaction(state, lambda staged: (staged["consumptions"].__setitem__(permit_id, validate_permit_consumption(updated)), {"status": "ATTEMPT", "consumption": updated, "state_digest": _state_digest(staged)})[1])
+    updated["outcome_recorded_at"] = effective_now
     if outcome in {"SUCCEEDED", "FAILED"}:
         updated["consumption_state"] = SENT
         updated["business_outcome"] = outcome
@@ -1068,7 +1267,15 @@ def execute_fence_approval_operation(
     if operation == "permit_send_start":
         return _start_permit_send(inputs.get("state"), inputs["permit_id"], inputs["owner_id"], inputs["effective_now"])
     if operation == "permit_send_outcome":
-        return record_permit_outcome(inputs.get("state"), permit_id=inputs["permit_id"], outcome=inputs["outcome"], effective_now=inputs["effective_now"], provider_idempotent=inputs.get("provider_idempotent", False), attempt=inputs.get("attempt", False))
+        return record_permit_outcome(
+            inputs.get("state"),
+            permit_id=inputs["permit_id"],
+            owner_id=inputs["owner_id"],
+            outcome=inputs["outcome"],
+            effective_now=inputs["effective_now"],
+            provider_idempotent=inputs.get("provider_idempotent", False),
+            attempt=inputs.get("attempt", False),
+        )
     if operation == "fence_state_digest":
         digest = fence_state_digest(inputs["response"], catalog_path=catalog_path)
         return FenceApprovalMaterial(canonicalize({"fence_state_digest": digest}), digest, digest)

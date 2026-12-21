@@ -2,12 +2,12 @@
 
 本包提供 Python 3.12 的生成类型、JCS/摘要、Manifest/Resource/Action/URN、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation，以及 ContextEnvelope、AuthorizationScope、ActionInvocation、RequestBinding、Replay/Nonce 与 AsyncContextRecord 语义。当前不是完整 SDK GA，不包含真实 IdP/Fence/Core、生产 TrustBundle、持久 replay 或本地 PEP。
 
-当前 catalog 包含 101 份 JSON Schema、114 个 artifacts、513 条运行向量（137 accepted / 376 rejected），并另有 92 条 inventory-only Policy vectors（32 accepted / 60 rejected）。
+当前 catalog 包含 101 份 JSON Schema、114 个 artifacts、529 条运行向量（138 accepted / 391 rejected），并另有 92 条 inventory-only Policy vectors（32 accepted / 60 rejected）。
 
-- Catalog digest：`sha256:fab5507a7982cf1b1a635fd643d565330aee4da86eb75898db5bccb36d9746b1`
-- Catalog file SHA-256：`fd3daffe3a860f2296bebd053bcd930e63652874bd025f992d31a4fbbb26c6f5`
-- Identity vector file SHA-256（`contract/generated/vectors/identity-context.json`）：`5728a8ef9cce2f4cc677bf6e6085a807b5721e978e4b77f80926778bfc5afc0e`
-- Context vector file SHA-256（`contract/generated/vectors/context-envelope.json`）：`c9581184e68872cd3e688e99fb1062893214f84a2094b67e4be898b3a47589cd`
+- Catalog digest：`sha256:7338f89bedd8e78545f7336137d2f51309d4aa7c8d8050f2c7b396ee4c87f182`
+- Catalog file SHA-256：`1ae5b41c2eeb74f675a9282cb8dd915cec1a69787e0b1849ee81bc221789dc11`
+- Identity vector file SHA-256（`contract/generated/vectors/identity-context.json`）：`865b6ad4911bdf0bd8324abe84025f5507e7989bc5a7482454b70c3edb494b3f`
+- Context vector file SHA-256（`contract/generated/vectors/context-envelope.json`）：`01bad823598a6dad56a1b6e7006053e1bf6c138a268cbfd9f10f1fa51e1035a4`
 
 ## 安装与生成
 
@@ -264,7 +264,7 @@ uv run --project sdks/python --frozen python sdks/python/examples/snapshot.py --
 
 ## Fence / Approval / Permit（S07）
 
-`foundation_sdk.execute_fence_approval_operation` 与 Contract 共用 14 个参考 operation：Application scope 派生、ApprovalOperation/Case/Grant/decision/callback、Permit 逻辑摘要与签发恢复、只读 discover、消费登记、发送 owner CAS、outcome 与 fence state digest。发出 Case/Grant/Permit 或回调 mutation 时必须注入 signer；SDK 不含生产私钥，也不以布尔值声称真实服务已通过。S07 的 20 条语言中立向量由 Python/TypeScript 对同一输入输出 digest 与稳定错误码比对。
+`foundation_sdk.execute_fence_approval_operation` 与 Contract 共用 14 个参考 operation：Application scope 派生、ApprovalOperation/Case/Grant/decision/callback、Permit 逻辑摘要与签发恢复、只读 discover、消费登记、发送 owner CAS、outcome 与 fence state digest。发出 Case/Grant/Permit 或回调 mutation 时必须注入 signer；SDK 不含生产私钥，也不以布尔值声称真实服务已通过。S07 的 36 条语言中立向量由 Python/TypeScript 对同一输入输出 digest 与稳定错误码比对。`record_permit_outcome` 的输入必须显式提供稳定 `owner_id`；同一 owner 仅可在幂等 provider 上最多三次发送尝试，非幂等重试、第二 owner、过期或撤销 Permit 以及终态后调用均零副作用拒绝。
 
 可执行示例：`uv run --project sdks/python --frozen python sdks/python/examples/fence-approval.py --catalog contract/generated/catalog.json --vector contract/generated/vectors/fence-approval.json`。真实 Flowable、Fence primary、持久事务、KMS、provider 幂等和业务执行仍为 UNCOVERED。
 

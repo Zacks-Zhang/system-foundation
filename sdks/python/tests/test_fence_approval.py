@@ -28,7 +28,7 @@ def result(vector: dict) -> dict:
 
 def test_vector_inventory_is_closed_and_test_only() -> None:
     assert DOCUMENT["test_only"] is True
-    assert len(DOCUMENT["vectors"]) == 20
+    assert len(DOCUMENT["vectors"]) == 36
     assert {item["operation"] for item in DOCUMENT["vectors"]}.issubset(FENCE_OPERATIONS)
 
 

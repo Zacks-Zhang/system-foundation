@@ -16,12 +16,14 @@ from foundation_contract.fence_approval import (
     create_approval_case,
     derive_approval_request_scope,
     discover_execution_permit,
+    fence_state_digest,
     issue_or_recover_execution_permit,
     record_permit_outcome,
     register_permit_consumption,
     revoke_approval_grant,
     start_permit_send,
     validate_fence_response,
+    validate_execution_permit_request,
 )
 from foundation_contract.identity_context import (
     execution_context_digest,
@@ -167,9 +169,9 @@ def active_grant(binding: dict) -> dict:
         "case_revision": "2",
         "binding": binding,
         "approver_principal_digests": [D("8")],
-        "issued_at": "2026-12-21T00:01:00.000Z",
-        "not_before": "2026-12-21T00:01:00.000Z",
-        "expires_at": "2026-12-21T00:30:00.000Z",
+        "issued_at": "2026-12-10T00:00:00.000Z",
+        "not_before": "2026-12-10T00:00:00.000Z",
+        "expires_at": "2026-12-10T00:00:10.000Z",
         "max_uses": 1,
         "issued_permit_count": 0,
         "remaining_uses": 1,
@@ -187,7 +189,16 @@ def active_grant(binding: dict) -> dict:
     return signed(value, APPROVAL_GRANT_DOMAIN, "grant_digest")
 
 
-def fence_response(grant: dict) -> dict:
+def fence_response(
+    grant: dict,
+    *,
+    permit: dict | None = None,
+    nonce: str = "MDEyMzQ1Njc4OWFiY2RlZg",
+    request_id: str = "request-fence-1",
+    fence_epoch: str = "1",
+    issued_at: str = "2026-12-10T00:00:00.000Z",
+    valid_until: str = "2026-12-10T00:00:05.000Z",
+) -> dict:
     content = SNAPSHOT_INPUT["snapshot_content"]
     head = SNAPSHOT_INPUT["snapshot_head"]
     identity = {
@@ -203,28 +214,34 @@ def fence_response(grant: dict) -> dict:
     attestation = {
         "schema": "omni.foundation.fence-attestation.v1", "contract_version": "1.0", "attestation_id": "fence-att-1",
         "snapshot_id": head["snapshot_id"], "scope": head["scope"],
-        "issued_at": "2026-12-10T00:00:00.000Z", "not_before": "2026-12-10T00:00:00.000Z", "valid_until": "2026-12-10T00:00:05.000Z",
-        "request_id": "request-fence-1", "workload_id": "wl-api", "nonce": "MDEyMzQ1Njc4OWFiY2RlZg", "request_digest": D("a"),
-        "head": head, "fence_epoch": "1", "fence_state_digest": D("b"),
+        "issued_at": issued_at, "not_before": issued_at, "valid_until": valid_until,
+        "request_id": request_id, "workload_id": "wl-api", "nonce": nonce, "request_digest": D("a"),
+        "head": head, "fence_epoch": fence_epoch, "fence_state_digest": D("b"),
         "component_digests": {
             "policy_bundle_digest": content["policy_bundle"]["content_digest"],
             "trust_bundle_digest": content["trust_bundle"]["content_digest"],
-            "identity_facts_digest": D("c"),
+            "identity_facts_digest": domain_separated_digest("omni.foundation.fence-identity-facts.v1", identity),
             "revocation_page_digest": content["revocation_page"]["page_digest"],
-            "registration_facts_digest": D("d"),
+            "registration_facts_digest": domain_separated_digest("omni.foundation.registration-facts.v1", registration),
         },
         "attestation_digest": D("e"), "signatures": ["test_only.signature.part"],
     }
-    return {
+    response = {
         "schema": "omni.foundation.fence-response.v1", "contract_version": "1.0",
-        "request_id": "request-fence-1", "workload_id": "wl-api", "nonce": "MDEyMzQ1Njc4OWFiY2RlZg", "request_digest": D("a"),
-        "issued_at": "2026-12-10T00:00:00.000Z", "valid_until": "2026-12-10T00:00:05.000Z",
+        "request_id": request_id, "workload_id": "wl-api", "nonce": nonce, "request_digest": D("a"),
+        "issued_at": issued_at, "valid_until": valid_until,
         "snapshot_id": head["snapshot_id"], "snapshot_head": head, "policy_bundle": content["policy_bundle"],
         "fence_attestation": attestation, "trust_bundle": content["trust_bundle"], "identity_facts": identity,
         "registration_facts": registration, "revocation_page": content["revocation_page"], "approval_grant": grant,
-        "execution_permit": None, "fence_epoch": "1", "fence_state_digest": D("b"), "response_digest": D("f"),
+        "execution_permit": permit, "fence_epoch": fence_epoch, "fence_state_digest": D("b"), "response_digest": D("f"),
         "signatures": ["test_only.signature.part"],
     }
+    state_digest = fence_state_digest(response, catalog_path=CATALOG)
+    attestation["fence_state_digest"] = state_digest
+    attestation = signed(attestation, "omni.foundation.fence-attestation.v1", "attestation_digest")
+    response["fence_attestation"] = attestation
+    response["fence_state_digest"] = state_digest
+    return signed(response, "omni.foundation.fence-response.v1", "response_digest")
 
 
 def permit_request(proof: dict, key: str, nonce: str) -> dict:
@@ -310,10 +327,23 @@ def test_permit_consumption_recovery_discovery_and_owner_cas() -> None:
         issued_at="2026-12-10T00:00:01.000Z", expires_at="2026-12-10T00:00:04.000Z", catalog_path=CATALOG,
     )
     assert issued.value["status"] == "ISSUED"
-    recovery_proof = copy.deepcopy(proof)
-    recovery_proof["nonce"] = "YWJjZGVmZ2hpamtsbW5vcA"
-    recovery_proof["request_id"] = "request-fence-recovery"
-    recovery_proof["response_digest"] = D("9")
+    permit = issued.value["response"]["execution_permit"]
+    recovery_proof = fence_response(
+        issued.value["response"]["approval_grant"],
+        permit=permit,
+        nonce="YWJjZGVmZ2hpamtsbW5vcA",
+        request_id="request-fence-recovery",
+        fence_epoch="2",
+    )
+    validate_execution_permit_request(
+        permit_request(recovery_proof, key, "YWJjZGVmZ2hpamtsbW5vcA"),
+        tenant_id="acme",
+        caller_id="portal",
+        workload_id="wl-api",
+        idempotency_key=key,
+        effective_now="2026-12-10T00:00:01.500Z",
+        catalog_path=CATALOG,
+    )
     recovered = issue_or_recover_execution_permit(
         issued.value["state"], request=permit_request(recovery_proof, key, "YWJjZGVmZ2hpamtsbW5vcA"), tenant_id="acme", caller_id="portal",
         workload_id="wl-api", idempotency_key=key, second_fence_verified=True, second_fence_verified_for_scope=True,
@@ -327,14 +357,13 @@ def test_permit_consumption_recovery_discovery_and_owner_cas() -> None:
         operation_digest=target_scope()["operation_digest"],
     )
     assert discovered.value["read_only"] is True
-    permit = issued.value["response"]["execution_permit"]
     consumption = {
         "permit_id": "permit-1", "permit_digest": permit["permit_digest"], "tenant_id": "acme", "caller_id": "portal",
         "operation_digest": target_scope()["operation_digest"], "consumption_state": "REGISTERED", "business_outcome": None,
         "outbox_event_id": "outbox-1", "send_owner_id": None, "send_attempt_count": 0,
         "registered_at": "2026-12-10T00:00:01.500Z", "send_started_at": None, "outcome_recorded_at": None,
     }
-    registered = register_permit_consumption({}, permit=permit, consumption=consumption, catalog_path=CATALOG)
+    registered = register_permit_consumption(issued.value["state"], permit=permit, consumption=consumption, catalog_path=CATALOG)
     started = start_permit_send(
         registered.value["state"],
         permit_id="permit-1",
@@ -342,6 +371,7 @@ def test_permit_consumption_recovery_discovery_and_owner_cas() -> None:
         effective_now="2026-12-10T00:00:02.000Z",
     )
     assert started.value["consumption"]["send_owner_id"] == "pod-a"
+    assert started.value["consumption"]["send_attempt_count"] == 1
     with pytest.raises(ContractError) as loser:
         start_permit_send(
             started.value["state"],
@@ -351,7 +381,7 @@ def test_permit_consumption_recovery_discovery_and_owner_cas() -> None:
         )
     assert loser.value.error_code == "forbidden"
     with pytest.raises(ContractError) as retry:
-        record_permit_outcome(started.value["state"], permit_id="permit-1", outcome="UNKNOWN", effective_now="2026-12-10T00:00:02.200Z", provider_idempotent=False, attempt=True)
+        record_permit_outcome(started.value["state"], permit_id="permit-1", owner_id="pod-a", outcome="UNKNOWN", effective_now="2026-12-10T00:00:02.200Z", provider_idempotent=False, attempt=True)
     assert retry.value.error_code == "forbidden"
 
 
@@ -366,3 +396,175 @@ def test_revocation_preserves_consumption_history() -> None:
     assert revoked["state"] == "REVOKED"
     assert revoked["issued_permit_count"] == grant["issued_permit_count"]
     assert revoked["revocation_revision"] == "2"
+
+
+def _issued_and_registered():
+    grant = active_grant(approval_operation())
+    proof = fence_response(grant)
+    key = "permit-key-00000001"
+    request = permit_request(proof, key, "MDEyMzQ1Njc4OWFiY2RlZg")
+    validate_execution_permit_request(
+        request,
+        tenant_id="acme",
+        caller_id="portal",
+        workload_id="wl-api",
+        idempotency_key=key,
+        effective_now="2026-12-10T00:00:01.000Z",
+        catalog_path=CATALOG,
+    )
+    issued = issue_or_recover_execution_permit(
+        {"grants": {"grant-1": grant}},
+        request=request,
+        tenant_id="acme",
+        caller_id="portal",
+        workload_id="wl-api",
+        idempotency_key=key,
+        second_fence_verified=True,
+        second_fence_verified_for_scope=True,
+        signer=lambda _payload, _domain: "fixture.signature.part",
+        effective_now="2026-12-10T00:00:01.000Z",
+        permit_id="permit-1",
+        use_nonce="YWJjZGVmZ2hpamtsbW5vcA",
+        issued_at="2026-12-10T00:00:01.000Z",
+        expires_at="2026-12-10T00:00:04.000Z",
+        catalog_path=CATALOG,
+    )
+    permit = issued.value["response"]["execution_permit"]
+    consumption = {
+        "permit_id": "permit-1",
+        "permit_digest": permit["permit_digest"],
+        "tenant_id": "acme",
+        "caller_id": "portal",
+        "operation_digest": target_scope()["operation_digest"],
+        "consumption_state": "REGISTERED",
+        "business_outcome": None,
+        "outbox_event_id": "outbox-1",
+        "send_owner_id": None,
+        "send_attempt_count": 0,
+        "registered_at": "2026-12-10T00:00:01.500Z",
+        "send_started_at": None,
+        "outcome_recorded_at": None,
+    }
+    registered = register_permit_consumption(issued.value["state"], permit=permit, consumption=consumption, catalog_path=CATALOG)
+    return grant, issued, registered
+
+
+def test_issue_requires_real_proof_digests_and_current_grant_window() -> None:
+    grant = active_grant(approval_operation())
+    proof = fence_response(grant)
+    request = permit_request(proof, "permit-key-00000001", "MDEyMzQ1Njc4OWFiY2RlZg")
+    invalid = copy.deepcopy(request)
+    invalid["fence_proof"]["response_digest"] = D("0")
+    with pytest.raises(ContractError) as bad_digest:
+        issue_or_recover_execution_permit(
+            {"grants": {"grant-1": grant}}, request=invalid, tenant_id="acme", caller_id="portal", workload_id="wl-api",
+            idempotency_key="permit-key-00000001", second_fence_verified=True, second_fence_verified_for_scope=True,
+            signer=lambda _payload, _domain: "fixture.signature.part", effective_now="2026-12-10T00:00:01.000Z",
+            permit_id="permit-1", use_nonce="YWJjZGVmZ2hpamtsbW5vcA", issued_at="2026-12-10T00:00:01.000Z",
+            expires_at="2026-12-10T00:00:04.000Z", catalog_path=CATALOG,
+        )
+    assert bad_digest.value.error_code == "integrity_error"
+
+    for not_before, expires_at in (
+        ("2026-12-10T00:00:02.000Z", "2026-12-10T00:00:10.000Z"),
+        ("2026-12-10T00:00:00.000Z", "2026-12-10T00:00:01.000Z"),
+    ):
+        unavailable = copy.deepcopy(grant)
+        unavailable["not_before"] = not_before
+        unavailable["expires_at"] = expires_at
+        unavailable = signed(unavailable, APPROVAL_GRANT_DOMAIN, "grant_digest")
+        unavailable_proof = fence_response(unavailable)
+        with pytest.raises(ContractError) as not_current:
+            issue_or_recover_execution_permit(
+                {"grants": {"grant-1": unavailable}},
+                request=permit_request(unavailable_proof, "permit-key-00000001", "MDEyMzQ1Njc4OWFiY2RlZg"),
+                tenant_id="acme", caller_id="portal", workload_id="wl-api", idempotency_key="permit-key-00000001",
+                second_fence_verified=True, second_fence_verified_for_scope=True,
+                signer=lambda _payload, _domain: "fixture.signature.part", effective_now="2026-12-10T00:00:01.000Z",
+                permit_id="permit-1", use_nonce="YWJjZGVmZ2hpamtsbW5vcA", issued_at="2026-12-10T00:00:01.000Z",
+                expires_at="2026-12-10T00:00:04.000Z", catalog_path=CATALOG,
+            )
+        assert not_current.value.error_code == "grant_invalid"
+
+
+def test_send_rejects_revoked_expired_and_before_registration() -> None:
+    _, _, registered = _issued_and_registered()
+    state = registered.value["state"]
+    revoked_grant = revoke_approval_grant(
+        state["grants"]["grant-1"],
+        effective_now="2026-12-10T00:00:01.600Z",
+        signer=lambda _payload, _domain: "fixture.signature.part",
+        catalog_path=CATALOG,
+    )
+    revoked_state = copy.deepcopy(state)
+    revoked_state["grants"]["grant-1"] = revoked_grant
+    with pytest.raises(ContractError) as revoked:
+        start_permit_send(revoked_state, permit_id="permit-1", owner_id="pod-a", effective_now="2026-12-10T00:00:02.000Z")
+    assert revoked.value.error_code == "grant_invalid"
+    with pytest.raises(ContractError) as expired:
+        start_permit_send(state, permit_id="permit-1", owner_id="pod-a", effective_now="2026-12-10T00:00:04.000Z")
+    assert expired.value.error_code == "snapshot_stale"
+    revoked_permit_state = copy.deepcopy(state)
+    revoked_permit_state["permit_revocations"]["permit-1"] = {"revocation_revision": "1"}
+    with pytest.raises(ContractError) as permit_revoked:
+        start_permit_send(revoked_permit_state, permit_id="permit-1", owner_id="pod-a", effective_now="2026-12-10T00:00:02.000Z")
+    assert permit_revoked.value.error_code == "grant_invalid"
+    with pytest.raises(ContractError) as early:
+        start_permit_send(state, permit_id="permit-1", owner_id="pod-a", effective_now="2026-12-10T00:00:01.000Z")
+    assert early.value.error_code == "integrity_error"
+
+
+def test_send_owner_retry_budget_and_terminal_outcome_are_bound() -> None:
+    _, _, registered = _issued_and_registered()
+    started = start_permit_send(registered.value["state"], permit_id="permit-1", owner_id="pod-a", effective_now="2026-12-10T00:00:02.000Z")
+    assert started.value["consumption"]["send_attempt_count"] == 1
+    for wrong_owner in ("pod-b",):
+        before = copy.deepcopy(started.value["state"])
+        with pytest.raises(ContractError) as second:
+            start_permit_send(started.value["state"], permit_id="permit-1", owner_id=wrong_owner, effective_now="2026-12-10T00:00:02.100Z")
+        assert second.value.error_code == "forbidden"
+        assert started.value["state"] == before
+    retried = record_permit_outcome(
+        started.value["state"], permit_id="permit-1", owner_id="pod-a", outcome="UNKNOWN",
+        effective_now="2026-12-10T00:00:02.200Z", provider_idempotent=True, attempt=True,
+    )
+    assert retried.value["status"] == "ATTEMPT"
+    assert retried.value["consumption"]["send_attempt_count"] == 2
+    assert retried.value["consumption"]["outcome_recorded_at"] is None
+    retried_again = record_permit_outcome(
+        retried.value["state"], permit_id="permit-1", owner_id="pod-a", outcome="UNKNOWN",
+        effective_now="2026-12-10T00:00:02.300Z", provider_idempotent=True, attempt=True,
+    )
+    assert retried_again.value["consumption"]["send_attempt_count"] == 3
+    with pytest.raises(ContractError) as exhausted:
+        record_permit_outcome(
+            retried_again.value["state"], permit_id="permit-1", owner_id="pod-a", outcome="UNKNOWN",
+            effective_now="2026-12-10T00:00:02.400Z", provider_idempotent=True, attempt=True,
+        )
+    assert exhausted.value.error_code == "forbidden"
+    with pytest.raises(ContractError) as wrong_owner:
+        record_permit_outcome(
+            started.value["state"], permit_id="permit-1", owner_id="pod-b", outcome="SUCCEEDED",
+            effective_now="2026-12-10T00:00:02.500Z",
+        )
+    assert wrong_owner.value.error_code == "forbidden"
+    terminal = record_permit_outcome(
+        started.value["state"], permit_id="permit-1", owner_id="pod-a", outcome="UNKNOWN",
+        effective_now="2026-12-10T00:00:02.600Z",
+    )
+    with pytest.raises(ContractError) as after_terminal:
+        record_permit_outcome(
+            terminal.value["state"], permit_id="permit-1", owner_id="pod-a", outcome="SUCCEEDED",
+            effective_now="2026-12-10T00:00:02.700Z",
+        )
+    assert after_terminal.value.error_code == "forbidden"
+
+
+def test_discover_rejects_wrong_operation_binding() -> None:
+    _, issued, _ = _issued_and_registered()
+    with pytest.raises(ContractError) as mismatch:
+        discover_execution_permit(
+            issued.value["state"], tenant_id="acme", caller_id="portal", grant_id="grant-1",
+            idempotency_key="permit-key-00000001", operation_digest=D("f"),
+        )
+    assert mismatch.value.error_code == "idempotency_conflict"
