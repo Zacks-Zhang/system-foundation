@@ -219,3 +219,7 @@ S07 在 Contract 1.0 初始全集中补齐 17 个闭合对象，不迁移已发�
 回滚方式：整体回退对应任务提交并从同一 Wire 源重新生成 Contract catalog、Python `_generated` 与 TypeScript `_generated`；不得只回退单一语言、删弱向量或保留半生成 schema。
 
 仍未覆盖：真实 Fence primary 与持久事务、Flowable/回调来源、生产签名 key/KMS、provider 幂等合同、业务 outbox/消费存储、真实 fresh/排查服务、完整 L2/L3 与生产 GA。S07 的 test-only 参考向量不得作为生产授权或互操作证据。
+
+## S08 compatibility surface
+
+Contract 1.0 mechanically includes the Chapter 10 HTTP/Event/Audit/Usage objects and the complete OpenAPI surface. The reader minimum remains 0; required_features may use only feature names registered in generated catalog.features; no S08 feature names are registered by this slice, and an old reader must reject any feature it does not declare. Rolling upgrades keep the fixed expand -> control-plane -> SDK -> business Manifest -> migration -> contract order. Revoked keys, advanced fences, consumed Grants and committed audit history cannot be rolled back or revived by compatibility handling.

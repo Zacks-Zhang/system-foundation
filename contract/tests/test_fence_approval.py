@@ -262,7 +262,7 @@ def permit_request(proof: dict, key: str, nonce: str) -> dict:
 
 def test_schema_inventory_and_closed_response_decision_fields() -> None:
     catalog = json.loads(CATALOG.read_text())
-    assert len([item for item in catalog["artifacts"] if item["kind"] == "json-schema"]) == 101
+    assert len([item for item in catalog["artifacts"] if item["kind"] == "json-schema"]) == 109
     with pytest.raises(ContractError) as error:
         validate_fence_response({"effect": "ALLOW"}, request={}, effective_now="2026-12-10T00:00:01.000Z", catalog_path=CATALOG)
     assert error.value.error_code == "integrity_error"

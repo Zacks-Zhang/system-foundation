@@ -71,7 +71,7 @@
         "type": "object", "additionalProperties": false,
         "required": ["source_id", "adapter", "vector_count", "accepted_count", "rejected_count", "operations"],
         "properties": {
-        "source_id": {"type": "string", "minLength": 1}, "adapter": {"enum": ["standard", "problem", "registration", "manifest", "identity", "context", "snapshot", "fence-approval"]},
+        "source_id": {"type": "string", "minLength": 1}, "adapter": {"enum": ["standard", "problem", "registration", "manifest", "identity", "context", "snapshot" , "fence-approval", "http-events"]},
           "vector_count": {"type": "integer", "minimum": 1}, "accepted_count": {"type": "integer", "minimum": 0},
           "rejected_count": {"type": "integer", "minimum": 0}, "operations": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}}
         }
@@ -215,7 +215,7 @@
         {
           "type": "object", "required": ["adapter", "vector_count", "accepted_count", "rejected_count", "operation_counts"],
           "properties": {
-            "adapter": {"enum": ["standard", "problem", "registration", "manifest", "identity", "context", "snapshot", "fence-approval"]},
+            "adapter": {"enum": ["standard", "problem", "registration", "manifest", "identity", "context", "snapshot" , "fence-approval", "http-events"]},
             "vector_count": {"type": "integer", "minimum": 1}, "accepted_count": {"type": "integer", "minimum": 0},
             "rejected_count": {"type": "integer", "minimum": 0}, "operation_counts": {"$ref": "#/$defs/operationCounts"}
           }

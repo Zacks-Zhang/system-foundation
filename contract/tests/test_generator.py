@@ -46,12 +46,12 @@ def test_generate_is_deterministic_and_check_is_clean(tmp_path: Path) -> None:
     openapi = json.loads((output / "openapi/foundation.json").read_bytes())
     assert set(openapi) == {"openapi", "info", "components", "paths"}
     assert openapi["openapi"] == "3.1.0"
-    assert set(openapi["paths"]) == {
+    assert {
         "/v1/foundation/manifests",
         "/v1/foundation/manifests/{publisher_id}/{module_id}/revisions/{revision}",
         "/v1/foundation/workload-registrations",
         "/v1/foundation/workload-registrations/{workload_id}",
-    }
+    } <= set(openapi["paths"])
     assert "Manifest" in openapi["components"]["schemas"]
     assert "EffectiveActionDescriptor" in openapi["components"]["schemas"]
     parameters = {
@@ -191,7 +191,7 @@ def test_final_catalog_validates(monkeypatch: pytest.MonkeyPatch) -> None:
     assert catalog["catalog_digest"].startswith("sha256:")
     assert "artifact content hashes are excluded" in catalog["digest_scope"]
     assert len(catalog["problem_errors"]) == 22
-    assert len(catalog["artifacts"]) == 114
+    assert len(catalog["artifacts"]) == 123
     assert catalog["manifest_digest_domain"] == "omni.foundation.manifest.v1"
     assert catalog["approval_request_operation_digest_domain"] == "omni.foundation.approval-request-operation.v1"
     assert all(path.is_file() for path in GENERATED.rglob("*.json"))
@@ -219,12 +219,12 @@ def test_manifest_schema_set_is_generated_without_custom_refs_or_empty_paths() -
         "ApprovalRequestOperation",
     } <= names
     openapi = json.loads((GENERATED / "openapi/foundation.json").read_bytes())
-    assert set(openapi["paths"]) == {
+    assert {
         "/v1/foundation/manifests",
         "/v1/foundation/manifests/{publisher_id}/{module_id}/revisions/{revision}",
         "/v1/foundation/workload-registrations",
         "/v1/foundation/workload-registrations/{workload_id}",
-    }
+    } <= set(openapi["paths"])
     generated_schemas = {
         path.stem: json.loads(path.read_bytes())
         for path in (GENERATED / "json-schema").glob("*.json")
@@ -410,17 +410,17 @@ def test_unknown_result_sentinel_is_a_result_side_variant_only() -> None:
         with pytest.raises(ValidationError):
             validator.validate({**sentinel, **mutation})
 
-    assert GENERATOR_VERSION == "0.6.0"
+    assert GENERATOR_VERSION == "0.7.0"
     assert catalog["generator_version"] == GENERATOR_VERSION
-    assert catalog["catalog_version"] == "0.8.0"
-    assert catalog["schema_version"] == "0.8.0"
-    assert catalog["vector_version"] == "0.8.0"
+    assert catalog["catalog_version"] == "0.9.0"
+    assert catalog["schema_version"] == "0.9.0"
+    assert catalog["vector_version"] == "0.9.0"
     assert catalog["contract_version"] == "1.0"
     assert catalog["reader_minor"] == 0
     vector_digests = set()
     for path in sorted((GENERATED / "vectors").glob("*.json")):
         document = json.loads(path.read_bytes())
-        assert document["vector_version"] == "0.8.0", path
+        assert document["vector_version"] == "0.9.0", path
         assert document["contract_version"] == "1.0", path
         vector_digests.add(document["catalog_digest"])
     assert len(vector_digests) == 1

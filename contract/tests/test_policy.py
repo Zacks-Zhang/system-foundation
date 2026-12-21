@@ -195,7 +195,7 @@ def test_policy_schema_surface_has_exact_target_count_and_new_boundaries() -> No
         for artifact in catalog["artifacts"]
         if artifact["kind"] == "json-schema"
     ]
-    assert len(schemas) == 101
+    assert len(schemas) == 109
     titles = {schema["title"] for schema in schemas}
     assert {
         "PolicyOperationRequest",

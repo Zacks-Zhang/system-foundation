@@ -5,6 +5,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -17,7 +18,7 @@ from openapi_spec_validator import validate as validate_openapi
 from .errors import ContractError
 from .jsonio import canonicalize, parse_json
 
-GENERATOR_VERSION = "0.6.0"
+GENERATOR_VERSION = "0.7.0"
 CONTRACT_VERSION = "1.0"
 BEGIN_MARKER = "<!-- BEGIN GENERATED: foundation-contract -->"
 END_MARKER = "<!-- END GENERATED: foundation-contract -->"
@@ -126,6 +127,21 @@ S07_VECTOR_OPERATIONS = {
     "permit_send_start",
     "permit_send_outcome",
     "fence_state_digest",
+}
+S08_VECTOR_OPERATIONS = {
+    "http_request_digest",
+    "idempotency_key_validate",
+    "idempotency_record_validate",
+    "idempotency_replay",
+    "cursor_issue",
+    "cursor_verify",
+    "cloud_event_validate",
+    "cloud_event_inbox_apply",
+    "audit_record_validate",
+    "usage_record_validate",
+    "usage_ledger_apply",
+    "compatibility_check",
+    "rolling_upgrade_check",
 }
 SNAPSHOT_BINDINGS = {
     "trust_root_digest": (set(), set()),
@@ -1273,6 +1289,10 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
         if not isinstance(values, dict):
             _fail("S07 vector values must be an object")
         resolved["input"] = copy.deepcopy(source_input)
+    elif operation in S08_VECTOR_OPERATIONS:
+        if not isinstance(values, dict):
+            _fail("S08 vector values must be an object")
+        resolved["input"] = copy.deepcopy(source_input)
     else:
         _fail(f"unknown vector operation: {operation}")
     resolved["forbidden_side_effects"] = list(side_effects)
@@ -1705,8 +1725,8 @@ def parse_specification(source: str) -> Specification:
     }
     if not required_policy_schemas.issubset(schema_titles):
         _fail(f"policy operation schemas are missing: {sorted(required_policy_schemas - schema_titles)}")
-    if len(schemas) != 101:
-        _fail(f"S07 requires exactly 101 JSON schemas, got {len(schemas)}")
+    if len(schemas) != 109:
+        _fail(f"S08 requires exactly 109 JSON schemas, got {len(schemas)}")
     target_operations = {operation["operation"] for operation in policy_registry.operations}
     for block in vector_blocks:
         if block.inventory_only:
@@ -1743,7 +1763,7 @@ def _render_fragment(spec: Specification) -> str:
         "| --- | --- |",
         *(f"| `{path}` | `{source_id}` / Contract `{CONTRACT_VERSION}` |" for path, source_id in sorted(rows)),
         "",
-        f"catalog/schema/vector/generator SemVer：`{spec.catalog['catalog_version']}` / `{spec.catalog['schema_version']}` / `{spec.catalog['vector_version']}` / `{GENERATOR_VERSION}`。OpenAPI 覆盖本片 Manifest 提交/读取、revision 与 Workload registration 路径及共享 components；S04 Context/Scope/RequestBinding 只生成语言中立对象，不声明生产 HTTP 服务。第 10 章其余路径仍为 UNCOVERED。",
+        f"catalog/schema/vector/generator SemVer：`{spec.catalog['catalog_version']}` / `{spec.catalog['schema_version']}` / `{spec.catalog['vector_version']}` / `{GENERATOR_VERSION}`。OpenAPI 覆盖第 10 章完整路径、header、状态码和 Problem components；S04 Context/Scope/RequestBinding 与 S08 HTTP/event 仍只提供语言中立语义和 test_only 向量，不声明生产 HTTP/collector 服务。",
         "",
         "本纵切不覆盖：" + "；".join(spec.catalog["uncovered"]) + "。",
         "",
@@ -1884,6 +1904,85 @@ def _materialize_policy_operation_schemas(
             Draft202012Validator.check_schema(schema)
         except SchemaError as error:
             raise ContractError("invalid_request", f"generated policy operation schema is invalid: {error.message}") from error
+
+
+def _s08_openapi_paths() -> dict[str, Any]:
+    response_headers = {
+        "X-Request-Id": {"schema": {"type": "string"}},
+        "X-Contract-Version": {"schema": {"type": "string", "const": CONTRACT_VERSION}},
+    }
+    problem = {
+        "description": "RFC 9457 Foundation Problem",
+        "headers": response_headers,
+        "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}},
+    }
+    result = {
+        "type": "object", "additionalProperties": False, "required": ["status"],
+        "properties": {"status": {"type": "string", "minLength": 1}},
+    }
+    command = {
+        "type": "object", "additionalProperties": False, "required": ["request"],
+        "properties": {"request": {"type": "object", "additionalProperties": False}},
+    }
+    operations: list[tuple[str, str, str, list[int], bool, bool]] = [
+        ("/v1/foundation/capabilities", "get", "getCapabilities", [200], False, False),
+        ("/v1/foundation/bootstrap", "post", "bootstrapFoundation", [200], True, True),
+        ("/v1/foundation/manifests", "post", "submitManifest", [201], False, True),
+        ("/v1/foundation/manifests/{publisher_id}/{module_id}/head", "get", "getManifestHead", [200], False, False),
+        ("/v1/foundation/manifests/{publisher_id}/{module_id}/revisions/{revision}", "get", "getManifestRevisionV1", [200, 304], False, False),
+        ("/v1/foundation/manifests/{publisher_id}/{module_id}:activate", "post", "activateManifest", [200], False, True),
+        ("/v1/foundation/manifests/{publisher_id}/{module_id}:revoke", "post", "revokeManifest", [200], False, True),
+        ("/v1/foundation/workload-registrations", "post", "createWorkloadRegistration", [201], False, True),
+        ("/v1/foundation/workload-registrations/{workload_id}", "get", "getWorkloadRegistration", [200], False, False),
+        ("/v1/foundation/sync/head", "get", "getSnapshotHead", [200], True, False),
+        ("/v1/foundation/sync/snapshots/{snapshot_id}", "get", "getSnapshotContent", [200, 304], True, False),
+        ("/v1/foundation/sync/attestations", "post", "issueSnapshotAttestation", [200], True, False),
+        ("/v1/foundation/sync/revocations", "get", "listRevocations", [200], False, False),
+        ("/v1/foundation/fence:get-current", "post", "getAuthorizationFence", [200], True, False),
+        ("/v1/foundation/approval-cases", "post", "createApprovalCase", [201], True, True),
+        ("/v1/foundation/approval-cases/{case_id}", "get", "getApprovalCase", [200], True, False),
+        ("/v1/foundation/approval-grants/{grant_id}", "get", "getApprovalGrant", [200], True, False),
+        ("/v1/foundation/approval-grants/{grant_id}:revoke", "post", "revokeApprovalGrant", [200], True, True),
+        ("/v1/foundation/execution-permits", "post", "issueOrRecoverExecutionPermit", [201], True, True),
+        ("/v1/foundation/execution-permits:discover", "post", "discoverExecutionPermit", [200], True, False),
+        ("/v1/foundation/execution-permits/{permit_id}", "get", "getExecutionPermit", [200], True, False),
+        ("/v1/foundation/approval-callbacks", "post", "applyApprovalCallback", [200], False, True),
+        ("/v1/foundation/audit/events", "post", "appendAuditEvent", [201, 202], False, True),
+        ("/v1/foundation/audit/events", "get", "listAuditEvents", [200], False, False),
+        ("/v1/foundation/usage/records", "post", "appendUsageRecord", [201, 202], False, True),
+        ("/v1/foundation/usage/records", "get", "listUsageRecords", [200], False, False),
+        ("/v1/foundation/audit/replay-requests", "post", "requestAuditReplay", [202], False, True),
+        ("/v1/foundation/sessions/{session_id}:revoke", "post", "revokeSession", [200], True, True),
+        ("/v1/foundation/delegations", "post", "createDelegation", [201], False, True),
+        ("/v1/foundation/delegations/{delegation_id}:revoke", "post", "revokeDelegation", [200], False, True),
+    ]
+    paths: dict[str, Any] = {}
+    for path, method, operation_id, statuses, no_store, idempotent in operations:
+        parameters: list[dict[str, Any]] = [
+            {"name": name, "in": "path", "required": True, "schema": {"type": "string", "minLength": 1}}
+            for name in re.findall(r"\{([A-Za-z0-9_]+)\}", path)
+        ]
+        parameters.append({"name": "X-Request-Id", "in": "header", "required": False, "schema": {"type": "string"}})
+        if idempotent and method == "post":
+            parameters.append({"name": "Idempotency-Key", "in": "header", "required": True, "schema": {"type": "string", "minLength": 16, "maxLength": 128, "pattern": "^[A-Za-z0-9._~-]+$"}})
+        if method == "get" and path not in {"/v1/foundation/capabilities", "/v1/foundation/sync/head", "/v1/foundation/sync/revocations", "/v1/foundation/audit/events", "/v1/foundation/usage/records"}:
+            parameters.append({"name": "If-None-Match", "in": "header", "required": False, "schema": {"type": "string"}})
+        responses: dict[str, Any] = {}
+        for status in statuses:
+            headers = copy.deepcopy(response_headers)
+            headers["X-Revision"] = {"schema": {"type": "string"}}
+            if no_store:
+                headers["Cache-Control"] = {"schema": {"type": "string", "const": "no-store"}}
+            if idempotent:
+                headers["Idempotency-Replayed"] = {"schema": {"type": "string", "enum": ["true"]}}
+            responses[str(status)] = {"description": "Successful Foundation response", "headers": headers, **({} if status == 304 else {"content": {"application/json": {"schema": copy.deepcopy(result)}}})}
+        for status in (400, 401, 403, 404, 409, 410, 429, 500, 503):
+            responses[str(status)] = copy.deepcopy(problem)
+        operation: dict[str, Any] = {"operationId": operation_id, "summary": operation_id, "parameters": parameters, "responses": responses, "x-contract-version": CONTRACT_VERSION}
+        if method == "post":
+            operation["requestBody"] = {"required": True, "content": {"application/json": {"schema": copy.deepcopy(command)}}}
+        paths.setdefault(path, {})[method] = operation
+    return paths
 
 
 def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
@@ -2086,6 +2185,33 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
             },
         },
     }
+    for path, path_item in _s08_openapi_paths().items():
+        existing_path = openapi["paths"].setdefault(path, {})
+        for method, s08_operation in path_item.items():
+            existing = existing_path.get(method)
+            if existing is None:
+                existing_path[method] = s08_operation
+                continue
+            existing_parameters = existing.setdefault("parameters", [])
+            names = {(item["name"], item["in"]) for item in existing_parameters}
+            for parameter in s08_operation["parameters"]:
+                key = (parameter["name"], parameter["in"])
+                if key not in names:
+                    existing_parameters.append(parameter)
+                    names.add(key)
+            for response in existing["responses"].values():
+                response.setdefault("headers", {}).update(
+                    {
+                        "X-Request-Id": {"schema": {"type": "string"}},
+                        "X-Contract-Version": {"schema": {"type": "string", "const": CONTRACT_VERSION}},
+                    }
+                )
+            for status, response in s08_operation["responses"].items():
+                if status not in existing["responses"]:
+                    existing["responses"][status] = response
+                elif "headers" in response:
+                    existing["responses"][status].setdefault("headers", {}).update(response["headers"])
+            existing.setdefault("x-contract-version", CONTRACT_VERSION)
     validate_openapi_components(openapi)
     contents["openapi/foundation.json"] = _json_bytes(openapi)
     artifacts = [

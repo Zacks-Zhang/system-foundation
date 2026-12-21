@@ -1,6 +1,6 @@
 # Foundation Contract
 
-本包从 `docs/design/foundation/wire-contract.md` 的 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量。当前交付包含 S06 快照领域与 S07 Fence/Approval/Permit（17 个对象、46 条向量与 `foundation_contract.fence_approval` 参考状态机）。S05-06 累计十八项 public operation（S05-02 六项有界 AST/DataScope、S05-03 四项 RBAC source/provenance 摘要、S05-04 四项 fragment/bundle/typed validation proof 与 S05-05 四项 authorization/delegation/decision/head），并保留 T01/S02–S04 全部行为；它不是完整 Policy 实现、真实 Foundation Core、生产许可或 SDK GA。
+本包从 `docs/design/foundation/wire-contract.md` 的 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量。当前交付包含 S01–S08 领域对象，其中 S08 提供完整第 10 章 OpenAPI、显式 CloudEvent 上下文、精确 Usage/兼容语义与 80 条向量。S05-06 累计十八项 public operation；它不是生产 HTTP 服务、真实 Foundation Core、完整 Policy 实现或 SDK GA。
 
 ## 安装与生成
 
@@ -65,7 +65,7 @@ S05-06 不新增 operation、不改 Wire、不改任何生成物：它把三端 
 
 ## S04 对象与 schema
 
-生成 catalog 当前包含 101 个 schema、12 个向量文件和 114 个 artifacts（连同 catalog 共 115 个生成文件）。S04 在 T01/S02/S03 基线上新增：
+生成 catalog 当前包含 109 个 schema、13 个向量文件和 123 个 artifacts（连同 catalog 共 124 个生成文件）。S04 在 T01/S02/S03 基线上新增：
 
 - ContextEnvelope、AuthorizationScope、ResourceFacts、ActionInvocation；
 - RequestBinding、SemanticHeaders、HTTPBody；
@@ -140,7 +140,7 @@ Policy 唯一公共入口为 `foundation_contract.execute_policy_operation(raw_b
 
 ## 向量与回归
 
-`contract/generated/vectors/` 当前执行十二份共 539 条运行向量（140 accepted / 399 rejected；含 S07 的 46 条 18/28），并冻结另一份 92 条 inventory-only Policy vectors（32/60）。T01、RegistrationFacts、S02、S03 与 S04 的既有操作名和期望保持；Policy inventory 只用于追踪，不进入运行器。
+`contract/generated/vectors/` 当前 13 个向量制品包含十二份共 619 条运行向量（166 accepted / 453 rejected；含 S07 46 条与 S08 80 条），另冻结一份 92 条 inventory-only Policy vectors（32/60）。T01、RegistrationFacts、S02–S08 的既有操作名和期望保持；Policy inventory 只用于追踪，不进入运行器。
 
 下游 runner 的输入和输出形状固定如下；`value_ref` 已由生成器展开为 `value`，跨语言实现不需要读取 Wire 的引用语法：
 
@@ -207,3 +207,9 @@ S07 在 Wire 第 8/9 章登记 17 个闭合对象：`FenceRequest`、`FenceSourc
 - `SERVER_SESSION` 作为独立 principal 形态、真实 Trust/Fence、HTTP/MCP/WebSocket 服务、Event/Audit/Usage 全量对象和真实组件不属于本片。
 - ReplayStore/NonceStore 仅为进程内测试 adapter；跨实例/重启持久化、原子数据库边界、灾备水位与恢复证明仍为 UNCOVERED。
 - 真实 Foundation/IdP/Postgres/Collector、真实副作用、完整 L2/L3、生产门禁与 Core/SDK GA 均未覆盖；测试 schema/vector 不能当作生产实现或互操作证据。
+
+## S08 HTTP / Event / Audit / Usage
+
+The generated catalog includes IdempotencyRecord, CursorBinding, CloudEvent, EventData, AuditRecord, UsageRecord, CorrectionScope and UsageDimensions. foundation-contract also emits the complete Chapter 10 OpenAPI path/header/status surface and vectors/http-events.json. Run foundation-contract generate after editing a machine block; never edit generated artifacts.
+
+The module foundation_contract.http_events implements original-response idempotency replay, Permit logical-digest priority, authenticated cursor binding, event inbox ordering/gap isolation, audit allowlists, decimal Usage corrections and compatibility checks. It is a pure contract model; it does not provide a production HTTP service or collector.
