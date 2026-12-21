@@ -419,6 +419,8 @@ def validate_cloud_event(
     *,
     critical_extensions: Iterable[str] = (),
     supported_critical_extensions: Iterable[str] = (),
+    audit_attribute_allowlist: Iterable[str] = (),
+    expected_redaction_profile: str | None = None,
     signature_verifier: Callable[[Mapping[str, Any], str], bool] | None = None,
 ) -> dict[str, Any]:
     parsed = _validate(event, "CloudEvent")
@@ -440,7 +442,12 @@ def validate_cloud_event(
     data = parsed["data"]
     schema = data.get("schema") if isinstance(data, dict) else None
     if schema == "omni.foundation.audit-record.v1":
-        audit = validate_audit_record(data)
+        audit = validate_audit_record(
+            data,
+            allowed_attributes=audit_attribute_allowlist,
+        )
+        if expected_redaction_profile is not None and audit["redaction_profile"] != expected_redaction_profile:
+            raise _invalid("AuditRecord redaction_profile does not match the trusted context", "integrity_error")
         if parsed["dataschema"] != "https://omni.foundation/schemas/audit-record-v1.json":
             raise _invalid("audit dataschema does not match AuditRecord", "integrity_error")
         if parsed["id"] != audit["audit_id"] or parsed["omniaggregateid"] != audit["aggregate_id"]:
@@ -476,6 +483,8 @@ def apply_cloud_event(
     *,
     critical_extensions: Iterable[str] = (),
     supported_critical_extensions: Iterable[str] = (),
+    audit_attribute_allowlist: Iterable[str] = (),
+    expected_redaction_profile: str | None = None,
     signature_verifier: Callable[[Mapping[str, Any], str], bool] | None = None,
 ) -> CloudEventInboxResult:
     current = copy.deepcopy(state)
@@ -485,6 +494,8 @@ def apply_cloud_event(
         event,
         critical_extensions=critical_extensions,
         supported_critical_extensions=supported_critical_extensions,
+        audit_attribute_allowlist=audit_attribute_allowlist,
+        expected_redaction_profile=expected_redaction_profile,
         signature_verifier=signature_verifier,
     )
     event_digest = cloud_event_digest(parsed)
@@ -615,7 +626,16 @@ def validate_usage_record(
         raise _invalid("REVERSAL value must be positive")
     if kind == "ADJUSTMENT" and amount == 0:
         raise _invalid("ADJUSTMENT value must be non-zero")
-    corrected = records.get(parsed["corrects_usage_id"]) if records else None
+    corrected = None
+    if records and parsed.get("corrects_usage_id") is not None:
+        for candidate in records.values():
+            if (
+                isinstance(candidate, dict)
+                and candidate.get("source_id") == parsed["source_id"]
+                and candidate.get("usage_id") == parsed["corrects_usage_id"]
+            ):
+                corrected = candidate
+                break
     if kind != "CHARGE":
         if corrected is None:
             raise _invalid("every correction must reference an available original record")
@@ -657,8 +677,7 @@ class UsageLedger:
 
     def append(self, record: Any) -> UsageProjection:
         candidate_records = copy.deepcopy(self._records)
-        candidate_by_id = {item["usage_id"]: item for item in candidate_records.values()}
-        parsed = validate_usage_record(record, records=candidate_by_id, require_signatures=False)
+        parsed = validate_usage_record(record, records=candidate_records, require_signatures=False)
         key = (parsed["source_id"], parsed["usage_id"])
         idem_key = (parsed["source_id"], parsed["idempotency_key"])
         if idem_key in self._idempotency and self._idempotency[idem_key] != parsed["usage_id"]:
@@ -670,7 +689,7 @@ class UsageLedger:
             raise _invalid("same usage ID carries different content", "integrity_error")
         if parsed["record_kind"] == "REVERSAL":
             root = parsed["corrects_usage_id"]
-            original = candidate_by_id[root]
+            original = candidate_records[(parsed["source_id"], root)]
             already = sum(
                 (_decimal(item["value"], item["value_type"], "value") for item in candidate_records.values()
                  if item["record_kind"] == "REVERSAL" and item["corrects_usage_id"] == root),
@@ -692,7 +711,14 @@ class UsageLedger:
             if cursor in seen:
                 raise _invalid("usage correction cycle detected")
             seen.add(cursor)
-            original = records.get(cursor)
+            original = next(
+                (
+                    item
+                    for item in records.values()
+                    if item.get("source_id") == record["source_id"] and item.get("usage_id") == cursor
+                ),
+                None,
+            )
             if original is None:
                 break
             cursor = original.get("corrects_usage_id")
@@ -812,6 +838,8 @@ def execute_http_event_operation(operation: str, value: Any) -> HttpEventMateria
             value["event"],
             critical_extensions=value.get("critical_extensions", []),
             supported_critical_extensions=value.get("supported_critical_extensions", []),
+            audit_attribute_allowlist=value.get("audit_attribute_allowlist", []),
+            expected_redaction_profile=value.get("expected_redaction_profile"),
         )
         material = _material({"event_digest": cloud_event_digest(event), "event": event})
     elif operation == "cloud_event_inbox_apply":
@@ -820,6 +848,8 @@ def execute_http_event_operation(operation: str, value: Any) -> HttpEventMateria
             value["event"],
             critical_extensions=value.get("critical_extensions", []),
             supported_critical_extensions=value.get("supported_critical_extensions", []),
+            audit_attribute_allowlist=value.get("audit_attribute_allowlist", []),
+            expected_redaction_profile=value.get("expected_redaction_profile"),
         )
         material = _material({"action": outcome.action, "digest": outcome.digest, "state": outcome.state})
     elif operation == "audit_record_validate":
@@ -831,7 +861,8 @@ def execute_http_event_operation(operation: str, value: Any) -> HttpEventMateria
     elif operation == "usage_ledger_apply":
         ledger = UsageLedger(value.get("records", []))
         projection = ledger.append(value["record"])
-        material = _material({"projection": projection.__dict__, "records": ledger.records})
+        records = [ledger.records[key] for key in sorted(ledger.records)]
+        material = _material({"projection": projection.__dict__, "records": records})
     elif operation == "compatibility_check":
         check_wire_compatibility(**value)
         material = _material({"compatible": True})

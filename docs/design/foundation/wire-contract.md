@@ -75864,11 +75864,17 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
             "omnisourceposition": "1",
             "omniproducer": "foundation",
             "omnisignature": "fixture.signature.part"
-          }
+          },
+          "audit_attribute_allowlist": [
+            "duration_ms"
+          ],
+          "expected_redaction_profile": "default-v1"
         },
         "expected": {
-          "accepted": false,
-          "error_code": "invalid_request"
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b226576656e74223a7b2264617461223a7b22616374696f6e223a6e756c6c2c226167677265676174655f6964223a227265712d31222c226167677265676174655f74797065223a2252455155455354222c22617070726f76616c5f6772616e745f646967657374223a6e756c6c2c2261747472696275746573223a7b226475726174696f6e5f6d73223a31327d2c2261756469745f6964223a2261756469742d31222c2263616c6c65725f6964223a22706f7274616c222c22636f6e74726163745f76657273696f6e223a22312e30222c22656666656374223a6e756c6c2c22657865637574696f6e5f636f6e746578745f646967657374223a6e756c6c2c22657865637574696f6e5f7065726d69745f646967657374223a6e756c6c2c2266656e63655f65706f6368223a6e756c6c2c226964656e746974795f7265766973696f6e223a6e756c6c2c226f636375727265645f6174223a22323032362d31322d32315430303a30303a30302e3030305a222c22706f6c6963795f7265766973696f6e223a6e756c6c2c227072696e636970616c5f646967657374223a6e756c6c2c22726561736f6e5f636f6465223a226163636570746564222c227265636f72645f646967657374223a227368613235363a64316239633537656134333239343137393764393165366634663333333835356363363462383562353736663766316636336566613462393538313938363262222c227265636f726465645f6174223a22323032362d31322d32315430303a30303a30312e3030305a222c22726564616374696f6e5f70726f66696c65223a2264656661756c742d7631222c22726571756573745f6964223a22726571756573742d31222c227265736f757263655f696e7374616e63655f646967657374223a6e756c6c2c227265736f757263655f74797065223a6e756c6c2c22726573756c74223a2253554343455353222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e61756469742d7265636f72642e7631222c2273657175656e6365223a2231222c227369676e617475726573223a5b22666978747572652e7369676e61747572652e70617274225d2c22736f757263655f6964223a22666f756e646174696f6e222c22736f757263655f706f736974696f6e223a2231222c2274656e616e745f6964223a2261636d65222c2274726163655f6964223a6e756c6c2c2274727573745f7265766973696f6e223a6e756c6c7d2c2264617461636f6e74656e7474797065223a226170706c69636174696f6e2f6a736f6e222c2264617461736368656d61223a2268747470733a2f2f6f6d6e692e666f756e646174696f6e2f736368656d61732f61756469742d7265636f72642d76312e6a736f6e222c226964223a2261756469742d31222c226f6d6e696167677265676174656964223a227265712d31222c226f6d6e6963616c6c6572223a22706f7274616c222c226f6d6e6970726f6475636572223a22666f756e646174696f6e222c226f6d6e6973657175656e6365223a2231222c226f6d6e697369676e6174757265223a22666978747572652e7369676e61747572652e70617274222c226f6d6e69736f75726365706f736974696f6e223a2231222c226f6d6e6974656e616e74223a2261636d65222c22736f75726365223a2268747470733a2f2f666f756e646174696f6e2e6578616d706c652f6576656e7473222c227370656376657273696f6e223a22312e30222c227375626a656374223a2261756469742d31222c2274696d65223a22323032362d31322d32315430303a30303a30312e3030305a222c2274797065223a22636f6d2e6f6d6e696167656e742e666f756e646174696f6e2e61756469742e7265636f726465642e7631227d2c226576656e745f646967657374223a227368613235363a32343666363663393863626462396232376432393562623338303363326430353639393534383661633832316262346236326431313734363632613662393064227d",
+          "digest": "sha256:badd30118b1b9a7fac7b6ae9a64c1abf51ddccb3ebacccff9383a96f5dbfa720"
         },
         "provenance": "S08 Contract 1.0 reference semantics"
       },
@@ -75934,7 +75940,11 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
           "critical_extensions": [
             "custom"
           ],
-          "supported_critical_extensions": []
+          "supported_critical_extensions": [],
+          "audit_attribute_allowlist": [
+            "duration_ms"
+          ],
+          "expected_redaction_profile": "default-v1"
         },
         "expected": {
           "accepted": false,
@@ -76001,11 +76011,17 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
             "omnisourceposition": "1",
             "omniproducer": "foundation",
             "omnisignature": "fixture.signature.part"
-          }
+          },
+          "audit_attribute_allowlist": [
+            "duration_ms"
+          ],
+          "expected_redaction_profile": "default-v1"
         },
         "expected": {
-          "accepted": false,
-          "error_code": "invalid_request"
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b22616374696f6e223a2250524f4a454354222c22646967657374223a227368613235363a32343666363663393863626462396232376432393562623338303363326430353639393534383661633832316262346236326431313734363632613662393064222c227374617465223a7b2273747265616d73223a7b2268747470733a2f2f666f756e646174696f6e2e6578616d706c652f6576656e74735c75303030307265712d31223a7b226576656e7473223a7b2261756469742d31223a7b22646967657374223a227368613235363a32343666363663393863626462396232376432393562623338303363326430353639393534383661633832316262346236326431313734363632613662393064222c2273657175656e6365223a2231227d7d2c2265787065637465645f73657175656e6365223a2232222c22706175736564223a66616c73652c2273657175656e636573223a7b2231223a227368613235363a32343666363663393863626462396232376432393562623338303363326430353639393534383661633832316262346236326431313734363632613662393064227d7d7d7d7d",
+          "digest": "sha256:76ab10eb5019bb2d9de913370e721e48dd031473b0d53fd12950786672994547"
         },
         "provenance": "S08 Contract 1.0 reference semantics"
       },
@@ -76084,11 +76100,15 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
             "omnisourceposition": "1",
             "omniproducer": "foundation",
             "omnisignature": "fixture.signature.other"
-          }
+          },
+          "audit_attribute_allowlist": [
+            "duration_ms"
+          ],
+          "expected_redaction_profile": "default-v1"
         },
         "expected": {
           "accepted": false,
-          "error_code": "invalid_request"
+          "error_code": "integrity_error"
         },
         "provenance": "S08 Contract 1.0 reference semantics"
       },
@@ -76324,6 +76344,1323 @@ S05-02 同时统一 raw number 与 BOM 政策：JSON number 按解析后的 IEEE
           "phases": [
             "contract"
           ]
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "S08 Contract 1.0 reference semantics"
+      },
+      {
+        "vector_id": "event.inbox.accept.duplicate",
+        "operation": "cloud_event_inbox_apply",
+        "input": {
+          "state": {
+            "streams": {
+              "https://foundation.example/events\u0000req-1": {
+                "expected_sequence": "2",
+                "paused": false,
+                "events": {
+                  "audit-1": {
+                    "digest": "sha256:246f66c98cbdb9b27d295bb3803c2d056995486ac821bb4b62d1174662a6b90d",
+                    "sequence": "1"
+                  }
+                },
+                "sequences": {
+                  "1": "sha256:246f66c98cbdb9b27d295bb3803c2d056995486ac821bb4b62d1174662a6b90d"
+                }
+              }
+            }
+          },
+          "event": {
+            "specversion": "1.0",
+            "id": "audit-1",
+            "source": "https://foundation.example/events",
+            "type": "com.omniagent.foundation.audit.recorded.v1",
+            "subject": "audit-1",
+            "time": "2026-12-21T00:00:01.000Z",
+            "datacontenttype": "application/json",
+            "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+            "data": {
+              "schema": "omni.foundation.audit-record.v1",
+              "contract_version": "1.0",
+              "audit_id": "audit-1",
+              "source_id": "foundation",
+              "source_position": "1",
+              "aggregate_type": "REQUEST",
+              "aggregate_id": "req-1",
+              "sequence": "1",
+              "occurred_at": "2026-12-21T00:00:00.000Z",
+              "recorded_at": "2026-12-21T00:00:01.000Z",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "principal_digest": null,
+              "execution_context_digest": null,
+              "request_id": "request-1",
+              "trace_id": null,
+              "action": null,
+              "resource_type": null,
+              "resource_instance_digest": null,
+              "effect": null,
+              "result": "SUCCESS",
+              "reason_code": "accepted",
+              "policy_revision": null,
+              "trust_revision": null,
+              "identity_revision": null,
+              "fence_epoch": null,
+              "approval_grant_digest": null,
+              "execution_permit_digest": null,
+              "attributes": {
+                "duration_ms": 12
+              },
+              "redaction_profile": "default-v1",
+              "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+              "signatures": [
+                "fixture.signature.part"
+              ]
+            },
+            "omnitenant": "acme",
+            "omnicaller": "portal",
+            "omniaggregateid": "req-1",
+            "omnisequence": "1",
+            "omnisourceposition": "1",
+            "omniproducer": "foundation",
+            "omnisignature": "fixture.signature.part"
+          },
+          "audit_attribute_allowlist": [
+            "duration_ms"
+          ],
+          "expected_redaction_profile": "default-v1"
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b22616374696f6e223a224455504c4943415445222c22646967657374223a227368613235363a32343666363663393863626462396232376432393562623338303363326430353639393534383661633832316262346236326431313734363632613662393064222c227374617465223a7b2273747265616d73223a7b2268747470733a2f2f666f756e646174696f6e2e6578616d706c652f6576656e74735c75303030307265712d31223a7b226576656e7473223a7b2261756469742d31223a7b22646967657374223a227368613235363a32343666363663393863626462396232376432393562623338303363326430353639393534383661633832316262346236326431313734363632613662393064222c2273657175656e6365223a2231227d7d2c2265787065637465645f73657175656e6365223a2232222c22706175736564223a66616c73652c2273657175656e636573223a7b2231223a227368613235363a32343666363663393863626462396232376432393562623338303363326430353639393534383661633832316262346236326431313734363632613662393064227d7d7d7d7d",
+          "digest": "sha256:d154d93bc32978c752745e23065ed3fe8ae4e018b0ecce289a1425df52f7a794"
+        },
+        "provenance": "S08 Contract 1.0 reference semantics"
+      },
+      {
+        "vector_id": "event.inbox.gap.replay-required",
+        "operation": "cloud_event_inbox_apply",
+        "input": {
+          "state": {},
+          "event": {
+            "specversion": "1.0",
+            "id": "audit-2",
+            "source": "https://foundation.example/events",
+            "type": "com.omniagent.foundation.audit.recorded.v1",
+            "subject": "audit-2",
+            "time": "2026-12-21T00:00:01.000Z",
+            "datacontenttype": "application/json",
+            "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+            "data": {
+              "schema": "omni.foundation.audit-record.v1",
+              "contract_version": "1.0",
+              "audit_id": "audit-2",
+              "source_id": "foundation",
+              "source_position": "2",
+              "aggregate_type": "REQUEST",
+              "aggregate_id": "req-1",
+              "sequence": "2",
+              "occurred_at": "2026-12-21T00:00:00.000Z",
+              "recorded_at": "2026-12-21T00:00:01.000Z",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "principal_digest": null,
+              "execution_context_digest": null,
+              "request_id": "request-1",
+              "trace_id": null,
+              "action": null,
+              "resource_type": null,
+              "resource_instance_digest": null,
+              "effect": null,
+              "result": "SUCCESS",
+              "reason_code": "accepted",
+              "policy_revision": null,
+              "trust_revision": null,
+              "identity_revision": null,
+              "fence_epoch": null,
+              "approval_grant_digest": null,
+              "execution_permit_digest": null,
+              "attributes": {
+                "duration_ms": 12
+              },
+              "redaction_profile": "default-v1",
+              "record_digest": "sha256:265685127c830c861a0bc7538e7fc2e36e8a6c5fe6f771ddfd9d0e07c9288dc5",
+              "signatures": [
+                "fixture.signature.part"
+              ]
+            },
+            "omnitenant": "acme",
+            "omnicaller": "portal",
+            "omniaggregateid": "req-1",
+            "omnisequence": "2",
+            "omnisourceposition": "2",
+            "omniproducer": "foundation",
+            "omnisignature": "fixture.signature.part",
+            "omniprevioussequence": "1"
+          },
+          "audit_attribute_allowlist": [
+            "duration_ms"
+          ],
+          "expected_redaction_profile": "default-v1"
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b22616374696f6e223a225245504c41595f5245515549524544222c22646967657374223a227368613235363a66373438356137626239623232336161333765663962386430633934313134353436616337313661313333353862636435643232303166656166623534636531222c227374617465223a7b2273747265616d73223a7b2268747470733a2f2f666f756e646174696f6e2e6578616d706c652f6576656e74735c75303030307265712d31223a7b226576656e7473223a7b7d2c2265787065637465645f73657175656e6365223a2231222c22706175736564223a747275652c2273657175656e636573223a7b7d7d7d7d7d",
+          "digest": "sha256:4a1349ffb9b93f6bdfde8d17abb74c454e1fd4ed9539b3255ec1016f1a03b535"
+        },
+        "provenance": "S08 Contract 1.0 reference semantics"
+      },
+      {
+        "vector_id": "event.inbox.accept.replay-project",
+        "operation": "cloud_event_inbox_apply",
+        "input": {
+          "state": {
+            "streams": {
+              "https://foundation.example/events\u0000req-1": {
+                "expected_sequence": "2",
+                "paused": true,
+                "events": {
+                  "audit-1": {
+                    "digest": "sha256:246f66c98cbdb9b27d295bb3803c2d056995486ac821bb4b62d1174662a6b90d",
+                    "sequence": "1"
+                  }
+                },
+                "sequences": {
+                  "1": "sha256:246f66c98cbdb9b27d295bb3803c2d056995486ac821bb4b62d1174662a6b90d"
+                }
+              }
+            }
+          },
+          "event": {
+            "specversion": "1.0",
+            "id": "audit-2",
+            "source": "https://foundation.example/events",
+            "type": "com.omniagent.foundation.audit.recorded.v1",
+            "subject": "audit-2",
+            "time": "2026-12-21T00:00:01.000Z",
+            "datacontenttype": "application/json",
+            "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+            "data": {
+              "schema": "omni.foundation.audit-record.v1",
+              "contract_version": "1.0",
+              "audit_id": "audit-2",
+              "source_id": "foundation",
+              "source_position": "2",
+              "aggregate_type": "REQUEST",
+              "aggregate_id": "req-1",
+              "sequence": "2",
+              "occurred_at": "2026-12-21T00:00:00.000Z",
+              "recorded_at": "2026-12-21T00:00:01.000Z",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "principal_digest": null,
+              "execution_context_digest": null,
+              "request_id": "request-1",
+              "trace_id": null,
+              "action": null,
+              "resource_type": null,
+              "resource_instance_digest": null,
+              "effect": null,
+              "result": "SUCCESS",
+              "reason_code": "accepted",
+              "policy_revision": null,
+              "trust_revision": null,
+              "identity_revision": null,
+              "fence_epoch": null,
+              "approval_grant_digest": null,
+              "execution_permit_digest": null,
+              "attributes": {
+                "duration_ms": 12
+              },
+              "redaction_profile": "default-v1",
+              "record_digest": "sha256:265685127c830c861a0bc7538e7fc2e36e8a6c5fe6f771ddfd9d0e07c9288dc5",
+              "signatures": [
+                "fixture.signature.part"
+              ]
+            },
+            "omnitenant": "acme",
+            "omnicaller": "portal",
+            "omniaggregateid": "req-1",
+            "omnisequence": "2",
+            "omnisourceposition": "2",
+            "omniproducer": "foundation",
+            "omnisignature": "fixture.signature.part",
+            "omniprevioussequence": "1"
+          },
+          "audit_attribute_allowlist": [
+            "duration_ms"
+          ],
+          "expected_redaction_profile": "default-v1"
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b22616374696f6e223a2250524f4a454354222c22646967657374223a227368613235363a66373438356137626239623232336161333765663962386430633934313134353436616337313661313333353862636435643232303166656166623534636531222c227374617465223a7b2273747265616d73223a7b2268747470733a2f2f666f756e646174696f6e2e6578616d706c652f6576656e74735c75303030307265712d31223a7b226576656e7473223a7b2261756469742d31223a7b22646967657374223a227368613235363a32343666363663393863626462396232376432393562623338303363326430353639393534383661633832316262346236326431313734363632613662393064222c2273657175656e6365223a2231227d2c2261756469742d32223a7b22646967657374223a227368613235363a66373438356137626239623232336161333765663962386430633934313134353436616337313661313333353862636435643232303166656166623534636531222c2273657175656e6365223a2232227d7d2c2265787065637465645f73657175656e6365223a2233222c22706175736564223a66616c73652c2273657175656e636573223a7b2231223a227368613235363a32343666363663393863626462396232376432393562623338303363326430353639393534383661633832316262346236326431313734363632613662393064222c2232223a227368613235363a66373438356137626239623232336161333765663962386430633934313134353436616337313661313333353862636435643232303166656166623534636531227d7d7d7d7d",
+          "digest": "sha256:f60c6e1f109b7900277594d7f5695196ecfefcc5fc7098ecc69ebc6e0fa2ae93"
+        },
+        "provenance": "S08 Contract 1.0 reference semantics"
+      },
+      {
+        "vector_id": "event.inbox.reject.sequence-conflict",
+        "operation": "cloud_event_inbox_apply",
+        "input": {
+          "state": {
+            "streams": {
+              "https://foundation.example/events\u0000req-1": {
+                "expected_sequence": "2",
+                "paused": false,
+                "events": {
+                  "audit-1": {
+                    "digest": "sha256:246f66c98cbdb9b27d295bb3803c2d056995486ac821bb4b62d1174662a6b90d",
+                    "sequence": "1"
+                  }
+                },
+                "sequences": {
+                  "1": "sha256:246f66c98cbdb9b27d295bb3803c2d056995486ac821bb4b62d1174662a6b90d"
+                }
+              }
+            }
+          },
+          "event": {
+            "specversion": "1.0",
+            "id": "audit-3",
+            "source": "https://foundation.example/events",
+            "type": "com.omniagent.foundation.audit.recorded.v1",
+            "subject": "audit-3",
+            "time": "2026-12-21T00:00:01.000Z",
+            "datacontenttype": "application/json",
+            "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+            "data": {
+              "schema": "omni.foundation.audit-record.v1",
+              "contract_version": "1.0",
+              "audit_id": "audit-3",
+              "source_id": "foundation",
+              "source_position": "1",
+              "aggregate_type": "REQUEST",
+              "aggregate_id": "req-1",
+              "sequence": "1",
+              "occurred_at": "2026-12-21T00:00:00.000Z",
+              "recorded_at": "2026-12-21T00:00:01.000Z",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "principal_digest": null,
+              "execution_context_digest": null,
+              "request_id": "request-1",
+              "trace_id": null,
+              "action": null,
+              "resource_type": null,
+              "resource_instance_digest": null,
+              "effect": null,
+              "result": "SUCCESS",
+              "reason_code": "accepted",
+              "policy_revision": null,
+              "trust_revision": null,
+              "identity_revision": null,
+              "fence_epoch": null,
+              "approval_grant_digest": null,
+              "execution_permit_digest": null,
+              "attributes": {
+                "duration_ms": 12
+              },
+              "redaction_profile": "default-v1",
+              "record_digest": "sha256:0c3958ee896e1407707ffdf6570a7b6bdf1a20f2beb61ed2f3d4031f3c099741",
+              "signatures": [
+                "fixture.signature.part"
+              ]
+            },
+            "omnitenant": "acme",
+            "omnicaller": "portal",
+            "omniaggregateid": "req-1",
+            "omnisequence": "1",
+            "omnisourceposition": "1",
+            "omniproducer": "foundation",
+            "omnisignature": "fixture.signature.part"
+          },
+          "audit_attribute_allowlist": [
+            "duration_ms"
+          ],
+          "expected_redaction_profile": "default-v1"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "integrity_error"
+        },
+        "provenance": "S08 Contract 1.0 reference semantics"
+      },
+      {
+        "vector_id": "usage.ledger.accept.equal-big-reversal",
+        "operation": "usage_ledger_apply",
+        "input": {
+          "records": [
+            {
+              "schema": "omni.foundation.usage-record.v1",
+              "contract_version": "1.0",
+              "usage_id": "usage-big-charge",
+              "source_id": "billing",
+              "source_position": "1",
+              "aggregate_type": "USAGE",
+              "aggregate_id": "agg-usage",
+              "sequence": "1",
+              "occurred_at": "2026-12-21T00:00:00.000Z",
+              "recorded_at": "2026-12-21T00:00:01.000Z",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "principal_digest": null,
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "value_type": "INTEGER",
+              "value": "9007199254740992",
+              "dimensions": {
+                "model": "gpt"
+              },
+              "record_kind": "CHARGE",
+              "corrects_usage_id": null,
+              "correction_reason_code": null,
+              "correction_scope": null,
+              "idempotency_key": "usage-key-usage-big-charge-1234567890",
+              "record_digest": "sha256:9fe91f6776d0d09ac9d3503c36f451ba317c63786cba349b93f436f1a49e4010",
+              "signatures": [
+                "fixture.signature.part"
+              ]
+            },
+            {
+              "schema": "omni.foundation.usage-record.v1",
+              "contract_version": "1.0",
+              "usage_id": "usage-big-reversal",
+              "source_id": "billing",
+              "source_position": "2",
+              "aggregate_type": "USAGE",
+              "aggregate_id": "agg-usage",
+              "sequence": "2",
+              "occurred_at": "2026-12-21T00:00:00.000Z",
+              "recorded_at": "2026-12-21T00:00:01.000Z",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "principal_digest": null,
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "value_type": "INTEGER",
+              "value": "9007199254740992",
+              "dimensions": {
+                "model": "gpt"
+              },
+              "record_kind": "REVERSAL",
+              "corrects_usage_id": "usage-big-charge",
+              "correction_reason_code": "corrected",
+              "correction_scope": {
+                "schema": "omni.foundation.correction-scope.v1",
+                "contract_version": "1.0",
+                "meter": "urn:omni:meter:billing:tokens",
+                "unit": "token",
+                "dimensions_digest": "sha256:f3631aad302ee4125487eff49945b4985f26d2edf359e2e5f777d4b45faebb76"
+              },
+              "idempotency_key": "usage-key-usage-big-reversal-1234567890",
+              "record_digest": "sha256:cfa2886a27aed6aba17dc17f69616a3f31143b25c80012def004d7c67b1d6951",
+              "signatures": [
+                "fixture.signature.part"
+              ]
+            }
+          ],
+          "record": {
+            "schema": "omni.foundation.usage-record.v1",
+            "contract_version": "1.0",
+            "usage_id": "usage-big-reversal",
+            "source_id": "billing",
+            "source_position": "2",
+            "aggregate_type": "USAGE",
+            "aggregate_id": "agg-usage",
+            "sequence": "2",
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "tenant_id": "acme",
+            "caller_id": "portal",
+            "principal_digest": null,
+            "meter": "urn:omni:meter:billing:tokens",
+            "unit": "token",
+            "value_type": "INTEGER",
+            "value": "9007199254740992",
+            "dimensions": {
+              "model": "gpt"
+            },
+            "record_kind": "REVERSAL",
+            "corrects_usage_id": "usage-big-charge",
+            "correction_reason_code": "corrected",
+            "correction_scope": {
+              "schema": "omni.foundation.correction-scope.v1",
+              "contract_version": "1.0",
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "dimensions_digest": "sha256:f3631aad302ee4125487eff49945b4985f26d2edf359e2e5f777d4b45faebb76"
+            },
+            "idempotency_key": "usage-key-usage-big-reversal-1234567890",
+            "record_digest": "sha256:cfa2886a27aed6aba17dc17f69616a3f31143b25c80012def004d7c67b1d6951",
+            "signatures": [
+              "fixture.signature.part"
+            ]
+          }
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b2270726f6a656374696f6e223a7b2261646a7573746d656e74223a2230222c22636861726765223a2239303037313939323534373430393932222c22726576657273616c223a2239303037313939323534373430393932222c2276616c7565223a2230227d2c227265636f726473223a5b7b226167677265676174655f6964223a226167672d7573616765222c226167677265676174655f74797065223a225553414745222c2263616c6c65725f6964223a22706f7274616c222c22636f6e74726163745f76657273696f6e223a22312e30222c22636f7272656374696f6e5f726561736f6e5f636f6465223a6e756c6c2c22636f7272656374696f6e5f73636f7065223a6e756c6c2c22636f7272656374735f75736167655f6964223a6e756c6c2c2264696d656e73696f6e73223a7b226d6f64656c223a22677074227d2c226964656d706f74656e63795f6b6579223a2275736167652d6b65792d75736167652d6269672d6368617267652d31323334353637383930222c226d65746572223a2275726e3a6f6d6e693a6d657465723a62696c6c696e673a746f6b656e73222c226f636375727265645f6174223a22323032362d31322d32315430303a30303a30302e3030305a222c227072696e636970616c5f646967657374223a6e756c6c2c227265636f72645f646967657374223a227368613235363a39666539316636373736643064303961633964333530336333366634353162613331376336333738366362613334396239336634333666316134396534303130222c227265636f72645f6b696e64223a22434841524745222c227265636f726465645f6174223a22323032362d31322d32315430303a30303a30312e3030305a222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e75736167652d7265636f72642e7631222c2273657175656e6365223a2231222c227369676e617475726573223a5b22666978747572652e7369676e61747572652e70617274225d2c22736f757263655f6964223a2262696c6c696e67222c22736f757263655f706f736974696f6e223a2231222c2274656e616e745f6964223a2261636d65222c22756e6974223a22746f6b656e222c2275736167655f6964223a2275736167652d6269672d636861726765222c2276616c7565223a2239303037313939323534373430393932222c2276616c75655f74797065223a22494e5445474552227d2c7b226167677265676174655f6964223a226167672d7573616765222c226167677265676174655f74797065223a225553414745222c2263616c6c65725f6964223a22706f7274616c222c22636f6e74726163745f76657273696f6e223a22312e30222c22636f7272656374696f6e5f726561736f6e5f636f6465223a22636f72726563746564222c22636f7272656374696f6e5f73636f7065223a7b22636f6e74726163745f76657273696f6e223a22312e30222c2264696d656e73696f6e735f646967657374223a227368613235363a66333633316161643330326565343132353438376566663439393435623439383566323664326564663335396532653566373737643462343566616562623736222c226d65746572223a2275726e3a6f6d6e693a6d657465723a62696c6c696e673a746f6b656e73222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e636f7272656374696f6e2d73636f70652e7631222c22756e6974223a22746f6b656e227d2c22636f7272656374735f75736167655f6964223a2275736167652d6269672d636861726765222c2264696d656e73696f6e73223a7b226d6f64656c223a22677074227d2c226964656d706f74656e63795f6b6579223a2275736167652d6b65792d75736167652d6269672d726576657273616c2d31323334353637383930222c226d65746572223a2275726e3a6f6d6e693a6d657465723a62696c6c696e673a746f6b656e73222c226f636375727265645f6174223a22323032362d31322d32315430303a30303a30302e3030305a222c227072696e636970616c5f646967657374223a6e756c6c2c227265636f72645f646967657374223a227368613235363a63666132383836613237616564366162613137646331376636393631366133663331313433623235633830303132646566303034643763363762316436393531222c227265636f72645f6b696e64223a22524556455253414c222c227265636f726465645f6174223a22323032362d31322d32315430303a30303a30312e3030305a222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e75736167652d7265636f72642e7631222c2273657175656e6365223a2232222c227369676e617475726573223a5b22666978747572652e7369676e61747572652e70617274225d2c22736f757263655f6964223a2262696c6c696e67222c22736f757263655f706f736974696f6e223a2232222c2274656e616e745f6964223a2261636d65222c22756e6974223a22746f6b656e222c2275736167655f6964223a2275736167652d6269672d726576657273616c222c2276616c7565223a2239303037313939323534373430393932222c2276616c75655f74797065223a22494e5445474552227d5d7d",
+          "digest": "sha256:b3332a31fdaf5b02f914a3e87eb6a586ee9fe59f8bffb3837c3a27515f3833c8"
+        },
+        "provenance": "S08 Contract 1.0 reference semantics"
+      },
+      {
+        "vector_id": "usage.ledger.reject.over-big-reversal-by-one",
+        "operation": "usage_ledger_apply",
+        "input": {
+          "records": [
+            {
+              "schema": "omni.foundation.usage-record.v1",
+              "contract_version": "1.0",
+              "usage_id": "usage-big-charge",
+              "source_id": "billing",
+              "source_position": "1",
+              "aggregate_type": "USAGE",
+              "aggregate_id": "agg-usage",
+              "sequence": "1",
+              "occurred_at": "2026-12-21T00:00:00.000Z",
+              "recorded_at": "2026-12-21T00:00:01.000Z",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "principal_digest": null,
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "value_type": "INTEGER",
+              "value": "9007199254740992",
+              "dimensions": {
+                "model": "gpt"
+              },
+              "record_kind": "CHARGE",
+              "corrects_usage_id": null,
+              "correction_reason_code": null,
+              "correction_scope": null,
+              "idempotency_key": "usage-key-usage-big-charge-1234567890",
+              "record_digest": "sha256:9fe91f6776d0d09ac9d3503c36f451ba317c63786cba349b93f436f1a49e4010",
+              "signatures": [
+                "fixture.signature.part"
+              ]
+            },
+            {
+              "schema": "omni.foundation.usage-record.v1",
+              "contract_version": "1.0",
+              "usage_id": "usage-big-reversal",
+              "source_id": "billing",
+              "source_position": "2",
+              "aggregate_type": "USAGE",
+              "aggregate_id": "agg-usage",
+              "sequence": "2",
+              "occurred_at": "2026-12-21T00:00:00.000Z",
+              "recorded_at": "2026-12-21T00:00:01.000Z",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "principal_digest": null,
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "value_type": "INTEGER",
+              "value": "9007199254740992",
+              "dimensions": {
+                "model": "gpt"
+              },
+              "record_kind": "REVERSAL",
+              "corrects_usage_id": "usage-big-charge",
+              "correction_reason_code": "corrected",
+              "correction_scope": {
+                "schema": "omni.foundation.correction-scope.v1",
+                "contract_version": "1.0",
+                "meter": "urn:omni:meter:billing:tokens",
+                "unit": "token",
+                "dimensions_digest": "sha256:f3631aad302ee4125487eff49945b4985f26d2edf359e2e5f777d4b45faebb76"
+              },
+              "idempotency_key": "usage-key-usage-big-reversal-1234567890",
+              "record_digest": "sha256:cfa2886a27aed6aba17dc17f69616a3f31143b25c80012def004d7c67b1d6951",
+              "signatures": [
+                "fixture.signature.part"
+              ]
+            }
+          ],
+          "record": {
+            "schema": "omni.foundation.usage-record.v1",
+            "contract_version": "1.0",
+            "usage_id": "usage-big-reversal-one",
+            "source_id": "billing",
+            "source_position": "3",
+            "aggregate_type": "USAGE",
+            "aggregate_id": "agg-usage",
+            "sequence": "3",
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "tenant_id": "acme",
+            "caller_id": "portal",
+            "principal_digest": null,
+            "meter": "urn:omni:meter:billing:tokens",
+            "unit": "token",
+            "value_type": "INTEGER",
+            "value": "1",
+            "dimensions": {
+              "model": "gpt"
+            },
+            "record_kind": "REVERSAL",
+            "corrects_usage_id": "usage-big-charge",
+            "correction_reason_code": "corrected",
+            "correction_scope": {
+              "schema": "omni.foundation.correction-scope.v1",
+              "contract_version": "1.0",
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "dimensions_digest": "sha256:f3631aad302ee4125487eff49945b4985f26d2edf359e2e5f777d4b45faebb76"
+            },
+            "idempotency_key": "usage-key-usage-big-reversal-one-1234567890",
+            "record_digest": "sha256:c185c06549cbbda3f2bc17a7804c6d17e12dacedaa16b97e3ac18fffb58e7204",
+            "signatures": [
+              "fixture.signature.part"
+            ]
+          }
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "S08 Contract 1.0 reference semantics"
+      },
+      {
+        "vector_id": "usage.ledger.accept.eighteen-decimal-equal",
+        "operation": "usage_ledger_apply",
+        "input": {
+          "records": [
+            {
+              "schema": "omni.foundation.usage-record.v1",
+              "contract_version": "1.0",
+              "usage_id": "usage-decimal-charge",
+              "source_id": "billing",
+              "source_position": "1",
+              "aggregate_type": "USAGE",
+              "aggregate_id": "agg-usage",
+              "sequence": "1",
+              "occurred_at": "2026-12-21T00:00:00.000Z",
+              "recorded_at": "2026-12-21T00:00:01.000Z",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "principal_digest": null,
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "value_type": "DECIMAL_STRING",
+              "value": "0.123456789012345678",
+              "dimensions": {
+                "model": "gpt"
+              },
+              "record_kind": "CHARGE",
+              "corrects_usage_id": null,
+              "correction_reason_code": null,
+              "correction_scope": null,
+              "idempotency_key": "usage-key-usage-decimal-charge-1234567890",
+              "record_digest": "sha256:17b4f25cad1a77e4b721f099c50f56d275d4bcd11a3d85d48fa2153cea709a44",
+              "signatures": [
+                "fixture.signature.part"
+              ]
+            },
+            {
+              "schema": "omni.foundation.usage-record.v1",
+              "contract_version": "1.0",
+              "usage_id": "usage-decimal-reversal",
+              "source_id": "billing",
+              "source_position": "2",
+              "aggregate_type": "USAGE",
+              "aggregate_id": "agg-usage",
+              "sequence": "2",
+              "occurred_at": "2026-12-21T00:00:00.000Z",
+              "recorded_at": "2026-12-21T00:00:01.000Z",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "principal_digest": null,
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "value_type": "DECIMAL_STRING",
+              "value": "0.123456789012345678",
+              "dimensions": {
+                "model": "gpt"
+              },
+              "record_kind": "REVERSAL",
+              "corrects_usage_id": "usage-decimal-charge",
+              "correction_reason_code": "corrected",
+              "correction_scope": {
+                "schema": "omni.foundation.correction-scope.v1",
+                "contract_version": "1.0",
+                "meter": "urn:omni:meter:billing:tokens",
+                "unit": "token",
+                "dimensions_digest": "sha256:f3631aad302ee4125487eff49945b4985f26d2edf359e2e5f777d4b45faebb76"
+              },
+              "idempotency_key": "usage-key-usage-decimal-reversal-1234567890",
+              "record_digest": "sha256:ea6ee513fd6fc90b31d5e15440ad05b20d02a66279b29f298dc4a52807b92db0",
+              "signatures": [
+                "fixture.signature.part"
+              ]
+            }
+          ],
+          "record": {
+            "schema": "omni.foundation.usage-record.v1",
+            "contract_version": "1.0",
+            "usage_id": "usage-decimal-reversal",
+            "source_id": "billing",
+            "source_position": "2",
+            "aggregate_type": "USAGE",
+            "aggregate_id": "agg-usage",
+            "sequence": "2",
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "tenant_id": "acme",
+            "caller_id": "portal",
+            "principal_digest": null,
+            "meter": "urn:omni:meter:billing:tokens",
+            "unit": "token",
+            "value_type": "DECIMAL_STRING",
+            "value": "0.123456789012345678",
+            "dimensions": {
+              "model": "gpt"
+            },
+            "record_kind": "REVERSAL",
+            "corrects_usage_id": "usage-decimal-charge",
+            "correction_reason_code": "corrected",
+            "correction_scope": {
+              "schema": "omni.foundation.correction-scope.v1",
+              "contract_version": "1.0",
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "dimensions_digest": "sha256:f3631aad302ee4125487eff49945b4985f26d2edf359e2e5f777d4b45faebb76"
+            },
+            "idempotency_key": "usage-key-usage-decimal-reversal-1234567890",
+            "record_digest": "sha256:ea6ee513fd6fc90b31d5e15440ad05b20d02a66279b29f298dc4a52807b92db0",
+            "signatures": [
+              "fixture.signature.part"
+            ]
+          }
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b2270726f6a656374696f6e223a7b2261646a7573746d656e74223a2230222c22636861726765223a22302e313233343536373839303132333435363738222c22726576657273616c223a22302e313233343536373839303132333435363738222c2276616c7565223a2230227d2c227265636f726473223a5b7b226167677265676174655f6964223a226167672d7573616765222c226167677265676174655f74797065223a225553414745222c2263616c6c65725f6964223a22706f7274616c222c22636f6e74726163745f76657273696f6e223a22312e30222c22636f7272656374696f6e5f726561736f6e5f636f6465223a6e756c6c2c22636f7272656374696f6e5f73636f7065223a6e756c6c2c22636f7272656374735f75736167655f6964223a6e756c6c2c2264696d656e73696f6e73223a7b226d6f64656c223a22677074227d2c226964656d706f74656e63795f6b6579223a2275736167652d6b65792d75736167652d646563696d616c2d6368617267652d31323334353637383930222c226d65746572223a2275726e3a6f6d6e693a6d657465723a62696c6c696e673a746f6b656e73222c226f636375727265645f6174223a22323032362d31322d32315430303a30303a30302e3030305a222c227072696e636970616c5f646967657374223a6e756c6c2c227265636f72645f646967657374223a227368613235363a31376234663235636164316137376534623732316630393963353066353664323735643462636431316133643835643438666132313533636561373039613434222c227265636f72645f6b696e64223a22434841524745222c227265636f726465645f6174223a22323032362d31322d32315430303a30303a30312e3030305a222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e75736167652d7265636f72642e7631222c2273657175656e6365223a2231222c227369676e617475726573223a5b22666978747572652e7369676e61747572652e70617274225d2c22736f757263655f6964223a2262696c6c696e67222c22736f757263655f706f736974696f6e223a2231222c2274656e616e745f6964223a2261636d65222c22756e6974223a22746f6b656e222c2275736167655f6964223a2275736167652d646563696d616c2d636861726765222c2276616c7565223a22302e313233343536373839303132333435363738222c2276616c75655f74797065223a22444543494d414c5f535452494e47227d2c7b226167677265676174655f6964223a226167672d7573616765222c226167677265676174655f74797065223a225553414745222c2263616c6c65725f6964223a22706f7274616c222c22636f6e74726163745f76657273696f6e223a22312e30222c22636f7272656374696f6e5f726561736f6e5f636f6465223a22636f72726563746564222c22636f7272656374696f6e5f73636f7065223a7b22636f6e74726163745f76657273696f6e223a22312e30222c2264696d656e73696f6e735f646967657374223a227368613235363a66333633316161643330326565343132353438376566663439393435623439383566323664326564663335396532653566373737643462343566616562623736222c226d65746572223a2275726e3a6f6d6e693a6d657465723a62696c6c696e673a746f6b656e73222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e636f7272656374696f6e2d73636f70652e7631222c22756e6974223a22746f6b656e227d2c22636f7272656374735f75736167655f6964223a2275736167652d646563696d616c2d636861726765222c2264696d656e73696f6e73223a7b226d6f64656c223a22677074227d2c226964656d706f74656e63795f6b6579223a2275736167652d6b65792d75736167652d646563696d616c2d726576657273616c2d31323334353637383930222c226d65746572223a2275726e3a6f6d6e693a6d657465723a62696c6c696e673a746f6b656e73222c226f636375727265645f6174223a22323032362d31322d32315430303a30303a30302e3030305a222c227072696e636970616c5f646967657374223a6e756c6c2c227265636f72645f646967657374223a227368613235363a65613665653531336664366663393062333164356531353434306164303562323064303261363632373962323966323938646334613532383037623932646230222c227265636f72645f6b696e64223a22524556455253414c222c227265636f726465645f6174223a22323032362d31322d32315430303a30303a30312e3030305a222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e75736167652d7265636f72642e7631222c2273657175656e6365223a2232222c227369676e617475726573223a5b22666978747572652e7369676e61747572652e70617274225d2c22736f757263655f6964223a2262696c6c696e67222c22736f757263655f706f736974696f6e223a2232222c2274656e616e745f6964223a2261636d65222c22756e6974223a22746f6b656e222c2275736167655f6964223a2275736167652d646563696d616c2d726576657273616c222c2276616c7565223a22302e313233343536373839303132333435363738222c2276616c75655f74797065223a22444543494d414c5f535452494e47227d5d7d",
+          "digest": "sha256:cbb2e6e9ef47c05e91a0420c84274b0c3e555f349f68121c942c753de4931f87"
+        },
+        "provenance": "S08 Contract 1.0 reference semantics"
+      },
+      {
+        "vector_id": "usage.ledger.accept.duplicate-append-only",
+        "operation": "usage_ledger_apply",
+        "input": {
+          "records": [
+            {
+              "schema": "omni.foundation.usage-record.v1",
+              "contract_version": "1.0",
+              "usage_id": "usage-charge",
+              "source_id": "billing",
+              "source_position": "1",
+              "aggregate_type": "USAGE",
+              "aggregate_id": "agg-usage",
+              "sequence": "1",
+              "occurred_at": "2026-12-21T00:00:00.000Z",
+              "recorded_at": "2026-12-21T00:00:01.000Z",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "principal_digest": null,
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "value_type": "INTEGER",
+              "value": "12",
+              "dimensions": {
+                "model": "gpt"
+              },
+              "record_kind": "CHARGE",
+              "corrects_usage_id": null,
+              "correction_reason_code": null,
+              "correction_scope": null,
+              "idempotency_key": "usage-key-usage-charge-1234567890",
+              "record_digest": "sha256:079d978d82ef96d4ee5d1bd10f8f64968044606061f27d7848ca0dad3c7ecc49",
+              "signatures": [
+                "fixture.signature.part"
+              ]
+            }
+          ],
+          "record": {
+            "schema": "omni.foundation.usage-record.v1",
+            "contract_version": "1.0",
+            "usage_id": "usage-charge",
+            "source_id": "billing",
+            "source_position": "1",
+            "aggregate_type": "USAGE",
+            "aggregate_id": "agg-usage",
+            "sequence": "1",
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "tenant_id": "acme",
+            "caller_id": "portal",
+            "principal_digest": null,
+            "meter": "urn:omni:meter:billing:tokens",
+            "unit": "token",
+            "value_type": "INTEGER",
+            "value": "12",
+            "dimensions": {
+              "model": "gpt"
+            },
+            "record_kind": "CHARGE",
+            "corrects_usage_id": null,
+            "correction_reason_code": null,
+            "correction_scope": null,
+            "idempotency_key": "usage-key-usage-charge-1234567890",
+            "record_digest": "sha256:079d978d82ef96d4ee5d1bd10f8f64968044606061f27d7848ca0dad3c7ecc49",
+            "signatures": [
+              "fixture.signature.part"
+            ]
+          }
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b2270726f6a656374696f6e223a7b2261646a7573746d656e74223a2230222c22636861726765223a223132222c22726576657273616c223a2230222c2276616c7565223a223132227d2c227265636f726473223a5b7b226167677265676174655f6964223a226167672d7573616765222c226167677265676174655f74797065223a225553414745222c2263616c6c65725f6964223a22706f7274616c222c22636f6e74726163745f76657273696f6e223a22312e30222c22636f7272656374696f6e5f726561736f6e5f636f6465223a6e756c6c2c22636f7272656374696f6e5f73636f7065223a6e756c6c2c22636f7272656374735f75736167655f6964223a6e756c6c2c2264696d656e73696f6e73223a7b226d6f64656c223a22677074227d2c226964656d706f74656e63795f6b6579223a2275736167652d6b65792d75736167652d6368617267652d31323334353637383930222c226d65746572223a2275726e3a6f6d6e693a6d657465723a62696c6c696e673a746f6b656e73222c226f636375727265645f6174223a22323032362d31322d32315430303a30303a30302e3030305a222c227072696e636970616c5f646967657374223a6e756c6c2c227265636f72645f646967657374223a227368613235363a30373964393738643832656639366434656535643162643130663866363439363830343436303630363166323764373834386361306461643363376563633439222c227265636f72645f6b696e64223a22434841524745222c227265636f726465645f6174223a22323032362d31322d32315430303a30303a30312e3030305a222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e75736167652d7265636f72642e7631222c2273657175656e6365223a2231222c227369676e617475726573223a5b22666978747572652e7369676e61747572652e70617274225d2c22736f757263655f6964223a2262696c6c696e67222c22736f757263655f706f736974696f6e223a2231222c2274656e616e745f6964223a2261636d65222c22756e6974223a22746f6b656e222c2275736167655f6964223a2275736167652d636861726765222c2276616c7565223a223132222c2276616c75655f74797065223a22494e5445474552227d5d7d",
+          "digest": "sha256:c5fb568a4c103fe3106ab7a7fbeaae886819a0bb60bacdc99debc1f3dc4c43eb"
+        },
+        "provenance": "S08 Contract 1.0 reference semantics"
+      },
+      {
+        "vector_id": "usage.ledger.reject.same-id-different-content",
+        "operation": "usage_ledger_apply",
+        "input": {
+          "records": [
+            {
+              "schema": "omni.foundation.usage-record.v1",
+              "contract_version": "1.0",
+              "usage_id": "usage-charge",
+              "source_id": "billing",
+              "source_position": "1",
+              "aggregate_type": "USAGE",
+              "aggregate_id": "agg-usage",
+              "sequence": "1",
+              "occurred_at": "2026-12-21T00:00:00.000Z",
+              "recorded_at": "2026-12-21T00:00:01.000Z",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "principal_digest": null,
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "value_type": "INTEGER",
+              "value": "12",
+              "dimensions": {
+                "model": "gpt"
+              },
+              "record_kind": "CHARGE",
+              "corrects_usage_id": null,
+              "correction_reason_code": null,
+              "correction_scope": null,
+              "idempotency_key": "usage-key-usage-charge-1234567890",
+              "record_digest": "sha256:079d978d82ef96d4ee5d1bd10f8f64968044606061f27d7848ca0dad3c7ecc49",
+              "signatures": [
+                "fixture.signature.part"
+              ]
+            }
+          ],
+          "record": {
+            "schema": "omni.foundation.usage-record.v1",
+            "contract_version": "1.0",
+            "usage_id": "usage-charge",
+            "source_id": "billing",
+            "source_position": "1",
+            "aggregate_type": "USAGE",
+            "aggregate_id": "agg-usage",
+            "sequence": "1",
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "tenant_id": "acme",
+            "caller_id": "portal",
+            "principal_digest": null,
+            "meter": "urn:omni:meter:billing:tokens",
+            "unit": "token",
+            "value_type": "INTEGER",
+            "value": "13",
+            "dimensions": {
+              "model": "gpt"
+            },
+            "record_kind": "CHARGE",
+            "corrects_usage_id": null,
+            "correction_reason_code": null,
+            "correction_scope": null,
+            "idempotency_key": "usage-key-usage-charge-1234567890",
+            "record_digest": "sha256:4793f0ca896d273a72a9fee7e38b0f699615b067ee558b84e1623bab7707f4df",
+            "signatures": [
+              "fixture.signature.part"
+            ]
+          }
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "integrity_error"
+        },
+        "provenance": "S08 Contract 1.0 reference semantics"
+      },
+      {
+        "vector_id": "usage.ledger.reject.correction-scope-mismatch",
+        "operation": "usage_ledger_apply",
+        "input": {
+          "records": [
+            {
+              "schema": "omni.foundation.usage-record.v1",
+              "contract_version": "1.0",
+              "usage_id": "usage-charge",
+              "source_id": "billing",
+              "source_position": "1",
+              "aggregate_type": "USAGE",
+              "aggregate_id": "agg-usage",
+              "sequence": "1",
+              "occurred_at": "2026-12-21T00:00:00.000Z",
+              "recorded_at": "2026-12-21T00:00:01.000Z",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "principal_digest": null,
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "value_type": "INTEGER",
+              "value": "12",
+              "dimensions": {
+                "model": "gpt"
+              },
+              "record_kind": "CHARGE",
+              "corrects_usage_id": null,
+              "correction_reason_code": null,
+              "correction_scope": null,
+              "idempotency_key": "usage-key-usage-charge-1234567890",
+              "record_digest": "sha256:079d978d82ef96d4ee5d1bd10f8f64968044606061f27d7848ca0dad3c7ecc49",
+              "signatures": [
+                "fixture.signature.part"
+              ]
+            }
+          ],
+          "record": {
+            "schema": "omni.foundation.usage-record.v1",
+            "contract_version": "1.0",
+            "usage_id": "usage-bad-scope",
+            "source_id": "billing",
+            "source_position": "2",
+            "aggregate_type": "USAGE",
+            "aggregate_id": "agg-usage",
+            "sequence": "2",
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "tenant_id": "acme",
+            "caller_id": "portal",
+            "principal_digest": null,
+            "meter": "urn:omni:meter:billing:tokens",
+            "unit": "token",
+            "value_type": "INTEGER",
+            "value": "1",
+            "dimensions": {
+              "model": "gpt"
+            },
+            "record_kind": "REVERSAL",
+            "corrects_usage_id": "usage-charge",
+            "correction_reason_code": "corrected",
+            "correction_scope": {
+              "schema": "omni.foundation.correction-scope.v1",
+              "contract_version": "1.0",
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "other",
+              "dimensions_digest": "sha256:f3631aad302ee4125487eff49945b4985f26d2edf359e2e5f777d4b45faebb76"
+            },
+            "idempotency_key": "usage-key-usage-bad-scope-1234567890",
+            "record_digest": "sha256:4c4fa501bd1c380486109e8d322f33d843ff1639c17082b8cfface371b613c0d",
+            "signatures": [
+              "fixture.signature.part"
+            ]
+          }
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "S08 Contract 1.0 reference semantics"
+      },
+      {
+        "vector_id": "usage.ledger.reject.reversal-of-adjustment",
+        "operation": "usage_ledger_apply",
+        "input": {
+          "records": [
+            {
+              "schema": "omni.foundation.usage-record.v1",
+              "contract_version": "1.0",
+              "usage_id": "usage-charge",
+              "source_id": "billing",
+              "source_position": "1",
+              "aggregate_type": "USAGE",
+              "aggregate_id": "agg-usage",
+              "sequence": "1",
+              "occurred_at": "2026-12-21T00:00:00.000Z",
+              "recorded_at": "2026-12-21T00:00:01.000Z",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "principal_digest": null,
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "value_type": "INTEGER",
+              "value": "12",
+              "dimensions": {
+                "model": "gpt"
+              },
+              "record_kind": "CHARGE",
+              "corrects_usage_id": null,
+              "correction_reason_code": null,
+              "correction_scope": null,
+              "idempotency_key": "usage-key-usage-charge-1234567890",
+              "record_digest": "sha256:079d978d82ef96d4ee5d1bd10f8f64968044606061f27d7848ca0dad3c7ecc49",
+              "signatures": [
+                "fixture.signature.part"
+              ]
+            },
+            {
+              "schema": "omni.foundation.usage-record.v1",
+              "contract_version": "1.0",
+              "usage_id": "usage-adjust",
+              "source_id": "billing",
+              "source_position": "2",
+              "aggregate_type": "USAGE",
+              "aggregate_id": "agg-usage",
+              "sequence": "2",
+              "occurred_at": "2026-12-21T00:00:00.000Z",
+              "recorded_at": "2026-12-21T00:00:01.000Z",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "principal_digest": null,
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "value_type": "INTEGER",
+              "value": "1",
+              "dimensions": {
+                "model": "gpt"
+              },
+              "record_kind": "ADJUSTMENT",
+              "corrects_usage_id": "usage-charge",
+              "correction_reason_code": "corrected",
+              "correction_scope": {
+                "schema": "omni.foundation.correction-scope.v1",
+                "contract_version": "1.0",
+                "meter": "urn:omni:meter:billing:tokens",
+                "unit": "token",
+                "dimensions_digest": "sha256:f3631aad302ee4125487eff49945b4985f26d2edf359e2e5f777d4b45faebb76"
+              },
+              "idempotency_key": "usage-key-usage-adjust-1234567890",
+              "record_digest": "sha256:5ecba67d717a26ebfe9fc9107abf0dd6db00ca8a9e23b9890d801f9a57bc15fe",
+              "signatures": [
+                "fixture.signature.part"
+              ]
+            }
+          ],
+          "record": {
+            "schema": "omni.foundation.usage-record.v1",
+            "contract_version": "1.0",
+            "usage_id": "usage-reversal-of-adjustment",
+            "source_id": "billing",
+            "source_position": "3",
+            "aggregate_type": "USAGE",
+            "aggregate_id": "agg-usage",
+            "sequence": "3",
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "tenant_id": "acme",
+            "caller_id": "portal",
+            "principal_digest": null,
+            "meter": "urn:omni:meter:billing:tokens",
+            "unit": "token",
+            "value_type": "INTEGER",
+            "value": "1",
+            "dimensions": {
+              "model": "gpt"
+            },
+            "record_kind": "REVERSAL",
+            "corrects_usage_id": "usage-adjust",
+            "correction_reason_code": "corrected",
+            "correction_scope": {
+              "schema": "omni.foundation.correction-scope.v1",
+              "contract_version": "1.0",
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "dimensions_digest": "sha256:f3631aad302ee4125487eff49945b4985f26d2edf359e2e5f777d4b45faebb76"
+            },
+            "idempotency_key": "usage-key-usage-reversal-of-adjustment-1234567890",
+            "record_digest": "sha256:5845412b952a987609cd7f62f05a0539e74a06029a4973c20ded6f1db85ff53d",
+            "signatures": [
+              "fixture.signature.part"
+            ]
+          }
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "invalid_request"
+        },
+        "provenance": "S08 Contract 1.0 reference semantics"
+      },
+      {
+        "vector_id": "usage.ledger.reject.idempotency-key-reuse",
+        "operation": "usage_ledger_apply",
+        "input": {
+          "records": [
+            {
+              "schema": "omni.foundation.usage-record.v1",
+              "contract_version": "1.0",
+              "usage_id": "usage-charge",
+              "source_id": "billing",
+              "source_position": "1",
+              "aggregate_type": "USAGE",
+              "aggregate_id": "agg-usage",
+              "sequence": "1",
+              "occurred_at": "2026-12-21T00:00:00.000Z",
+              "recorded_at": "2026-12-21T00:00:01.000Z",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "principal_digest": null,
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "value_type": "INTEGER",
+              "value": "12",
+              "dimensions": {
+                "model": "gpt"
+              },
+              "record_kind": "CHARGE",
+              "corrects_usage_id": null,
+              "correction_reason_code": null,
+              "correction_scope": null,
+              "idempotency_key": "usage-key-usage-charge-1234567890",
+              "record_digest": "sha256:079d978d82ef96d4ee5d1bd10f8f64968044606061f27d7848ca0dad3c7ecc49",
+              "signatures": [
+                "fixture.signature.part"
+              ]
+            }
+          ],
+          "record": {
+            "schema": "omni.foundation.usage-record.v1",
+            "contract_version": "1.0",
+            "usage_id": "usage-reused-key",
+            "source_id": "billing",
+            "source_position": "2",
+            "aggregate_type": "USAGE",
+            "aggregate_id": "agg-usage",
+            "sequence": "2",
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "tenant_id": "acme",
+            "caller_id": "portal",
+            "principal_digest": null,
+            "meter": "urn:omni:meter:billing:tokens",
+            "unit": "token",
+            "value_type": "INTEGER",
+            "value": "1",
+            "dimensions": {
+              "model": "gpt"
+            },
+            "record_kind": "ADJUSTMENT",
+            "corrects_usage_id": "usage-charge",
+            "correction_reason_code": "corrected",
+            "correction_scope": {
+              "schema": "omni.foundation.correction-scope.v1",
+              "contract_version": "1.0",
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "dimensions_digest": "sha256:f3631aad302ee4125487eff49945b4985f26d2edf359e2e5f777d4b45faebb76"
+            },
+            "idempotency_key": "usage-key-usage-charge-1234567890",
+            "record_digest": "sha256:8d2fafbd0fd581ba896a9a6ef6ffc8e95f90901ef4315d0709c6caded353bd74",
+            "signatures": [
+              "fixture.signature.part"
+            ]
+          }
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "idempotency_conflict"
+        },
+        "provenance": "S08 Contract 1.0 reference semantics"
+      },
+      {
+        "vector_id": "usage.ledger.accept.adjustment-chain",
+        "operation": "usage_ledger_apply",
+        "input": {
+          "records": [
+            {
+              "schema": "omni.foundation.usage-record.v1",
+              "contract_version": "1.0",
+              "usage_id": "usage-charge",
+              "source_id": "billing",
+              "source_position": "1",
+              "aggregate_type": "USAGE",
+              "aggregate_id": "agg-usage",
+              "sequence": "1",
+              "occurred_at": "2026-12-21T00:00:00.000Z",
+              "recorded_at": "2026-12-21T00:00:01.000Z",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "principal_digest": null,
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "value_type": "INTEGER",
+              "value": "12",
+              "dimensions": {
+                "model": "gpt"
+              },
+              "record_kind": "CHARGE",
+              "corrects_usage_id": null,
+              "correction_reason_code": null,
+              "correction_scope": null,
+              "idempotency_key": "usage-key-usage-charge-1234567890",
+              "record_digest": "sha256:079d978d82ef96d4ee5d1bd10f8f64968044606061f27d7848ca0dad3c7ecc49",
+              "signatures": [
+                "fixture.signature.part"
+              ]
+            },
+            {
+              "schema": "omni.foundation.usage-record.v1",
+              "contract_version": "1.0",
+              "usage_id": "usage-adjust",
+              "source_id": "billing",
+              "source_position": "2",
+              "aggregate_type": "USAGE",
+              "aggregate_id": "agg-usage",
+              "sequence": "2",
+              "occurred_at": "2026-12-21T00:00:00.000Z",
+              "recorded_at": "2026-12-21T00:00:01.000Z",
+              "tenant_id": "acme",
+              "caller_id": "portal",
+              "principal_digest": null,
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "value_type": "INTEGER",
+              "value": "1",
+              "dimensions": {
+                "model": "gpt"
+              },
+              "record_kind": "ADJUSTMENT",
+              "corrects_usage_id": "usage-charge",
+              "correction_reason_code": "corrected",
+              "correction_scope": {
+                "schema": "omni.foundation.correction-scope.v1",
+                "contract_version": "1.0",
+                "meter": "urn:omni:meter:billing:tokens",
+                "unit": "token",
+                "dimensions_digest": "sha256:f3631aad302ee4125487eff49945b4985f26d2edf359e2e5f777d4b45faebb76"
+              },
+              "idempotency_key": "usage-key-usage-adjust-1234567890",
+              "record_digest": "sha256:5ecba67d717a26ebfe9fc9107abf0dd6db00ca8a9e23b9890d801f9a57bc15fe",
+              "signatures": [
+                "fixture.signature.part"
+              ]
+            }
+          ],
+          "record": {
+            "schema": "omni.foundation.usage-record.v1",
+            "contract_version": "1.0",
+            "usage_id": "usage-adjust-chain",
+            "source_id": "billing",
+            "source_position": "3",
+            "aggregate_type": "USAGE",
+            "aggregate_id": "agg-usage",
+            "sequence": "3",
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "tenant_id": "acme",
+            "caller_id": "portal",
+            "principal_digest": null,
+            "meter": "urn:omni:meter:billing:tokens",
+            "unit": "token",
+            "value_type": "INTEGER",
+            "value": "2",
+            "dimensions": {
+              "model": "gpt"
+            },
+            "record_kind": "ADJUSTMENT",
+            "corrects_usage_id": "usage-adjust",
+            "correction_reason_code": "corrected",
+            "correction_scope": {
+              "schema": "omni.foundation.correction-scope.v1",
+              "contract_version": "1.0",
+              "meter": "urn:omni:meter:billing:tokens",
+              "unit": "token",
+              "dimensions_digest": "sha256:f3631aad302ee4125487eff49945b4985f26d2edf359e2e5f777d4b45faebb76"
+            },
+            "idempotency_key": "usage-key-usage-adjust-chain-1234567890",
+            "record_digest": "sha256:396cbbc580c2d072738106ed68b5229d5ae364f71bf9ddd0f95408da0823a280",
+            "signatures": [
+              "fixture.signature.part"
+            ]
+          }
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b2270726f6a656374696f6e223a7b2261646a7573746d656e74223a2233222c22636861726765223a223132222c22726576657273616c223a2230222c2276616c7565223a223135227d2c227265636f726473223a5b7b226167677265676174655f6964223a226167672d7573616765222c226167677265676174655f74797065223a225553414745222c2263616c6c65725f6964223a22706f7274616c222c22636f6e74726163745f76657273696f6e223a22312e30222c22636f7272656374696f6e5f726561736f6e5f636f6465223a22636f72726563746564222c22636f7272656374696f6e5f73636f7065223a7b22636f6e74726163745f76657273696f6e223a22312e30222c2264696d656e73696f6e735f646967657374223a227368613235363a66333633316161643330326565343132353438376566663439393435623439383566323664326564663335396532653566373737643462343566616562623736222c226d65746572223a2275726e3a6f6d6e693a6d657465723a62696c6c696e673a746f6b656e73222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e636f7272656374696f6e2d73636f70652e7631222c22756e6974223a22746f6b656e227d2c22636f7272656374735f75736167655f6964223a2275736167652d636861726765222c2264696d656e73696f6e73223a7b226d6f64656c223a22677074227d2c226964656d706f74656e63795f6b6579223a2275736167652d6b65792d75736167652d61646a7573742d31323334353637383930222c226d65746572223a2275726e3a6f6d6e693a6d657465723a62696c6c696e673a746f6b656e73222c226f636375727265645f6174223a22323032362d31322d32315430303a30303a30302e3030305a222c227072696e636970616c5f646967657374223a6e756c6c2c227265636f72645f646967657374223a227368613235363a35656362613637643731376132366562666539666339313037616266306464366462303063613861396532336239383930643830316639613537626331356665222c227265636f72645f6b696e64223a2241444a5553544d454e54222c227265636f726465645f6174223a22323032362d31322d32315430303a30303a30312e3030305a222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e75736167652d7265636f72642e7631222c2273657175656e6365223a2232222c227369676e617475726573223a5b22666978747572652e7369676e61747572652e70617274225d2c22736f757263655f6964223a2262696c6c696e67222c22736f757263655f706f736974696f6e223a2232222c2274656e616e745f6964223a2261636d65222c22756e6974223a22746f6b656e222c2275736167655f6964223a2275736167652d61646a757374222c2276616c7565223a2231222c2276616c75655f74797065223a22494e5445474552227d2c7b226167677265676174655f6964223a226167672d7573616765222c226167677265676174655f74797065223a225553414745222c2263616c6c65725f6964223a22706f7274616c222c22636f6e74726163745f76657273696f6e223a22312e30222c22636f7272656374696f6e5f726561736f6e5f636f6465223a22636f72726563746564222c22636f7272656374696f6e5f73636f7065223a7b22636f6e74726163745f76657273696f6e223a22312e30222c2264696d656e73696f6e735f646967657374223a227368613235363a66333633316161643330326565343132353438376566663439393435623439383566323664326564663335396532653566373737643462343566616562623736222c226d65746572223a2275726e3a6f6d6e693a6d657465723a62696c6c696e673a746f6b656e73222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e636f7272656374696f6e2d73636f70652e7631222c22756e6974223a22746f6b656e227d2c22636f7272656374735f75736167655f6964223a2275736167652d61646a757374222c2264696d656e73696f6e73223a7b226d6f64656c223a22677074227d2c226964656d706f74656e63795f6b6579223a2275736167652d6b65792d75736167652d61646a7573742d636861696e2d31323334353637383930222c226d65746572223a2275726e3a6f6d6e693a6d657465723a62696c6c696e673a746f6b656e73222c226f636375727265645f6174223a22323032362d31322d32315430303a30303a30302e3030305a222c227072696e636970616c5f646967657374223a6e756c6c2c227265636f72645f646967657374223a227368613235363a33393663626263353830633264303732373338313036656436386235323239643561653336346637316266396464643066393534303864613038323361323830222c227265636f72645f6b696e64223a2241444a5553544d454e54222c227265636f726465645f6174223a22323032362d31322d32315430303a30303a30312e3030305a222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e75736167652d7265636f72642e7631222c2273657175656e6365223a2233222c227369676e617475726573223a5b22666978747572652e7369676e61747572652e70617274225d2c22736f757263655f6964223a2262696c6c696e67222c22736f757263655f706f736974696f6e223a2233222c2274656e616e745f6964223a2261636d65222c22756e6974223a22746f6b656e222c2275736167655f6964223a2275736167652d61646a7573742d636861696e222c2276616c7565223a2232222c2276616c75655f74797065223a22494e5445474552227d2c7b226167677265676174655f6964223a226167672d7573616765222c226167677265676174655f74797065223a225553414745222c2263616c6c65725f6964223a22706f7274616c222c22636f6e74726163745f76657273696f6e223a22312e30222c22636f7272656374696f6e5f726561736f6e5f636f6465223a6e756c6c2c22636f7272656374696f6e5f73636f7065223a6e756c6c2c22636f7272656374735f75736167655f6964223a6e756c6c2c2264696d656e73696f6e73223a7b226d6f64656c223a22677074227d2c226964656d706f74656e63795f6b6579223a2275736167652d6b65792d75736167652d6368617267652d31323334353637383930222c226d65746572223a2275726e3a6f6d6e693a6d657465723a62696c6c696e673a746f6b656e73222c226f636375727265645f6174223a22323032362d31322d32315430303a30303a30302e3030305a222c227072696e636970616c5f646967657374223a6e756c6c2c227265636f72645f646967657374223a227368613235363a30373964393738643832656639366434656535643162643130663866363439363830343436303630363166323764373834386361306461643363376563633439222c227265636f72645f6b696e64223a22434841524745222c227265636f726465645f6174223a22323032362d31322d32315430303a30303a30312e3030305a222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e75736167652d7265636f72642e7631222c2273657175656e6365223a2231222c227369676e617475726573223a5b22666978747572652e7369676e61747572652e70617274225d2c22736f757263655f6964223a2262696c6c696e67222c22736f757263655f706f736974696f6e223a2231222c2274656e616e745f6964223a2261636d65222c22756e6974223a22746f6b656e222c2275736167655f6964223a2275736167652d636861726765222c2276616c7565223a223132222c2276616c75655f74797065223a22494e5445474552227d5d7d",
+          "digest": "sha256:75868fb7839f776591913bcfadfcbc4177f07d56f70708136adb38d5fa209750"
+        },
+        "provenance": "S08 Contract 1.0 reference semantics"
+      },
+      {
+        "vector_id": "compatibility.accept.unknown-enum-with-reader-feature",
+        "operation": "compatibility_check",
+        "input": {
+          "contract_version": "1.0",
+          "reader_major": 1,
+          "reader_minor": 0,
+          "min_reader_minor": 0,
+          "required_features": [],
+          "reader_features": [
+            "future-enum-v2"
+          ],
+          "enum_value": "future",
+          "supported_enum_values": [
+            "known"
+          ],
+          "enum_feature": "future-enum-v2"
+        },
+        "expected": {
+          "accepted": true,
+          "error_code": null,
+          "canonical_hex": "7b22636f6d70617469626c65223a747275657d",
+          "digest": "sha256:05a6bbf3aced39dac4fba5635473442d749605ce360e07858eb67d8f9746b4fa"
+        },
+        "provenance": "S08 Contract 1.0 reference semantics"
+      },
+      {
+        "vector_id": "compatibility.reject.unknown-enum-without-reader-feature",
+        "operation": "compatibility_check",
+        "input": {
+          "contract_version": "1.0",
+          "reader_major": 1,
+          "reader_minor": 0,
+          "min_reader_minor": 0,
+          "required_features": [],
+          "reader_features": [],
+          "enum_value": "future",
+          "supported_enum_values": [
+            "known"
+          ],
+          "enum_feature": "future-enum-v2"
+        },
+        "expected": {
+          "accepted": false,
+          "error_code": "integrity_error"
+        },
+        "provenance": "S08 Contract 1.0 reference semantics"
+      },
+      {
+        "vector_id": "compatibility.reject.unknown-required-feature",
+        "operation": "compatibility_check",
+        "input": {
+          "contract_version": "1.0",
+          "reader_major": 1,
+          "reader_minor": 0,
+          "min_reader_minor": 0,
+          "required_features": [
+            "future-feature"
+          ],
+          "reader_features": []
         },
         "expected": {
           "accepted": false,

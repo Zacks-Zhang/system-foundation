@@ -75,6 +75,6 @@
 
 ## Unreleased — S08 HTTP/event/audit/usage
 
-- Added eight generated S08 schemas, complete Chapter 10 OpenAPI paths/headers/statuses, RFC 9457 Problem responses and 22 language-neutral HTTP/event vectors.
+- Added eight generated S08 schemas, complete Chapter 10 OpenAPI paths/headers/statuses, RFC 9457 Problem responses and 38 language-neutral HTTP/event vectors, including trusted audit contexts and exact decimal Usage boundaries.
 - Added Contract, Python and TypeScript reference behavior for idempotency replay, cursor binding, CloudEvent gaps, audit redaction, decimal Usage corrections and compatibility checks.
 - Kept real HTTP services, collectors, production delivery and GA as UNCOVERED.

@@ -13,6 +13,7 @@ from foundation_contract.http_events import (
     execute_http_event_operation,
     http_request_digest,
     issue_cursor,
+    validate_cloud_event,
     validate_idempotency_key,
     validate_rolling_upgrade,
     verify_cursor,
@@ -162,3 +163,28 @@ def test_openapi_covers_complete_wire_10_surface() -> None:
                 assert response["headers"]["X-Contract-Version"]
             assert {"X-Request-Id", "X-Contract-Version"} <= set(response["headers"])
             assert any(code in operation["responses"] for code in ("404", "409", "410"))
+
+
+def test_cloud_event_requires_explicit_trusted_audit_context() -> None:
+    document = json.loads((GENERATED / "vectors/http-events.json").read_text())
+    vector = next(item for item in document["vectors"] if item["vector_id"] == "event.accept")
+    with pytest.raises(ContractError):
+        validate_cloud_event(vector["input"]["event"])
+    accepted = validate_cloud_event(
+        vector["input"]["event"],
+        audit_attribute_allowlist=vector["input"]["audit_attribute_allowlist"],
+        expected_redaction_profile=vector["input"]["expected_redaction_profile"],
+    )
+    assert accepted["data"]["audit_id"] == "audit-1"
+
+
+def test_usage_ledger_uses_exact_boundaries_for_large_and_decimal_values() -> None:
+    document = json.loads((GENERATED / "vectors/http-events.json").read_text())
+    equal = next(item for item in document["vectors"] if item["vector_id"] == "usage.ledger.accept.equal-big-reversal")
+    ledger = UsageLedger(equal["input"]["records"])
+    assert ledger.append(equal["input"]["record"]).value == "0"
+    over = next(item for item in document["vectors"] if item["vector_id"] == "usage.ledger.reject.over-big-reversal-by-one")
+    with pytest.raises(ContractError):
+        UsageLedger(over["input"]["records"]).append(over["input"]["record"])
+    decimal = next(item for item in document["vectors"] if item["vector_id"] == "usage.ledger.accept.eighteen-decimal-equal")
+    assert UsageLedger(decimal["input"]["records"]).append(decimal["input"]["record"]).value == "0"

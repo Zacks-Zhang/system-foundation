@@ -341,7 +341,7 @@
   ],
   "title": "PrincipalContext",
   "type": "object",
-  "x-catalog-digest": "sha256:0bdfef0684c6ff4f6ca1f382cfe84b6550005c3177cbf05fe68885e0582c41e1",
+  "x-catalog-digest": "sha256:aeb76d7c8c8f273a01c8a8a7aa698ecb9fac3682a3bcb8cac5fc568eea90e41b",
   "x-contract-version": "1.0",
   "x-source-id": "schema.principal-context.v1"
 }

@@ -207,6 +207,10 @@ from .snapshot import (
 
 from .http_events import (
     HTTP_EVENT_OPERATIONS,
+    UsageLedger,
+    validate_audit_record,
+    validate_cloud_event,
+    validate_usage_record,
     execute_http_event_operation,
     http_request_digest,
     issue_cursor,
@@ -460,6 +464,10 @@ __all__ = [
     "validate_trust_bundle",
     "verify_root_rotation",
     "HTTP_EVENT_OPERATIONS",
+    "UsageLedger",
+    "validate_audit_record",
+    "validate_cloud_event",
+    "validate_usage_record",
     "execute_http_event_operation",
     "http_request_digest",
     "issue_cursor",

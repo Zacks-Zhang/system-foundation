@@ -134,26 +134,112 @@ export function verifyCursor(cursor: unknown, secret: string, args: Obj): Obj {
 export function auditRecordDigest(record: Obj): string { return digest(AUDIT_RECORD_DOMAIN, without(record, "record_digest", "signatures")); }
 export function usageDimensionsDigest(value: unknown): string { return digest(USAGE_DIMENSIONS_DOMAIN, value); }
 export function usageRecordDigest(record: Obj): string { return digest(USAGE_RECORD_DOMAIN, without(record, "record_digest", "signatures")); }
-function decimal(value: unknown, type: string): number {
-  if (typeof value !== "string" || value === "-0") throw invalid("invalid decimal");
-  if (type === "INTEGER" && !/^-?(?:0|[1-9][0-9]*)$/.test(value)) throw invalid("invalid integer");
-  const n = Number(value); if (!Number.isFinite(n)) throw invalid("invalid decimal"); return n;
+const DECIMAL_SCALE = 10n ** 18n;
+function parseScaledDecimal(value: unknown, type: unknown): bigint {
+  if (typeof value !== "string" || value === "-0" || value === "-0.0") throw invalid("invalid decimal");
+  if (type === "INTEGER" && !/^(?:0|-?[1-9][0-9]*)$/.test(value)) throw invalid("invalid integer");
+  if (type === "DECIMAL_STRING" && !/^(?:0|[1-9][0-9]*|-[1-9][0-9]*)(?:\.[0-9]{1,18})?$/.test(value)) throw invalid("invalid decimal string");
+  const negative = value.startsWith("-");
+  const unsigned = negative ? value.slice(1) : value;
+  const [whole, fraction = ""] = unsigned.split(".");
+  const scaled = BigInt(whole!) * DECIMAL_SCALE + BigInt((fraction + "0".repeat(18)).slice(0, 18));
+  return negative ? -scaled : scaled;
 }
-export function validateUsageRecord(record: unknown, records: Record<string, Obj> = {}, requireSignatures = true): Obj {
+function formatScaledDecimal(value: bigint): string {
+  if (value === 0n) return "0";
+  const negative = value < 0n, absolute = negative ? -value : value;
+  const whole = absolute / DECIMAL_SCALE;
+  const fraction = (absolute % DECIMAL_SCALE).toString().padStart(18, "0").replace(/0+$/, "");
+  return `${negative ? "-" : ""}${whole}${fraction.length > 0 ? `.${fraction}` : ""}`;
+}
+function correctionScopeFor(record: Obj): Obj {
+  return {
+    schema: "omni.foundation.correction-scope.v1", contract_version: "1.0",
+    meter: record.meter, unit: record.unit,
+    dimensions_digest: usageDimensionsDigest(record.dimensions),
+  };
+}
+function sameCanonical(left: unknown, right: unknown): boolean {
+  return Buffer.from(canonicalize(left)).equals(Buffer.from(canonicalize(right)));
+}
+function usageRecordValues(records: Obj | readonly Obj[]): Obj[] {
+  return (Array.isArray(records) ? [...records] : Object.values(records)) as Obj[];
+}
+export function validateUsageRecord(record: unknown, records: Obj | readonly Obj[] = {}, requireSignatures = true): Obj {
   const parsed = validate(record, usageRecordSchema, "UsageRecord");
   if (parsed.record_digest !== usageRecordDigest(parsed)) throw invalid("digest mismatch", "integrity_error");
   if (requireSignatures && (!Array.isArray(parsed.signatures) || parsed.signatures.length === 0)) throw invalid("signature required", "unauthenticated");
-  const amount = decimal(parsed.value, String(parsed.value_type));
-  if (parsed.record_kind === "CHARGE" && amount < 0) throw invalid("negative charge");
-  if (parsed.record_kind === "REVERSAL" && amount <= 0) throw invalid("reversal must be positive");
-  if (parsed.record_kind === "ADJUSTMENT" && amount === 0) throw invalid("adjustment must be nonzero");
+  const amount = parseScaledDecimal(parsed.value, parsed.value_type);
+  if (parsed.record_kind === "CHARGE" && amount < 0n) throw invalid("negative charge");
+  if (parsed.record_kind === "REVERSAL" && amount <= 0n) throw invalid("reversal must be positive");
+  if (parsed.record_kind === "ADJUSTMENT" && amount === 0n) throw invalid("adjustment must be nonzero");
   if (parsed.record_kind !== "CHARGE") {
-    const original = records[String(parsed.corrects_usage_id)];
+    const original = usageRecordValues(records).find((item) =>
+      item.source_id === parsed.source_id && item.usage_id === parsed.corrects_usage_id);
     if (original === undefined) throw invalid("missing original");
-    for (const field of ["tenant_id", "caller_id", "source_id", "meter", "unit"]) if (original[field] !== parsed[field]) throw invalid("scope mismatch");
+    if (parsed.record_kind === "REVERSAL" && original.record_kind !== "CHARGE") throw invalid("REVERSAL may only target CHARGE");
+    if (parsed.record_kind === "ADJUSTMENT" && !["CHARGE", "ADJUSTMENT"].includes(String(original.record_kind))) throw invalid("ADJUSTMENT target is invalid");
+    for (const field of ["tenant_id", "caller_id", "source_id", "meter", "unit"]) if (original[field] !== parsed[field]) throw invalid(`correction scope mismatch for ${field}`);
+    if (!sameCanonical(parsed.correction_scope, correctionScopeFor(original))) throw invalid("correction_scope does not equal the original record scope");
     if (BigInt(String(parsed.source_position)) <= BigInt(String(original.source_position))) throw invalid("position must increase");
   } else if (parsed.corrects_usage_id !== null || parsed.correction_scope !== null || parsed.correction_reason_code !== null) throw invalid("charge cannot correct");
   return parsed;
+}
+export class UsageLedger {
+  private readonly stored = new Map<string, Obj>();
+  private readonly idempotency = new Map<string, string>();
+  constructor(records: readonly Obj[] = []) { for (const record of records) this.append(record); }
+  private key(record: Obj): string { return `${String(record.source_id)}\0${String(record.usage_id)}`; }
+  get records(): Obj[] {
+    return [...this.stored.values()].sort((left, right) =>
+      Buffer.compare(Buffer.from(this.key(left)), Buffer.from(this.key(right))));
+  }
+  private raiseForCycle(record: Obj): void {
+    const seen = new Set<string>([String(record.usage_id)]);
+    let cursor = record.corrects_usage_id;
+    while (cursor !== null && cursor !== undefined) {
+      const id = String(cursor); if (seen.has(id)) throw invalid("usage correction cycle detected"); seen.add(id);
+      const original = this.stored.get(`${String(record.source_id)}\0${id}`);
+      cursor = original?.corrects_usage_id;
+    }
+  }
+  append(record: unknown): Obj {
+    const parsed = validateUsageRecord(record, [...this.stored.values()], false);
+    const storageKey = this.key(parsed), source = String(parsed.source_id), usageId = String(parsed.usage_id);
+    const idempotencyKey = `${source}\0${String(parsed.idempotency_key)}`;
+    const idempotentUsage = this.idempotency.get(idempotencyKey);
+    if (idempotentUsage !== undefined && idempotentUsage !== usageId) throw invalid("idempotency key was reused", "idempotency_conflict");
+    const prior = this.stored.get(storageKey);
+    if (prior !== undefined) {
+      if (prior.record_digest === parsed.record_digest) return this.projection();
+      throw invalid("same usage ID carries different content", "integrity_error");
+    }
+    if (parsed.record_kind === "REVERSAL") {
+      const root = String(parsed.corrects_usage_id), original = this.stored.get(`${source}\0${root}`)!;
+      let already = 0n;
+      for (const item of this.stored.values()) {
+        if (item.source_id === source && item.record_kind === "REVERSAL" && item.corrects_usage_id === root) {
+          already += parseScaledDecimal(item.value, item.value_type);
+        }
+      }
+      if (already + parseScaledDecimal(parsed.value, parsed.value_type) > parseScaledDecimal(original.value, original.value_type)) {
+        throw invalid("cumulative REVERSAL exceeds the original CHARGE");
+      }
+    }
+    this.raiseForCycle(parsed);
+    this.stored.set(storageKey, parsed); this.idempotency.set(idempotencyKey, usageId);
+    return this.projection();
+  }
+  projection(): Obj {
+    let total = 0n, charge = 0n, reversal = 0n, adjustment = 0n;
+    for (const item of this.stored.values()) {
+      const amount = parseScaledDecimal(item.value, item.value_type);
+      if (item.record_kind === "CHARGE") { total += amount; charge += amount; }
+      else if (item.record_kind === "REVERSAL") { total -= amount; reversal += amount; }
+      else { total += amount; adjustment += amount; }
+    }
+    return { value: formatScaledDecimal(total), charge: formatScaledDecimal(charge), reversal: formatScaledDecimal(reversal), adjustment: formatScaledDecimal(adjustment) };
+  }
 }
 export function validateAuditRecord(record: unknown, allowed: string[] = [], requireSignatures = true): Obj {
   const parsed = validate(record, auditRecordSchema, "AuditRecord");
@@ -167,18 +253,34 @@ export function validateAuditRecord(record: unknown, allowed: string[] = [], req
   return parsed;
 }
 export function cloudEventDigest(event: Obj): string { return digest(CLOUD_EVENT_DOMAIN, without(event, "omnisignature")); }
-export function validateCloudEvent(event: unknown, critical: string[] = [], supported: string[] = []): Obj {
+export function validateCloudEvent(
+  event: unknown,
+  critical: string[] = [],
+  supported: string[] = [],
+  auditAttributeAllowlist: string[] = [],
+  expectedRedactionProfile?: string,
+): Obj {
   const parsed = validate(event, cloudEventSchema, "CloudEvent");
   if (critical.some((name) => !supported.includes(name))) throw invalid("unknown critical extension", "integrity_error");
   const data = parsed.data as Obj;
   if (data.schema === "omni.foundation.audit-record.v1") {
-    const audit = validateAuditRecord(data);
+    const audit = validateAuditRecord(data, auditAttributeAllowlist);
+    if (expectedRedactionProfile !== undefined && audit.redaction_profile !== expectedRedactionProfile) {
+      throw invalid("AuditRecord redaction_profile does not match the trusted context", "integrity_error");
+    }
     if (parsed.id !== audit.audit_id || parsed.omniaggregateid !== audit.aggregate_id || parsed.omnisequence !== audit.sequence || parsed.omnisourceposition !== audit.source_position) throw invalid("event/audit mismatch", "integrity_error");
   } else validateUsageRecord(data);
   return parsed;
 }
-export function applyCloudEvent(state: Obj, event: unknown, critical: string[] = [], supported: string[] = []): Obj {
-  const current = structuredClone(state); const parsed = validateCloudEvent(event, critical, supported); const d = cloudEventDigest(parsed);
+export function applyCloudEvent(
+  state: Obj,
+  event: unknown,
+  critical: string[] = [],
+  supported: string[] = [],
+  auditAttributeAllowlist: string[] = [],
+  expectedRedactionProfile?: string,
+): Obj {
+  const current = structuredClone(state); const parsed = validateCloudEvent(event, critical, supported, auditAttributeAllowlist, expectedRedactionProfile); const d = cloudEventDigest(parsed);
   const streams = (current.streams ??= {}) as Obj; const key = `${parsed.source}\0${parsed.omniaggregateid}`;
   const stream = (streams[key] ??= { expected_sequence: "1", paused: false, events: {}, sequences: {} }) as Obj;
   const events = stream.events as Obj, sequences = stream.sequences as Obj, id = String(parsed.id), seq = String(parsed.omnisequence);
@@ -203,6 +305,15 @@ export function checkWireCompatibility(input: Obj): void {
   if (!result.accepted) throw invalid(result.reason ?? "incompatible");
   const critical = (input.critical_extensions as string[] | undefined) ?? [], supported = (input.supported_critical_extensions as string[] | undefined) ?? [];
   if (critical.some((item) => !supported.includes(item))) throw invalid("unknown critical extension", "integrity_error");
+  const enumValue = input.enum_value;
+  if (enumValue !== undefined && enumValue !== null) {
+    const supportedEnums = (input.supported_enum_values as string[] | undefined) ?? [];
+    const enumFeature = typeof input.enum_feature === "string" ? input.enum_feature : undefined;
+    const readerFeatures = Array.isArray(input.reader_features) ? input.reader_features as string[] : [];
+    if (!supportedEnums.includes(String(enumValue)) && (enumFeature === undefined || !readerFeatures.includes(enumFeature))) {
+      throw invalid("unknown enum value requires its reader feature", "integrity_error");
+    }
+  }
 }
 export function validateRollingUpgrade(phases: unknown): string[] {
   const required = ["database-expand", "control-plane-compatible", "sdk-compatible", "business-manifest", "data-migration", "contract"];
@@ -219,17 +330,14 @@ export function executeHttpEventOperation(operation: string, raw: unknown): Http
   if (operation === "idempotency_replay") return material(evaluateIdempotency(input.record, input));
   if (operation === "cursor_issue") return material({ cursor: issueCursor(input.binding, String(input["test" + "_only_secret"]), Buffer.from(String(input["test" + "_only_nonce_hex"]), "hex"), input.now as string | undefined) });
   if (operation === "cursor_verify") return material(verifyCursor(input.cursor, String(input["test" + "_only_secret"]), input));
-  if (operation === "cloud_event_validate") { const event = validateCloudEvent(input.event, (input.critical_extensions as string[]) ?? [], (input.supported_critical_extensions as string[]) ?? []); return material({ event_digest: cloudEventDigest(event), event }); }
-  if (operation === "cloud_event_inbox_apply") return material(applyCloudEvent(input.state as Obj, input.event, (input.critical_extensions as string[]) ?? [], (input.supported_critical_extensions as string[]) ?? []));
+  if (operation === "cloud_event_validate") { const event = validateCloudEvent(input.event, (input.critical_extensions as string[]) ?? [], (input.supported_critical_extensions as string[]) ?? [], (input.audit_attribute_allowlist as string[]) ?? [], input.expected_redaction_profile as string | undefined); return material({ event_digest: cloudEventDigest(event), event }); }
+  if (operation === "cloud_event_inbox_apply") return material(applyCloudEvent(input.state as Obj, input.event, (input.critical_extensions as string[]) ?? [], (input.supported_critical_extensions as string[]) ?? [], (input.audit_attribute_allowlist as string[]) ?? [], input.expected_redaction_profile as string | undefined));
   if (operation === "audit_record_validate") { const record = validateAuditRecord(input.record, (input.allowed_attributes as string[]) ?? []); return material({ record_digest: auditRecordDigest(record), record }); }
   if (operation === "usage_record_validate") return material({ record_digest: usageRecordDigest(input.record as Obj), record: validateUsageRecord(input.record, (input.records as Record<string, Obj>) ?? {}) });
   if (operation === "usage_ledger_apply") {
-    const records = Object.fromEntries(((input.records as Obj[]) ?? []).map((item) => [String(item.usage_id), item])); const record = validateUsageRecord(input.record, records, false);
-    if (record.record_kind === "REVERSAL") {
-      const root = String(record.corrects_usage_id), original = records[root]!, already = Object.values(records).filter((item) => item.record_kind === "REVERSAL" && item.corrects_usage_id === root).reduce((sum, item) => sum + Number(item.value), 0);
-      if (already + Number(record.value) > Number(original.value)) throw invalid("over reversal");
-    }
-    return material({ record });
+    const ledger = new UsageLedger((input.records as Obj[]) ?? []);
+    const projection = ledger.append(input.record);
+    return material({ projection, records: ledger.records });
   }
   if (operation === "compatibility_check") { checkWireCompatibility(input); return material({ compatible: true }); }
   if (operation === "rolling_upgrade_check") return material({ phases: validateRollingUpgrade(input.phases) });

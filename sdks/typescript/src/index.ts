@@ -204,10 +204,20 @@ export function validateRegistrationFacts(
 export { ContractError } from "./errors.js";
 export {
   HTTP_EVENT_OPERATIONS,
+  UsageLedger,
+  applyCloudEvent,
+  auditRecordDigest,
+  checkWireCompatibility,
+  cloudEventDigest,
   executeHttpEventOperation,
   httpRequestDigest,
   issueCursor,
+  usageDimensionsDigest,
+  usageRecordDigest,
+  validateAuditRecord,
   validateIdempotencyKey,
+  validateUsageRecord,
+  validateCloudEvent,
   verifyCursor,
 } from "./http-events.js";
 export { canonicalize } from "./json.js";
