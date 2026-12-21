@@ -2133,11 +2133,11 @@ def main() -> int:
         raise ComparisonError("S07 fence/approval inventory differs from 46=18/28")
     http_event_vectors = vector_documents[HTTP_EVENTS_SOURCE_ID][1]
     http_event_accepted = sum(vector["expected"]["accepted"] for vector in http_event_vectors)
-    if (len(http_event_vectors), http_event_accepted, len(http_event_vectors) - http_event_accepted) != (54, 22, 32):
-        raise ComparisonError("S08 HTTP/event inventory differs from 54=22/32")
-    if (len(all_vectors), accepted_count, rejected_count) != (593, 162, 431):
+    if (len(http_event_vectors), http_event_accepted, len(http_event_vectors) - http_event_accepted) != (80, 26, 54):
+        raise ComparisonError("S08 HTTP/event inventory differs from 80=26/54")
+    if (len(all_vectors), accepted_count, rejected_count) != (619, 166, 453):
         raise ComparisonError(
-            f"catalog vector inventory differs from 593=162/431: {len(all_vectors)}={accepted_count}/{rejected_count}"
+            f"catalog vector inventory differs from 619=166/453: {len(all_vectors)}={accepted_count}/{rejected_count}"
         )
     if len(comparisons) != len(all_vectors):
         raise ComparisonError(f"expected {len(all_vectors)} executed comparisons, got {len(comparisons)}")

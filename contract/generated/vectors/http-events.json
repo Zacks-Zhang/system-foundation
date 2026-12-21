@@ -1,6 +1,6 @@
 {
   "artifact_type": "foundation-contract-vectors",
-  "catalog_digest": "sha256:2bdf69c5b6b4b894af76cc5509e39dc0737fa2e27cd8e9f8713c4669907a99c6",
+  "catalog_digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
   "contract_version": "1.0",
   "production_trust_bundle": "UNCOVERED",
   "production_trust_status": "UNVERIFIED/UNCOVERED",
@@ -3935,6 +3935,2113 @@
       "operation": "compatibility_check",
       "provenance": "S08 Contract 1.0 reference semantics",
       "vector_id": "compatibility.reject.non-array-critical-extensions"
+    },
+    {
+      "expected": {
+        "accepted": true,
+        "canonical_hex": "7b226576656e74223a7b2264617461223a7b22616374696f6e223a6e756c6c2c226167677265676174655f6964223a227265712d31222c226167677265676174655f74797065223a2252455155455354222c22617070726f76616c5f6772616e745f646967657374223a6e756c6c2c2261747472696275746573223a7b226475726174696f6e5f6d73223a31327d2c2261756469745f6964223a2261756469742d31222c2263616c6c65725f6964223a22706f7274616c222c22636f6e74726163745f76657273696f6e223a22312e30222c22656666656374223a6e756c6c2c22657865637574696f6e5f636f6e746578745f646967657374223a6e756c6c2c22657865637574696f6e5f7065726d69745f646967657374223a6e756c6c2c2266656e63655f65706f6368223a6e756c6c2c226964656e746974795f7265766973696f6e223a6e756c6c2c226f636375727265645f6174223a22323032362d31322d32315430303a30303a30302e3030305a222c22706f6c6963795f7265766973696f6e223a6e756c6c2c227072696e636970616c5f646967657374223a6e756c6c2c22726561736f6e5f636f6465223a226163636570746564222c227265636f72645f646967657374223a227368613235363a64316239633537656134333239343137393764393165366634663333333835356363363462383562353736663766316636336566613462393538313938363262222c227265636f726465645f6174223a22323032362d31322d32315430303a30303a30312e3030305a222c22726564616374696f6e5f70726f66696c65223a2264656661756c742d7631222c22726571756573745f6964223a22726571756573742d31222c227265736f757263655f696e7374616e63655f646967657374223a6e756c6c2c227265736f757263655f74797065223a6e756c6c2c22726573756c74223a2253554343455353222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e61756469742d7265636f72642e7631222c2273657175656e6365223a2231222c227369676e617475726573223a5b22666978747572652e7369676e61747572652e70617274225d2c22736f757263655f6964223a22666f756e646174696f6e222c22736f757263655f706f736974696f6e223a2231222c2274656e616e745f6964223a2261636d65222c2274726163655f6964223a6e756c6c2c2274727573745f7265766973696f6e223a6e756c6c7d2c2264617461636f6e74656e7474797065223a226170706c69636174696f6e2f6a736f6e222c2264617461736368656d61223a2268747470733a2f2f6f6d6e692e666f756e646174696f6e2f736368656d61732f61756469742d7265636f72642d76312e6a736f6e222c226964223a2261756469742d31222c226f6d6e696167677265676174656964223a227265712d31222c226f6d6e6963616c6c6572223a22706f7274616c222c226f6d6e6970726f6475636572223a22666f756e646174696f6e222c226f6d6e6973657175656e6365223a2231222c226f6d6e697369676e6174757265223a22666978747572652e7369676e61747572652e70617274222c226f6d6e69736f75726365706f736974696f6e223a2231222c226f6d6e6974656e616e74223a2261636d65222c22736f75726365223a2268747470733a2f2f666f756e646174696f6e2e6578616d706c652f6576656e7473222c227370656376657273696f6e223a22312e30222c227375626a656374223a2261756469742d31222c2274696d65223a22323032362d31322d32315430303a30303a30312e3030305a222c2274797065223a22636f6d2e6f6d6e696167656e742e666f756e646174696f6e2e61756469742e7265636f726465642e7631227d2c226576656e745f646967657374223a227368613235363a32343666363663393863626462396232376432393562623338303363326430353639393534383661633832316262346236326431313734363632613662393064227d",
+        "digest": "sha256:badd30118b1b9a7fac7b6ae9a64c1abf51ddccb3ebacccff9383a96f5dbfa720",
+        "error_code": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": null,
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "supported_critical_extensions": null
+      },
+      "operation": "cloud_event_validate",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.accept.critical-extensions-null"
+    },
+    {
+      "expected": {
+        "accepted": true,
+        "canonical_hex": "7b226576656e74223a7b2264617461223a7b22616374696f6e223a6e756c6c2c226167677265676174655f6964223a227265712d31222c226167677265676174655f74797065223a2252455155455354222c22617070726f76616c5f6772616e745f646967657374223a6e756c6c2c2261747472696275746573223a7b226475726174696f6e5f6d73223a31327d2c2261756469745f6964223a2261756469742d31222c2263616c6c65725f6964223a22706f7274616c222c22636f6e74726163745f76657273696f6e223a22312e30222c22656666656374223a6e756c6c2c22657865637574696f6e5f636f6e746578745f646967657374223a6e756c6c2c22657865637574696f6e5f7065726d69745f646967657374223a6e756c6c2c2266656e63655f65706f6368223a6e756c6c2c226964656e746974795f7265766973696f6e223a6e756c6c2c226f636375727265645f6174223a22323032362d31322d32315430303a30303a30302e3030305a222c22706f6c6963795f7265766973696f6e223a6e756c6c2c227072696e636970616c5f646967657374223a6e756c6c2c22726561736f6e5f636f6465223a226163636570746564222c227265636f72645f646967657374223a227368613235363a64316239633537656134333239343137393764393165366634663333333835356363363462383562353736663766316636336566613462393538313938363262222c227265636f726465645f6174223a22323032362d31322d32315430303a30303a30312e3030305a222c22726564616374696f6e5f70726f66696c65223a2264656661756c742d7631222c22726571756573745f6964223a22726571756573742d31222c227265736f757263655f696e7374616e63655f646967657374223a6e756c6c2c227265736f757263655f74797065223a6e756c6c2c22726573756c74223a2253554343455353222c22736368656d61223a226f6d6e692e666f756e646174696f6e2e61756469742d7265636f72642e7631222c2273657175656e6365223a2231222c227369676e617475726573223a5b22666978747572652e7369676e61747572652e70617274225d2c22736f757263655f6964223a22666f756e646174696f6e222c22736f757263655f706f736974696f6e223a2231222c2274656e616e745f6964223a2261636d65222c2274726163655f6964223a6e756c6c2c2274727573745f7265766973696f6e223a6e756c6c7d2c2264617461636f6e74656e7474797065223a226170706c69636174696f6e2f6a736f6e222c2264617461736368656d61223a2268747470733a2f2f6f6d6e692e666f756e646174696f6e2f736368656d61732f61756469742d7265636f72642d76312e6a736f6e222c226964223a2261756469742d31222c226f6d6e696167677265676174656964223a227265712d31222c226f6d6e6963616c6c6572223a22706f7274616c222c226f6d6e6970726f6475636572223a22666f756e646174696f6e222c226f6d6e6973657175656e6365223a2231222c226f6d6e697369676e6174757265223a22666978747572652e7369676e61747572652e70617274222c226f6d6e69736f75726365706f736974696f6e223a2231222c226f6d6e6974656e616e74223a2261636d65222c22736f75726365223a2268747470733a2f2f666f756e646174696f6e2e6578616d706c652f6576656e7473222c227370656376657273696f6e223a22312e30222c227375626a656374223a2261756469742d31222c2274696d65223a22323032362d31322d32315430303a30303a30312e3030305a222c2274797065223a22636f6d2e6f6d6e696167656e742e666f756e646174696f6e2e61756469742e7265636f726465642e7631227d2c226576656e745f646967657374223a227368613235363a32343666363663393863626462396232376432393562623338303363326430353639393534383661633832316262346236326431313734363632613662393064227d",
+        "digest": "sha256:badd30118b1b9a7fac7b6ae9a64c1abf51ddccb3ebacccff9383a96f5dbfa720",
+        "error_code": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": [
+          "future"
+        ],
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "supported_critical_extensions": [
+          "future"
+        ]
+      },
+      "operation": "cloud_event_validate",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.accept.critical-extensions-declared"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": "future",
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "supported_critical_extensions": "future"
+      },
+      "operation": "cloud_event_validate",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.reject.critical-extensions-both-strings"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": "future",
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "supported_critical_extensions": [
+          "future"
+        ]
+      },
+      "operation": "cloud_event_validate",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.reject.critical-extensions-string"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": [
+          "future"
+        ],
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "supported_critical_extensions": "future"
+      },
+      "operation": "cloud_event_validate",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.reject.supported-critical-extensions-string"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": 7,
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "supported_critical_extensions": []
+      },
+      "operation": "cloud_event_validate",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.reject.critical-extensions-number"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": [],
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "supported_critical_extensions": 7
+      },
+      "operation": "cloud_event_validate",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.reject.supported-critical-extensions-number"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": {
+          "future": true
+        },
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "supported_critical_extensions": []
+      },
+      "operation": "cloud_event_validate",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.reject.critical-extensions-object"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": [],
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "supported_critical_extensions": {
+          "future": true
+        }
+      },
+      "operation": "cloud_event_validate",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.reject.supported-critical-extensions-object"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": true,
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "supported_critical_extensions": []
+      },
+      "operation": "cloud_event_validate",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.reject.critical-extensions-boolean"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": [],
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "supported_critical_extensions": true
+      },
+      "operation": "cloud_event_validate",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.reject.supported-critical-extensions-boolean"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": [
+          ""
+        ],
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "supported_critical_extensions": []
+      },
+      "operation": "cloud_event_validate",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.reject.critical-extensions-empty-element"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": [],
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "supported_critical_extensions": [
+          ""
+        ]
+      },
+      "operation": "cloud_event_validate",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.reject.supported-critical-extensions-empty-element"
+    },
+    {
+      "expected": {
+        "accepted": true,
+        "canonical_hex": "7b22616374696f6e223a2250524f4a454354222c22646967657374223a227368613235363a32343666363663393863626462396232376432393562623338303363326430353639393534383661633832316262346236326431313734363632613662393064222c227374617465223a7b2273747265616d73223a7b2268747470733a2f2f666f756e646174696f6e2e6578616d706c652f6576656e74735c75303030307265712d31223a7b226576656e7473223a7b2261756469742d31223a7b22646967657374223a227368613235363a32343666363663393863626462396232376432393562623338303363326430353639393534383661633832316262346236326431313734363632613662393064222c2273657175656e6365223a2231227d7d2c2265787065637465645f73657175656e6365223a2232222c22706175736564223a66616c73652c2273657175656e636573223a7b2231223a227368613235363a32343666363663393863626462396232376432393562623338303363326430353639393534383661633832316262346236326431313734363632613662393064227d7d7d7d7d",
+        "digest": "sha256:76ab10eb5019bb2d9de913370e721e48dd031473b0d53fd12950786672994547",
+        "error_code": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": null,
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "state": {},
+        "supported_critical_extensions": null
+      },
+      "operation": "cloud_event_inbox_apply",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.inbox.accept.critical-extensions-null"
+    },
+    {
+      "expected": {
+        "accepted": true,
+        "canonical_hex": "7b22616374696f6e223a2250524f4a454354222c22646967657374223a227368613235363a32343666363663393863626462396232376432393562623338303363326430353639393534383661633832316262346236326431313734363632613662393064222c227374617465223a7b2273747265616d73223a7b2268747470733a2f2f666f756e646174696f6e2e6578616d706c652f6576656e74735c75303030307265712d31223a7b226576656e7473223a7b2261756469742d31223a7b22646967657374223a227368613235363a32343666363663393863626462396232376432393562623338303363326430353639393534383661633832316262346236326431313734363632613662393064222c2273657175656e6365223a2231227d7d2c2265787065637465645f73657175656e6365223a2232222c22706175736564223a66616c73652c2273657175656e636573223a7b2231223a227368613235363a32343666363663393863626462396232376432393562623338303363326430353639393534383661633832316262346236326431313734363632613662393064227d7d7d7d7d",
+        "digest": "sha256:76ab10eb5019bb2d9de913370e721e48dd031473b0d53fd12950786672994547",
+        "error_code": null
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": [
+          "future"
+        ],
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "state": {},
+        "supported_critical_extensions": [
+          "future"
+        ]
+      },
+      "operation": "cloud_event_inbox_apply",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.inbox.accept.critical-extensions-declared"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": "future",
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "state": {},
+        "supported_critical_extensions": "future"
+      },
+      "operation": "cloud_event_inbox_apply",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.inbox.reject.critical-extensions-both-strings"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": "future",
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "state": {},
+        "supported_critical_extensions": [
+          "future"
+        ]
+      },
+      "operation": "cloud_event_inbox_apply",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.inbox.reject.critical-extensions-string"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": [
+          "future"
+        ],
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "state": {},
+        "supported_critical_extensions": "future"
+      },
+      "operation": "cloud_event_inbox_apply",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.inbox.reject.supported-critical-extensions-string"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": 7,
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "state": {},
+        "supported_critical_extensions": []
+      },
+      "operation": "cloud_event_inbox_apply",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.inbox.reject.critical-extensions-number"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": [],
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "state": {},
+        "supported_critical_extensions": 7
+      },
+      "operation": "cloud_event_inbox_apply",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.inbox.reject.supported-critical-extensions-number"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": {
+          "future": true
+        },
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "state": {},
+        "supported_critical_extensions": []
+      },
+      "operation": "cloud_event_inbox_apply",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.inbox.reject.critical-extensions-object"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": [],
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "state": {},
+        "supported_critical_extensions": {
+          "future": true
+        }
+      },
+      "operation": "cloud_event_inbox_apply",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.inbox.reject.supported-critical-extensions-object"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": true,
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "state": {},
+        "supported_critical_extensions": []
+      },
+      "operation": "cloud_event_inbox_apply",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.inbox.reject.critical-extensions-boolean"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": [],
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "state": {},
+        "supported_critical_extensions": true
+      },
+      "operation": "cloud_event_inbox_apply",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.inbox.reject.supported-critical-extensions-boolean"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": [
+          ""
+        ],
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "state": {},
+        "supported_critical_extensions": []
+      },
+      "operation": "cloud_event_inbox_apply",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.inbox.reject.critical-extensions-empty-element"
+    },
+    {
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "forbidden_side_effects": [
+        "business_write",
+        "grant_consumption",
+        "permit_issuance",
+        "success_audit",
+        "external_send"
+      ],
+      "input": {
+        "audit_attribute_allowlist": [
+          "duration_ms"
+        ],
+        "critical_extensions": [],
+        "event": {
+          "data": {
+            "action": null,
+            "aggregate_id": "req-1",
+            "aggregate_type": "REQUEST",
+            "approval_grant_digest": null,
+            "attributes": {
+              "duration_ms": 12
+            },
+            "audit_id": "audit-1",
+            "caller_id": "portal",
+            "contract_version": "1.0",
+            "effect": null,
+            "execution_context_digest": null,
+            "execution_permit_digest": null,
+            "fence_epoch": null,
+            "identity_revision": null,
+            "occurred_at": "2026-12-21T00:00:00.000Z",
+            "policy_revision": null,
+            "principal_digest": null,
+            "reason_code": "accepted",
+            "record_digest": "sha256:d1b9c57ea432941797d91e6f4f333855cc64b85b576f7f1f63efa4b95819862b",
+            "recorded_at": "2026-12-21T00:00:01.000Z",
+            "redaction_profile": "default-v1",
+            "request_id": "request-1",
+            "resource_instance_digest": null,
+            "resource_type": null,
+            "result": "SUCCESS",
+            "schema": "omni.foundation.audit-record.v1",
+            "sequence": "1",
+            "signatures": [
+              "fixture.signature.part"
+            ],
+            "source_id": "foundation",
+            "source_position": "1",
+            "tenant_id": "acme",
+            "trace_id": null,
+            "trust_revision": null
+          },
+          "datacontenttype": "application/json",
+          "dataschema": "https://omni.foundation/schemas/audit-record-v1.json",
+          "id": "audit-1",
+          "omniaggregateid": "req-1",
+          "omnicaller": "portal",
+          "omniproducer": "foundation",
+          "omnisequence": "1",
+          "omnisignature": "fixture.signature.part",
+          "omnisourceposition": "1",
+          "omnitenant": "acme",
+          "source": "https://foundation.example/events",
+          "specversion": "1.0",
+          "subject": "audit-1",
+          "time": "2026-12-21T00:00:01.000Z",
+          "type": "com.omniagent.foundation.audit.recorded.v1"
+        },
+        "expected_redaction_profile": "default-v1",
+        "state": {},
+        "supported_critical_extensions": [
+          ""
+        ]
+      },
+      "operation": "cloud_event_inbox_apply",
+      "provenance": "S08 Contract 1.0 reference semantics",
+      "vector_id": "event.inbox.reject.supported-critical-extensions-empty-element"
     }
   ]
 }

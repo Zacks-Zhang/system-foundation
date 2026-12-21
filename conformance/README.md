@@ -119,7 +119,7 @@ export FC04A_TS_TARBALL=/path/foundation-sdk-core-0.1.0.tgz
 
 ## Catalog、schema 与路由
 
-当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:2bdf69c5b6b4b894af76cc5509e39dc0737fa2e27cd8e9f8713c4669907a99c6`、catalog 文件 SHA-256 `sha256:b93d6a08652f938b73dd2c9668bd7dfff9d54ef6e95ff0ff0e39b1e6b04b88c4`、Wire SHA-256 `sha256:10bb893497630630b1b28615bae020a989fbc8ced6e7115529bc3d9a7801d3b8`、OpenAPI SHA-256 `sha256:5cb23a7c094fe4a864adab7392094a81a5093664c506779376c926531e44f3ac`。catalog/schema/vector 版本为 `0.9.0`。Catalog 包含 109 个 JSON Schema、13 个向量文件和 1 个 OpenAPI，共 123 个制品；109 个 schema 均有唯一 title，其中 104 个是顶层 object。
+当前 catalog 为 Contract 1.0、reader minor 0、catalog digest `sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74`、catalog 文件 SHA-256 `sha256:6afb6c6302de2b437b6212400c6ab964167a529445e2063b2af29fe51ac21bdc`、Wire SHA-256 `sha256:b9434e7f40aefd3a1f54275c7a76d837af4cb774379249afd7e4664ec7bb56f5`、OpenAPI SHA-256 `sha256:b61ef484ffafd2df1483d845aee32564b1da57c4c4a13b2db4916518aa851639`。catalog/schema/vector 版本为 `0.9.0`。Catalog 包含 109 个 JSON Schema、13 个向量文件和 1 个 OpenAPI，共 123 个制品；109 个 schema 均有唯一 title，其中 104 个是顶层 object。
 
 Runner 会独立校验：
 
@@ -145,7 +145,7 @@ Runner 会独立校验：
 
 ## 实际计数
 
-当前 13 个向量制品中，12 个运行文件共执行 593 条唯一向量（162 accepted / 431 rejected）；S08 的 54 条向量由专用适配器调用 Python/TypeScript 公共参考入口（22 accepted / 32 rejected），另 1 个文件是 92 条 Policy inventory（32/60）。
+当前 13 个向量制品中，12 个运行文件共执行 619 条唯一向量（166 accepted / 453 rejected）；S08 的 80 条向量由专用适配器调用 Python/TypeScript 公共参考入口（26 accepted / 54 rejected），另 1 个文件是 92 条 Policy inventory（32/60）。
 
 | 域 | 向量 | accepted | rejected |
 | --- | ---: | ---: | ---: |
@@ -155,10 +155,10 @@ Runner 会独立校验：
 | S04 ContextEnvelope/Scope/Invocation/RequestBinding/Replay-Nonce/Async | 58 | 16 | 42 |
 | S06 Trust/Identity/Registration/Snapshot | 98 | 24 | 74 |
 | S07 Fence/Approval/Permit | 46 | 18 | 28 |
-| S08 HTTP/Event/Audit/Usage/Compatibility | 54 | 22 | 32 |
+| S08 HTTP/Event/Audit/Usage/Compatibility | 80 | 26 | 54 |
 | S05-01 Policy inventory-only | 92 | 32 | 60 |
 
-S05-01 inventory 不计入运行向量：13 个向量制品为 12 个运行文件共 593 条（162 accepted / 431 rejected）加 1 个 Policy inventory 92 条（32 accepted / 60 rejected）。历史六文件回归为 170 条运行向量；表中历史六文件已包含 T01 RegistrationFacts 的 25 条，不能再次相加。其余 Policy oracle、fixture 与 stage-owned case 计数保持原历史值，S05-06 allowlist 仍为 18 项且 `future_operation_count=0`。
+S05-01 inventory 不计入运行向量：13 个向量制品为 12 个运行文件共 619 条（166 accepted / 453 rejected）加 1 个 Policy inventory 92 条（32 accepted / 60 rejected）。历史六文件回归为 170 条运行向量；表中历史六文件已包含 T01 RegistrationFacts 的 25 条，不能再次相加。其余 Policy oracle、fixture 与 stage-owned case 计数保持原历史值，S05-06 allowlist 仍为 18 项且 `future_operation_count=0`。
 
 S06 的 98 条通过 `vectors.snapshot.v1`（`kind: vectors`、`test_only: true`、`production_trust_bundle: UNCOVERED`）以 snapshot 适配器执行：Python 探针为 `sdks/python/examples/snapshot.py --catalog … --vector contract/generated/vectors/snapshot.json`，Node 探针为 `node sdks/typescript/dist/conformance.js --catalog … --vector …`；`bash conformance/run-l0.sh` 会对每条向量执行双语言探针、按闭合投影逐字段比对并与 Wire expected 对照。`check_snapshot_semantics` 在执行前固定 98=24/74 的清单、16 个 operation 的完整覆盖、accepted/rejected 投影形状，以及该函数自身的必需负向清单与逐项稳定错误码。固定 5000ms 撤销时间窗口由全部 98 条通用向量、4 条真实重签边界向量及三端 `test_snapshot`/`snapshot.test.mjs` 共同覆盖，不在 `check_snapshot_semantics` 的必需负向清单中重复声明。向量中的密钥、根与 TrustBundle 全部为 test_only 材料；真实 bootstrap、fresh 在线 attestation、生产 KMS 与 root 保护仍为 UNCOVERED，不得用 fixture 冒充。
 

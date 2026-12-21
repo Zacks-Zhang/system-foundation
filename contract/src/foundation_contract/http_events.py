@@ -414,11 +414,24 @@ def _event_matches_major(event: Mapping[str, Any]) -> None:
         raise _invalid("dataschema major does not match CloudEvent type", "integrity_error")
 
 
+def _critical_extension_lists(
+    critical_extensions: list[str] | None,
+    supported_critical_extensions: list[str] | None,
+) -> tuple[list[str], list[str]]:
+    critical = [] if critical_extensions is None else critical_extensions
+    supported = [] if supported_critical_extensions is None else supported_critical_extensions
+    if not isinstance(critical, list) or not isinstance(supported, list):
+        raise _invalid("critical extension declarations must be string arrays")
+    if any(not isinstance(name, str) or not name for name in [*critical, *supported]):
+        raise _invalid("critical extension names must be non-empty strings")
+    return critical, supported
+
+
 def validate_cloud_event(
     event: Any,
     *,
-    critical_extensions: Iterable[str] = (),
-    supported_critical_extensions: Iterable[str] = (),
+    critical_extensions: list[str] | None = None,
+    supported_critical_extensions: list[str] | None = None,
     audit_attribute_allowlist: Iterable[str] = (),
     expected_redaction_profile: str | None = None,
     signature_verifier: Callable[[Mapping[str, Any], str], bool] | None = None,
@@ -432,9 +445,8 @@ def validate_cloud_event(
         raise _invalid("the first aggregate event cannot carry omniprevioussequence", "integrity_error")
     if seq > 1 and (previous is None or _revision(previous, "omniprevioussequence", minimum=1) != seq - 1):
         raise _invalid("omniprevioussequence does not connect to the previous sequence", "integrity_error")
-    if any(not isinstance(name, str) or not name for name in critical_extensions):
-        raise _invalid("critical extension names must be non-empty strings")
-    unknown = set(critical_extensions) - set(supported_critical_extensions)
+    critical, supported = _critical_extension_lists(critical_extensions, supported_critical_extensions)
+    unknown = set(critical) - set(supported)
     if unknown:
         raise _invalid(f"unknown critical extension: {sorted(unknown)[0]}", "integrity_error")
     if signature_verifier is not None and not signature_verifier(parsed, CLOUD_EVENT_DOMAIN):
@@ -481,8 +493,8 @@ def apply_cloud_event(
     state: Any,
     event: Any,
     *,
-    critical_extensions: Iterable[str] = (),
-    supported_critical_extensions: Iterable[str] = (),
+    critical_extensions: list[str] | None = None,
+    supported_critical_extensions: list[str] | None = None,
     audit_attribute_allowlist: Iterable[str] = (),
     expected_redaction_profile: str | None = None,
     signature_verifier: Callable[[Mapping[str, Any], str], bool] | None = None,

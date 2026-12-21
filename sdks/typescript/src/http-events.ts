@@ -261,18 +261,26 @@ export function validateAuditRecord(record: unknown, allowed: string[] = [], req
   return parsed;
 }
 export function cloudEventDigest(event: Obj): string { return digest(CLOUD_EVENT_DOMAIN, without(event, "omnisignature")); }
+function criticalExtensionNames(critical: unknown, supported: unknown): [string[], string[]] {
+  const criticalNames = critical ?? [], supportedNames = supported ?? [];
+  if (!Array.isArray(criticalNames) || !Array.isArray(supportedNames)) {
+    throw invalid("critical extension declarations must be string arrays");
+  }
+  if ([...criticalNames, ...supportedNames].some((name) => typeof name !== "string" || name.length === 0)) {
+    throw invalid("critical extension names must be non-empty strings");
+  }
+  return [criticalNames, supportedNames];
+}
 export function validateCloudEvent(
   event: unknown,
-  critical: string[] = [],
-  supported: string[] = [],
+  critical: string[] | null = [],
+  supported: string[] | null = [],
   auditAttributeAllowlist: string[] = [],
   expectedRedactionProfile?: string,
 ): Obj {
   const parsed = validate(event, cloudEventSchema, "CloudEvent");
-  if (!Array.isArray(critical) || critical.some((name) => typeof name !== "string" || name.length === 0)) {
-    throw invalid("critical extension names must be non-empty strings");
-  }
-  if (critical.some((name) => !supported.includes(name))) throw invalid("unknown critical extension", "integrity_error");
+  const [criticalNames, supportedNames] = criticalExtensionNames(critical, supported);
+  if (criticalNames.some((name) => !supportedNames.includes(name))) throw invalid("unknown critical extension", "integrity_error");
   const typeMatch = /^(.*\.v([1-9][0-9]*))$/.exec(String(parsed.type));
   if (typeMatch === null || !String(parsed.dataschema).endsWith(`-v${typeMatch[2]}.json`)) {
     throw invalid("dataschema major does not match CloudEvent type", "integrity_error");
@@ -309,8 +317,8 @@ export function validateCloudEvent(
 export function applyCloudEvent(
   state: Obj,
   event: unknown,
-  critical: string[] = [],
-  supported: string[] = [],
+  critical: string[] | null = [],
+  supported: string[] | null = [],
   auditAttributeAllowlist: string[] = [],
   expectedRedactionProfile?: string,
 ): Obj {
