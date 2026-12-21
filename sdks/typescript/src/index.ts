@@ -290,3 +290,8 @@ export {
   verifyRootRotation,
 } from "./snapshot.js";
 export type { SnapshotLoad, SnapshotMaterial } from "./snapshot.js";
+export {
+  FENCE_APPROVAL_OPERATIONS,
+  executeFenceApprovalOperation,
+} from "./fence-approval.js";
+export type { FenceApprovalMaterial } from "./fence-approval.js";

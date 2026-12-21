@@ -111,6 +111,22 @@ SNAPSHOT_OUTPUTS = {
     "snapshot_load": {"canonical_hex", "digest"},
 }
 SNAPSHOT_OPERATIONS = set(SNAPSHOT_OUTPUTS)
+S07_VECTOR_OPERATIONS = {
+    "approval_operation_digest",
+    "approval_request_scope_derive",
+    "approval_case_create",
+    "approval_case_decide",
+    "approval_callback_apply",
+    "approval_grant_revoke",
+    "execution_permit_logical_digest",
+    "execution_permit_digest",
+    "execution_permit_issue_or_recover",
+    "execution_permit_discover",
+    "permit_consumption_register",
+    "permit_send_start",
+    "permit_send_outcome",
+    "fence_state_digest",
+}
 SNAPSHOT_BINDINGS = {
     "trust_root_digest": (set(), set()),
     "trust_bundle_validate": ({"effective_now"}, set()),
@@ -1253,6 +1269,10 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
         }
     elif operation in SNAPSHOT_OPERATIONS:
         resolved["input"] = _resolve_snapshot_vector(operation, source_input, values)
+    elif operation in S07_VECTOR_OPERATIONS:
+        if not isinstance(values, dict):
+            _fail("S07 vector values must be an object")
+        resolved["input"] = copy.deepcopy(source_input)
     else:
         _fail(f"unknown vector operation: {operation}")
     resolved["forbidden_side_effects"] = list(side_effects)
@@ -1278,6 +1298,7 @@ def _resolve_vector(vector: dict[str, Any], values: dict[str, Any], side_effects
         "nonce_consume",
         "async_context_restore",
         *SNAPSHOT_OPERATIONS,
+        *S07_VECTOR_OPERATIONS,
     } and not expected["accepted"]:
         forbidden = {
             "canonical_hex",
@@ -1684,8 +1705,8 @@ def parse_specification(source: str) -> Specification:
     }
     if not required_policy_schemas.issubset(schema_titles):
         _fail(f"policy operation schemas are missing: {sorted(required_policy_schemas - schema_titles)}")
-    if len(schemas) != 84:
-        _fail(f"S06 requires exactly 84 JSON schemas, got {len(schemas)}")
+    if len(schemas) != 101:
+        _fail(f"S07 requires exactly 101 JSON schemas, got {len(schemas)}")
     target_operations = {operation["operation"] for operation in policy_registry.operations}
     for block in vector_blocks:
         if block.inventory_only:

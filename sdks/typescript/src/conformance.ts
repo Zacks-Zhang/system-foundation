@@ -86,6 +86,7 @@ import type { CompatibilityInput, MapErrorInput } from "./semantics.js";
 import { parseTestTime, TestOnlyTrustView } from "./test-only-trust.js";
 import { registrationFactsDigest, validateRegistrationFacts } from "./index.js";
 import { executeSnapshotOperation, SNAPSHOT_OPERATIONS } from "./snapshot.js";
+import { executeFenceApprovalOperation, FENCE_APPROVAL_OPERATIONS } from "./fence-approval.js";
 
 interface Expected {
   readonly accepted: boolean;
@@ -973,12 +974,29 @@ const snapshotOperations: Readonly<Record<string, OperationDefinition>> = Object
   ]),
 );
 
+const fenceApprovalOperations: Readonly<Record<string, OperationDefinition>> = Object.fromEntries(
+  FENCE_APPROVAL_OPERATIONS.map((operation) => [
+    operation,
+    {
+      extraFields: [],
+      execute: (vector) => {
+        const material = executeFenceApprovalOperation(operation, {
+          ...vector.input,
+          signer: () => "fixture.signature.part",
+        });
+        return accepted(vector, material.canonical, material.digest, {});
+      },
+    } satisfies OperationDefinition,
+  ]),
+);
+
 export const VECTOR_OPERATIONS: Readonly<Record<string, OperationDefinition>> = Object.freeze({
   ...legacyOperations,
   ...manifestOperations,
   ...identityOperations,
   ...contextOperations,
   ...snapshotOperations,
+  ...fenceApprovalOperations,
 });
 
 export function runVector(value: unknown): ProbeResult {

@@ -138,7 +138,28 @@ _SNAPSHOT_OPERATIONS = {
 }
 
 
+def _fence_probe(repository_root: Path):
+    path = repository_root / "sdks/python/examples/fence-approval.py"
+    spec = importlib.util.spec_from_file_location("fence_approval_example", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_FENCE_PROBE = _fence_probe(Path(__file__).resolve().parents[3])
+_FENCE_OPERATIONS = {
+    "approval_operation_digest", "approval_request_scope_derive", "approval_case_create",
+    "approval_case_decide", "approval_callback_apply", "approval_grant_revoke",
+    "execution_permit_logical_digest", "execution_permit_digest",
+    "execution_permit_issue_or_recover", "execution_permit_discover",
+    "permit_consumption_register", "permit_send_start", "permit_send_outcome", "fence_state_digest",
+}
+
+
 def _run_vector(vector: dict) -> dict:
+    if vector["operation"] in _FENCE_OPERATIONS:
+        return _FENCE_PROBE._run(vector)
     if vector["operation"] in _SNAPSHOT_OPERATIONS:
         return _SNAPSHOT_PROBE.run_vector(vector)
     if vector["operation"].startswith("registration_facts_"):
@@ -263,9 +284,9 @@ def test_all_vectors_and_rejection_zero_side_effects(
     monkeypatch.setattr("http.client.HTTPConnection.request", forbidden_effect)
     monkeypatch.setattr("http.client.HTTPSConnection.request", forbidden_effect)
     results = {vector_id: _run_vector(vector) for vector_id, vector in vectors.items()}
-    assert len(results) == 493
-    assert sum(result["accepted"] for result in results.values()) == 122
-    assert sum(not result["accepted"] for result in results.values()) == 371
+    assert len(results) == 539
+    assert sum(result["accepted"] for result in results.values()) == 140
+    assert sum(not result["accepted"] for result in results.values()) == 399
     registration = [
         result for vector_id, result in results.items()
         if vector_id.startswith("registration.")
@@ -277,6 +298,7 @@ def test_all_vectors_and_rejection_zero_side_effects(
         result for vector_id, result in results.items()
         if vectors[vector_id]["operation"] not in _MANIFEST_OPERATIONS
         and vectors[vector_id]["operation"] not in _SNAPSHOT_OPERATIONS
+            and vectors[vector_id]["operation"] not in _FENCE_OPERATIONS
     ]
     assert len(historical) == 292
     assert sum(result["accepted"] for result in historical) == 71
@@ -337,6 +359,8 @@ def test_probe_cli_emits_stable_json_for_every_file(
             if name == "context-envelope.json"
             else [sys.executable, str(repository_root / "sdks/python/examples/snapshot.py")]
             if name == "snapshot.json"
+                else [sys.executable, str(repository_root / "sdks/python/examples/fence-approval.py")]
+                if name == "fence-approval.json"
             else [sys.executable, "-m", "foundation_sdk.conformance_probe"]
         )
         completed = subprocess.run(
@@ -357,7 +381,7 @@ def test_probe_cli_emits_stable_json_for_every_file(
             assert set(result) >= {"vector_id", "canonical_hex", "digest", "accepted", "error_code"}
             _assert_result(vector, result, vectors)
             seen.append(result["vector_id"])
-    assert len(seen) == 493
+    assert len(seen) == 539
     assert "manifest.reject.event-schema-empty-node" in seen
     assert set(seen) == set(vectors)
 

@@ -124,6 +124,23 @@ IDENTITY_SOURCE_ID = "vectors.identity-context.v1"
 CONTEXT_ENVELOPE_SOURCE_ID = "vectors.context-envelope.v1"
 POLICY_INVENTORY_SOURCE_ID = "vectors.policy.v1"
 SNAPSHOT_SOURCE_ID = "vectors.snapshot.v1"
+FENCE_APPROVAL_SOURCE_ID = "vectors.fence-approval.v1"
+FENCE_APPROVAL_OPERATIONS = {
+    "approval_operation_digest",
+    "approval_request_scope_derive",
+    "approval_case_create",
+    "approval_case_decide",
+    "approval_callback_apply",
+    "approval_grant_revoke",
+    "execution_permit_logical_digest",
+    "execution_permit_digest",
+    "execution_permit_issue_or_recover",
+    "execution_permit_discover",
+    "permit_consumption_register",
+    "permit_send_start",
+    "permit_send_outcome",
+    "fence_state_digest",
+}
 # S06 (Wire 6.2-6.6): the projection contract is shared verbatim by the
 # TypeScript probe (conformance.ts) and the Python probe (examples/snapshot.py).
 SNAPSHOT_SIGNED_OPERATIONS = {
@@ -203,6 +220,10 @@ SOURCE_ROUTES: dict[str, dict[str, Any]] = {
     SNAPSHOT_SOURCE_ID: {
         "adapter": "snapshot",
         "operations": set(SNAPSHOT_OPERATIONS),
+    },
+    FENCE_APPROVAL_SOURCE_ID: {
+        "adapter": "fence-approval",
+        "operations": FENCE_APPROVAL_OPERATIONS,
     },
 }
 UNCOVERED = [
@@ -299,6 +320,7 @@ def _projection_fields(operation: str) -> tuple[str, ...]:
     supported.update(IDENTITY_OPERATIONS)
     supported.update(CONTEXT_ENVELOPE_OPERATIONS)
     supported.update(SNAPSHOT_OPERATIONS)
+    supported.update(FENCE_APPROVAL_OPERATIONS)
     if operation not in supported:
         raise ComparisonError(f"unsupported probe operation: {operation}")
     return FIELDS
@@ -830,6 +852,57 @@ def check_snapshot_semantics(vectors: list[dict[str, Any]]) -> None:
         vector = by_id.get(vector_id)
         if vector is None or vector["expected"]["accepted"] or vector["expected"]["error_code"] != code:
             raise ComparisonError(f"S06 required negative vector differs: {vector_id}")
+
+
+def check_fence_approval_semantics(vectors: list[dict[str, Any]]) -> None:
+    """Pin S07 state-machine, recovery and side-effect boundaries."""
+    if len(vectors) != 46:
+        raise ComparisonError("S07 fence/approval inventory must contain 46 vectors")
+    accepted = sum(vector["expected"]["accepted"] for vector in vectors)
+    if (accepted, len(vectors) - accepted) != (18, 28):
+        raise ComparisonError("S07 fence/approval inventory differs from 46=18/28")
+    by_id = {vector["vector_id"]: vector for vector in vectors}
+    required = {
+        "fence.approval-request-scope.reject.disguised-action": "invalid_request",
+        "fence.case.reject.idempotency-conflict": "idempotency_conflict",
+        "fence.case.reject.self-approval": "forbidden",
+        "fence.consumption.reject.second-owner": "forbidden",
+        "fence.consumption.reject.non-idempotent-retry": "forbidden",
+        "fence.permit.reject.invalid-proof-digest": "integrity_error",
+        "fence.permit.reject.future-grant": "grant_invalid",
+        "fence.permit.reject.expired-grant": "grant_invalid",
+        "fence.permit.reject.expired-permit-window": "snapshot_stale",
+        "fence.permit.reject.permit-outlives-grant": "grant_invalid",
+        "fence.permit.reject.expired-permit-recovery": "snapshot_stale",
+        "fence.permit.reject.revoked-permit-recovery": "grant_invalid",
+        "fence.permit.reject.same-epoch-conflicting-digest": "integrity_error",
+        "fence.permit-send.reject.revoked-grant": "grant_invalid",
+        "fence.permit-send.reject.expired-permit": "snapshot_stale",
+        "fence.permit-send.reject.revoked-permit": "grant_invalid",
+        "fence.permit-send.reject.before-registration": "integrity_error",
+        "fence.permit-send.reject.same-epoch-conflicting-digest": "integrity_error",
+        "fence.consumption.reject.wrong-owner-outcome": "forbidden",
+        "fence.consumption.reject.retry-budget-exhausted": "forbidden",
+        "fence.consumption.reject.after-terminal": "forbidden",
+        "fence.consumption.reject.retry-after-permit-deadline": "snapshot_stale",
+        "fence.consumption.reject.retry-after-grant-revocation": "grant_invalid",
+        "fence.consumption.reject.retry-after-permit-revocation": "grant_invalid",
+        "fence.consumption.reject.retry-after-fence-revocation": "snapshot_stale",
+        "fence.consumption.reject.retry-invalid-time": "invalid_request",
+        "fence.consumption.reject.retry-before-send-started": "integrity_error",
+        "fence.permit.discover.reject.wrong-operation": "idempotency_conflict",
+    }
+    for vector_id, code in required.items():
+        vector = by_id.get(vector_id)
+        if vector is None or vector["expected"]["accepted"] or vector["expected"]["error_code"] != code:
+            raise ComparisonError(f"S07 required negative vector differs: {vector_id}")
+    for vector_id in (
+        "fence.permit.accept.discover-read-only", "fence.case.accept.replay",
+        "fence.callback.accept.replay", "fence.consumption.accept.same-owner-idempotent-retry",
+        "fence.permit.accept.recover-same-epoch-same-digest", "fence.permit-send.accept.higher-epoch",
+    ):
+        if vector_id not in by_id or not by_id[vector_id]["expected"]["accepted"]:
+            raise ComparisonError(f"S07 replay/read-only vector missing: {vector_id}")
 
 
 def check_identity_context_semantics(vectors: list[dict[str, Any]]) -> None:
@@ -1780,6 +1853,9 @@ def _load_vectors(catalog_path: Path, artifact: dict[str, Any], catalog: dict[st
     if artifact["source_id"] == SNAPSHOT_SOURCE_ID:
         if document.get("test_only") is not True or document.get("production_trust_bundle") != "UNCOVERED":
             raise ComparisonError("S06 snapshot vectors must be test-only with production TrustBundle UNCOVERED")
+    if artifact["source_id"] == FENCE_APPROVAL_SOURCE_ID:
+        if document.get("test_only") is not True or document.get("production_trust_bundle") != "UNCOVERED":
+            raise ComparisonError("S07 fence/approval vectors must be test-only with production trust UNCOVERED")
     return vectors
 
 
@@ -1809,6 +1885,9 @@ def _commands(
     elif route == "snapshot":
         python = [sys.executable, str(REPOSITORY / "sdks/python/examples/snapshot.py"), *common]
         typescript = ["node", str(artifacts["typescript_probe"]), *common]
+    elif route == "fence-approval":
+        python = [sys.executable, str(REPOSITORY / "sdks/python/examples/fence-approval.py"), *common]
+        typescript = ["node", str(REPOSITORY / "sdks/typescript/examples/fence-approval.mjs"), *common]
     elif route == "problem":
         python = [sys.executable, str(HERE / "problem_probe.py"), "--vector", str(vector_path)]
         typescript = [
@@ -1938,6 +2017,8 @@ def main() -> int:
             check_context_envelope_semantics(vectors, catalog)
         if artifact["source_id"] == SNAPSHOT_SOURCE_ID:
             check_snapshot_semantics(vectors)
+        if artifact["source_id"] == FENCE_APPROVAL_SOURCE_ID:
+            check_fence_approval_semantics(vectors)
     if str(HERE) not in sys.path:
         sys.path.insert(0, str(HERE))
     policy_s05_05 = run_policy_stage("S05-05")
@@ -2029,9 +2110,13 @@ def main() -> int:
     snapshot_accepted = sum(vector["expected"]["accepted"] for vector in snapshot_vectors)
     if (len(snapshot_vectors), snapshot_accepted, len(snapshot_vectors) - snapshot_accepted) != (98, 24, 74):
         raise ComparisonError("S06 snapshot inventory differs from 98=24/74")
-    if (len(all_vectors), accepted_count, rejected_count) != (493, 122, 371):
+    fence_vectors = vector_documents[FENCE_APPROVAL_SOURCE_ID][1]
+    fence_accepted = sum(vector["expected"]["accepted"] for vector in fence_vectors)
+    if (len(fence_vectors), fence_accepted, len(fence_vectors) - fence_accepted) != (46, 18, 28):
+        raise ComparisonError("S07 fence/approval inventory differs from 46=18/28")
+    if (len(all_vectors), accepted_count, rejected_count) != (539, 140, 399):
         raise ComparisonError(
-            f"catalog vector inventory differs from 493=122/371: {len(all_vectors)}={accepted_count}/{rejected_count}"
+            f"catalog vector inventory differs from 539=140/399: {len(all_vectors)}={accepted_count}/{rejected_count}"
         )
     if len(comparisons) != len(all_vectors):
         raise ComparisonError(f"expected {len(all_vectors)} executed comparisons, got {len(comparisons)}")
@@ -2102,6 +2187,11 @@ def main() -> int:
                 REPOSITORY / "sdks/python/src/foundation_sdk/snapshot.py",
                 REPOSITORY / "sdks/typescript/src/snapshot.ts",
                 REPOSITORY / "sdks/typescript/examples/snapshot.mjs",
+                REPOSITORY / "sdks/python/examples/fence-approval.py",
+                REPOSITORY / "sdks/typescript/examples/fence-approval.mjs",
+                REPOSITORY / "contract/src/foundation_contract/fence_approval.py",
+                REPOSITORY / "sdks/python/src/foundation_sdk/fence_approval.py",
+                REPOSITORY / "sdks/typescript/src/fence-approval.ts",
                 report_schema_path,
             ]),
         },
