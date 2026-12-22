@@ -29,6 +29,10 @@ NODE24_PINS = {
     "actions/setup-node": ("8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce", "v7.2.0"),
     "astral-sh/setup-uv": ("36300bab3f61b84e19f32b6bd26b7897f3c7e951", "v10.4.2"),
 }
+LINUX_SANDBOX_INSTALL = (
+    "sudo apt-get update && sudo apt-get install --yes --no-install-recommends "
+    "bubblewrap=0.9.0-1build1"
+)
 
 
 @pytest.fixture
@@ -56,6 +60,40 @@ def test_unmodified_layout_passes(repo_root: Path) -> None:
     result = run_validator(repo_root)
     assert result.returncode == 0, result.stderr
     assert "Workflow checks passed" in result.stdout
+
+
+def test_conformance_installs_pinned_linux_sandbox_before_tests() -> None:
+    workflow = (REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    start = workflow.index("  conformance:\n")
+    commands = re.findall(r"^        run: (.+)$", workflow[start:], re.MULTILINE)
+    install = commands.index(LINUX_SANDBOX_INSTALL)
+    assert install == commands.index("uv sync --project conformance --frozen") + 1
+    assert install < commands.index(
+        "uv run --project conformance --frozen pytest conformance/tests"
+    )
+
+
+@pytest.mark.parametrize(
+    "replacement",
+    [
+        "sudo apt-get install --yes bubblewrap=0.9.0-1build1",
+        "sudo apt-get update && sudo apt-get install --yes bubblewrap",
+        "sudo apt-get update && sudo apt-get install --yes --no-install-recommends bubblewrap=0.9.0-1build2",
+    ],
+)
+def test_unpinned_or_incomplete_linux_sandbox_install_is_rejected(
+    repo_root: Path, replacement: str
+) -> None:
+    workflow = repo_root / ".github/workflows/ci.yml"
+    text = workflow.read_text(encoding="utf-8")
+    assert text.count(LINUX_SANDBOX_INSTALL) == 1
+    workflow.write_text(text.replace(LINUX_SANDBOX_INSTALL, replacement), encoding="utf-8")
+
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "ci.yml:conformance" in output
+    assert "commands differ from the required local validation" in output
 
 
 def test_boolean_timeout_is_rejected(repo_root: Path) -> None:

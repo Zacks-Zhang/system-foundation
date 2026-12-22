@@ -6,8 +6,11 @@ import base64
 import hashlib
 import json
 import os
+import platform
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -140,6 +143,322 @@ POLICY_WORK_UNITS_FORMULA = (
 
 class OracleError(RuntimeError):
     pass
+
+
+class OsSandboxError(OracleError):
+    pass
+
+
+_SANDBOX_DESCRIPTOR: dict[str, str] | None = None
+_CONTRACT_PYTHON: dict[Path, str] = {}
+
+_SECCOMP_RET_KILL_PROCESS = 0x80000000
+_SECCOMP_RET_ERRNO = 0x00050000
+_SECCOMP_RET_ALLOW = 0x7FFF0000
+_BPF_LD_W_ABS = 0x20
+_BPF_JMP_JEQ_K = 0x15
+_BPF_JMP_JSET_K = 0x45
+_BPF_RET_K = 0x06
+_CLONE_THREAD = 0x00010000
+_BPF_KILL_PROCESS = _SECCOMP_RET_KILL_PROCESS
+_BPF_ALLOW = _SECCOMP_RET_ALLOW
+_BPF_EPERM = _SECCOMP_RET_ERRNO | 1
+_BPF_ENOSYS = _SECCOMP_RET_ERRNO | 38
+
+
+def _required_executable(name: str) -> str:
+    executable = shutil.which(name)
+    if executable is None:
+        raise OsSandboxError(f"required OS sandbox executable is unavailable: {name}")
+    resolved = Path(executable).resolve()
+    if not resolved.is_file() or not os.access(resolved, os.X_OK):
+        raise OsSandboxError(f"required OS sandbox executable is not runnable: {executable}")
+    return str(resolved)
+
+
+def _linux_seccomp_program(machine: str) -> list[tuple[int, int, int, int]]:
+    """Build a seccomp-BPF filter that denies process creation, not threads."""
+    if machine in {"x86_64", "amd64"}:
+        audit_arch = 0xC000003E
+        clone, clone3 = 56, 435
+        process_create_syscalls = (57, 58)
+        network_syscalls = (41, 42, 43, 44, 45, 46, 47, 49, 50, 288, 299, 307)
+    elif machine in {"aarch64", "arm64"}:
+        audit_arch = 0xC00000B7
+        clone, clone3 = 220, 435
+        process_create_syscalls = ()
+        network_syscalls = (198, 200, 201, 202, 203, 206, 207, 211, 212, 242, 243, 269)
+    else:
+        raise OsSandboxError(f"unsupported Linux sandbox architecture: {machine}")
+
+    instructions: list[list[int]] = []
+    labels: dict[str, int] = {}
+    fixups: list[tuple[int, str, str]] = []
+
+    def mark(name: str) -> None:
+        labels[name] = len(instructions)
+
+    def emit(code: int, value: int) -> None:
+        instructions.append([code, 0, 0, value])
+
+    def jump(code: int, value: int, when_true: str, when_false: str) -> None:
+        index = len(instructions)
+        instructions.append([code, 0, 0, value])
+        fixups.append((index, when_true, when_false))
+
+    emit(_BPF_LD_W_ABS, 4)
+    jump(_BPF_JMP_JEQ_K, audit_arch, "architecture_ok", "kill")
+    mark("kill")
+    emit(_BPF_RET_K, _BPF_KILL_PROCESS)
+    mark("architecture_ok")
+    emit(_BPF_LD_W_ABS, 0)
+    for index, syscall_number in enumerate(process_create_syscalls):
+        next_label = f"after_process_create_{index}"
+        jump(_BPF_JMP_JEQ_K, syscall_number, "deny", next_label)
+        mark(next_label)
+    # A network namespace does not isolate AF_UNIX path or abstract sockets.
+    # Deny every externally connectable socket operation; socketpair remains
+    # available because its endpoints can only reach each other in-process.
+    for index, syscall_number in enumerate(network_syscalls):
+        next_label = f"after_network_{index}"
+        jump(_BPF_JMP_JEQ_K, syscall_number, "deny", next_label)
+        mark(next_label)
+    jump(_BPF_JMP_JEQ_K, clone3, "clone3_unsupported", "check_clone")
+    mark("clone3_unsupported")
+    emit(_BPF_RET_K, _BPF_ENOSYS)
+    mark("check_clone")
+    jump(_BPF_JMP_JEQ_K, clone, "inspect_clone", "allow")
+    mark("inspect_clone")
+    emit(_BPF_LD_W_ABS, 16)
+    jump(_BPF_JMP_JSET_K, _CLONE_THREAD, "allow", "deny")
+    mark("deny")
+    emit(_BPF_RET_K, _BPF_EPERM)
+    mark("allow")
+    emit(_BPF_RET_K, _BPF_ALLOW)
+
+    for index, when_true, when_false in fixups:
+        true_offset = labels[when_true] - index - 1
+        false_offset = labels[when_false] - index - 1
+        if not 0 <= true_offset <= 255 or not 0 <= false_offset <= 255:
+            raise OsSandboxError("Linux seccomp program branch is out of range")
+        instructions[index][1] = true_offset
+        instructions[index][2] = false_offset
+    return [tuple(item) for item in instructions]
+
+
+def _linux_sandbox_exec_source(
+    command: list[str], environment: dict[str, str]
+) -> str:
+    program = _linux_seccomp_program(platform.machine())
+    command_json = json.dumps(command, ensure_ascii=True, separators=(",", ":"))
+    environment_json = json.dumps(environment, ensure_ascii=True, separators=(",", ":"))
+    return f"""
+import ctypes
+import json
+import os
+
+class Filter(ctypes.Structure):
+    _fields_ = [("code", ctypes.c_ushort), ("jt", ctypes.c_ubyte), ("jf", ctypes.c_ubyte), ("k", ctypes.c_uint32)]
+
+class Program(ctypes.Structure):
+    _fields_ = [("length", ctypes.c_ushort), ("filter", ctypes.POINTER(Filter))]
+
+instructions = {program!r}
+array = (Filter * len(instructions))(*(Filter(*item) for item in instructions))
+program = Program(len(instructions), array)
+libc = ctypes.CDLL(None, use_errno=True)
+libc.prctl.argtypes = [ctypes.c_int, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong]
+libc.prctl.restype = ctypes.c_int
+if libc.prctl(38, 1, None, 0, 0) != 0:
+    error = ctypes.get_errno()
+    raise SystemExit(f"PR_SET_NO_NEW_PRIVS failed: errno {{error}}")
+if libc.prctl(22, 2, ctypes.cast(ctypes.byref(program), ctypes.c_void_p), 0, 0) != 0:
+    error = ctypes.get_errno()
+    raise SystemExit(f"seccomp filter failed: errno {{error}}")
+command = json.loads({command_json!r})
+environment = json.loads({environment_json!r})
+os.execvpe(command[0], command, environment)
+"""
+
+
+def _sbpl_string(value: str) -> str:
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _macos_sandbox_command(
+    command: list[str], *, cwd: Path, env: dict[str, str]
+) -> list[str]:
+    sandbox_exec = _required_executable("sandbox-exec")
+    executable = str(Path(command[0]).absolute())
+    resolved_executable = str(Path(executable).resolve())
+    executable_rules = "\n".join(
+        f"(allow process-exec (literal {_sbpl_string(item)}))"
+        for item in sorted({executable, resolved_executable})
+    )
+    profile = f"""(version 1)
+(deny default)
+(allow file-read*)
+(allow sysctl-read)
+(allow process-info*)
+(allow signal (target self))
+{executable_rules}
+(deny file-write*)
+(deny network*)
+(deny process-fork)
+"""
+    return [sandbox_exec, "-p", profile, executable, *command[1:]]
+
+
+def _linux_sandbox_command(
+    command: list[str], *, cwd: Path, env: dict[str, str]
+) -> list[str]:
+    bwrap = _required_executable("bwrap")
+    executable = str(Path(command[0]).absolute())
+    target = [executable, *command[1:]]
+    python = str(Path(sys.executable).resolve())
+    source = _linux_sandbox_exec_source(target, env)
+    sandbox = [
+        bwrap,
+        "--die-with-parent",
+        "--new-session",
+        "--unshare-all",
+        "--unshare-user",
+        "--disable-userns",
+        "--cap-drop",
+        "ALL",
+        "--ro-bind",
+        "/",
+        "/",
+        "--dev",
+        "/dev",
+        "--remount-ro",
+        "/dev",
+        "--proc",
+        "/proc",
+        "--remount-ro",
+        "/proc",
+        "--chdir",
+        str(cwd),
+        "--clearenv",
+    ]
+    for key in sorted(env):
+        sandbox.extend(("--setenv", key, env[key]))
+    sandbox.extend(("--", python, "-c", source))
+    return sandbox
+
+
+def _sandbox_environment(env: dict[str, str] | None) -> dict[str, str]:
+    source = os.environ if env is None else env
+    allowed = {
+        "HOME",
+        "NODE_OPTIONS",
+        "PATH",
+        "POLICY_EFFECT_PROBE_DIR",
+        "POLICY_ENTRY",
+        "POLICY_SANDBOX_PROBE",
+        "PYTHONDONTWRITEBYTECODE",
+        "PYTHONPATH",
+        "TMPDIR",
+    }
+    return {key: source[key] for key in sorted(allowed) if key in source}
+
+
+def _sandbox_command(
+    command: list[str], *, cwd: Path, env: dict[str, str] | None
+) -> tuple[list[str], dict[str, str]]:
+    if not command:
+        raise OsSandboxError("cannot sandbox an empty command")
+    resolved = shutil.which(command[0])
+    if resolved is None:
+        raise OsSandboxError(f"sandboxed executable is unavailable: {command[0]}")
+    target = [str(Path(resolved).absolute()), *command[1:]]
+    delivery = _sandbox_environment(env)
+    if sys.platform == "darwin":
+        return _macos_sandbox_command(target, cwd=cwd, env=delivery), delivery
+    if sys.platform.startswith("linux"):
+        return _linux_sandbox_command(target, cwd=cwd, env=delivery), delivery
+    raise OsSandboxError(f"no OS-level Policy sandbox implementation for {sys.platform}")
+
+
+def _sandbox_tool_version() -> str:
+    if sys.platform == "darwin":
+        return f"macOS {platform.mac_ver()[0] or platform.release()} Seatbelt"
+    if sys.platform.startswith("linux"):
+        bwrap = _required_executable("bwrap")
+        completed = subprocess.run(
+            [bwrap, "--version"], text=True, capture_output=True, check=False
+        )
+        version = completed.stdout.strip() or completed.stderr.strip()
+        if completed.returncode or not version:
+            raise OsSandboxError(
+                f"cannot read bubblewrap version ({completed.returncode}): {version}"
+            )
+        return version
+    raise OsSandboxError(f"no OS-level Policy sandbox implementation for {sys.platform}")
+
+
+def _verify_os_sandbox() -> dict[str, str]:
+    global _SANDBOX_DESCRIPTOR
+    if _SANDBOX_DESCRIPTOR is not None:
+        return dict(_SANDBOX_DESCRIPTOR)
+    _required_executable("sandbox-exec" if sys.platform == "darwin" else "bwrap")
+    with tempfile.TemporaryDirectory(prefix="op420-sandbox-preflight-") as directory:
+        sentinel = Path(directory) / "write-sentinel"
+        probe = """
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+sentinel = Path(os.environ["POLICY_SANDBOX_PROBE"])
+try:
+    sentinel.write_bytes(b"escaped")
+except OSError:
+    pass
+if sentinel.exists():
+    raise SystemExit(41)
+try:
+    subprocess.run([sys.executable, "-c", "pass"], check=True)
+except OSError:
+    pass
+else:
+    raise SystemExit(42)
+"""
+        env = {
+            "HOME": os.environ.get("HOME", str(REPOSITORY)),
+            "PATH": os.environ.get("PATH", ""),
+            "POLICY_SANDBOX_PROBE": str(sentinel),
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
+        command, delivery = _sandbox_command(
+            [sys.executable, "-c", probe], cwd=REPOSITORY, env=env
+        )
+        completed = subprocess.run(
+            command,
+            cwd=REPOSITORY,
+            env=delivery,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        if completed.returncode or sentinel.exists():
+            detail = " ".join(
+                part for part in (completed.stdout.strip(), completed.stderr.strip()) if part
+            )
+            raise OsSandboxError(
+                f"OS sandbox preflight failed ({completed.returncode}): {detail}"
+            )
+    descriptor = {
+        "status": "ENFORCED",
+        "mechanism": "seatbelt" if sys.platform == "darwin" else "bubblewrap-seccomp",
+        "tool_version": _sandbox_tool_version(),
+        "kernel": platform.release(),
+        "filesystem": "read-only",
+        "network": "denied",
+        "process_creation": "denied",
+    }
+    _SANDBOX_DESCRIPTOR = descriptor
+    return dict(descriptor)
 
 
 def _load(path: Path) -> dict[str, Any]:
@@ -663,7 +982,11 @@ def _run_process(
     stdin: dict[str, Any] | None = None,
     env: dict[str, str] | None = None,
     parse_json: bool = True,
+    sandboxed: bool = False,
 ) -> Any:
+    if sandboxed:
+        _verify_os_sandbox()
+        command, env = _sandbox_command(command, cwd=cwd, env=env)
     completed = subprocess.run(
         command,
         cwd=cwd,
@@ -671,6 +994,7 @@ def _run_process(
         input=json.dumps(stdin, separators=(",", ":")) if stdin is not None else None,
         text=True,
         capture_output=True,
+        start_new_session=sandboxed,
     )
     if completed.returncode:
         raise OracleError(
@@ -688,6 +1012,41 @@ def _run_process(
         ) from error
 
 
+def _python_executable(repository: Path, module: str) -> str:
+    if module != "foundation_contract":
+        return sys.executable
+    project = repository / "contract"
+    cached = _CONTRACT_PYTHON.get(project)
+    if cached is not None and Path(cached).is_file():
+        return cached
+    uv = _required_executable("uv")
+    completed = subprocess.run(
+        [
+            uv,
+            "run",
+            "--project",
+            str(project),
+            "--frozen",
+            "python",
+            "-c",
+            "import sys; print(sys.executable)",
+        ],
+        cwd=repository,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    executable = completed.stdout.strip().splitlines()[-1] if completed.stdout.strip() else ""
+    if completed.returncode or not executable or not Path(executable).is_file():
+        raise OracleError(
+            "cannot resolve the frozen contract interpreter: "
+            f"{completed.stdout.strip()} {completed.stderr.strip()}"
+        )
+    executable = str(Path(executable).absolute())
+    _CONTRACT_PYTHON[project] = executable
+    return executable
+
+
 def _dispatch_many_python(repository: Path, module: str, raws: list[bytes]) -> list[dict[str, Any]]:
     source = """
 import base64
@@ -702,16 +1061,12 @@ print(json.dumps(results, separators=(",", ":"), ensure_ascii=False))
 """
     path = str(repository / "contract/src") + os.pathsep + str(repository / "sdks/python/src")
     env = dict(os.environ, PYTHONPATH=path, PYTHONDONTWRITEBYTECODE="1")
-    command = (
-        ["uv", "run", "--project", str(repository / "contract"), "--frozen", "python"]
-        if module == "foundation_contract"
-        else [sys.executable]
-    )
     result = _run_process(
-        [*command, "-c", source, module],
+        [_python_executable(repository, module), "-c", source, module],
         cwd=repository,
         stdin=[base64.b64encode(raw).decode("ascii") for raw in raws],
         env=env,
+        sandboxed=True,
     )
     if not isinstance(result, list) or len(result) != len(raws):
         raise OracleError(f"{module} dispatcher result count mismatch")
@@ -726,9 +1081,7 @@ import base64
 import importlib
 import json
 import os
-import shutil
 import sys
-import tempfile
 
 module = importlib.import_module(sys.argv[1])
 policy_module = importlib.import_module(sys.argv[1] + ".policy")
@@ -789,7 +1142,7 @@ for item in payload:
 
 # Mutation guard: real bypass actions run inside the trap window so that an
 # untrapped fs/process API would leave expected side_effects=[] unverified.
-workspace = tempfile.mkdtemp(prefix="s05-effect-probe-")
+workspace = os.environ["POLICY_EFFECT_PROBE_DIR"]
 probes = []
 
 def probe(name, expected, action):
@@ -812,8 +1165,6 @@ def probe(name, expected, action):
 probe("py_os_mkdir", "business_write", lambda: os.mkdir(os.path.join(workspace, "mkdir")))
 probe("py_os_posix_spawn", "external_send", lambda: os.posix_spawn(sys.executable, [sys.executable, "-c", "pass"], os.environ))
 control = os.path.join(workspace, "control")
-with open(control, "wb") as handle:
-    handle.write(b"control")
 probe("py_os_remove", "business_write", lambda: os.remove(control))
 
 def fd_write():
@@ -825,29 +1176,37 @@ def fd_write():
 
 probe("py_os_open_fd_write", "business_write", fd_write)
 active[0] = False
-shutil.rmtree(workspace, ignore_errors=True)
 print(json.dumps({"records": records, "effect_probes": probes}, separators=(",", ":"), ensure_ascii=False))
 """
     path = str(repository / "contract/src") + os.pathsep + str(repository / "sdks/python/src")
-    env = dict(os.environ, PYTHONPATH=path, PYTHONDONTWRITEBYTECODE="1")
-    command = (
-        ["uv", "run", "--project", str(repository / "contract"), "--frozen", "python"]
-        if module == "foundation_contract"
-        else [sys.executable]
-    )
-    result = _run_process(
-        [*command, "-c", source, module],
-        cwd=repository,
-        stdin=[
-            {
-                "raw": base64.b64encode(item["raw"]).decode("ascii"),
-                "injected_ms": item.get("injected_ms"),
-                "fault": item.get("fault"),
-            }
-            for item in items
-        ],
-        env=env,
-    )
+    with tempfile.TemporaryDirectory(prefix="op420-effect-probe-") as probe_directory:
+        probe_root = Path(probe_directory)
+        control = probe_root / "control"
+        control.write_bytes(b"control")
+        env = dict(
+            os.environ,
+            POLICY_EFFECT_PROBE_DIR=str(probe_root),
+            PYTHONPATH=path,
+            PYTHONDONTWRITEBYTECODE="1",
+        )
+        result = _run_process(
+            [_python_executable(repository, module), "-c", source, module],
+            cwd=repository,
+            stdin=[
+                {
+                    "raw": base64.b64encode(item["raw"]).decode("ascii"),
+                    "injected_ms": item.get("injected_ms"),
+                    "fault": item.get("fault"),
+                }
+                for item in items
+            ],
+            env=env,
+            sandboxed=True,
+        )
+        if sorted(path.name for path in probe_root.iterdir()) != ["control"]:
+            raise OracleError(f"{module} effect probes escaped the OS sandbox workspace")
+        if control.read_bytes() != b"control":
+            raise OracleError(f"{module} effect probes changed the OS sandbox control sentinel")
     if (
         not isinstance(result, dict)
         or not isinstance(result.get("records"), list)
@@ -884,6 +1243,7 @@ process.stdout.write(JSON.stringify(results));
         cwd=repository,
         stdin=[base64.b64encode(raw).decode("ascii") for raw in raws],
         env=env,
+        sandboxed=True,
     )
     if not isinstance(result, list) or len(result) != len(raws):
         raise OracleError("TypeScript dispatcher result count mismatch")
@@ -905,7 +1265,6 @@ def _dispatch_many_typescript_observed(
     entry = root / "dist/index.js"
     source = """
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import childProcess from "node:child_process";
 import dgram from "node:dgram";
@@ -986,7 +1345,8 @@ try {
   });
   // Mutation guard: real bypass actions run inside the trap window so that an
   // untrapped fs/process/network API would leave expected side_effects=[] unverified.
-  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "s05-effect-probe-"));
+  const workspace = process.env.POLICY_EFFECT_PROBE_DIR;
+  if (!workspace) throw new Error("POLICY_EFFECT_PROBE_DIR is required");
   const probes = [];
   const probe = (name, expected, action) => {
     const before = events.length;
@@ -1016,26 +1376,34 @@ try {
   });
   probe("ts_fs_mkdir_sync", "business_write", () => fs.mkdirSync(path.join(workspace, "mkdir")));
   active = false;
-  fs.rmSync(workspace, { recursive: true, force: true });
   process.stdout.write(JSON.stringify({ records, effect_probes: probes }));
 } finally {
   for (const restore of patches.reverse()) restore();
 }
 """
-    env = dict(os.environ, POLICY_ENTRY=str(entry))
-    result = _run_process(
-        ["node", "--input-type=module", "-e", source],
-        cwd=repository,
-        stdin=[
-            {
-                "raw": base64.b64encode(item["raw"]).decode("ascii"),
-                "injected_ms": item.get("injected_ms"),
-                "fault": item.get("fault"),
-            }
-            for item in items
-        ],
-        env=env,
-    )
+    with tempfile.TemporaryDirectory(prefix="op420-effect-probe-") as probe_directory:
+        probe_root = Path(probe_directory)
+        env = dict(
+            os.environ,
+            POLICY_EFFECT_PROBE_DIR=str(probe_root),
+            POLICY_ENTRY=str(entry),
+        )
+        result = _run_process(
+            ["node", "--input-type=module", "-e", source],
+            cwd=repository,
+            stdin=[
+                {
+                    "raw": base64.b64encode(item["raw"]).decode("ascii"),
+                    "injected_ms": item.get("injected_ms"),
+                    "fault": item.get("fault"),
+                }
+                for item in items
+            ],
+            env=env,
+            sandboxed=True,
+        )
+        if list(probe_root.iterdir()):
+            raise OracleError("TypeScript effect probes escaped the OS sandbox workspace")
     if (
         not isinstance(result, dict)
         or not isinstance(result.get("records"), list)
@@ -1595,6 +1963,7 @@ def stage_oracle_cases(
 def run_stage(stage: str, *, repository: Path | None = None, oracle_root: Path | None = None) -> dict[str, Any]:
     if stage not in STAGES:
         raise OracleError(f"stage runner semantics are not implemented for {stage}")
+    execution_isolation = _verify_os_sandbox()
     repository = (repository or REPOSITORY).resolve()
     oracle_root = (oracle_root or ORACLE_ROOT).resolve()
     catalog = _load(repository / "contract/generated/catalog.json")
@@ -1810,10 +2179,16 @@ def run_stage(stage: str, *, repository: Path | None = None, oracle_root: Path |
             "typescript: callback-form fs.mkdir/rename/chmod/utimes/chown",
             "typescript: worker_threads.Worker side effects outside the main thread",
         ],
+        "os_sandbox_containment": (
+            "The trap bypass categories above are attempted without process traps by "
+            "conformance/tests/test_policy_os_isolation.py and denied by "
+            "execution_isolation before a dispatch can report PASS."
+        ),
         "static_import_guard": (
             "conformance/tests/test_policy_import_guard.py; imports only; "
-            "OS-level isolation deferred to OP420"
+            "computed/importlib and native paths are contained by execution_isolation"
         ),
+        "execution_isolation": execution_isolation,
     }
 
     target_operations = {item["operation"] for item in catalog["policy_operation_inventory"]}
@@ -1869,6 +2244,7 @@ def run_stage(stage: str, *, repository: Path | None = None, oracle_root: Path |
             "side_effect_count": len(observed_side_effects),
         },
         "effect_oracle_guard": effect_guard,
+        "execution_isolation": execution_isolation,
         "adapter_contract": "public raw UTF-8 bytes through Contract, Python, and TypeScript package roots",
         "UNCOVERED": [
             "real Policy service, storage, network, PEP and business query executor",

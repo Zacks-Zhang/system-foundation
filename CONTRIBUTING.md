@@ -61,6 +61,8 @@ node sdks/typescript/scripts/check-package.mjs
 
 跨语言向量、实际 wheel/sdist/npm tarball 构建和三个隔离消费者：
 
+Policy oracle 要求真实 OS sandbox。macOS 使用系统 `sandbox-exec`，不授予 blanket `mach-lookup`，signal 仅允许 `target self`；Linux 本地需提供 `bwrap`，CI 固定安装 `bubblewrap=0.9.0-1build1`。Linux seccomp 除禁止进程派生外还拒绝可用于外部连接的 socket syscall，并保留同进程 `socketpair`，以封堵路径/abstract `AF_UNIX`。sandboxed 子进程使用独立 session；工具、内核隔离能力或 seccomp 不可用时命令必须在运行 case 前非零，禁止增加非沙箱 fallback。
+
 ```bash
 uv sync --project conformance --frozen
 uv run --project conformance --frozen pytest conformance/tests
@@ -81,7 +83,7 @@ PYTHONPATH=conformance uv run --project conformance --frozen python -m policy.se
 
 契约和 SDK 生成物只能由对应生成器维护，不得手改 `contract/generated`、Wire 生成片段或 `_generated`。catalog identity 或 Wire source 变化会更新 catalog digest，并合法传递到既有 schema/向量制品；审查时必须核对完整生成 diff，不能只保留新增文件或还旧摘要。新增 catalog 对象或向量时，同一 PR 必须同步 Contract、Python、TypeScript、conformance、公共入口、可执行示例和实际文档，并由双语言与三个隔离消费者真正执行每个新向量。新增依赖必须评估 RFC/格式能力、license、精确版本和锁文件 hash；生产语义代码不得引入测试密钥、conformance fixture 或第二套 JCS/digest 实现。`conformance/reports/` 是临时输出，不得提交。
 
-上述命令对应 CI 的 docs、contract、Python、TypeScript 和 conformance 五类检查。当前 catalog 应有 109 个 schema、13 个向量文件和 123 个 artifact（连同 catalog 共 124 个生成文件）；十二份运行向量共 619 条（166 accepted / 453 rejected，含 S08 80 条 26/54），Policy inventory 另为 92 条（32/60）且 `runnable_operations=[]`。最终 T05 报告必须由 schema `6.0.0` 校验，使用 `FC/FS-00-L0 1.0.0` 身份，证明 112 个对象/语义 ID、109 个 schema、100 个可运行 operation 与 12 个运行向量源的完整双向覆盖。三制品检查必须显式传入 `--policy-stage S05-06`：wheel、sdist、npm tarball 各自逐领域执行全部 12 类向量，并执行 S05-06 的 296 条公共 Policy case 两次；18 条 harness 控制 case 必须完整列出排除，冻结/推进时钟控制必须保留。CI 与 `scripts/check_workflow.py` 不得回退为依赖脚本默认 stage。真实 Keycloak、PostgreSQL、API、worker、BFF、Collector、持久并发、完整 L2/L3、生产部署、发布与 GA 仍为 UNCOVERED。
+上述命令对应 CI 的 docs、contract、Python、TypeScript 和 conformance 五类检查。conformance job 在测试前安装固定版本 bubblewrap，并由 `scripts/check_workflow.py` 与 workflow 测试冻结安装命令和顺序。源码树 Policy oracle 把三端实际 public dispatcher 与 observed runner 关在 OS sandbox 中；进程内 trap 继续作为 defense in depth，但不能代替文件、网络与进程隔离。成功报告必须出现 `execution_isolation.status=ENFORCED`，mutation 正负控必须证明 `ctypes`/libc、callback fs、`process.binding` 与 `worker_threads` 等绕过不能产生越界副作用。当前 catalog 应有 109 个 schema、13 个向量文件和 123 个 artifact（连同 catalog 共 124 个生成文件）；十二份运行向量共 619 条（166 accepted / 453 rejected，含 S08 80 条 26/54），Policy inventory 另为 92 条（32/60）且 `runnable_operations=[]`。最终 T05 报告必须由 schema `6.0.0` 校验，使用 `FC/FS-00-L0 1.0.0` 身份，证明 112 个对象/语义 ID、109 个 schema、100 个可运行 operation 与 12 个运行向量源的完整双向覆盖。三制品检查必须显式传入 `--policy-stage S05-06`：wheel、sdist、npm tarball 各自逐领域执行全部 12 类向量，并执行 S05-06 的 296 条公共 Policy case 两次；18 条 harness 控制 case 必须完整列出排除，冻结/推进时钟控制必须保留。CI 与 `scripts/check_workflow.py` 不得回退为依赖脚本默认 stage。真实 Keycloak、PostgreSQL、API、worker、BFF、Collector、持久并发、完整 L2/L3、生产部署、发布与 GA 仍为 UNCOVERED。
 
 Policy raw parser 必须在解析阶段拒绝超出 RFC 8785 safe integer 的整数；registry 的 operation predicates 必须保持 global error precedence 的严格有序子序列。inventory manifest 的 16-operation 计数由 92 条 vectors 推导校验，不允许手填漂移。
 

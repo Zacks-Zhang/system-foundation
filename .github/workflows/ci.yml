@@ -119,6 +119,8 @@ jobs:
           enable-cache: false
       - name: Install locked dependencies
         run: uv sync --project conformance --frozen
+      - name: Install Linux OS sandbox
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends bubblewrap=0.9.0-1build1
       - name: Test conformance and negative isolation cases
         run: uv run --project conformance --frozen pytest conformance/tests
       - name: Run cross-language L0

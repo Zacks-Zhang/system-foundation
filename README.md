@@ -32,7 +32,7 @@ S03 继续覆盖稳定 `principal_digest`、完整 `execution_context_digest`、
 
 ## 工具链与安装
 
-本地验证使用 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8。以下命令均从仓库根目录执行；Python 依赖使用各项目的 `uv.lock`，TypeScript 依赖使用 `package-lock.json`。
+本地验证使用 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8。以下命令均从仓库根目录执行；Python 依赖使用各项目的 `uv.lock`，TypeScript 依赖使用 `package-lock.json`。Policy oracle 还要求所在平台支持 OS sandbox：macOS 使用系统 `sandbox-exec`，Linux 使用 CI 固定的 `bubblewrap=0.9.0-1build1`；缺少工具或隔离能力时 oracle 在运行 case 前失败，不会退回非沙箱执行。
 
 ```bash
 uv sync --project contract --frozen
@@ -121,7 +121,7 @@ bash conformance/run-l0.sh
 bash conformance/check-isolation.sh --policy-stage S05-06
 ```
 
-两个入口默认在操作系统临时目录重新构建三种制品。L0 执行 619 条运行向量（166/453），独立校验 112 个对象/语义 ID 的完整覆盖，并以最终 S05-06 运行 Policy。三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并逐领域执行全部 12 类运行向量及 296 条公共 Policy case；18 条控制项排除清单、双跑确定性、推进时钟拒绝和三制品逐领域结果都写入隔离报告。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；报告 schema、对象覆盖和三制品矩阵见 [conformance/README.md](conformance/README.md)。
+两个入口默认在操作系统临时目录重新构建三种制品。L0 执行 619 条运行向量（166/453），独立校验 112 个对象/语义 ID 的完整覆盖，并以最终 S05-06 运行 Policy。源码树 Policy oracle 将实际 Contract、Python 和 TypeScript public dispatcher 子进程全部置于只读文件系统、无网络且禁止进程派生的 OS sandbox 中，成功报告以 `execution_isolation.status=ENFORCED` 记录机制、工具/内核版本和限制。三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并逐领域执行全部 12 类运行向量及 296 条公共 Policy case；18 条控制项排除清单、双跑确定性、推进时钟拒绝和三制品逐领域结果都写入隔离报告。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；报告 schema、对象覆盖、隔离机制和三制品矩阵见 [conformance/README.md](conformance/README.md)。该门禁只约束测试 dispatcher，不代表真实 Policy 服务、业务写入、生产网络或完整 L2/L3 已通过。
 
 CI（GitHub Actions）对上述 docs、contract、Python、TypeScript 和 conformance 五类检查分别提供真实信号。GitHub 的 `main` 由分支保护约束：变更只能通过 Pull Request 合并，`contract`、`python`、`typescript`、`conformance`、`docs` 五项检查为必需检查，PR 分支必须与 `main` 保持最新（strict），管理员同样受约束（`enforce_admins`）；禁止 force push 和删除 `main`，并要求线性历史。平台仅允许 squash merge。GitHub 的必需批准数为 0（仓库当前只有一个可操作的 GitHub 账号），非作者独立审查仍是项目合并门禁，不由平台批准数代替。平台配置、合并门禁与边界见 [docs/governance.md](docs/governance.md)。
 
