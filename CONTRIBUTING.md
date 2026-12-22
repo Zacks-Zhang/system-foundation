@@ -16,7 +16,7 @@ uv venv --python 3.12.12 --seed --clear .venv
 .venv/bin/python scripts/check_workflow.py
 .venv/bin/python scripts/check_docs.py
 .venv/bin/python -m py_compile scripts/check_docs.py scripts/check_workflow.py
-.venv/bin/python -m pytest tests/scripts/test_check_workflow.py -q
+.venv/bin/python -m pytest tests/scripts/test_check_docs.py tests/scripts/test_check_workflow.py -q
 ```
 
 这些步骤对应 CI 的 docs 检查。新增或修改运行时代码、命令和依赖时，必须在同一 PR 更新本文和实际 CI，不得保留无法执行的占位命令。

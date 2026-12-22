@@ -41,5 +41,5 @@ jobs:
       - name: Compile validation scripts
         run: python3 -m py_compile scripts/check_docs.py scripts/check_workflow.py
 
-      - name: Test workflow validator
-        run: python3 -m pytest tests/scripts/test_check_workflow.py -q
+      - name: Test documentation and workflow validators
+        run: python3 -m pytest tests/scripts/test_check_docs.py tests/scripts/test_check_workflow.py -q
