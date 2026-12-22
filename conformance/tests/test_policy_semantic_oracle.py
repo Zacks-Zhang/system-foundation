@@ -1260,8 +1260,10 @@ def _raw_policy_bundle(
         **deepcopy(body_with_composition),
         "rules": [_raw_nested_rule(rule) for rule in reversed(rule_inputs)],
         "effective_actions": deepcopy(descriptor_inputs),
-        # Unique features declared in reverse: the normalizer must sort them before
-        # the digest. A repeated feature is rejected, so it is not raw-bundle input.
+        # Current RBAC fixtures derive zero or one feature, so reversing is an
+        # identity transform here. Multi-element ordering is asserted at the
+        # manifest path boundary; public PolicyBundle vectors cover the product
+        # feature closure.
         "required_features": list(reversed(required_features)),
         "content_digest": content_digest,
         "content_signatures": ["a.b.c"],
@@ -2596,16 +2598,41 @@ def test_policy_bundle_required_features_rejects_duplicates_and_sorts_unique_val
     assert error.value.code == "invalid_request"
     assert "duplicate_array_value" in str(error.value)
 
-    # The bundle entry delegates this array to the path normalizer. Unique values are
-    # still sorted before any digest, and already sorted input is returned unchanged.
+    # Existing RBAC fixtures reach the bundle entry with one feature. The manifest
+    # boundary still proves that multiple unique values are sorted before a digest and
+    # that already sorted input is returned unchanged.
     declared = ["resource-instance-digest-v1", "approval-grant-v1"]
     canonical = ["approval-grant-v1", "resource-instance-digest-v1"]
+    assert declared != canonical
     assert normalize_array_path(contract, path_id, declared) == canonical
     assert normalize_array_path(contract, path_id, canonical) == canonical
     assert domain_digest(POLICY_BUNDLE_DOMAIN, canonical) == domain_digest(
         POLICY_BUNDLE_DOMAIN,
         normalize_array_path(contract, path_id, list(reversed(canonical))),
     )
+
+
+def test_current_manifest_has_no_values_only_sort_and_dedupe_path() -> None:
+    contract = load_array_order_contract()
+    dedupe = [
+        rule
+        for rule in contract.arrays
+        if rule["canonical_action"] == "SORT_AND_DEDUPE"
+    ]
+    assert len(dedupe) == 4
+    assert all(
+        isinstance(rule["constraints"]["unique_by"], str)
+        and rule["constraints"]["unique_by"]
+        for rule in dedupe
+    )
+    # The unique_by-is-None branch in _normalize_selected_array is reserved for a
+    # values-only SORT_AND_DEDUPE manifest entry. None exists today; this guard keeps
+    # that coverage boundary visible if the manifest changes.
+    assert [
+        rule["path_id"]
+        for rule in dedupe
+        if rule["constraints"]["unique_by"] is None
+    ] == []
 
 
 @pytest.mark.parametrize(("path_id", "limit", "identity"), RUNTIME_ALIGNED_MAXIMUMS)
