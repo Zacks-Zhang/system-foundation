@@ -2401,8 +2401,17 @@ test("S05-04 policy_bundle_self_validate rejects content, composition, manifest-
   rejectsSelf((value) => { value.rbac_input_digest = `sha256:${"0".repeat(64)}`; }, "integrity_error");
   rejectsSelf((value) => { value.required_features = []; }, "integrity_error");
   rejectsSelf((value) => { value.effective_actions[0].effective_category = "LOCAL_READ"; }, "integrity_error");
-  // Bundle-level duplicate actions are integrity_error and outrank digest drift.
-  rejectsSelf((value) => { value.effective_actions.push(structuredClone(value.effective_actions[0])); }, "integrity_error");
+  // Byte-identical bundle actions are structural invalid_request and are
+  // settled before any descriptor digest is recomputed.
+  rejectsSelf((value) => { value.effective_actions.push(structuredClone(value.effective_actions[0])); }, "invalid_request");
+  rejectsSelf((value) => {
+    const drifted = structuredClone(value.effective_actions[0]);
+    drifted.action = "urn:omni:action:acme.report:write";
+    drifted.action_descriptor_digest = `sha256:${"f".repeat(64)}`;
+    const duplicate = structuredClone(value.effective_actions[0]);
+    value.effective_actions = [drifted, value.effective_actions[0], duplicate];
+  }, "invalid_request");
+  // A different canonical body for one action identity stays integrity_error.
   rejectsSelf((value) => {
     const unsound = structuredClone(value.effective_actions[0]);
     unsound.action_descriptor_digest = `sha256:${"f".repeat(64)}`;

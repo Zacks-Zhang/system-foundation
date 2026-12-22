@@ -384,11 +384,16 @@ def _check_rule_features(rule: dict[str, Any], features: set[str]) -> None:
         raise _integrity("rule required_features do not match rule semantics")
 
 
-def _normalize_descriptor(descriptor: dict[str, Any]) -> dict[str, Any]:
+def _descriptor_with_sorted_projection(descriptor: dict[str, Any]) -> dict[str, Any]:
     action = copy.deepcopy(descriptor)
     projection = action["approval_request_field_projection"]
     if projection is not None:
         projection["fields"] = sorted(projection["fields"])
+    return action
+
+
+def _normalize_descriptor(descriptor: dict[str, Any]) -> dict[str, Any]:
+    action = _descriptor_with_sorted_projection(descriptor)
     body = {key: item for key, item in action.items() if key != "action_descriptor_digest"}
     if action["action_descriptor_digest"] != domain_digest(DESCRIPTOR_DOMAIN, body):
         raise _integrity("EffectiveActionDescriptor action_descriptor_digest does not match its body")
@@ -471,7 +476,25 @@ def _bundle_features(rules: list[dict[str, Any]], descriptors: list[dict[str, An
     return sorted(features)
 
 
-def _normalize_bundle(bundle: dict[str, Any], features: set[str]) -> dict[str, Any]:
+def _reject_descriptor_identity_conflicts(descriptors: list[dict[str, Any]]) -> None:
+    bodies: dict[str, bytes] = {}
+    for descriptor in descriptors:
+        action = _descriptor_with_sorted_projection(descriptor)
+        identity = action["action"]
+        body = jcs(action)
+        if identity in bodies:
+            if bodies[identity] == body:
+                raise _invalid("PolicyBundle effective_actions contain duplicate elements")
+            raise _integrity("PolicyBundle effective_actions contain conflicting elements for one identity")
+        bodies[identity] = body
+
+
+def _normalize_bundle(
+    bundle: dict[str, Any],
+    features: set[str],
+    *,
+    reject_byte_identical_descriptor_duplicates: bool,
+) -> dict[str, Any]:
     """Shared self-validation: internal structure, canonical form and digests."""
 
     unknown = [item for item in bundle["required_features"] if item not in features]
@@ -502,6 +525,8 @@ def _normalize_bundle(bundle: dict[str, Any], features: set[str]) -> dict[str, A
         if rule["expires_at"] is not None and rule["expires_at"] > bundle["valid_until"]:
             raise _integrity("rule expires_at is later than the bundle window")
     rules = _sorted(rules)
+    if reject_byte_identical_descriptor_duplicates:
+        _reject_descriptor_identity_conflicts(bundle["effective_actions"])
     descriptors = [_normalize_descriptor(descriptor) for descriptor in bundle["effective_actions"]]
     if len({descriptor["action"] for descriptor in descriptors}) != len(descriptors):
         raise _integrity("PolicyBundle effective_actions contain duplicate actions")
@@ -669,7 +694,11 @@ def evaluate_s05_04(raw_bytes: bytes, features: set[str]) -> dict[str, Any]:
         return {"accepted": True, "error_code": None, "canonical_hex": jcs(fragment).hex(), "digest": domain_digest(FRAGMENT_DOMAIN, fragment), "proof_kind": None, "provenance_proof": None}
     if operation == "policy_bundle_self_validate":
         _check_feature_names([value["required_features"]] + [rule["required_features"] for rule in value["rules"]], features)
-        bundle = _normalize_bundle(value, features)
+        bundle = _normalize_bundle(
+            value,
+            features,
+            reject_byte_identical_descriptor_duplicates=True,
+        )
         return {"accepted": True, "error_code": None, "canonical_hex": jcs(bundle).hex(), "digest": bundle["content_digest"], "proof_kind": "SELF_ONLY", "provenance_proof": None}
     if operation == "policy_bundle_compile":
         _check_feature_names([rule["required_features"] for fragment in value["fragments"] for rule in fragment["rules"]], features)
@@ -714,7 +743,11 @@ def evaluate_s05_04(raw_bytes: bytes, features: set[str]) -> dict[str, Any]:
             "content_signatures": copy.deepcopy(value["content_signatures"]),
         }
         bundle["content_digest"] = domain_digest(BUNDLE_DOMAIN, {key: item for key, item in bundle.items() if key != "content_signatures"})
-        bundle = _normalize_bundle(bundle, features)
+        bundle = _normalize_bundle(
+            bundle,
+            features,
+            reject_byte_identical_descriptor_duplicates=False,
+        )
         effective_now = value["effective_now"]
         if not (bundle["not_before"] <= effective_now < bundle["valid_until"]):
             raise _stale("effective_now is outside the bundle material window")
@@ -722,7 +755,11 @@ def evaluate_s05_04(raw_bytes: bytes, features: set[str]) -> dict[str, Any]:
     # policy_bundle_provenance_validate
     available = value["available_features"]
     _check_feature_names([available, value["bundle"]["required_features"]] + [rule["required_features"] for rule in value["bundle"]["rules"]] + [rule["required_features"] for fragment in value["fragments"] for rule in fragment["rules"]], features)
-    bundle = _normalize_bundle(value["bundle"], features)
+    bundle = _normalize_bundle(
+        value["bundle"],
+        features,
+        reject_byte_identical_descriptor_duplicates=False,
+    )
     if not set(bundle["required_features"]) <= set(available):
         raise _invalid("available_features do not cover the bundle required features")
     type_map = value["resource_attribute_type_map"]

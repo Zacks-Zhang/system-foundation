@@ -2306,6 +2306,20 @@ def test_s05_04_self_validate_returns_self_only_and_rejects_internal_defects() -
         policy_module._validate_schema(result, "PolicyOperationResult")
 
 
+def test_s05_04_self_validate_rejects_byte_identical_actions_before_digest() -> None:
+    bundle = _s05_04_compiled_bundle()
+    action = copy.deepcopy(bundle["effective_actions"][0])
+    drifted = copy.deepcopy(action)
+    drifted["action"] = "urn:omni:action:acme.report:write"
+    drifted["action_descriptor_digest"] = "sha256:" + "f" * 64
+
+    damaged = copy.deepcopy(bundle)
+    damaged["effective_actions"] = [drifted, action, copy.deepcopy(action)]
+    assert foundation_sdk.execute_policy_operation(
+        _raw({"operation": "policy_bundle_self_validate", "value": damaged})
+    ) == _rejected_result("policy_bundle_self_validate", "invalid_request")
+
+
 def test_s05_04_provenance_validate_rejects_context_and_priority_defects() -> None:
     bundle = _s05_04_compiled_bundle()
     stale = "2026-11-26T00:00:00.000Z"

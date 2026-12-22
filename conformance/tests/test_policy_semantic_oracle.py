@@ -16,6 +16,7 @@ import pytest
 import rfc8785
 import tomllib
 from jsonschema import Draft202012Validator
+from policy.oracle.reference_evaluator import evaluate_s05_04_outcome
 from policy.semantic_oracle.canonical import decode_base64, domain_digest, sha256_bytes
 from policy.semantic_oracle.errors import FixtureError, OracleError
 from policy.semantic_oracle.jsonio import (
@@ -2770,6 +2771,60 @@ def test_runtime_normalizer_matches_the_focused_independent_normalizer() -> None
     assert runtime_outcome(
         "policy_bundle.content_signatures", {}, [_signature(index) for index in range(17)]
     ) == ("error", "array_above_maximum: policy_bundle.content_signatures")
+
+
+def test_reference_self_validate_rejects_byte_identical_actions_before_digest() -> None:
+    vector_bundle = deepcopy(
+        load_json(REPOSITORY / "contract/generated/vectors/policy.json")["values"]["bundle"]
+    )
+    catalog = load_json(DEFAULT_CATALOG)
+    request_schema = load_json(
+        REPOSITORY / "contract/generated/json-schema/policy-operation-request.json"
+    )
+    validator = Draft202012Validator(request_schema)
+
+    def outcome(bundle: dict) -> dict:
+        raw = json.dumps(
+            {"operation": "policy_bundle_self_validate", "value": bundle},
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        return evaluate_s05_04_outcome(raw, set(catalog["features"]), validator)
+
+    def reseal(bundle: dict) -> None:
+        bundle["content_digest"] = domain_digest(
+            POLICY_BUNDLE_DOMAIN,
+            {
+                key: item
+                for key, item in bundle.items()
+                if key not in {"content_digest", "content_signatures"}
+            },
+        )
+
+    action = deepcopy(vector_bundle["effective_actions"][0])
+    duplicate = deepcopy(vector_bundle)
+    duplicate["effective_actions"].append(deepcopy(action))
+    reseal(duplicate)
+    assert outcome(duplicate)["error_code"] == "invalid_request"
+
+    drifted = deepcopy(action)
+    drifted["action"] = "urn:omni:action:acme.report:write"
+    drifted["action_descriptor_digest"] = "sha256:" + "f" * 64
+    before_digest = deepcopy(vector_bundle)
+    before_digest["effective_actions"] = [drifted, action, deepcopy(action)]
+    reseal(before_digest)
+    assert outcome(before_digest)["error_code"] == "invalid_request"
+
+    conflict = deepcopy(action)
+    conflict["effective_max_stale_ms"] += 1
+    conflict["action_descriptor_digest"] = domain_digest(
+        EFFECTIVE_ACTION_DESCRIPTOR_DOMAIN,
+        {key: item for key, item in conflict.items() if key != "action_descriptor_digest"},
+    )
+    conflicting = deepcopy(vector_bundle)
+    conflicting["effective_actions"].append(conflict)
+    reseal(conflicting)
+    assert outcome(conflicting)["error_code"] == "integrity_error"
 
 
 def test_rbac_compile_role_arrays_keep_the_policy_rbac_compile_input_owner() -> None:
