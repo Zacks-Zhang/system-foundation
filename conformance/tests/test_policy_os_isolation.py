@@ -56,8 +56,10 @@ def _run(
         command,
         cwd=REPOSITORY,
         env=environment,
+        stdin=subprocess.DEVNULL if sandboxed else None,
         text=True,
         capture_output=True,
+        close_fds=True,
         timeout=timeout,
         check=False,
         start_new_session=sandboxed,
@@ -101,8 +103,14 @@ def test_os_sandbox_preflight_is_enforced_and_machine_readable() -> None:
     )
     assert descriptor["filesystem"] == "read-only"
     assert descriptor["network"] == "denied"
+    assert descriptor["network_boundary"] == (
+        "seatbelt" if sys.platform == "darwin" else "seccomp"
+    )
     assert descriptor["process_creation"] == "denied"
     assert descriptor["kernel"] == platform.release()
+    if sys.platform.startswith("linux"):
+        assert "host network namespace is shared" in descriptor["description"]
+        assert "user/pid/ipc/uts/cgroup" in descriptor["description"]
 
 
 def test_missing_or_unsupported_os_sandbox_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -110,6 +118,35 @@ def test_missing_or_unsupported_os_sandbox_fails_closed(monkeypatch: pytest.Monk
     monkeypatch.setattr(runner.shutil, "which", lambda _name: None)
     with pytest.raises(runner.OsSandboxError, match="required OS sandbox executable"):
         runner._verify_os_sandbox()
+
+
+def test_sandboxed_child_closes_fds_and_does_not_inherit_stdin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+
+    def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        captured.update(kwargs)
+        captured["command"] = command
+        return subprocess.CompletedProcess(command, 0, "{}", "")
+
+    monkeypatch.setattr(runner, "_verify_os_sandbox", lambda: {})
+    monkeypatch.setattr(
+        runner,
+        "_sandbox_command",
+        lambda command, **_kwargs: ([*command], {"PATH": ""}),
+    )
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    assert runner._run_process(
+        [sys.executable, "-c", "pass"],
+        cwd=REPOSITORY,
+        env={"PATH": ""},
+        sandboxed=True,
+    ) == {}
+    assert captured["command"] == [sys.executable, "-c", "pass"]
+    assert captured["close_fds"] is True
+    assert captured["stdin"] is subprocess.DEVNULL
+    assert "input" not in captured
 
 
 def _execute_bpf(program: list[tuple[int, int, int, int]], data: bytes) -> int:
@@ -181,7 +218,7 @@ def test_linux_seccomp_denies_processes_and_allows_threads(
     assert _execute_bpf(program, bytes(wrong_arch)) == runner._BPF_KILL_PROCESS
 
 
-def test_linux_sandbox_command_is_read_only_networkless_and_fails_closed(
+def test_linux_sandbox_command_uses_seccomp_network_boundary_in_shared_netns(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(runner, "_required_executable", lambda _name: "/usr/bin/bwrap")
@@ -192,14 +229,22 @@ def test_linux_sandbox_command_is_read_only_networkless_and_fails_closed(
     )
     assert command[:2] == ["/usr/bin/bwrap", "--die-with-parent"]
     for option in (
-        "--unshare-all",
         "--unshare-user",
+        "--unshare-pid",
+        "--unshare-ipc",
+        "--unshare-uts",
+        "--unshare-cgroup",
         "--disable-userns",
         "--ro-bind",
         "--remount-ro",
     ):
         assert option in command
+    assert "--unshare-all" not in command
+    assert "--unshare-net" not in command
+    assert "--share-net" not in command
     assert command.count("--ro-bind") == 1
+    cap_drop = command.index("--cap-drop")
+    assert command[cap_drop + 1] == "ALL"
     assert "--bind" not in command
     assert "--tmpfs" not in command
     compile(command[-1], "<linux-sandbox-launcher>", "exec")

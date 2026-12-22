@@ -216,9 +216,11 @@ def _linux_seccomp_program(machine: str) -> list[tuple[int, int, int, int]]:
         next_label = f"after_process_create_{index}"
         jump(_BPF_JMP_JEQ_K, syscall_number, "deny", next_label)
         mark(next_label)
-    # A network namespace does not isolate AF_UNIX path or abstract sockets.
-    # Deny every externally connectable socket operation; socketpair remains
-    # available because its endpoints can only reach each other in-process.
+    # Bubblewrap 0.9 unconditionally configures loopback in a new network
+    # namespace, which hosted runners may reject with RTM_NEWADDR/EPERM. The
+    # sandbox therefore shares the host network namespace and denies every
+    # externally connectable socket operation, including IP and AF_UNIX.
+    # socketpair remains available only for endpoints inside this process.
     for index, syscall_number in enumerate(network_syscalls):
         next_label = f"after_network_{index}"
         jump(_BPF_JMP_JEQ_K, syscall_number, "deny", next_label)
@@ -321,8 +323,11 @@ def _linux_sandbox_command(
         bwrap,
         "--die-with-parent",
         "--new-session",
-        "--unshare-all",
         "--unshare-user",
+        "--unshare-pid",
+        "--unshare-ipc",
+        "--unshare-uts",
+        "--unshare-cgroup",
         "--disable-userns",
         "--cap-drop",
         "ALL",
@@ -437,8 +442,11 @@ else:
             command,
             cwd=REPOSITORY,
             env=delivery,
+            stdin=subprocess.DEVNULL,
             text=True,
             capture_output=True,
+            close_fds=True,
+            start_new_session=True,
             check=False,
         )
         if completed.returncode or sentinel.exists():
@@ -451,10 +459,20 @@ else:
     descriptor = {
         "status": "ENFORCED",
         "mechanism": "seatbelt" if sys.platform == "darwin" else "bubblewrap-seccomp",
+        "description": (
+            "Seatbelt policy denies filesystem writes, network access, external process "
+            "creation, external signals and Mach lookups"
+            if sys.platform == "darwin"
+            else "bubblewrap isolates user/pid/ipc/uts/cgroup namespaces with read-only "
+            "mounts and dropped capabilities; the host network namespace is shared "
+            "while seccomp denies external socket creation and every socket connect/"
+            "bind/listen/send/recv operation (socketpair is intra-process only)"
+        ),
         "tool_version": _sandbox_tool_version(),
         "kernel": platform.release(),
         "filesystem": "read-only",
         "network": "denied",
+        "network_boundary": "seatbelt" if sys.platform == "darwin" else "seccomp",
         "process_creation": "denied",
     }
     _SANDBOX_DESCRIPTOR = descriptor
@@ -987,14 +1005,21 @@ def _run_process(
     if sandboxed:
         _verify_os_sandbox()
         command, env = _sandbox_command(command, cwd=cwd, env=env)
+    if stdin is None and sandboxed:
+        stdin_options: dict[str, Any] = {"stdin": subprocess.DEVNULL}
+    else:
+        stdin_options = {
+            "input": json.dumps(stdin, separators=(",", ":")) if stdin is not None else None
+        }
     completed = subprocess.run(
         command,
         cwd=cwd,
         env=env,
-        input=json.dumps(stdin, separators=(",", ":")) if stdin is not None else None,
         text=True,
         capture_output=True,
+        close_fds=True,
         start_new_session=sandboxed,
+        **stdin_options,
     )
     if completed.returncode:
         raise OracleError(
