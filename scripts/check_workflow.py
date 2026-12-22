@@ -36,7 +36,7 @@ DOCS_COMMANDS = [
     "python3 scripts/check_workflow.py",
     "python3 scripts/check_docs.py",
     "python3 -m py_compile scripts/check_docs.py scripts/check_workflow.py",
-    "python3 -m pytest tests/scripts/test_check_workflow.py -q",
+    "python3 -m pytest tests/scripts/test_check_docs.py tests/scripts/test_check_workflow.py -q",
 ]
 CONTRACT_COMMANDS = [
     "uv sync --project contract --frozen",

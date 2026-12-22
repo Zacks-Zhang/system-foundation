@@ -59,10 +59,10 @@ uv venv --python 3.12.12 --seed --clear .venv
 .venv/bin/python scripts/check_workflow.py
 .venv/bin/python scripts/check_docs.py
 .venv/bin/python -m py_compile scripts/check_docs.py scripts/check_workflow.py
-.venv/bin/python -m pytest tests/scripts/test_check_workflow.py -q
+.venv/bin/python -m pytest tests/scripts/test_check_docs.py tests/scripts/test_check_workflow.py -q
 ```
 
-这些步骤检查工作流结构、必需文档、本地链接、代码围栏、尾随空格、设计稿占位符和验证脚本语法。CI 在隔离 runner 中安装同一固定版本依赖并执行相同脚本。
+这些步骤检查工作流结构、必需文档、本地链接、代码围栏、尾随空格、设计稿占位符和验证脚本语法，并运行文档检查器与工作流校验器回归。`test_check_docs.py` 覆盖仓库位于被排除目录名的父路径下仍检查真实内容、仓库内相对路径排除、0 个候选文件 fail-closed、参数错误退出码 2，以及既有文档失败路径。CI 在隔离 runner 中安装同一固定版本依赖并执行相同脚本。
 
 ## 契约验证
 

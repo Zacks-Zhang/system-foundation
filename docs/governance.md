@@ -18,7 +18,9 @@
 
 工作流文件只位于 `.github/workflows/`，由 GitHub Actions 读取；`.gitea/` 已从仓库删除，Gitea 专用校验不再存在。`scripts/check_workflow.py` 保留平台无关加固：布尔型 `timeout-minutes` 被拒绝，Action 的 `with` 必须为映射（`checkout with: null` 给出明确失败），Action 固定为经核验的完整 commit SHA（四个 Action 当前均原生声明 Node.js 24 运行时，该运行时要求 Actions Runner 不低于 v2.327.1）、只读权限和凭据不持久化。工作流中的 Action SHA 固定、只读权限和凭据控制属于仓库文件配置，不能据此推断平台级 Actions 策略已经改变。
 
-`scripts/check_workflow.py` 的回归测试位于 `tests/scripts/test_check_workflow.py`，它在临时目录布局中运行该脚本，覆盖布尔型 `timeout-minutes`、`checkout with: null`、Node.js 20 的 Action 固定被拒绝，以及工作流中固定 SHA 与版本注释的一致性；docs job 在编译校验脚本之后执行 `python3 -m pytest tests/scripts/test_check_workflow.py -q`，该命令同时登记在 `DOCS_COMMANDS` 中。
+`scripts/check_docs.py` 只对仓库相对路径应用排除集合，并在待检查 Markdown 数为 0 时 fail-closed。`tests/scripts/test_check_docs.py` 在临时仓库中运行真实脚本，覆盖仓库位于 `.local-run`、`build`、`dist`、`coverage` 或 `node_modules` 父路径下仍检查真实 Markdown、仓库内相对排除目录与 `conformance/reports` 仍被跳过，以及既有尾随空格、代码围栏、损坏或越界链接和设计占位符仍会失败；它直接调用正式扫描 helper 验证 0 个候选文件抛出明确错误，并确认位置参数仍以退出码 2 拒绝。
+
+`scripts/check_workflow.py` 的回归测试位于 `tests/scripts/test_check_workflow.py`，它在临时目录布局中运行该脚本，覆盖布尔型 `timeout-minutes`、`checkout with: null`、Node.js 20 的 Action 固定被拒绝，以及工作流中固定 SHA 与版本注释的一致性。docs job 在编译校验脚本之后执行 `python3 -m pytest tests/scripts/test_check_docs.py tests/scripts/test_check_workflow.py -q`；同一命令登记在 `DOCS_COMMANDS` 中，本地文档命令也运行两份回归。
 
 ## `main` 分支保护
 
