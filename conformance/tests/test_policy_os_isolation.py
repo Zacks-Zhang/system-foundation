@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import json
 import os
 import platform
@@ -182,6 +183,7 @@ def _execute_bpf(program: list[tuple[int, int, int, int]], data: bytes) -> int:
         "fork",
         "network",
         "namespace",
+        "io_uring",
         "socketpair",
     ),
     [
@@ -192,6 +194,7 @@ def _execute_bpf(program: list[tuple[int, int, int, int]], data: bytes) -> int:
             57,
             (41, 42, 43, 44, 45, 46, 47, 49, 50, 288, 299, 307),
             (272, 308),
+            (425, 426, 427),
             53,
         ),
         (
@@ -201,6 +204,7 @@ def _execute_bpf(program: list[tuple[int, int, int, int]], data: bytes) -> int:
             None,
             (198, 200, 201, 202, 203, 206, 207, 211, 212, 242, 243, 269),
             (97, 268),
+            (425, 426, 427),
             199,
         ),
     ],
@@ -212,6 +216,7 @@ def test_linux_seccomp_denies_processes_and_allows_threads(
     fork: int | None,
     network: tuple[int, ...],
     namespace: tuple[int, ...],
+    io_uring: tuple[int, ...],
     socketpair: int,
 ) -> None:
     program = runner._linux_seccomp_program(machine)
@@ -235,6 +240,8 @@ def test_linux_seccomp_denies_processes_and_allows_threads(
     for syscall in network:
         assert _execute_bpf(program, seccomp_data(syscall)) == runner._BPF_EPERM
     for syscall in namespace:
+        assert _execute_bpf(program, seccomp_data(syscall)) == runner._BPF_EPERM
+    for syscall in io_uring:
         assert _execute_bpf(program, seccomp_data(syscall)) == runner._BPF_EPERM
     if fork is not None:
         assert _execute_bpf(program, seccomp_data(fork)) == runner._BPF_EPERM
@@ -302,6 +309,153 @@ def test_macos_seatbelt_profile_has_no_blanket_signal_or_mach_allow(
     assert "(deny file-write*)" in profile
     assert "(deny network*)" in profile
     assert "(deny process-fork)" in profile
+
+
+IO_URING_SETUP_PROBE = """
+import ctypes
+import errno
+import json
+import os
+
+libc = ctypes.CDLL(None, use_errno=True)
+libc.syscall.restype = ctypes.c_long
+params = (ctypes.c_ubyte * 256)()
+ctypes.set_errno(0)
+fd = libc.syscall(425, 8, ctypes.cast(ctypes.byref(params), ctypes.c_void_p))
+error = ctypes.get_errno()
+if fd >= 0:
+    os.close(fd)
+print(json.dumps({"ok": fd >= 0, "fd": fd, "errno": error, "name": errno.errorcode.get(error)}))
+"""
+
+
+IO_URING_HELPER_SOURCE = r"""
+#include <arpa/inet.h>
+#include <liburing.h>
+#include <netinet/in.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+static int wait_cqe(struct io_uring *ring, int *result) {
+  struct io_uring_cqe *cqe;
+  int rc = io_uring_wait_cqe(ring, &cqe);
+  if (rc < 0) return rc;
+  *result = cqe->res;
+  io_uring_cqe_seen(ring, cqe);
+  return 0;
+}
+
+int main(int argc, char **argv) {
+  if (argc != 2) return 2;
+  int port = atoi(argv[1]);
+  struct io_uring ring;
+  if (io_uring_queue_init(8, &ring, 0) != 0) return 3;
+
+  struct io_uring_sqe *sqe = io_uring_get_sqe(&ring);
+  io_uring_prep_socket(sqe, AF_INET, SOCK_STREAM, 0, 0);
+  if (io_uring_submit(&ring) < 0) return 4;
+  int fd, rc;
+  if (wait_cqe(&ring, &fd) != 0 || fd < 0) return 5;
+
+  struct sockaddr_in address = {
+      .sin_family = AF_INET,
+      .sin_port = htons((uint16_t)port),
+      .sin_addr.s_addr = htonl(INADDR_LOOPBACK),
+  };
+  sqe = io_uring_get_sqe(&ring);
+  io_uring_prep_connect(sqe, fd, (struct sockaddr *)&address, sizeof(address));
+  if (io_uring_submit(&ring) < 0) return 6;
+  if (wait_cqe(&ring, &rc) != 0 || rc != 0) return 7;
+
+  const char payload[] = "ESCAPED";
+  if (write(fd, payload, sizeof(payload) - 1) != sizeof(payload) - 1) return 8;
+  close(fd);
+  io_uring_queue_exit(&ring);
+  return 0;
+}
+"""
+
+
+def _compile_io_uring_helper(tmp_path: Path) -> Path:
+    compiler = shutil.which("cc")
+    assert compiler is not None, "Linux io_uring integration test requires cc"
+    source = tmp_path / "io_uring_connect.c"
+    helper = tmp_path / "io_uring_connect"
+    source.write_text(IO_URING_HELPER_SOURCE, encoding="utf-8")
+    completed = subprocess.run(
+        [compiler, "-O2", "-Wall", "-Wextra", "-o", str(helper), str(source), "-luring"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert completed.returncode == 0, (
+        "liburing helper failed to compile; cc and liburing-dev are required\n"
+        f"stdout={completed.stdout}\nstderr={completed.stderr}"
+    )
+    return helper
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="io_uring sandbox integration is Linux-specific",
+)
+def test_linux_io_uring_setup_is_fail_closed_in_sandbox() -> None:
+    positive = _json_result(
+        _run([sys.executable, "-c", IO_URING_SETUP_PROBE], sandboxed=False)
+    )
+    assert positive["ok"] is True and positive["fd"] >= 0
+
+    negative = runner._run_process(
+        [sys.executable, "-c", IO_URING_SETUP_PROBE],
+        cwd=REPOSITORY,
+        env=dict(os.environ),
+        sandboxed=True,
+    )
+    assert negative["ok"] is False
+    assert negative["fd"] == -1
+    assert negative["errno"] in {errno.EPERM, errno.ENOSYS}
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="io_uring sandbox integration is Linux-specific",
+)
+def test_linux_liburing_socket_connect_is_os_denied(tmp_path: Path) -> None:
+    helper = _compile_io_uring_helper(tmp_path)
+
+    positive_server = _listener()
+    try:
+        positive = _run(
+            [str(helper), str(positive_server.getsockname()[1])], sandboxed=False
+        )
+        assert positive.returncode == 0, positive.stderr
+        positive_server.settimeout(2.0)
+        connection, _ = positive_server.accept()
+        connection.settimeout(2.0)
+        assert connection.recv(32) == b"ESCAPED"
+        connection.close()
+    finally:
+        positive_server.close()
+
+    negative_server = _listener()
+    try:
+        with pytest.raises(
+            runner.OracleError, match=r"dispatcher command failed \(3\)"
+        ):
+            runner._run_process(
+                [str(helper), str(negative_server.getsockname()[1])],
+                cwd=REPOSITORY,
+                env=dict(os.environ),
+                sandboxed=True,
+                parse_json=False,
+            )
+        negative_server.settimeout(0.25)
+        with pytest.raises(socket.timeout):
+            negative_server.accept()
+    finally:
+        negative_server.close()
 
 
 PYTHON_MUTATIONS = """

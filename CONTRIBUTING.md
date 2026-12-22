@@ -61,7 +61,7 @@ node sdks/typescript/scripts/check-package.mjs
 
 跨语言向量、实际 wheel/sdist/npm tarball 构建和三个隔离消费者：
 
-Policy oracle 要求真实 OS sandbox。macOS 使用系统 `sandbox-exec`，不授予 blanket `mach-lookup`，signal 仅允许 `target self`。Linux 本地需提供 `bwrap`，CI 固定安装 `bubblewrap=0.9.0-1build1`；普通 0755 + 可用 unprivileged user namespace 仍是受支持路径，CI 则使用非 `nosuid` 挂载上的 root-owned 4755 setuid 模式，以便 namespace setup 不受 hosted runner unprivileged-userns 策略影响。setuid 模式必须在 preflight 中证明 dispatcher 的四项 UID 全非 0 且五组 capability 全 0；Linux seccomp 还拒绝 `unshare`/`setns` 和携带 `CLONE_NEWUSER` 的 clone，防止重新进入 userns，并拒绝可用于外部连接的 socket syscall 而保留同进程 `socketpair`。sandboxed 子进程使用独立 session；工具、所需权限模式、内核隔离能力或 seccomp 不可用时命令必须在运行 case 前非零，禁止增加非沙箱 fallback。
+Policy oracle 要求真实 OS sandbox。macOS 使用系统 `sandbox-exec`，不授予 blanket `mach-lookup`，signal 仅允许 `target self`。Linux 本地需提供 `bwrap`，CI 固定安装 `bubblewrap=0.9.0-1build1`；普通 0755 + 可用 unprivileged user namespace 仍是受支持路径，CI 则使用非 `nosuid` 挂载上的 root-owned 4755 setuid 模式，以便 namespace setup 不受 hosted runner unprivileged-userns 策略影响。setuid 模式必须在 preflight 中证明 dispatcher 的四项 UID 全非 0 且五组 capability 全 0；Linux seccomp 还拒绝 `unshare`/`setns` 和携带 `CLONE_NEWUSER` 的 clone，防止重新进入 userns，并拒绝可用于外部连接的 socket syscall 而保留同进程 `socketpair`。由于 io_uring 可在共享 host network namespace 中绕过经典 socket syscall 门禁，x86_64/aarch64 的 `io_uring_setup`/`io_uring_enter`/`io_uring_register`（425/426/427）也一律拒绝。Linux conformance 测试用 `cc` 与 `liburing-dev=2.5-1build1` 编译 test-only helper，正控必须成功发送 `ESCAPED`，真实 runner sandbox 负控必须 setup 失败且 listener 零连接/数据；编译依赖缺失时测试失败。sandboxed 子进程使用独立 session；工具、所需权限模式、内核隔离能力或 seccomp 不可用时命令必须在运行 case 前非零，禁止增加非沙箱 fallback。
 
 ```bash
 uv sync --project conformance --frozen

@@ -15,8 +15,9 @@ PYTHON = "3.12.12"
 NODE = "22.22.0"
 UV = "0.9.8"
 BUBBLEWRAP = "0.9.0-1build1"
+LIBURING_DEV = "2.5-1build1"
 LINUX_SANDBOX_COMMAND = f"""sudo apt-get update
-sudo apt-get install --yes --no-install-recommends bubblewrap={BUBBLEWRAP}
+sudo apt-get install --yes --no-install-recommends bubblewrap={BUBBLEWRAP} liburing-dev={LIBURING_DEV}
 sudo chown root:root /usr/bin/bwrap
 sudo chmod 4755 /usr/bin/bwrap
 test "$(stat -c '%u:%g %a' /usr/bin/bwrap)" = "0:0 4755"

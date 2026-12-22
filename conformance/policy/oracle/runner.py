@@ -194,6 +194,7 @@ def _linux_seccomp_program(machine: str) -> list[tuple[int, int, int, int]]:
         namespace_syscalls = (97, 268)
     else:
         raise OsSandboxError(f"unsupported Linux sandbox architecture: {machine}")
+    io_uring_syscalls = (425, 426, 427)
 
     instructions: list[list[int]] = []
     labels: dict[str, int] = {}
@@ -231,6 +232,13 @@ def _linux_seccomp_program(machine: str) -> list[tuple[int, int, int, int]]:
     # socketpair remains available only for endpoints inside this process.
     for index, syscall_number in enumerate(network_syscalls):
         next_label = f"after_network_{index}"
+        jump(_BPF_JMP_JEQ_K, syscall_number, "deny", next_label)
+        mark(next_label)
+    # io_uring can execute socket/connect operations from ring workers outside
+    # the classic socket syscall gate. Deny setup, enter and register so no
+    # ring can be created or used to bypass the shared-netns seccomp boundary.
+    for index, syscall_number in enumerate(io_uring_syscalls):
+        next_label = f"after_io_uring_{index}"
         jump(_BPF_JMP_JEQ_K, syscall_number, "deny", next_label)
         mark(next_label)
     jump(_BPF_JMP_JEQ_K, clone3, "clone3_unsupported", "check_clone")
@@ -512,20 +520,22 @@ else:
             "non-root uid with empty capability sets; user/pid/ipc/uts/cgroup namespaces, "
             "read-only mounts and dropped capabilities are enforced; the host network "
             "namespace is shared while seccomp denies external socket creation and every "
-            "socket connect/bind/listen/send/recv operation and namespace syscalls "
+            "socket connect/bind/listen/send/recv operation, io_uring setup/enter/register "
+            "and namespace syscalls "
             "(socketpair is intra-process only)"
         )
     elif linux_mode == "root":
         description = (
             "root bubblewrap creates user/pid/ipc/uts/cgroup namespaces with read-only mounts "
             "and dropped capabilities; the host network namespace is shared while seccomp "
-            "denies external socket operations, process creation and namespace syscalls"
+            "denies external socket operations, io_uring, process creation and namespace syscalls"
         )
     else:
         description = (
             "unprivileged bubblewrap creates a user namespace and isolates pid/ipc/uts/cgroup "
             "namespaces with read-only mounts; the host network namespace is shared while "
-            "seccomp denies external socket operations, process creation and namespace syscalls"
+            "seccomp denies external socket operations, io_uring, process creation and "
+            "namespace syscalls"
         )
     descriptor = {
         "status": "ENFORCED",

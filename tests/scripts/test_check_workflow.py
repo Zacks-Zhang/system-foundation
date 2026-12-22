@@ -30,7 +30,7 @@ NODE24_PINS = {
     "astral-sh/setup-uv": ("36300bab3f61b84e19f32b6bd26b7897f3c7e951", "v10.4.2"),
 }
 LINUX_SANDBOX_COMMAND = """sudo apt-get update
-sudo apt-get install --yes --no-install-recommends bubblewrap=0.9.0-1build1
+sudo apt-get install --yes --no-install-recommends bubblewrap=0.9.0-1build1 liburing-dev=2.5-1build1
 sudo chown root:root /usr/bin/bwrap
 sudo chmod 4755 /usr/bin/bwrap
 test "$(stat -c '%u:%g %a' /usr/bin/bwrap)" = "0:0 4755"
@@ -121,12 +121,28 @@ def test_conformance_enables_pinned_linux_sandbox_before_tests() -> None:
             ),),
         ),
         (
-            "unpinned-version",
+            "unpinned-bubblewrap-version",
             (("bubblewrap=0.9.0-1build1", "bubblewrap"),),
         ),
         (
-            "wrong-version",
+            "wrong-bubblewrap-version",
             (("bubblewrap=0.9.0-1build1", "bubblewrap=0.9.0-1build2"),),
+        ),
+        (
+            "missing-bubblewrap",
+            ((" bubblewrap=0.9.0-1build1", ""),),
+        ),
+        (
+            "unpinned-liburing-dev-version",
+            (("liburing-dev=2.5-1build1", "liburing-dev"),),
+        ),
+        (
+            "wrong-liburing-dev-version",
+            (("liburing-dev=2.5-1build1", "liburing-dev=2.5-1build2"),),
+        ),
+        (
+            "missing-liburing-dev",
+            ((" liburing-dev=2.5-1build1", ""),),
         ),
     ],
 )
