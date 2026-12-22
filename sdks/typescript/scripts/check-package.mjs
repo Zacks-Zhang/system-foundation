@@ -7,16 +7,24 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  realpath,
   rm,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const execute = promisify(execFile);
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
+const expectedPackageExports = {
+  ".": {
+    types: "./dist/index.d.ts",
+    import: "./dist/index.js",
+    default: "./dist/index.js",
+  },
+};
 const productionFiles = [
   "README.md",
   "dist/_generated/index.d.ts",
@@ -120,7 +128,7 @@ export async function checkPackage() {
     }
     const packedManifest = JSON.parse(await readFile(path.join(extractedPackage, "package.json"), "utf8"));
     assert.equal(packedManifest.bin, undefined);
-    assert.equal(Object.hasOwn(packedManifest.exports ?? {}, "./conformance"), false);
+    assert.deepEqual(packedManifest.exports, expectedPackageExports, "npm package exports must contain only the exact root mapping");
     for (const dependency of Object.keys(packedManifest.dependencies ?? {})) {
       assert.doesNotMatch(dependency, /foundation-contract|conformance/i);
     }
@@ -813,6 +821,7 @@ export async function checkPackage() {
       assert.equal(Object.hasOwn(manifest.exports ?? {}, "./conformance"), false);
       await assert.rejects(access(path.resolve("node_modules/@foundation/sdk-core/dist/conformance.js")));
       await assert.rejects(access(path.resolve("node_modules/@foundation/sdk-core/dist/test-only-trust.js")));
+      await assert.rejects(access(path.resolve("node_modules/@foundation/sdk-core/dist/test-only-policy-fault.js")));
       await assert.rejects(access(path.resolve("node_modules/@foundation/sdk-core/scripts/generate.mjs")));
       await assert.rejects(access(path.resolve("node_modules/@foundation/sdk-core/test")));
       await assert.rejects(access(path.resolve("node_modules/@foundation/sdk-core/contract")));
@@ -881,8 +890,16 @@ function canonicalizeForEvidence(value) {
   return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalizeForEvidence(value[key])}`).join(",")}}`;
 }
 
-const invoked = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
-if (invoked) {
+async function invokedAsMainModule() {
+  if (!process.argv[1]) return false;
+  const [entry, current] = await Promise.all([
+    realpath(path.resolve(process.argv[1])),
+    realpath(fileURLToPath(import.meta.url)),
+  ]);
+  return entry === current;
+}
+
+if (await invokedAsMainModule()) {
   checkPackage()
     .then((summary) => console.log(JSON.stringify(summary)))
     .catch((error) => {

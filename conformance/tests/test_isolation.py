@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tarfile
@@ -182,6 +183,21 @@ def test_actual_archives_dependencies_exports_and_jws_are_isolated(artifacts):
     assert "package/dist/snapshot.js" in node["entries"]
     assert "package/dist/snapshot.d.ts" in node["entries"]
     assert not any("conformance" in name or "test-only" in name for name in node["entries"])
+
+
+def test_renamed_decommented_runtime_fault_is_still_isolated(artifacts, tmp_path):
+    original = Path(artifacts["typescript_tarball"])
+    compiled = Path(artifacts["typescript_probe"]).with_name("test-only-policy-fault.js").read_text(encoding="utf-8")
+    stripped = re.sub(r"/\*.*?\*/", "", compiled, flags=re.S).encode("utf-8")
+    assert not re.search(rb"test[-_ ]only", stripped, re.I)
+    assert b"injected policy runtime fault" in stripped
+    mutated = inject(
+        original,
+        tmp_path / original.name,
+        "package/dist/policy-fault-helper.js",
+        stripped,
+    )
+    run_injection(artifacts, "typescript_tarball", mutated, tmp_path, "test_only_runtime_fault")
 
 
 def test_manifest_consumer_inventory_is_exact(artifacts):

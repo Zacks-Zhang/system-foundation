@@ -403,6 +403,7 @@ CONTENT_RULES = [
     ("conformance_import", re.compile(rb"(?:from|import|require\s*\()[^\r\n]{0,180}conformance", re.I)),
     ("remote_key_fetch", re.compile(rb"\bfetch\s*\(|\burllib\.request\b|\b(?:requests|httpx)\.(?:get|post|put|request)\s*\(|\bnode:(?:http|https|net)\b|\b(?:jku|x5u)\b[^\r\n]{0,240}(?:https?:|\/\/)", re.I)),
     ("test_only_material", re.compile(rb"\btest[-_ ]only(?:[-_ ](?:private[-_ ]jwk|trust|root|key))?\b", re.I)),
+    ("test_only_runtime_fault", re.compile(rb"(?:\bthrow\s+new\s+Error\s*\(|\braise\s+(?:[A-Za-z_][A-Za-z0-9_.]*\s*)?\()[^\r\n]{0,160}\binjected\s+policy\s+runtime\s+fault\b", re.I)),
     ("fake_foundation", re.compile(rb"fake[-_ ]?foundation", re.I)),
     ("allow_all_pep", re.compile(rb"\bAllowAll(?:PEP|PolicyEnforcementPoint)?\b|allow_all_pep", re.I)),
     ("fixed_tenant_provider", re.compile(rb"FixedTenantProvider|fixed_tenant_provider", re.I)),
