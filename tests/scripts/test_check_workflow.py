@@ -29,10 +29,24 @@ NODE24_PINS = {
     "actions/setup-node": ("8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce", "v7.2.0"),
     "astral-sh/setup-uv": ("36300bab3f61b84e19f32b6bd26b7897f3c7e951", "v10.4.2"),
 }
-LINUX_SANDBOX_INSTALL = (
-    "sudo apt-get update && sudo apt-get install --yes --no-install-recommends "
-    "bubblewrap=0.9.0-1build1"
-)
+LINUX_SANDBOX_COMMAND = """sudo apt-get update
+sudo apt-get install --yes --no-install-recommends bubblewrap=0.9.0-1build1
+sudo chown root:root /usr/bin/bwrap
+sudo chmod 4755 /usr/bin/bwrap
+test "$(stat -c '%u:%g %a' /usr/bin/bwrap)" = "0:0 4755"
+if findmnt -no OPTIONS -T /usr/bin/bwrap | grep -Eq '(^|,)nosuid(,|$)'; then
+  echo 'bubblewrap setuid is disabled by a nosuid mount' >&2
+  exit 1
+fi"""
+
+
+def _linux_sandbox_step(command: str) -> str:
+    body = "\n".join(f"          {line}" for line in command.splitlines())
+    return (
+        "      - name: Install and enable Linux OS sandbox\n"
+        "        run: |\n"
+        f"{body}\n"
+    )
 
 
 @pytest.fixture
@@ -62,32 +76,78 @@ def test_unmodified_layout_passes(repo_root: Path) -> None:
     assert "Workflow checks passed" in result.stdout
 
 
-def test_conformance_installs_pinned_linux_sandbox_before_tests() -> None:
+def test_conformance_enables_pinned_linux_sandbox_before_tests() -> None:
     workflow = (REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    start = workflow.index("  conformance:\n")
-    commands = re.findall(r"^        run: (.+)$", workflow[start:], re.MULTILINE)
-    install = commands.index(LINUX_SANDBOX_INSTALL)
-    assert install == commands.index("uv sync --project conformance --frozen") + 1
-    assert install < commands.index(
-        "uv run --project conformance --frozen pytest conformance/tests"
+    sandbox = workflow.index(_linux_sandbox_step(LINUX_SANDBOX_COMMAND))
+    assert workflow.index("run: uv sync --project conformance --frozen") < sandbox
+    assert sandbox < workflow.index(
+        "run: uv run --project conformance --frozen pytest conformance/tests"
     )
 
 
 @pytest.mark.parametrize(
-    "replacement",
+    ("case_id", "replacements"),
     [
-        "sudo apt-get install --yes bubblewrap=0.9.0-1build1",
-        "sudo apt-get update && sudo apt-get install --yes bubblewrap",
-        "sudo apt-get update && sudo apt-get install --yes --no-install-recommends bubblewrap=0.9.0-1build2",
+        (
+            "missing-setuid",
+            (("sudo chmod 4755 /usr/bin/bwrap\n", ""),),
+        ),
+        (
+            "missing-chown",
+            (("sudo chown root:root /usr/bin/bwrap\n", ""),),
+        ),
+        (
+            "wrong-owner",
+            (
+                ("sudo chown root:root /usr/bin/bwrap", "sudo chown root:users /usr/bin/bwrap"),
+                ('"0:0 4755"', '"0:100 4755"'),
+            ),
+        ),
+        (
+            "wrong-mode",
+            (
+                ("sudo chmod 4755 /usr/bin/bwrap", "sudo chmod 0755 /usr/bin/bwrap"),
+                ("= \"0:0 4755\"", "= \"0:0 0755\""),
+            ),
+        ),
+        (
+            "missing-nosuid-check",
+            ((
+                "if findmnt -no OPTIONS -T /usr/bin/bwrap | grep -Eq '(^|,)nosuid(,|$)'; then\n"
+                "  echo 'bubblewrap setuid is disabled by a nosuid mount' >&2\n"
+                "  exit 1\n"
+                "fi",
+                "",
+            ),),
+        ),
+        (
+            "unpinned-version",
+            (("bubblewrap=0.9.0-1build1", "bubblewrap"),),
+        ),
+        (
+            "wrong-version",
+            (("bubblewrap=0.9.0-1build1", "bubblewrap=0.9.0-1build2"),),
+        ),
     ],
 )
-def test_unpinned_or_incomplete_linux_sandbox_install_is_rejected(
-    repo_root: Path, replacement: str
+def test_incomplete_or_mutated_linux_sandbox_setup_is_rejected(
+    repo_root: Path,
+    case_id: str,
+    replacements: tuple[tuple[str, str], ...],
 ) -> None:
     workflow = repo_root / ".github/workflows/ci.yml"
     text = workflow.read_text(encoding="utf-8")
-    assert text.count(LINUX_SANDBOX_INSTALL) == 1
-    workflow.write_text(text.replace(LINUX_SANDBOX_INSTALL, replacement), encoding="utf-8")
+    original = _linux_sandbox_step(LINUX_SANDBOX_COMMAND)
+    mutated_command = LINUX_SANDBOX_COMMAND
+    for old, new in replacements:
+        assert old in mutated_command, (case_id, old)
+        mutated_command = mutated_command.replace(old, new, 1)
+    assert mutated_command != LINUX_SANDBOX_COMMAND
+    assert text.count(original) == 1
+    workflow.write_text(
+        text.replace(original, _linux_sandbox_step(mutated_command)),
+        encoding="utf-8",
+    )
 
     result = run_validator(repo_root)
     output = result.stdout + result.stderr

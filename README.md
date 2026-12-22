@@ -32,7 +32,7 @@ S03 继续覆盖稳定 `principal_digest`、完整 `execution_context_digest`、
 
 ## 工具链与安装
 
-本地验证使用 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8。以下命令均从仓库根目录执行；Python 依赖使用各项目的 `uv.lock`，TypeScript 依赖使用 `package-lock.json`。Policy oracle 还要求所在平台支持 OS sandbox：macOS 使用系统 `sandbox-exec`，Linux 使用 CI 固定的 `bubblewrap=0.9.0-1build1`；缺少工具或隔离能力时 oracle 在运行 case 前失败，不会退回非沙箱执行。
+本地验证使用 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8。以下命令均从仓库根目录执行；Python 依赖使用各项目的 `uv.lock`，TypeScript 依赖使用 `package-lock.json`。Policy oracle 还要求所在平台支持 OS sandbox：macOS 使用系统 `sandbox-exec`；Linux 使用 `bubblewrap=0.9.0-1build1`，支持普通 0755 + 可用 user namespace，或非 `nosuid` 挂载上的 root-owned 4755 setuid 模式，CI 采用并检查后者。缺少工具、所需权限模式或隔离能力时 oracle 在运行 case 前失败，不会退回非沙箱执行。
 
 ```bash
 uv sync --project contract --frozen

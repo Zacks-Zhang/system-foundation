@@ -61,7 +61,7 @@ node sdks/typescript/scripts/check-package.mjs
 
 跨语言向量、实际 wheel/sdist/npm tarball 构建和三个隔离消费者：
 
-Policy oracle 要求真实 OS sandbox。macOS 使用系统 `sandbox-exec`，不授予 blanket `mach-lookup`，signal 仅允许 `target self`；Linux 本地需提供 `bwrap`，CI 固定安装 `bubblewrap=0.9.0-1build1`。Linux seccomp 除禁止进程派生外还拒绝可用于外部连接的 socket syscall，并保留同进程 `socketpair`，以封堵路径/abstract `AF_UNIX`。sandboxed 子进程使用独立 session；工具、内核隔离能力或 seccomp 不可用时命令必须在运行 case 前非零，禁止增加非沙箱 fallback。
+Policy oracle 要求真实 OS sandbox。macOS 使用系统 `sandbox-exec`，不授予 blanket `mach-lookup`，signal 仅允许 `target self`。Linux 本地需提供 `bwrap`，CI 固定安装 `bubblewrap=0.9.0-1build1`；普通 0755 + 可用 unprivileged user namespace 仍是受支持路径，CI 则使用非 `nosuid` 挂载上的 root-owned 4755 setuid 模式，以便 namespace setup 不受 hosted runner unprivileged-userns 策略影响。setuid 模式必须在 preflight 中证明 dispatcher 的四项 UID 全非 0 且五组 capability 全 0；Linux seccomp 还拒绝 `unshare`/`setns` 和携带 `CLONE_NEWUSER` 的 clone，防止重新进入 userns，并拒绝可用于外部连接的 socket syscall 而保留同进程 `socketpair`。sandboxed 子进程使用独立 session；工具、所需权限模式、内核隔离能力或 seccomp 不可用时命令必须在运行 case 前非零，禁止增加非沙箱 fallback。
 
 ```bash
 uv sync --project conformance --frozen

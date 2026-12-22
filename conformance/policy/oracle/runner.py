@@ -8,6 +8,7 @@ import json
 import os
 import platform
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -160,6 +161,7 @@ _BPF_JMP_JEQ_K = 0x15
 _BPF_JMP_JSET_K = 0x45
 _BPF_RET_K = 0x06
 _CLONE_THREAD = 0x00010000
+_CLONE_NEWUSER = 0x10000000
 _BPF_KILL_PROCESS = _SECCOMP_RET_KILL_PROCESS
 _BPF_ALLOW = _SECCOMP_RET_ALLOW
 _BPF_EPERM = _SECCOMP_RET_ERRNO | 1
@@ -183,11 +185,13 @@ def _linux_seccomp_program(machine: str) -> list[tuple[int, int, int, int]]:
         clone, clone3 = 56, 435
         process_create_syscalls = (57, 58)
         network_syscalls = (41, 42, 43, 44, 45, 46, 47, 49, 50, 288, 299, 307)
+        namespace_syscalls = (272, 308)
     elif machine in {"aarch64", "arm64"}:
         audit_arch = 0xC00000B7
         clone, clone3 = 220, 435
         process_create_syscalls = ()
         network_syscalls = (198, 200, 201, 202, 203, 206, 207, 211, 212, 242, 243, 269)
+        namespace_syscalls = (97, 268)
     else:
         raise OsSandboxError(f"unsupported Linux sandbox architecture: {machine}")
 
@@ -216,6 +220,10 @@ def _linux_seccomp_program(machine: str) -> list[tuple[int, int, int, int]]:
         next_label = f"after_process_create_{index}"
         jump(_BPF_JMP_JEQ_K, syscall_number, "deny", next_label)
         mark(next_label)
+    for index, syscall_number in enumerate(namespace_syscalls):
+        next_label = f"after_namespace_{index}"
+        jump(_BPF_JMP_JEQ_K, syscall_number, "deny", next_label)
+        mark(next_label)
     # Bubblewrap 0.9 unconditionally configures loopback in a new network
     # namespace, which hosted runners may reject with RTM_NEWADDR/EPERM. The
     # sandbox therefore shares the host network namespace and denies every
@@ -232,6 +240,8 @@ def _linux_seccomp_program(machine: str) -> list[tuple[int, int, int, int]]:
     jump(_BPF_JMP_JEQ_K, clone, "inspect_clone", "allow")
     mark("inspect_clone")
     emit(_BPF_LD_W_ABS, 16)
+    jump(_BPF_JMP_JSET_K, _CLONE_NEWUSER, "deny", "check_thread_clone")
+    mark("check_thread_clone")
     jump(_BPF_JMP_JSET_K, _CLONE_THREAD, "allow", "deny")
     mark("deny")
     emit(_BPF_RET_K, _BPF_EPERM)
@@ -311,10 +321,22 @@ def _macos_sandbox_command(
     return [sandbox_exec, "-p", profile, executable, *command[1:]]
 
 
+def _linux_bwrap_privilege_mode(bwrap: str) -> str:
+    metadata = Path(bwrap).stat()
+    if metadata.st_mode & stat.S_ISUID:
+        if metadata.st_uid != 0:
+            raise OsSandboxError(f"setuid bubblewrap must be owned by root: {bwrap}")
+        return "setuid-root"
+    if os.geteuid() == 0:
+        return "root"
+    return "unprivileged-userns"
+
+
 def _linux_sandbox_command(
     command: list[str], *, cwd: Path, env: dict[str, str]
 ) -> list[str]:
     bwrap = _required_executable("bwrap")
+    privilege_mode = _linux_bwrap_privilege_mode(bwrap)
     executable = str(Path(command[0]).absolute())
     target = [executable, *command[1:]]
     python = str(Path(sys.executable).resolve())
@@ -323,29 +345,33 @@ def _linux_sandbox_command(
         bwrap,
         "--die-with-parent",
         "--new-session",
-        "--unshare-user",
         "--unshare-pid",
         "--unshare-ipc",
         "--unshare-uts",
         "--unshare-cgroup",
-        "--disable-userns",
-        "--cap-drop",
-        "ALL",
-        "--ro-bind",
-        "/",
-        "/",
-        "--dev",
-        "/dev",
-        "--remount-ro",
-        "/dev",
-        "--proc",
-        "/proc",
-        "--remount-ro",
-        "/proc",
-        "--chdir",
-        str(cwd),
-        "--clearenv",
     ]
+    if privilege_mode == "unprivileged-userns":
+        sandbox.extend(("--unshare-user", "--disable-userns"))
+    sandbox.extend(
+        (
+            "--cap-drop",
+            "ALL",
+            "--ro-bind",
+            "/",
+            "/",
+            "--dev",
+            "/dev",
+            "--remount-ro",
+            "/dev",
+            "--proc",
+            "/proc",
+            "--remount-ro",
+            "/proc",
+            "--chdir",
+            str(cwd),
+            "--clearenv",
+        )
+    )
     for key in sorted(env):
         sandbox.extend(("--setenv", key, env[key]))
     sandbox.extend(("--", python, "-c", source))
@@ -361,6 +387,7 @@ def _sandbox_environment(env: dict[str, str] | None) -> dict[str, str]:
         "POLICY_EFFECT_PROBE_DIR",
         "POLICY_ENTRY",
         "POLICY_SANDBOX_PROBE",
+        "POLICY_SANDBOX_REQUIRE_SETUID_DROP",
         "PYTHONDONTWRITEBYTECODE",
         "PYTHONPATH",
         "TMPDIR",
@@ -406,7 +433,12 @@ def _verify_os_sandbox() -> dict[str, str]:
     global _SANDBOX_DESCRIPTOR
     if _SANDBOX_DESCRIPTOR is not None:
         return dict(_SANDBOX_DESCRIPTOR)
-    _required_executable("sandbox-exec" if sys.platform == "darwin" else "bwrap")
+    linux_mode: str | None = None
+    if sys.platform == "darwin":
+        _required_executable("sandbox-exec")
+    else:
+        bwrap = _required_executable("bwrap")
+        linux_mode = _linux_bwrap_privilege_mode(bwrap)
     with tempfile.TemporaryDirectory(prefix="op420-sandbox-preflight-") as directory:
         sentinel = Path(directory) / "write-sentinel"
         probe = """
@@ -414,6 +446,16 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+
+if os.environ.get("POLICY_SANDBOX_REQUIRE_SETUID_DROP") == "1":
+    status = Path("/proc/self/status").read_text(encoding="utf-8").splitlines()
+    uids = next(line for line in status if line.startswith("Uid:")).split()[1:]
+    if len(uids) != 4 or any(int(value) == 0 for value in uids):
+        raise SystemExit(43)
+    for key in ("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"):
+        value = int(next(line for line in status if line.startswith(key + ":")).split()[1], 16)
+        if value != 0:
+            raise SystemExit(44)
 
 sentinel = Path(os.environ["POLICY_SANDBOX_PROBE"])
 try:
@@ -435,6 +477,8 @@ else:
             "POLICY_SANDBOX_PROBE": str(sentinel),
             "PYTHONDONTWRITEBYTECODE": "1",
         }
+        if linux_mode == "setuid-root":
+            env["POLICY_SANDBOX_REQUIRE_SETUID_DROP"] = "1"
         command, delivery = _sandbox_command(
             [sys.executable, "-c", probe], cwd=REPOSITORY, env=env
         )
@@ -454,20 +498,39 @@ else:
                 part for part in (completed.stdout.strip(), completed.stderr.strip()) if part
             )
             raise OsSandboxError(
-                f"OS sandbox preflight failed ({completed.returncode}): {detail}"
+                f"OS sandbox preflight failed ({completed.returncode}, "
+                f"mode={linux_mode or 'seatbelt'}): {detail}"
             )
+    if sys.platform == "darwin":
+        description = (
+            "Seatbelt policy denies filesystem writes, network access, external process "
+            "creation, external signals and Mach lookups"
+        )
+    elif linux_mode == "setuid-root":
+        description = (
+            "root-owned setuid bubblewrap performs namespace setup then drops to the invoking "
+            "non-root uid with empty capability sets; user/pid/ipc/uts/cgroup namespaces, "
+            "read-only mounts and dropped capabilities are enforced; the host network "
+            "namespace is shared while seccomp denies external socket creation and every "
+            "socket connect/bind/listen/send/recv operation and namespace syscalls "
+            "(socketpair is intra-process only)"
+        )
+    elif linux_mode == "root":
+        description = (
+            "root bubblewrap creates user/pid/ipc/uts/cgroup namespaces with read-only mounts "
+            "and dropped capabilities; the host network namespace is shared while seccomp "
+            "denies external socket operations, process creation and namespace syscalls"
+        )
+    else:
+        description = (
+            "unprivileged bubblewrap creates a user namespace and isolates pid/ipc/uts/cgroup "
+            "namespaces with read-only mounts; the host network namespace is shared while "
+            "seccomp denies external socket operations, process creation and namespace syscalls"
+        )
     descriptor = {
         "status": "ENFORCED",
         "mechanism": "seatbelt" if sys.platform == "darwin" else "bubblewrap-seccomp",
-        "description": (
-            "Seatbelt policy denies filesystem writes, network access, external process "
-            "creation, external signals and Mach lookups"
-            if sys.platform == "darwin"
-            else "bubblewrap isolates user/pid/ipc/uts/cgroup namespaces with read-only "
-            "mounts and dropped capabilities; the host network namespace is shared "
-            "while seccomp denies external socket creation and every socket connect/"
-            "bind/listen/send/recv operation (socketpair is intra-process only)"
-        ),
+        "description": description,
         "tool_version": _sandbox_tool_version(),
         "kernel": platform.release(),
         "filesystem": "read-only",
@@ -475,6 +538,8 @@ else:
         "network_boundary": "seatbelt" if sys.platform == "darwin" else "seccomp",
         "process_creation": "denied",
     }
+    if linux_mode is not None:
+        descriptor["namespace_privilege"] = linux_mode
     _SANDBOX_DESCRIPTOR = descriptor
     return dict(descriptor)
 

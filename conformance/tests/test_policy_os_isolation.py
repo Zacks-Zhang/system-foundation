@@ -110,7 +110,12 @@ def test_os_sandbox_preflight_is_enforced_and_machine_readable() -> None:
     assert descriptor["kernel"] == platform.release()
     if sys.platform.startswith("linux"):
         assert "host network namespace is shared" in descriptor["description"]
-        assert "user/pid/ipc/uts/cgroup" in descriptor["description"]
+        assert "seccomp" in descriptor["description"]
+        assert descriptor["namespace_privilege"] in {
+            "setuid-root",
+            "root",
+            "unprivileged-userns",
+        }
 
 
 def test_missing_or_unsupported_os_sandbox_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -170,7 +175,15 @@ def _execute_bpf(program: list[tuple[int, int, int, int]], data: bytes) -> int:
 
 
 @pytest.mark.parametrize(
-    ("machine", "audit_arch", "clone", "fork", "network", "socketpair"),
+    (
+        "machine",
+        "audit_arch",
+        "clone",
+        "fork",
+        "network",
+        "namespace",
+        "socketpair",
+    ),
     [
         (
             "x86_64",
@@ -178,6 +191,7 @@ def _execute_bpf(program: list[tuple[int, int, int, int]], data: bytes) -> int:
             56,
             57,
             (41, 42, 43, 44, 45, 46, 47, 49, 50, 288, 299, 307),
+            (272, 308),
             53,
         ),
         (
@@ -186,6 +200,7 @@ def _execute_bpf(program: list[tuple[int, int, int, int]], data: bytes) -> int:
             220,
             None,
             (198, 200, 201, 202, 203, 206, 207, 211, 212, 242, 243, 269),
+            (97, 268),
             199,
         ),
     ],
@@ -196,6 +211,7 @@ def test_linux_seccomp_denies_processes_and_allows_threads(
     clone: int,
     fork: int | None,
     network: tuple[int, ...],
+    namespace: tuple[int, ...],
     socketpair: int,
 ) -> None:
     program = runner._linux_seccomp_program(machine)
@@ -207,9 +223,18 @@ def test_linux_seccomp_denies_processes_and_allows_threads(
     assert _execute_bpf(program, seccomp_data(59)) == runner._BPF_ALLOW
     assert _execute_bpf(program, seccomp_data(clone, runner._CLONE_THREAD)) == runner._BPF_ALLOW
     assert _execute_bpf(program, seccomp_data(clone)) == runner._BPF_EPERM
+    assert (
+        _execute_bpf(
+            program,
+            seccomp_data(clone, runner._CLONE_THREAD | runner._CLONE_NEWUSER),
+        )
+        == runner._BPF_EPERM
+    )
     assert _execute_bpf(program, seccomp_data(435)) == runner._BPF_ENOSYS
     assert _execute_bpf(program, seccomp_data(socketpair)) == runner._BPF_ALLOW
     for syscall in network:
+        assert _execute_bpf(program, seccomp_data(syscall)) == runner._BPF_EPERM
+    for syscall in namespace:
         assert _execute_bpf(program, seccomp_data(syscall)) == runner._BPF_EPERM
     if fork is not None:
         assert _execute_bpf(program, seccomp_data(fork)) == runner._BPF_EPERM
@@ -218,10 +243,21 @@ def test_linux_seccomp_denies_processes_and_allows_threads(
     assert _execute_bpf(program, bytes(wrong_arch)) == runner._BPF_KILL_PROCESS
 
 
+@pytest.mark.parametrize(
+    ("privilege_mode", "uses_user_namespace"),
+    [
+        ("unprivileged-userns", True),
+        ("setuid-root", False),
+        ("root", False),
+    ],
+)
 def test_linux_sandbox_command_uses_seccomp_network_boundary_in_shared_netns(
     monkeypatch: pytest.MonkeyPatch,
+    privilege_mode: str,
+    uses_user_namespace: bool,
 ) -> None:
     monkeypatch.setattr(runner, "_required_executable", lambda _name: "/usr/bin/bwrap")
+    monkeypatch.setattr(runner, "_linux_bwrap_privilege_mode", lambda _path: privilege_mode)
     command = runner._linux_sandbox_command(
         [sys.executable, "-c", "pass"],
         cwd=REPOSITORY,
@@ -229,16 +265,16 @@ def test_linux_sandbox_command_uses_seccomp_network_boundary_in_shared_netns(
     )
     assert command[:2] == ["/usr/bin/bwrap", "--die-with-parent"]
     for option in (
-        "--unshare-user",
         "--unshare-pid",
         "--unshare-ipc",
         "--unshare-uts",
         "--unshare-cgroup",
-        "--disable-userns",
         "--ro-bind",
         "--remount-ro",
     ):
         assert option in command
+    assert ("--unshare-user" in command) is uses_user_namespace
+    assert ("--disable-userns" in command) is uses_user_namespace
     assert "--unshare-all" not in command
     assert "--unshare-net" not in command
     assert "--share-net" not in command
