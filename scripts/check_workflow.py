@@ -14,6 +14,17 @@ MAX_TIMEOUT_MINUTES = 20
 PYTHON = "3.12.12"
 NODE = "22.22.0"
 UV = "0.9.8"
+BUBBLEWRAP = "0.9.0-1build1"
+LIBURING_DEV = "2.5-1build1"
+LINUX_SANDBOX_COMMAND = f"""sudo apt-get update
+sudo apt-get install --yes --no-install-recommends bubblewrap={BUBBLEWRAP} liburing-dev={LIBURING_DEV}
+sudo chown root:root /usr/bin/bwrap
+sudo chmod 4755 /usr/bin/bwrap
+test "$(stat -c '%u:%g %a' /usr/bin/bwrap)" = "0:0 4755"
+if findmnt -no OPTIONS -T /usr/bin/bwrap | grep -Eq '(^|,)nosuid(,|$)'; then
+  echo 'bubblewrap setuid is disabled by a nosuid mount' >&2
+  exit 1
+fi"""
 ACTIONS = {
     "actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1",
     "actions/setup-python": "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
@@ -49,6 +60,7 @@ TYPESCRIPT_COMMANDS = [
 ]
 CONFORMANCE_COMMANDS = [
     "uv sync --project conformance --frozen",
+    LINUX_SANDBOX_COMMAND,
     "uv run --project conformance --frozen pytest conformance/tests",
     "bash conformance/run-l0.sh",
     "bash conformance/check-isolation.sh --policy-stage S05-06",

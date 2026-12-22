@@ -9,8 +9,9 @@ either explicitly allowed or absent from the forbidden capability modules.
 
 Boundary: the guard only sees static import/export/require/import() specifiers.
 It does not follow the implicit execution of a package `__init__.py`, and it
-does not see dynamic loading with computed module names or `process.binding`.
-OS-level isolation of those paths is tracked by OP420 (CONF-ISO, parent OP306).
+does not see computed module names, `importlib` dynamic loading, native calls,
+callback fs, or worker paths. The OP420 OS-level Policy oracle sandbox contains
+those runtime paths; this guard proves only the static import boundary.
 """
 from __future__ import annotations
 
@@ -164,7 +165,7 @@ def python_import_closure(entry: Path, package_root: Path, package_name: str) ->
                         if resolved is None or not resolved.is_file():
                             raise ImportGuardViolation(f"unresolved project import: {node.module} in {path.name}")
                         targets.append(resolved)
-                        if resolved.name == "__init__.py" and parts[1:]:
+                        if resolved.name == "__init__.py":
                             for name in names:
                                 submodule = _module_file(base / name)
                                 if submodule is not None:
@@ -196,10 +197,11 @@ def python_import_closure(entry: Path, package_root: Path, package_name: str) ->
                 else:
                     for name in names:
                         submodule = _module_file(base / name)
-                        if submodule is not None:
-                            targets.append(submodule)
-                    if not targets:
-                        targets.append(base / "__init__.py")
+                        if submodule is None:
+                            raise ImportGuardViolation(
+                                f"unresolved relative import: {name} in {path.name}"
+                            )
+                        targets.append(submodule)
                 for target in targets:
                     if not target.is_file():
                         raise ImportGuardViolation(f"unresolved project import: {'.' * node.level}{node.module or ''} in {path.name}")
@@ -548,9 +550,9 @@ def test_static_import_guard_report_is_written() -> None:
         "typescript": typescript_import_closure(TYPESCRIPT_ENTRY),
         "boundaries": [
             "implicit execution of a package __init__.py is not followed",
-            "dynamic loading with computed module names and process.binding are not visible to a static import guard",
+            "computed module names, importlib loading, native calls, callback fs, and worker paths are not visible to this static import guard",
         ],
-        "os_level_isolation": "OP420 (CONF-ISO, parent OP306)",
+        "os_level_isolation": "OP420 OS sandbox contains dynamic, native, callback-fs, and worker paths; this report covers static imports only",
     }
     REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
     REPORT_PATH.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -607,6 +609,88 @@ def test_python_allowed_import_passes(tmp_path: Path) -> None:
     closure = python_import_closure(entry, package, "pkg")
     assert [item["specifier"] for item in closure["imports"]] == ["hashlib"]
     assert closure["imports"][0]["kind"] == "allowed"
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "import socket as harmless\n",
+        "from socket import socket as harmless\n",
+        "from os import system as harmless\n",
+    ],
+)
+def test_python_alias_does_not_hide_forbidden_module(
+    tmp_path: Path, statement: str
+) -> None:
+    entry, package = _python_package(tmp_path, statement)
+    with pytest.raises(ImportGuardViolation, match="socket|os"):
+        python_import_closure(entry, package, "pkg")
+
+
+def test_python_absolute_package_import_follows_submodule(tmp_path: Path) -> None:
+    entry, package = _python_package(
+        tmp_path,
+        "from pkg import dangerous as harmless\n",
+        **{"dangerous.py": "import socket\n"},
+    )
+    with pytest.raises(ImportGuardViolation, match="socket"):
+        python_import_closure(entry, package, "pkg")
+
+
+def test_python_relative_package_import_follows_aliased_submodule(
+    tmp_path: Path,
+) -> None:
+    entry, package = _python_package(
+        tmp_path,
+        "from . import helper as harmless\n",
+        **{"helper.py": "import hashlib\nvalue = hashlib.sha256\n"},
+    )
+    closure = python_import_closure(entry, package, "pkg")
+    assert package / "helper.py" in {Path(item) for item in closure["files"]}
+
+
+def test_python_unresolved_relative_import_is_rejected(tmp_path: Path) -> None:
+    entry, package = _python_package(tmp_path, "from . import missing\n")
+    with pytest.raises(ImportGuardViolation, match="unresolved relative import: missing"):
+        python_import_closure(entry, package, "pkg")
+
+
+def test_python_absolute_package_attribute_import_remains_supported(
+    tmp_path: Path,
+) -> None:
+    entry, package = _python_package(tmp_path, "from pkg import CONFIG\n")
+    initializer = package / "__init__.py"
+    initializer.write_text("CONFIG = 1\n", encoding="utf-8")
+    closure = python_import_closure(entry, package, "pkg")
+    assert initializer.resolve() in {Path(item).resolve() for item in closure["files"]}
+
+
+def test_python_aliased_reexport_is_rejected(tmp_path: Path) -> None:
+    entry, package = _python_package(
+        tmp_path,
+        "from .facade import harmless\n",
+        **{
+            "facade.py": "from .danger import dangerous as harmless\n",
+            "danger.py": "import socket\n",
+        },
+    )
+    with pytest.raises(ImportGuardViolation, match="socket"):
+        python_import_closure(entry, package, "pkg")
+
+
+def test_python_safe_aliased_reexport_is_followed(tmp_path: Path) -> None:
+    entry, package = _python_package(
+        tmp_path,
+        "from .facade import harmless\n",
+        **{
+            "facade.py": "from .implementation import value as harmless\n",
+            "implementation.py": "import hashlib\nvalue = hashlib.sha256\n",
+        },
+    )
+    closure = python_import_closure(entry, package, "pkg")
+    files = {Path(item).resolve() for item in closure["files"]}
+    assert (package / "facade.py").resolve() in files
+    assert (package / "implementation.py").resolve() in files
 
 
 # --------------------------------------------------------------------------- TypeScript mutations
@@ -670,6 +754,57 @@ def test_typescript_allowed_crypto_and_transitive_relative_import(tmp_path: Path
     assert {(item["specifier"], item["kind"]) for item in closure["imports"]} == {("node:crypto", "allowed"), ("./helper.js", "project")}
     entry = _typescript_entry(tmp_path, "import { helper } from \"./helper.js\";\n", **{"helper.ts": "import net from \"net\";\nexport const helper = net;\n"})
     with pytest.raises(ImportGuardViolation, match="net"):
+        typescript_import_closure(entry)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        'import harmless from "node:fs";',
+        'import { readFileSync as harmless } from "node:fs";',
+        'export { readFileSync as harmless } from "node:fs";',
+        'export * as harmless from "node:fs";',
+    ],
+)
+def test_typescript_alias_does_not_hide_forbidden_specifier(
+    tmp_path: Path, statement: str
+) -> None:
+    entry = _typescript_entry(tmp_path, statement + "\n")
+    with pytest.raises(ImportGuardViolation, match="node:fs"):
+        typescript_import_closure(entry)
+
+
+def test_typescript_relative_alias_and_safe_reexport_are_followed(
+    tmp_path: Path,
+) -> None:
+    entry = _typescript_entry(
+        tmp_path,
+        'export { publicValue as harmless } from "./facade.js";\n',
+        **{
+            "facade.ts": 'export { value as publicValue } from "./implementation.js";\n',
+            "implementation.ts": 'import crypto from "node:crypto";\nexport const value = crypto;\n',
+        },
+    )
+    closure = typescript_import_closure(entry)
+    files = {Path(item).resolve() for item in closure["files"]}
+    root = entry.parent
+    assert (root / "facade.ts").resolve() in files
+    assert (root / "implementation.ts").resolve() in files
+    assert {"node:crypto", "./facade.js", "./implementation.js"} <= {
+        item["specifier"] for item in closure["imports"]
+    }
+
+
+def test_typescript_transitive_aliased_reexport_is_rejected(tmp_path: Path) -> None:
+    entry = _typescript_entry(
+        tmp_path,
+        'export { publicValue as harmless } from "./facade.js";\n',
+        **{
+            "facade.ts": 'export { dangerous as publicValue } from "./implementation.js";\n',
+            "implementation.ts": 'export { readFileSync as dangerous } from "node:fs";\n',
+        },
+    )
+    with pytest.raises(ImportGuardViolation, match="node:fs"):
         typescript_import_closure(entry)
 
 
