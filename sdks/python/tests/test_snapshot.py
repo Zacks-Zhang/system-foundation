@@ -3,12 +3,16 @@ from __future__ import annotations
 import copy
 import base64
 import hashlib
+import inspect
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
+import foundation_sdk
+import foundation_sdk.policy as policy_module
 import pytest
 import rfc8785
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -68,6 +72,22 @@ def _wire_values() -> dict[str, Any]:
 
 
 VALUES = _wire_values()
+
+
+@pytest.fixture
+def host_policy_clock() -> None:
+    """Keep the production monotonic clock for tests asserting the default."""
+
+
+@pytest.fixture(autouse=True)
+def frozen_policy_clock(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Keep snapshot semantics off the Policy dispatcher host clock (OP600)."""
+
+    if "host_policy_clock" in request.fixturenames:
+        return
+    monkeypatch.setattr(policy_module, "_TEST_CLOCK", lambda: 0.0)
 
 
 def _run(vector_id: str) -> dict[str, Any]:
@@ -447,6 +467,34 @@ def test_e47_b01a_snapshot_load_verifies_policy_content_signatures() -> None:
     assert _e47_load_result(_e47_empty_policy_signatures, "empty") == {"accepted": False, "error_code": "invalid_request"}
     assert _e47_load_result(_e47_multiple_policy_signatures, "multi") == {"accepted": True, "error_code": None}
     assert _e47_load_result(lambda _: None, "valid") == {"accepted": True, "error_code": None}
+
+
+def test_snapshot_policy_self_validation_uses_injected_clock_and_restores_default(
+    monkeypatch: pytest.MonkeyPatch, host_policy_clock: None
+) -> None:
+    assert policy_module._TEST_CLOCK is None
+    assert not hasattr(foundation_sdk, "_TEST_CLOCK")
+    assert "_TEST_CLOCK" not in foundation_sdk.__all__
+    private = policy_module._execute_policy_operation
+    assert inspect.signature(private).parameters["clock"].default is time.monotonic
+
+    def fixed_clock() -> float:
+        return 0.0
+
+    def perturbed_production_clock() -> float:
+        raise AssertionError("snapshot semantic path consulted the production monotonic clock")
+
+    kwdefaults = private.__kwdefaults__
+    assert kwdefaults is not None
+    with monkeypatch.context() as scoped:
+        scoped.setattr(policy_module, "_TEST_CLOCK", fixed_clock)
+        scoped.setitem(kwdefaults, "clock", perturbed_production_clock)
+        assert _e47_load_result(lambda _: None, "clock-isolated") == {
+            "accepted": True, "error_code": None,
+        }
+
+    assert policy_module._TEST_CLOCK is None
+    assert inspect.signature(private).parameters["clock"].default is time.monotonic
 
 
 def test_e47_b01b_snapshot_load_enforces_policy_window_and_stale_budget() -> None:
