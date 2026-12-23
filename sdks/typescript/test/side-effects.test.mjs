@@ -10,6 +10,9 @@ import { vectors } from "./helpers.mjs";
 import { runVector } from "./vector-runner.mjs";
 
 test("all accepted and rejected vectors perform zero pure-function side effects", (context) => {
+  // Vector dispatch validates PolicyBundles through a real performance.now deadline.
+  // Freeze it in this test so the side-effect audit is independent of host scheduling.
+  context.mock.method(performance, "now", () => 0);
   const calls = [];
   const forbid = (kind) => () => {
     calls.push(kind);

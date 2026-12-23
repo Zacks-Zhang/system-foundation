@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { beforeEach } from "node:test";
 
 import { validateRegistrationFacts } from "../dist/index.js";
 import { VECTOR_OPERATIONS } from "../dist/conformance.js";
@@ -14,6 +14,12 @@ import {
   vectorSets,
 } from "./helpers.mjs";
 import { runVector } from "./vector-runner.mjs";
+
+// Snapshot vectors reach the public policy dispatcher, whose aggregate deadline reads
+// performance.now. Freeze it per test so vector outcomes depend only on semantic inputs.
+beforeEach((context) => {
+  context.mock.method(performance, "now", () => 0);
+});
 
 test("RegistrationFacts binding grammar precedes integrity comparisons", () => {
   const vector = vectors.find((item) =>

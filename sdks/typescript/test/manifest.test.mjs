@@ -225,6 +225,9 @@ test("event schema digest covers the canonical inline JSON Schema", () => {
 });
 
 test("all Manifest vectors stay pure under filesystem, process, network and fetch traps", (context) => {
+  // This loop also runs snapshot vectors that reach the real policy deadline. Freeze the
+  // clock during the trap check so outcomes depend on semantics rather than scheduling.
+  context.mock.method(performance, "now", () => 0);
   const calls = [];
   const forbid = (kind) => () => {
     calls.push(kind);
