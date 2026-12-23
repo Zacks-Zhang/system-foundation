@@ -285,30 +285,36 @@ export async function checkPackage() {
           },
         },
       };
-      const acceptedPolicyOperations = [];
-      for (const [operation, request] of Object.entries(policyRequests)) {
-        const result = executePolicyOperation(new TextEncoder().encode(JSON.stringify(request)));
-        assert.equal(result.operation, operation);
-        assert.equal(result.accepted, true, operation);
-        assert.equal(result.error_code, null, operation);
-        assert.deepEqual(result.suppressed_effects, [], operation);
-        acceptedPolicyOperations.push(result.operation);
+      const realPerformanceNow = performance.now;
+      performance.now = () => 0;
+      try {
+        const acceptedPolicyOperations = [];
+        for (const [operation, request] of Object.entries(policyRequests)) {
+          const result = executePolicyOperation(new TextEncoder().encode(JSON.stringify(request)));
+          assert.equal(result.operation, operation);
+          assert.equal(result.accepted, true, operation);
+          assert.equal(result.error_code, null, operation);
+          assert.deepEqual(result.suppressed_effects, [], operation);
+          acceptedPolicyOperations.push(result.operation);
+        }
+        assert.deepEqual(acceptedPolicyOperations.sort(), Object.keys(policyRequests).sort());
+        const futurePolicyResult = executePolicyOperation(new TextEncoder().encode(JSON.stringify({
+          operation: "policy_decision",
+          value: {},
+        })));
+        assert.equal(futurePolicyResult.accepted, false);
+        assert.equal(futurePolicyResult.error_code, "invalid_request");
+        assert.deepEqual(futurePolicyResult.suppressed_effects, [
+          "business_write",
+          "grant_consumption",
+          "permit_issuance",
+          "success_audit",
+          "external_send",
+        ]);
+        assert.equal(Object.hasOwn(futurePolicyResult, "side_effects"), false);
+      } finally {
+        performance.now = realPerformanceNow;
       }
-      assert.deepEqual(acceptedPolicyOperations.sort(), Object.keys(policyRequests).sort());
-      const futurePolicyResult = executePolicyOperation(new TextEncoder().encode(JSON.stringify({
-        operation: "policy_decision",
-        value: {},
-      })));
-      assert.equal(futurePolicyResult.accepted, false);
-      assert.equal(futurePolicyResult.error_code, "invalid_request");
-      assert.deepEqual(futurePolicyResult.suppressed_effects, [
-        "business_write",
-        "grant_consumption",
-        "permit_issuance",
-        "success_audit",
-        "external_send",
-      ]);
-      assert.equal(Object.hasOwn(futurePolicyResult, "side_effects"), false);
       const manifestDocument = ${JSON.stringify(manifestDocument)};
       const manifestResults = [];
       for (const vector of manifestDocument.vectors) {

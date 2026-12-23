@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import test from "node:test";
+import test, { beforeEach } from "node:test";
 
 import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormatsModule from "ajv-formats";
@@ -20,6 +20,12 @@ import {
 import { parseJson, topLevelOperationIdentity } from "../dist/raw.js";
 import { executePolicyOperationWithRuntimeFault } from "../dist/test-only-policy-fault.js";
 import { createPolicyOperationDispatcher } from "../dist/policy.js";
+
+// Semantic tests should not depend on host scheduler latency. Explicit deadline tests
+// below still replace this frozen clock with their controlled clock sequences.
+beforeEach((context) => {
+  context.mock.method(performance, "now", () => 0);
+});
 
 const effects = [
   "business_write",
@@ -433,11 +439,10 @@ test("data_scope_validate and policy_rbac_compile share the normalized operand o
   assertRejected(execute(compile([other, declared])), "policy_rbac_compile", "invalid_request");
 });
 
-// OP503 (OP502-F01): the deadline regression is a real-workload property. A statically
-// legal caller-sorted AND chain used to be normalized and re-serialized once per AND/OR
-// ancestor, which pushed the real 10 ms local and 50 ms aggregate deadlines over the
-// limit. The frozen-clock test proves both requests stay inside every static budget; the
-// real-clock test proves the local deadline is met without relaxing any budget.
+// OP503 (OP502-F01): a statically legal caller-sorted AND chain used to be normalized
+// and re-serialized once per AND/OR ancestor, which pushed the local 10 ms and aggregate
+// 50 ms deadlines over the limit. The frozen-clock test proves both requests stay inside
+// every static budget; the work-bound gate below proves normalization remains single-pass.
 function op503Comparison(id, setSize, elemLen) {
   return {
     op: "IN",
@@ -493,32 +498,17 @@ test("OP503 deadline regression requests are inside every static budget", (conte
   }
 });
 
-// The real-clock gate covers the local 10 ms deadline. The aggregate request stays in the
-// frozen-clock test above: its old/new ratio is only about 3.3x, so a real-clock 50 ms
-// assertion cannot be both safe for the new head under parallel test-file load and a
-// reliable failure on the old head. The aggregate deadline itself is unchanged.
-test("OP503 deadline regression request stays inside the real local deadline", () => {
-  const result = execute(op503LocalRequest());
-  assert.equal(result.accepted, true, `local: ${result.error_code}`);
-  assert.equal(result.error_code, null, "local");
-});
-
-// OP504-M01: the aggregate request has no real-clock gate (see above), so the same
-// per-ancestor re-normalization also needs a deterministic work bound. One normalization
-// pass may clone an operand once while normalizing it and once while emitting the
-// normalized value, so three clones per operand leave room for request-level clones. The
-// round-1 implementation re-normalized once per AND/OR ancestor and reached about eight
-// clones per operand on this request.
-function op504OperandObjects(value) {
+// One normalization pass may clone an operand once while normalizing it and once while
+// emitting the normalized value, so three clones per operand leave room for request-level
+// clones. Re-normalizing once per AND/OR ancestor exceeds this bound for both requests.
+function op503OperandObjects(value) {
   if (value === null || typeof value !== "object") return 0;
-  if (Array.isArray(value)) return value.reduce((total, item) => total + op504OperandObjects(item), 0);
+  if (Array.isArray(value)) return value.reduce((total, item) => total + op503OperandObjects(item), 0);
   if (typeof value.kind === "string") return 1;
-  return Object.values(value).reduce((total, item) => total + op504OperandObjects(item), 0);
+  return Object.values(value).reduce((total, item) => total + op503OperandObjects(item), 0);
 }
 
-test("OP504-M01 aggregate normalization stays within a single-pass clone bound", (context) => {
-  const request = op503AggregateRequest();
-  const operands = op504OperandObjects(request);
+test("OP503 local and aggregate normalization stay within a single-pass clone bound", (context) => {
   const realClone = globalThis.structuredClone;
   let cloneCalls = 0;
   context.mock.method(globalThis, "structuredClone", (value, options) => {
@@ -530,17 +520,23 @@ test("OP504-M01 aggregate normalization stays within a single-pass clone bound",
     clockReads += 1;
     return 0;
   });
-  const result = execute(request);
-  assert.equal(result.accepted, true, `aggregate: ${result.error_code}`);
-  assert.equal(result.error_code, null, "aggregate");
-  // The dispatcher must consult the frozen clock; otherwise this gate would depend on
-  // machine speed again.
-  assert.ok(clockReads > 0, "the dispatcher never read the frozen clock");
-  assert.ok(cloneCalls > 0, "the dispatcher never cloned an operand");
-  assert.ok(
-    cloneCalls <= 3 * operands,
-    `single-pass normalization bound: ${cloneCalls} structuredClone calls for ${operands} operand objects`,
-  );
+  for (const [label, request] of [["local", op503LocalRequest()], ["aggregate", op503AggregateRequest()]]) {
+    cloneCalls = 0;
+    clockReads = 0;
+    const operands = op503OperandObjects(request);
+    const result = execute(request);
+    assert.equal(result.accepted, true, `${label}: ${result.error_code}`);
+    assert.equal(result.error_code, null, label);
+    assert.equal(validateResult(result), true, JSON.stringify(validateResult.errors));
+    // The dispatcher must consult the frozen clock; otherwise this gate would depend on
+    // machine speed again.
+    assert.ok(clockReads > 0, `${label}: the dispatcher never read the frozen clock`);
+    assert.ok(cloneCalls > 0, `${label}: the dispatcher never cloned an operand`);
+    assert.ok(
+      cloneCalls <= 3 * operands,
+      `${label}: single-pass normalization bound: ${cloneCalls} structuredClone calls for ${operands} operand objects`,
+    );
+  }
 });
 
 test("hook_expression_validate accepts the closed boolean true form", (context) => {

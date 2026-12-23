@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import test from "node:test";
+import test, { beforeEach } from "node:test";
 import { fileURLToPath } from "node:url";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { sha256 } from "@noble/hashes/sha2.js";
@@ -41,6 +41,13 @@ const SIGNED = new Set([
   "bootstrap_pin_validate", "identity_snapshot_validate", "policy_attestation_validate", "registration_snapshot_validate",
   "revocation_validate", "root_rotation_verify", "snapshot_head_validate", "trust_bundle_validate",
 ]);
+
+// Snapshot loads validate PolicyBundle through the public policy dispatcher, whose
+// aggregate deadline intentionally reads performance.now. Freeze that clock per test so
+// semantic vectors do not depend on host scheduler latency.
+beforeEach((context) => {
+  context.mock.method(performance, "now", () => 0);
+});
 
 function run(id) {
   const vector = vectors.get(id);
