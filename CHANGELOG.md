@@ -31,6 +31,7 @@
 
 ### 修复
 
+- 修复 Contract 与 Python SDK 生产策略分发器的可变测试故障注入：从生产模块中移除 `_TEST_RUNTIME_FAULT` 可变状态及其读取，受支持公共入口不读取共享、模块级或全局故障状态且不暴露注入参数；oracle 故障注入迁至不随 wheel/sdist 发布的 test-only helper `conformance/policy/oracle/test_only_policy_fault.py`，按调用通过仅接收显式回调、无共享状态且不从 package root 导出的内部 `create_policy_operation_dispatcher` seam 传入。受支持的公共语义、预算、错误优先级与既有断言保持不变；Contract wheel/sdist 的 `generated/catalog.json` 资源定位缺口不在此修复范围内。
 - 修复 `scripts/check_docs.py` 把仓库绝对路径中的 `.local-run`、`build`、`dist`、`coverage`、`node_modules` 等父目录误当作仓库内排除目录，从而输出 0 个 Markdown 并以 0 退出的 fail-open：排除规则现仅匹配仓库相对路径，既有仓库内排除与 `conformance/reports` 保持不变；待检查 Markdown 数为 0 时以明确错误失败关闭。新增 `tests/scripts/test_check_docs.py`，覆盖父路径误排除、仓库相对排除、0 候选、参数错误与既有文档失败路径，并接入 docs job、workflow validator 的 `DOCS_COMMANDS` 及本地文档命令；README、CONTRIBUTING、治理说明和本文同步更新。
 - 加固 TypeScript 包与 conformance 制品隔离门禁：隔离内容规则识别真实 runtime-fault 消息语义，覆盖仅测试模块改名并去掉 test-only 注释后的变异；安装后包检查显式断言 `dist/test-only-policy-fault.js` 不可访问，并精确要求 package exports 仅含当前根映射 `"."`；`check-package.mjs` 在执行门禁前统一 realpath，符号链接绝对路径入口不再静默 no-op。公共 API、生产 dispatcher、故障模块语义、运行时行为、生成物与 Wire 均不变；真实生产、完整 L2/L3、部署、发布与 GA 仍为 UNCOVERED。
 - 修复 Contract、Python SDK 与 TypeScript SDK 对 Revocation.subject_epoch 的跨字段校验：非 SESSION/DELEGATION 携带非 null subject_epoch 时，直接 validator、公共 dispatcher 与公开 page apply 路径统一返回 invalid_request，不泄漏原生异常；非相关 null 与 SESSION/DELEGATION 的既有 null/非 null 行为保持不变。

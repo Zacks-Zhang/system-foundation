@@ -33,15 +33,6 @@ JSON_WHITESPACE = " \t\n\r"
 # installed to make the local deadline deterministic. Module-private, never
 # exported, and the None path is byte-for-byte the production call.
 _TEST_CLOCK: Callable[[], float] | None = None
-# Fault injection hook for the oracle's runtime failure cases. A non-empty
-# value raises after schema and budget checks and before any semantic
-# evaluation of a non-decision operation, so the dispatcher's fallback reports
-# "internal". policy_decision reads the same hook only after its rank 11
-# AUTHORIZATION_WIDENING predicate: {"kind": "authorization_widening"} injects
-# a widened authorization and yields "forbidden", any other non-empty value
-# yields the rank 12 accepted DENY. Production keeps None and never writes this
-# module variable.
-_TEST_RUNTIME_FAULT: str | dict | None = None
 LOCAL_BUDGETS = {
     "PolicyExpr": {"instructions": 4096, "deadline_ms": 10},
     "DataScope": {"instructions": 2048, "deadline_ms": 10},
@@ -2595,7 +2586,25 @@ def _decision_subject(
     }
 
 
-def _policy_decision(request: dict[str, Any], *, clock: Callable[[], float]) -> dict[str, Any]:
+def _read_injected_fault(reader: Callable[[], Any] | None) -> Any | None:
+    """Read one explicitly injected fault without retaining any state."""
+
+    if reader is None:
+        return None
+    try:
+        return reader()
+    except Exception:
+        # The injection occurs after rank 11, so a throwing reader is an
+        # injected rank-12 evaluation failure rather than a public error.
+        return "injected runtime evaluation fault"
+
+
+def _policy_decision(
+    request: dict[str, Any],
+    *,
+    clock: Callable[[], float],
+    fault_reader: Callable[[], Any] | None = None,
+) -> dict[str, Any]:
     bundle = request["value"]
     environment = request["environment"]
     effective_now = request["effective_now"]
@@ -2805,8 +2814,8 @@ def _policy_decision(request: dict[str, Any], *, clock: Callable[[], float]) -> 
                     "forbidden",
                 )
 
-    # Test-only fault injection point: after rank 11 and before rank 12.
-    fault = _TEST_RUNTIME_FAULT
+    # Explicit injection point: after rank 11 and before rank 12.
+    fault = _read_injected_fault(fault_reader)
     if fault:
         if isinstance(fault, Mapping) and fault.get("kind") == "authorization_widening":
             raise _invalid("injected authorization widening", "forbidden")
@@ -3401,6 +3410,8 @@ def _execute_policy_operation(
     raw: bytes,
     *,
     clock: Callable[[], float] = time.monotonic,
+    before_execution: Callable[[], None] | None = None,
+    after_authorization: Callable[[], Any] | None = None,
 ) -> dict[str, Any]:
     started = clock()
     operation = _result_operation(_top_level_operation_identity(raw))
@@ -3427,11 +3438,10 @@ def _execute_policy_operation(
         operation = candidate
         _validate_schema(request, "PolicyOperationRequest")
         _enforce_budget(raw, operation, request, _elapsed_ms(started, clock))
-        if _TEST_RUNTIME_FAULT and operation != "policy_decision":
-            # Test-only fault: every predicate before RUNTIME_INTERNAL_FAILURE
-            # has passed, so the fallback below reports "internal".
-            # policy_decision reads the hook after its rank 11 predicate.
-            raise RuntimeError(_TEST_RUNTIME_FAULT)
+        if operation != "policy_decision" and before_execution is not None:
+            # Every predicate before RUNTIME_INTERNAL_FAILURE has passed, so a
+            # callback exception maps to the rejected "internal" result.
+            before_execution()
         if operation == "policy_scope_validate":
             scope = copy.deepcopy(request["value"])
             _require_scope_key(scope)
@@ -3481,6 +3491,21 @@ def _execute_policy_operation(
         if operation == "policy_bundle_provenance_validate":
             return finish(_policy_bundle_provenance_validate(request, clock=clock))
         if operation == "policy_decision":
+            if after_authorization is not None:
+                return finish(
+                    _policy_decision(
+                        request, clock=clock, fault_reader=after_authorization
+                    )
+                )
+            if before_execution is not None:
+                def deferred_before_execution() -> None:
+                    before_execution()
+
+                return finish(
+                    _policy_decision(
+                        request, clock=clock, fault_reader=deferred_before_execution
+                    )
+                )
             return finish(_policy_decision(request, clock=clock))
         if operation == "policy_head_validate":
             return finish(_policy_head_validate(request))
@@ -3497,6 +3522,38 @@ def _execute_policy_operation(
         result = _rejected(operation, "internal")
     _validate_schema(result, "PolicyOperationResult")
     return result
+
+
+def create_policy_operation_dispatcher(
+    before_execution: Callable[[], None] | None = None,
+    after_authorization: Callable[[], Any] | None = None,
+) -> Callable[[bytes], dict[str, Any]]:
+    """Build a stateless dispatcher with explicit per-instance hooks.
+
+    `before_execution` runs after schema, aggregate-structure and budget checks
+    and before semantic evaluation of a non-decision operation. For
+    `policy_decision`, `after_authorization` (or a supplied `before_execution`
+    fallback) runs after rank 11 and before rank 12. The package-root public
+    entry is not changed and uses no hook or shared fault state.
+    """
+
+    def dispatch(raw_bytes: bytes) -> dict[str, Any]:
+        if not isinstance(raw_bytes, bytes):
+            raise TypeError("execute_policy_operation accepts raw UTF-8 bytes only")
+        if _TEST_CLOCK is None:
+            return _execute_policy_operation(
+                raw_bytes,
+                before_execution=before_execution,
+                after_authorization=after_authorization,
+            )
+        return _execute_policy_operation(
+            raw_bytes,
+            clock=_TEST_CLOCK,
+            before_execution=before_execution,
+            after_authorization=after_authorization,
+        )
+
+    return dispatch
 
 
 def execute_policy_operation(raw_bytes: bytes) -> dict[str, Any]:

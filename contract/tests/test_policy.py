@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import copy
 import hashlib
+import importlib.util
 import inspect
 import itertools
 import json
@@ -317,6 +318,11 @@ def test_s05_06_public_dispatcher_is_exactly_the_stage_allowlist() -> None:
     assert hasattr(foundation_contract, "execute_policy_operation")
     exported = set(foundation_contract.__all__)
     assert "execute_policy_operation" in exported
+    assert "create_policy_operation_dispatcher" not in exported
+    assert not hasattr(foundation_contract, "create_policy_operation_dispatcher")
+    assert not hasattr(foundation_contract, "_TEST_RUNTIME_FAULT")
+    assert not hasattr(policy_module, "_TEST_RUNTIME_FAULT")
+    assert policy_module.__all__ == ["execute_policy_operation"]
     assert not any(
         name in exported
         for name in (
@@ -1363,6 +1369,26 @@ def _vector_request(vector_id: str) -> dict:
 
 def _run(body: dict) -> dict:
     result = foundation_contract.execute_policy_operation(_raw_request(body))
+    policy_module._validate_schema(result, "PolicyOperationResult")
+    return result
+
+
+def _runtime_fault_helper():
+    path = (
+        Path(__file__).resolve().parents[2]
+        / "conformance/policy/oracle/test_only_policy_fault.py"
+    )
+    spec = importlib.util.spec_from_file_location("fc_all_f7_runtime_fault", path)
+    assert spec is not None and spec.loader is not None
+    helper = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(helper)
+    return helper
+
+
+def _run_with_runtime_fault(raw: bytes, fault: object) -> dict:
+    result = _runtime_fault_helper().execute_policy_operation_with_runtime_fault(
+        policy_module, raw, fault
+    )
     policy_module._validate_schema(result, "PolicyOperationResult")
     return result
 
@@ -3087,18 +3113,60 @@ def _s05_04_bodies() -> dict[str, dict]:
     }
 
 
-def test_s05_04_runtime_fault_is_internal_only_after_schema_and_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_s05_04_runtime_fault_is_internal_only_after_schema_and_budget() -> None:
     bodies = _s05_04_bodies()
     for operation, body in bodies.items():
         assert _run(body)["accepted"] is True, operation
-    monkeypatch.setattr(policy_module, "_TEST_RUNTIME_FAULT", "s05-04 oracle fault")
+    assert not hasattr(policy_module, "_TEST_RUNTIME_FAULT")
     for operation, body in bodies.items():
-        assert _run(body) == _rejected_result(operation, "internal"), operation
+        assert _run_with_runtime_fault(
+            _raw_request(body), "s05-04 oracle fault"
+        ) == _rejected_result(operation, "internal"), operation
     # Schema and aggregate budget failures keep their own outcome.
-    assert _run({"operation": "policy_bundle_compile", "value": {}}) == _rejected_result("policy_bundle_compile")
+    assert _run_with_runtime_fault(
+        _raw_request({"operation": "policy_bundle_compile", "value": {}}),
+        "s05-04 oracle fault",
+    ) == _rejected_result("policy_bundle_compile")
     limit = _json(GENERATED / "catalog.json")["policy_budget_profiles"]["S05_OPERATION_BUDGET_V1"]["limits"]["request_bytes"]
     oversized = _raw_request(bodies["policy_bundle_compile"]) + b" " * (limit + 1)
-    assert foundation_contract.execute_policy_operation(oversized) == _rejected_result("policy_bundle_compile")
+    assert _run_with_runtime_fault(oversized, "s05-04 oracle fault") == _rejected_result("policy_bundle_compile")
+
+
+def test_s05_04_factory_hook_runs_only_after_schema_and_budget() -> None:
+    body = _s05_04_bodies()["policy_bundle_compile"]
+    calls: list[str] = []
+    dispatcher = policy_module.create_policy_operation_dispatcher(
+        before_execution=lambda: calls.append("before")
+    )
+    assert dispatcher(_raw_request({"operation": "policy_bundle_compile", "value": {}})) == _rejected_result(
+        "policy_bundle_compile"
+    )
+    limit = _json(GENERATED / "catalog.json")["policy_budget_profiles"]["S05_OPERATION_BUDGET_V1"]["limits"]["request_bytes"]
+    oversized = _raw_request(body) + b" " * (limit + 1)
+    assert dispatcher(oversized) == _rejected_result("policy_bundle_compile")
+    assert calls == []
+    accepted = dispatcher(_raw_request(body))
+    assert accepted["accepted"] is True
+    assert calls == ["before"]
+
+
+def test_removed_runtime_fault_state_cannot_affect_public_dispatcher(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body = _s05_04_bodies()["policy_fragment_digest"]
+    raw = _raw_request(body)
+    expected = foundation_contract.execute_policy_operation(raw)
+    assert expected["accepted"] is True
+    with monkeypatch.context() as scoped:
+        scoped.setattr(
+            policy_module,
+            "_TEST_RUNTIME_FAULT",
+            "legacy module state",
+            raising=False,
+        )
+        scoped.setenv("FOUNDATION_POLICY_TEST_RUNTIME_FAULT", "legacy environment state")
+        assert foundation_contract.execute_policy_operation(raw) == expected
+    assert not hasattr(policy_module, "_TEST_RUNTIME_FAULT")
 
 
 @pytest.mark.parametrize(
@@ -3576,17 +3644,13 @@ def test_s05_05_decision_priority_integrity_over_stale_over_forbidden() -> None:
     )
 
 
-def test_s05_05_decision_fault_is_injected_after_rank_eleven(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_s05_05_decision_fault_is_injected_after_rank_eleven() -> None:
     body = _s05_05_decision_request()
     assert _run(body)["accepted"] is True
-    monkeypatch.setattr(
-        policy_module, "_TEST_RUNTIME_FAULT", {"kind": "authorization_widening"}
-    )
-    assert _run(body) == _rejected_result("policy_decision", "forbidden")
-    monkeypatch.setattr(policy_module, "_TEST_RUNTIME_FAULT", "s05-05 oracle fault")
-    denied = _run(body)
+    assert _run_with_runtime_fault(
+        _raw_request(body), {"kind": "authorization_widening"}
+    ) == _rejected_result("policy_decision", "forbidden")
+    denied = _run_with_runtime_fault(_raw_request(body), "s05-05 oracle fault")
     assert denied["accepted"] is True and denied["decision"] == "DENY"
     assert denied["matched_rule_ids"] == []
     assert (
@@ -3594,17 +3658,59 @@ def test_s05_05_decision_fault_is_injected_after_rank_eleven(
         == "injected runtime evaluation fault"
     )
     # A rejection of an earlier predicate keeps its own outcome.
-    monkeypatch.setattr(
-        policy_module, "_TEST_RUNTIME_FAULT", {"kind": "authorization_widening"}
-    )
-    assert _run(_s05_05_decision_request(effective_now="2026-11-24T00:00:00.000Z")) == (
+    assert _run_with_runtime_fault(
+        _raw_request(_s05_05_decision_request(effective_now="2026-11-24T00:00:00.000Z")),
+        {"kind": "authorization_widening"},
+    ) == (
         _rejected_result("policy_decision", "snapshot_stale")
     )
 
 
-def test_s05_05_non_decision_operations_keep_the_internal_fault(
+def test_removed_runtime_fault_state_cannot_affect_public_decision(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    body = _s05_05_decision_request()
+    raw = _raw_request(body)
+    expected = foundation_contract.execute_policy_operation(raw)
+    assert expected["accepted"] is True
+    with monkeypatch.context() as scoped:
+        scoped.setattr(
+            policy_module,
+            "_TEST_RUNTIME_FAULT",
+            {"kind": "authorization_widening"},
+            raising=False,
+        )
+        assert foundation_contract.execute_policy_operation(raw) == expected
+    assert not hasattr(policy_module, "_TEST_RUNTIME_FAULT")
+
+
+def test_s05_05_decision_factory_hook_runs_after_real_rank_eleven() -> None:
+    calls: list[str] = []
+    dispatcher = policy_module.create_policy_operation_dispatcher(
+        after_authorization=lambda: calls.append("after") or {"kind": "authorization_widening"}
+    )
+    body = _s05_05_decision_request()
+    assert dispatcher(_raw_request(body)) == _rejected_result("policy_decision", "forbidden")
+    assert calls == ["after"]
+    calls.clear()
+    actual_widening = _s05_05_decision_request(
+        authorization_baseline=_s05_05_baseline(
+            action="urn:omni:action:acme.report:export"
+        )
+    )
+    assert dispatcher(_raw_request(actual_widening)) == _rejected_result(
+        "policy_decision", "forbidden"
+    )
+    assert calls == []
+    calls.clear()
+    stale = _s05_05_decision_request(effective_now="2026-11-24T00:00:00.000Z")
+    assert dispatcher(_raw_request(stale)) == _rejected_result(
+        "policy_decision", "snapshot_stale"
+    )
+    assert calls == []
+
+
+def test_s05_05_non_decision_operations_keep_the_internal_fault() -> None:
     bodies = {
         "delegation_constraints_validate": _s05_05_public_request(
             "policy.delegation.accept.constraints"
@@ -3616,9 +3722,10 @@ def test_s05_05_non_decision_operations_keep_the_internal_fault(
     }
     for operation, body in bodies.items():
         assert _run(body)["accepted"] is True, operation
-    monkeypatch.setattr(policy_module, "_TEST_RUNTIME_FAULT", "s05-05 oracle fault")
     for operation, body in bodies.items():
-        assert _run(body) == _rejected_result(operation, "internal"), operation
+        assert _run_with_runtime_fault(
+            _raw_request(body), "s05-05 oracle fault"
+        ) == _rejected_result(operation, "internal"), operation
 
 
 def test_s05_05_head_revision_transition_rules() -> None:
