@@ -1182,6 +1182,7 @@ import importlib
 import json
 import os
 import sys
+from test_only_policy_fault import execute_policy_operation_with_runtime_fault
 
 module = importlib.import_module(sys.argv[1])
 policy_module = importlib.import_module(sys.argv[1] + ".policy")
@@ -1219,8 +1220,7 @@ records = []
 for item in payload:
     raw = base64.b64decode(item["raw"], validate=True)
     injected = item.get("injected_ms")
-    previous_fault = getattr(policy_module, "_TEST_RUNTIME_FAULT", None)
-    policy_module._TEST_RUNTIME_FAULT = item.get("fault")
+    fault = item.get("fault")
     previous_clock = policy_module._TEST_CLOCK
     if injected is not None:
         # Advance the module-private monotonic clock by the injected elapsed
@@ -1233,11 +1233,15 @@ for item in payload:
     before = len(events)
     active[0] = True
     try:
-        result = module.execute_policy_operation(raw)
+        if fault:
+            result = execute_policy_operation_with_runtime_fault(
+                policy_module, raw, fault
+            )
+        else:
+            result = module.execute_policy_operation(raw)
     finally:
         active[0] = False
         policy_module._TEST_CLOCK = previous_clock
-        policy_module._TEST_RUNTIME_FAULT = previous_fault
     records.append({"result": result, "side_effects": sorted(set(events[before:]))})
 
 # Mutation guard: real bypass actions run inside the trap window so that an
@@ -1278,7 +1282,13 @@ probe("py_os_open_fd_write", "business_write", fd_write)
 active[0] = False
 print(json.dumps({"records": records, "effect_probes": probes}, separators=(",", ":"), ensure_ascii=False))
 """
-    path = str(repository / "contract/src") + os.pathsep + str(repository / "sdks/python/src")
+    path = os.pathsep.join(
+        (
+            str(repository / "contract/src"),
+            str(repository / "sdks/python/src"),
+            str(ORACLE_ROOT),
+        )
+    )
     with tempfile.TemporaryDirectory(prefix="op420-effect-probe-") as probe_directory:
         probe_root = Path(probe_directory)
         control = probe_root / "control"
