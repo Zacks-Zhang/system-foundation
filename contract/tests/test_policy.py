@@ -288,7 +288,6 @@ def _data_scope(*, expression: dict, features: list[str]) -> dict:
     return {**body, "scope_digest": digest}
 
 
-@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_06_public_dispatcher_is_exactly_the_stage_allowlist() -> None:
     catalog = _json(GENERATED / "catalog.json")
     assert policy_module.CURRENT_STAGE == "S05-06"
@@ -695,6 +694,89 @@ def test_public_deadline_uses_injected_clock_through_final_success() -> None:
     )
     assert data_scope_result["accepted"] is False
     assert data_scope_result["error_code"] == "invalid_request"
+
+    values = iter((0.0, 0.011))
+    with pytest.raises(
+        ContractError, match="^PolicyExpr exceeds its local deadline budget$"
+    ) as policy_error:
+        policy_module._normalize_policy_expr(
+            expression, clock=lambda: next(values)
+        )
+    assert policy_error.value.error_code == "invalid_request"
+
+    values = iter((0.0, 0.011))
+    with pytest.raises(
+        ContractError, match="^DataScope exceeds its local deadline budget$"
+    ) as data_scope_error:
+        policy_module._normalize_data_scope(
+            data_scope, {}, clock=lambda: next(values)
+        )
+    assert data_scope_error.value.error_code == "invalid_request"
+
+
+def test_compile_data_scope_enforces_its_final_local_deadline() -> None:
+    expression = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+            {"kind": "LITERAL", "type": "STRING", "value": "acme"},
+        ],
+    }
+    scope = _data_scope(expression=expression, features=[])
+    request = {
+        "value": scope,
+        "resource_attribute_types": {},
+        "field_mapping": {
+            "digest": scope["attribute_schema_digest"],
+            "fields": {},
+        },
+        "available_features": [],
+        "expected_resource_type": scope["resource_type"],
+        "expected_policy_revision": scope["policy_revision"],
+        "operations": ["list", "count", "get"],
+    }
+
+    # The inner normalization clock does not advance. The outer compile scope
+    # therefore reaches its own final 10 ms boundary independently.
+    values = iter((0.0, 0.0, 0.0, 0.010))
+    plan, _, _ = policy_module._compile_data_scope(
+        request, clock=lambda: next(values)
+    )
+    assert plan["predicate"] == expression
+
+    values = iter((0.0, 0.0, 0.0, 0.011))
+    with pytest.raises(
+        ContractError, match="^DataScope exceeds its local deadline budget$"
+    ) as exc_info:
+        policy_module._compile_data_scope(request, clock=lambda: next(values))
+    assert exc_info.value.error_code == "invalid_request"
+
+
+def test_normalize_untyped_data_scope_enforces_its_local_deadline() -> None:
+    expression = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "source": "TENANT", "name": "tenant_id"},
+            {"kind": "LITERAL", "type": "STRING", "value": "acme"},
+        ],
+    }
+    scope = _data_scope(expression=expression, features=[])
+
+    values = iter((0.0, 0.010))
+    normalized = policy_module._normalize_untyped_data_scope(
+        scope, clock=lambda: next(values)
+    )
+    assert normalized["expression"] == expression
+    assert normalized["required_features"] == []
+
+    values = iter((0.0, 0.011))
+    with pytest.raises(
+        ContractError, match="^DataScope exceeds its local deadline budget$"
+    ) as exc_info:
+        policy_module._normalize_untyped_data_scope(
+            scope, clock=lambda: next(values)
+        )
+    assert exc_info.value.error_code == "invalid_request"
 
 
 def test_local_instruction_budgets_are_exact() -> None:
@@ -2174,7 +2256,6 @@ def _s05_04_decoded(result: dict) -> dict:
     return json.loads(bytes.fromhex(result["canonical_hex"]))
 
 
-@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_fragment_digest_normalizes_and_digests_the_fragment() -> None:
     rule = _s05_04_direct_rule(
         _S05_04_TENANT,
@@ -2205,7 +2286,6 @@ def test_s05_04_fragment_digest_normalizes_and_digests_the_fragment() -> None:
     )
 
 
-@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_fragment_digest_rejects_duplicate_and_conflicting_rule_identities() -> None:
     rule = _s05_04_direct_rule(_S05_04_TENANT)
     operation = "policy_fragment_digest"
@@ -2218,7 +2298,6 @@ def test_s05_04_fragment_digest_rejects_duplicate_and_conflicting_rule_identitie
     assert _run({"operation": operation, "value": other_scope})["accepted"] is True
 
 
-@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_fragment_digest_closes_rule_features_and_action_identities() -> None:
     operation = "policy_fragment_digest"
 
@@ -2254,7 +2333,6 @@ def test_s05_04_fragment_digest_closes_rule_features_and_action_identities() -> 
     assert _run({"operation": operation, "value": conflicting}) == _rejected_result(operation)
 
 
-@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_rule_data_scope_is_closed_without_a_type_map() -> None:
     expression = {
         "op": "EQ",
@@ -2299,7 +2377,6 @@ def test_s05_04_rule_data_scope_is_closed_without_a_type_map() -> None:
     assert _s05_04_decoded(compiled)["required_features"] == ["resource-attributes-v1"]
 
 
-@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_role_binding_rules_close_with_the_compiler_markers() -> None:
     """Rule feature closure mirrors the S05-03 compiler markers per origin.
 
@@ -2385,7 +2462,6 @@ def test_s05_04_role_binding_rules_close_with_the_compiler_markers() -> None:
     assert fragment_digest(unknown) == _rejected_result(operation)
 
 
-@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_known_gap_compiled_rule_without_its_condition_source_feature_is_rejected() -> None:
     """Pin the current result of a known compiler gap (OP451), not an endorsement.
 
@@ -2419,7 +2495,6 @@ def test_s05_04_known_gap_compiled_rule_without_its_condition_source_feature_is_
     assert rejected == _rejected_result("policy_fragment_digest", "integrity_error")
 
 
-@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_compile_emits_a_self_validating_bundle_with_frozen_sub_digests() -> None:
     body = _s05_04_compile_input()
     result = _run({"operation": "policy_bundle_compile", "value": body})
@@ -2484,7 +2559,6 @@ _S05_04_FROZEN_VECTOR_IDS = (
 
 
 @pytest.mark.parametrize("vector_id", _S05_04_FROZEN_VECTOR_IDS)
-@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_frozen_fragment_and_compile_vectors_stay_golden(vector_id: str) -> None:
     vector = _vector(vector_id)
     value = _vector_request(vector_id)
@@ -2534,7 +2608,6 @@ def test_s05_04_frozen_fragment_and_compile_vectors_stay_golden(vector_id: str) 
         ([{"op": "set", "path": ["policy_dependencies", 0, "revision"], "value": "2"}], "integrity_error"),
     ],
 )
-@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_compile_rejects_window_dependency_rbac_scope_and_type_map_defects(
     mutations: list[dict], error_code: str
 ) -> None:
@@ -2545,7 +2618,6 @@ def test_s05_04_compile_rejects_window_dependency_rbac_scope_and_type_map_defect
     )
 
 
-@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_compile_closes_type_maps_manifests_and_rule_features() -> None:
     owner_condition = {
         "op": "EQ",
@@ -2606,7 +2678,6 @@ def test_s05_04_compile_closes_type_maps_manifests_and_rule_features() -> None:
     )
 
 
-@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_compile_merges_effective_actions_and_requires_critical_material() -> None:
     def escalate(fragments: list[dict]) -> None:
         fragments[1]["effective_actions"][0] = _redigested(
@@ -2664,7 +2735,6 @@ def _s05_04_direct_bundle(rules: list[dict], *, type_map: dict | None = None) ->
     return _s05_04_decoded(compiled), body, fragment
 
 
-@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_self_validate_accepts_with_a_self_only_proof_over_the_full_bundle() -> None:
     bundle, _, _ = _s05_04_direct_bundle([_s05_04_direct_rule(_S05_04_GLOBAL)])
     assert bundle["content_digest"] == "sha256:1d03edc08ba78e709394b66537fae322236d0364c7f31b6048a594faa1ca03b9"
@@ -2708,7 +2778,6 @@ def test_s05_04_self_validate_accepts_with_a_self_only_proof_over_the_full_bundl
     assert _s05_04_decoded(normalized) == two_features
 
 
-@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_self_validate_rejects_provenance_context_digests_and_unknown_features() -> None:
     bundle, _, _ = _s05_04_direct_bundle([_s05_04_direct_rule(_S05_04_GLOBAL)])
     operation = "policy_bundle_self_validate"
@@ -2746,7 +2815,6 @@ def test_s05_04_self_validate_rejects_provenance_context_digests_and_unknown_fea
     assert _run({"operation": operation, "value": reordered}) == _rejected_result(operation, "integrity_error")
 
 
-@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_self_validate_rejects_byte_identical_actions_before_digest() -> None:
     bundle, _, _ = _s05_04_direct_bundle([_s05_04_direct_rule(_S05_04_GLOBAL)])
     operation = "policy_bundle_self_validate"
@@ -2780,7 +2848,6 @@ def test_s05_04_self_validate_rejects_byte_identical_actions_before_digest() -> 
     )
 
 
-@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_self_validate_settles_mixed_action_identities_in_first_seen_order() -> None:
     bundle, _, _ = _s05_04_direct_bundle([_s05_04_direct_rule(_S05_04_GLOBAL)])
     operation = "policy_bundle_self_validate"
@@ -2810,7 +2877,6 @@ def test_s05_04_self_validate_settles_mixed_action_identities_in_first_seen_orde
         )
 
 
-@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_provenance_validate_accepts_with_the_complete_proof() -> None:
     body = _s05_04_compile_input()
     compiled = _run({"operation": "policy_bundle_compile", "value": body})
@@ -2849,7 +2915,6 @@ def test_s05_04_provenance_validate_accepts_with_the_complete_proof() -> None:
     assert result["proof_kind"] == "PROVENANCE" and result["provenance_proof"]["proof_digest"] == result["digest"]
 
 
-@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_provenance_validate_rejects_context_relation_and_priority_defects() -> None:
     body = _s05_04_compile_input()
     bundle = _s05_04_decoded(_run({"operation": "policy_bundle_compile", "value": body}))
@@ -2910,7 +2975,6 @@ def test_s05_04_provenance_validate_rejects_context_relation_and_priority_defect
     assert _run({"operation": operation, "value": swapped_dependency}) == _rejected_result(operation, "integrity_error")
 
 
-@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_provenance_validate_recomputes_rule_sources() -> None:
     operation = "policy_bundle_provenance_validate"
 
@@ -2968,7 +3032,6 @@ def test_s05_04_provenance_validate_recomputes_rule_sources() -> None:
     )
 
 
-@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_removed_alias_and_future_operations_are_not_routable() -> None:
     bundle, _, _ = _s05_04_direct_bundle([_s05_04_direct_rule(_S05_04_GLOBAL)])
     alias = {"operation": "policy_bundle_validate", "value": bundle}
@@ -2983,7 +3046,6 @@ def test_s05_04_removed_alias_and_future_operations_are_not_routable() -> None:
     )
 
 
-
 @pytest.fixture
 def host_policy_clock() -> None:
     """Keep the real monotonic clock for a test that asserts the production default."""
@@ -2992,6 +3054,12 @@ def host_policy_clock() -> None:
 @pytest.fixture(autouse=True)
 def frozen_policy_clock(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep semantic paths in this module off the host clock (review F-02, OP465).
+
+    Observation cost: freezing the test-only clock at 0 means the semantic cases
+    no longer observe elapsed time and cannot detect host-clock or real-latency
+    regressions. Explicit local and aggregate deadline tests inject fixed tick
+    sequences and are solely responsible for covering the threshold branches.
+    This does not make production use a fake clock.
 
     Accepted and rejected cases assert semantics, not timing, so every test in
     this module freezes the dispatcher clock unless it requests
@@ -3002,6 +3070,7 @@ def frozen_policy_clock(request: pytest.FixtureRequest, monkeypatch: pytest.Monk
     if "host_policy_clock" in request.fixturenames:
         return
     monkeypatch.setattr(policy_module, "_TEST_CLOCK", lambda: 0.0)
+
 
 def _s05_04_bodies() -> dict[str, dict]:
     bundle, body, fragment = _s05_04_direct_bundle([_s05_04_direct_rule(_S05_04_GLOBAL)])
@@ -3018,7 +3087,6 @@ def _s05_04_bodies() -> dict[str, dict]:
     }
 
 
-@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_runtime_fault_is_internal_only_after_schema_and_budget(monkeypatch: pytest.MonkeyPatch) -> None:
     bodies = _s05_04_bodies()
     for operation, body in bodies.items():
