@@ -41,13 +41,14 @@ uv sync --project conformance --frozen
 npm ci --prefix sdks/typescript
 ```
 
-这些命令安装开发和验证环境，不代表 SDK 已发布。Python wheel/sdist 可实际构建到操作系统临时目录：
+这些命令安装开发和验证环境，不代表 SDK 已发布。Contract 与 Python SDK 的 wheel/sdist 可实际构建到操作系统临时目录：
 
 ```bash
+uv build --project contract --out-dir "$(mktemp -d)"
 uv build --project sdks/python --out-dir "$(mktemp -d)"
 ```
 
-TypeScript 的构建和真实 tarball 隔离安装检查见下文；三种制品的独立安装及签名/验签由 conformance 入口统一验证。
+`foundation-contract` 的 wheel 将 `contract/generated` 映射为安装包资源，正常安装的 sdist 也携带同一生成源并从该源构建带资源的 wheel；安装后不依赖仓库 cwd 或 `PYTHONPATH`。TypeScript 的构建和真实 tarball 隔离安装检查见下文；三种制品的独立安装及签名/验签由 conformance 入口统一验证。
 
 ## 本地文档验证
 
