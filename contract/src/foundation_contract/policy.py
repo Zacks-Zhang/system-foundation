@@ -7,15 +7,14 @@ import math
 import re
 import time
 from functools import lru_cache
-from importlib.resources import files
 from typing import Any, Callable, Iterable, Mapping
 
 from jsonschema import Draft202012Validator, FormatChecker
 
 from .errors import ContractError
 from .jsonio import NUMBER_TOKEN, canonicalize, contains_unsafe_number, parse_json
+from .resources import generated_file
 
-GENERATED = files("foundation_contract").joinpath("..", "..", "generated")
 CURRENT_STAGE = "S05-06"
 REJECTED_EFFECTS = [
     "business_write",
@@ -278,7 +277,7 @@ def _result_operation(identity: str | None) -> str:
 
 @lru_cache(maxsize=1)
 def _catalog() -> dict[str, Any]:
-    value = parse_json(GENERATED.joinpath("catalog.json").read_bytes())
+    value = parse_json(generated_file("catalog.json").read_bytes())
     if not isinstance(value, dict):
         raise _invalid("generated catalog must be an object")
     return value
@@ -304,7 +303,7 @@ def _schema(title: str) -> dict[str, Any]:
     for artifact in _catalog()["artifacts"]:
         if artifact["kind"] != "json-schema":
             continue
-        value = parse_json(GENERATED.joinpath(*artifact["path"].split("/")).read_bytes())
+        value = parse_json(generated_file(artifact["path"]).read_bytes())
         if isinstance(value, dict) and value.get("title") == title:
             return value
     raise _invalid(f"generated schema not found: {title}")

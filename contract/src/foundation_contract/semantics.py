@@ -11,8 +11,8 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 from .errors import ContractError
 from .jsonio import canonicalize, parse_json
+from .resources import catalog_resource, schema_resources
 
-DEFAULT_CATALOG = Path("contract/generated/catalog.json")
 PREIMAGE_FIELDS = (
     "schema",
     "contract_version",
@@ -28,8 +28,8 @@ SHA256_DIGEST = re.compile(r"sha256:[0-9a-f]{64}", re.ASCII)
 ID = re.compile(r"[a-z][a-z0-9_-]{0,127}", re.ASCII)
 
 
-def _catalog_path(path: Path | None) -> Path:
-    return path or DEFAULT_CATALOG
+def _catalog_path(path: Path | None) -> Any:
+    return catalog_resource(path)
 
 
 def _catalog(path: Path | None) -> dict[str, Any]:
@@ -40,8 +40,7 @@ def _catalog(path: Path | None) -> dict[str, Any]:
 
 
 def _schema(name: str, catalog_path: Path | None) -> dict[str, Any]:
-    root = _catalog_path(catalog_path).parent
-    for path in sorted((root / "json-schema").glob("*.json")):
+    for path in schema_resources(catalog_path):
         value = parse_json(path.read_bytes())
         if value.get("title") == name:
             return value

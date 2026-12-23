@@ -22,6 +22,12 @@ uv run --project contract --frozen pytest contract/tests
 
 Wire Markdown 机器块是唯一机器输入。生成器维护 Wire 中 `BEGIN/END GENERATED: foundation-contract` 标记之间的片段；`--check` 只检测 source、生成片段、制品 hash、缺漏和额外文件，不写回。禁止手改 `contract/generated` 或生成片段绕过生成器。`schema://Name#/fragment` 是 Wire 构造块内的机械引用；生成器把引用定义合并到消费 schema 的本地 `$defs`，生成物不残留该自定义引用，所有独立 JSON Schema 的 `#/$defs/...` 都可在其自身 canonical absolute `$id` 下解析。OpenAPI component 副本移除 `$id`，递归引用机械改写为 `#/components/schemas/<name>/$defs/...`，由文档根解析；全部 components 必须通过 Draft 2020-12 metaschema 和 OpenAPI 校验，不得含非空 fragment `$id`。
 
+## 制品打包与资源定位
+
+`contract/generated` 始终是唯一受版本控制的生成源。源码 checkout 运行时按已加载包的位置解析该生成源；构建 wheel 时由 Hatchling 将同一棵 `generated/` 树映射到安装后的 `foundation_contract/generated/`，不向源码包目录提交第二份副本。sdist 保留生成源根目录 `generated/`，从 sdist 正常构建的 wheel 使用同一映射携带资源。
+
+正常安装后的 wheel 与 sdist 只从已安装的 `foundation_contract/generated/` 读取 catalog、JSON Schema 及其他生成制品，不依赖进程 cwd、仓库源码或 `PYTHONPATH`；源码 checkout 与安装制品的解析路径明确分开，不存在跳回旧外部布局的兼容回退。`contract/tests/test_archives.py` 会构建并逐文件审计 wheel/sdist、再从 sdist 构建 wheel，并把真实 wheel 与 sdist 正常安装到仓库外的独立环境，验证五个消费模块的默认资源解析与 `execute_policy_operation` 公共入口。
+
 ## S05-04 Policy operation runtime
 
 `PolicyOperationRegistry` 是 18 个目标 operation 的唯一机器权威。每条记录包含 request/result schema、`implemented_in_stage`、`effective_now`、`proof_kind`、预算 profile、ordered predicates、allowed errors、required cases、surface 与 UNCOVERED 边界。`PolicyOperationRequest` 和 `PolicyOperationResult` 的 18 个闭合分支、Python/TypeScript 线类型及 catalog inventory 均由该 registry 生成。

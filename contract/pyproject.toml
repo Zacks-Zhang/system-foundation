@@ -26,6 +26,9 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/foundation_contract"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"generated" = "foundation_contract/generated"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"

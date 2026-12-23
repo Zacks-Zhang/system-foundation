@@ -223,3 +223,9 @@ S07 在 Contract 1.0 初始全集中补齐 17 个闭合对象，不迁移已发�
 ## S08 compatibility surface
 
 Contract 1.0 mechanically includes the Chapter 10 HTTP/Event/Audit/Usage objects and the complete OpenAPI surface. The reader minimum remains 0; required_features may use only feature names registered in generated catalog.features; no S08 feature names are registered by this slice, and an old reader must reject any feature it does not declare. Rolling upgrades keep the fixed expand -> control-plane -> SDK -> business Manifest -> migration -> contract order. Revoked keys, advanced fences, consumed Grants and committed audit history cannot be rolled back or revived by compatibility handling.
+
+## FC-ALL-CONTRACT-WHEEL-SDIST-PACKAGING：安装制品资源定位
+
+本次变更不修改 Wire、JSON Schema、catalog、向量、Python/TypeScript SDK 或公共 API 语义，不迁移数据，也不新增兼容层。`foundation-contract` 的 wheel 现在由构建配置把唯一受版本控制的 `contract/generated` 映射为包内 `foundation_contract/generated`；sdist 保留 `generated/` 源树，从 sdist 正常构建的 wheel 携带相同资源。源码 checkout 与安装包使用明确分离的资源解析路径，安装后的五个消费模块从包资源读取 catalog/schema，不再依赖 cwd、仓库目录或 `PYTHONPATH`。
+
+消费者无需更改导入或调用方式。验证方式为构建并审计真实 wheel/sdist、从 sdist 构建 wheel，再把 wheel 与 sdist 正常安装到仓库外的独立环境，验证默认资源解析和 `execute_policy_operation` 公共入口；不得用提取 sdist 源码、editable 安装或人为 `PYTHONPATH` 代替。回滚时整体 revert 对应 PR，无需重新生成 Wire 制品；回滚会让安装后的 Contract 制品重新失去 generated 资源，因此必须同时停止使用或替换受影响制品。

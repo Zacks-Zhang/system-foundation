@@ -22,6 +22,7 @@ from .errors import ContractError
 from .identity_context import field_projection_digest, parse_time, validate_actor_context
 from .jsonio import canonicalize, parse_json
 from .manifest import effective_action_digest
+from .resources import catalog_resource, schema_resources
 from .semantics import domain_separated_digest
 from .workload_jws import (
     JWS_REGISTRY,
@@ -32,7 +33,6 @@ from .workload_jws import (
     _verify_one,
 )
 
-DEFAULT_CATALOG = Path("contract/generated/catalog.json")
 CATEGORY_RANK = {
     "PUBLIC_NONSECURITY": 0,
     "LOCAL_READ": 1,
@@ -464,15 +464,14 @@ def _invalid(message: str, code: str = "invalid_request") -> ContractError:
 
 
 def _catalog(path: Path | None) -> dict[str, Any]:
-    value = parse_json((path or DEFAULT_CATALOG).read_bytes())
+    value = parse_json(catalog_resource(path).read_bytes())
     if not isinstance(value, dict):
         raise _invalid("catalog must be an object")
     return value
 
 
 def _schema(name: str, catalog_path: Path | None) -> dict[str, Any]:
-    root = (catalog_path or DEFAULT_CATALOG).parent
-    for path in sorted((root / "json-schema").glob("*.json")):
+    for path in schema_resources(catalog_path):
         value = parse_json(path.read_bytes())
         if isinstance(value, dict) and value.get("title") == name:
             return value
