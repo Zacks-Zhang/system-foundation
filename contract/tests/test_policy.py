@@ -2747,6 +2747,70 @@ def test_s05_04_self_validate_rejects_provenance_context_digests_and_unknown_fea
 
 
 @pytest.mark.usefixtures("frozen_policy_clock")
+def test_s05_04_self_validate_rejects_byte_identical_actions_before_digest() -> None:
+    bundle, _, _ = _s05_04_direct_bundle([_s05_04_direct_rule(_S05_04_GLOBAL)])
+    operation = "policy_bundle_self_validate"
+    action = copy.deepcopy(bundle["effective_actions"][0])
+
+    duplicate = copy.deepcopy(bundle)
+    duplicate["effective_actions"].append(copy.deepcopy(action))
+    assert _run({"operation": operation, "value": duplicate}) == _rejected_result(
+        operation, "invalid_request"
+    )
+
+    drifted = copy.deepcopy(action)
+    drifted["action"] = "urn:omni:action:acme.report:write"
+    drifted["action_descriptor_digest"] = _S05_04_ZERO
+    before_digest = copy.deepcopy(bundle)
+    before_digest["effective_actions"] = [drifted, copy.deepcopy(action), copy.deepcopy(action)]
+    assert _run({"operation": operation, "value": before_digest}) == _rejected_result(
+        operation, "invalid_request"
+    )
+
+    conflict = copy.deepcopy(action)
+    conflict["effective_max_stale_ms"] += 1
+    conflict["action_descriptor_digest"] = _domain_digest(
+        "omni.foundation.effective-action-descriptor.v1",
+        {key: item for key, item in conflict.items() if key != "action_descriptor_digest"},
+    )
+    conflicting = copy.deepcopy(bundle)
+    conflicting["effective_actions"].append(conflict)
+    assert _run({"operation": operation, "value": conflicting}) == _rejected_result(
+        operation, "integrity_error"
+    )
+
+
+@pytest.mark.usefixtures("frozen_policy_clock")
+def test_s05_04_self_validate_settles_mixed_action_identities_in_first_seen_order() -> None:
+    bundle, _, _ = _s05_04_direct_bundle([_s05_04_direct_rule(_S05_04_GLOBAL)])
+    operation = "policy_bundle_self_validate"
+    action = copy.deepcopy(bundle["effective_actions"][0])
+    conflict = copy.deepcopy(action)
+    conflict["effective_max_stale_ms"] += 1
+    conflict["action_descriptor_digest"] = _domain_digest(
+        "omni.foundation.effective-action-descriptor.v1",
+        {key: item for key, item in conflict.items() if key != "action_descriptor_digest"},
+    )
+
+    for order, error_code in (
+        ([action, conflict, action], "integrity_error"),
+        ([action, action, conflict], "invalid_request"),
+        ([conflict, action, action], "integrity_error"),
+    ):
+        damaged = copy.deepcopy(bundle)
+        damaged["effective_actions"] = copy.deepcopy(order)
+        body = copy.deepcopy(damaged)
+        body["effective_actions"] = sorted(body["effective_actions"], key=rfc8785.dumps)
+        damaged["content_digest"] = _domain_digest(
+            "omni.foundation.policy-bundle.v1",
+            {key: item for key, item in body.items() if key not in ("content_digest", "content_signatures")},
+        )
+        assert _run({"operation": operation, "value": damaged}) == _rejected_result(
+            operation, error_code
+        )
+
+
+@pytest.mark.usefixtures("frozen_policy_clock")
 def test_s05_04_provenance_validate_accepts_with_the_complete_proof() -> None:
     body = _s05_04_compile_input()
     compiled = _run({"operation": "policy_bundle_compile", "value": body})

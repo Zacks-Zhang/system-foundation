@@ -1545,6 +1545,23 @@ function rejectBundleRuleIdentities(rules: readonly RecordValue[]): void {
   }
 }
 
+// Bundle-level action identities are settled in first-seen order: a repeated
+// body is invalid_request, while a second body for an existing identity is
+// integrity_error. Projection normalization happens without digest work.
+function rejectBundleDescriptorIdentities(descriptors: readonly RecordValue[]): void {
+  const bodies = new Map<string, string>();
+  for (const descriptor of descriptors.map(normalizeEffectiveAction)) {
+    const identity = descriptor.action as string;
+    const body = canonicalHex(descriptor);
+    const previous = bodies.get(identity);
+    if (previous !== undefined) {
+      if (previous === body) throw invalidRequest("PolicyBundle effective_actions contain duplicate elements");
+      throw integrity("PolicyBundle effective_actions contain conflicting elements for one identity");
+    }
+    bodies.set(identity, body);
+  }
+}
+
 function enforceDependencyScopes(rules: readonly RecordValue[], dependencies: readonly RecordValue[]): void {
   const keys = new Set(dependencies.map((dependency) => (dependency.scope as RecordValue).scope_key));
   if (rules.some((rule) => !keys.has((rule.source_scope as RecordValue).scope_key as string))) {
@@ -1680,7 +1697,10 @@ function bundleRequiredFeatures(rules: readonly RecordValue[], descriptors: read
 
 // Shared self validation: catalog closure, dependency layer, composition,
 // rules, descriptors, manifest set, feature closure, windows and content digest.
-function normalizePolicyBundle(bundle: RecordValue): RecordValue {
+function normalizePolicyBundle(
+  bundle: RecordValue,
+  rejectDescriptorIdentityConflicts: boolean,
+): RecordValue {
   const inputRules = bundle.rules as RecordValue[];
   validateSupportedFeatures(bundle.required_features as string[], "required_features");
   for (const rule of inputRules) validateSupportedFeatures(rule.required_features as string[], "rule required_features");
@@ -1717,9 +1737,14 @@ function normalizePolicyBundle(bundle: RecordValue): RecordValue {
     }
   }
   const orderedRules = sortCanonical(rules);
-  // Bundle-level action identity is settled (integrity_error) before any
-  // descriptor digest is recomputed.
+  // Self-validation settles action identities in first-seen order before
+  // descriptor digest recomputation: a repeated body is invalid_request, while
+  // a conflicting body for one action identity remains integrity_error. Other
+  // operations keep their existing ordering.
   const inputDescriptors = bundle.effective_actions as RecordValue[];
+  if (rejectDescriptorIdentityConflicts) {
+    rejectBundleDescriptorIdentities(inputDescriptors);
+  }
   if (new Set(inputDescriptors.map((descriptor) => descriptor.action)).size !== inputDescriptors.length) {
     throw integrity("PolicyBundle effective_actions contain duplicate actions");
   }
@@ -1880,7 +1905,7 @@ function executePolicyFragmentDigest(request: RecordValue): PolicyOperationResul
 }
 
 function executePolicyBundleSelfValidate(request: RecordValue): PolicyOperationResult {
-  const bundle = normalizePolicyBundle(request.value as RecordValue);
+  const bundle = normalizePolicyBundle(request.value as RecordValue, true);
   return accept(
     "policy_bundle_self_validate",
     canonicalize(bundle),
@@ -1960,7 +1985,7 @@ function executePolicyBundleCompile(request: RecordValue): PolicyOperationResult
   bundle.content_digest = domainDigest(POLICY_BUNDLE_DOMAIN, contentBody);
   // The compiled bundle must pass the complete self validation; its integrity
   // checks outrank the material time window checked afterwards.
-  const normalized = normalizePolicyBundle(bundle);
+  const normalized = normalizePolicyBundle(bundle, false);
   const effectiveNow = value.effective_now as string;
   if (!((normalized.not_before as string) <= effectiveNow && effectiveNow < (normalized.valid_until as string))) {
     throw new ContractError("snapshot_stale", "effective_now is outside the bundle material window");
@@ -1980,7 +2005,7 @@ function executePolicyBundleProvenanceValidate(request: RecordValue): PolicyOper
   ]) {
     validateSupportedFeatures(rule.required_features as string[], "rule required_features");
   }
-  const bundle = normalizePolicyBundle(inputBundle);
+  const bundle = normalizePolicyBundle(inputBundle, false);
   const availableSet = new Set(available);
   if ((bundle.required_features as string[]).some((feature) => !availableSet.has(feature))) {
     throw invalidRequest("available_features do not cover the bundle required features");
