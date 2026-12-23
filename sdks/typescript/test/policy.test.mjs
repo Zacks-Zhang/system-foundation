@@ -2432,6 +2432,22 @@ test("S05-04 policy_bundle_self_validate rejects content, composition, manifest-
   rejectsSelf((value) => { value.rules[0].required_features = ["not-a-catalog-feature-v1"]; value.composition_digest = `sha256:${"0".repeat(64)}`; }, "invalid_request");
 });
 
+test("S05-04 policy_bundle_self_validate settles mixed action identities in first-seen order", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const self = (order) => {
+    const value = expectedBundle(compileFixture());
+    const a = structuredClone(value.effective_actions[0]);
+    const b = resealedAction({ ...structuredClone(a), effective_max_stale_ms: a.effective_max_stale_ms + 1 });
+    const byKey = { A: a, B: b };
+    value.effective_actions = order.map((key) => structuredClone(byKey[key]));
+    value.content_digest = resealBundle(value).content_digest;
+    return execute({ operation: "policy_bundle_self_validate", value });
+  };
+  assertRejected(self(["A", "B", "A"]), "policy_bundle_self_validate", "integrity_error");
+  assertRejected(self(["A", "A", "B"]), "policy_bundle_self_validate", "invalid_request");
+  assertRejected(self(["B", "A", "A"]), "policy_bundle_self_validate", "integrity_error");
+});
+
 test("S05-04 policy_bundle_provenance_validate returns the full PROVENANCE proof with an independent proof digest", (context) => {
   context.mock.method(performance, "now", () => 0);
   const fixture = compileFixture();

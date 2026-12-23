@@ -1545,6 +1545,23 @@ function rejectBundleRuleIdentities(rules: readonly RecordValue[]): void {
   }
 }
 
+// Bundle-level action identities are settled in first-seen order: a repeated
+// body is invalid_request, while a second body for an existing identity is
+// integrity_error. Projection normalization happens without digest work.
+function rejectBundleDescriptorIdentities(descriptors: readonly RecordValue[]): void {
+  const bodies = new Map<string, string>();
+  for (const descriptor of descriptors.map(normalizeEffectiveAction)) {
+    const identity = descriptor.action as string;
+    const body = canonicalHex(descriptor);
+    const previous = bodies.get(identity);
+    if (previous !== undefined) {
+      if (previous === body) throw invalidRequest("PolicyBundle effective_actions contain duplicate elements");
+      throw integrity("PolicyBundle effective_actions contain conflicting elements for one identity");
+    }
+    bodies.set(identity, body);
+  }
+}
+
 function enforceDependencyScopes(rules: readonly RecordValue[], dependencies: readonly RecordValue[]): void {
   const keys = new Set(dependencies.map((dependency) => (dependency.scope as RecordValue).scope_key));
   if (rules.some((rule) => !keys.has((rule.source_scope as RecordValue).scope_key as string))) {
@@ -1682,7 +1699,7 @@ function bundleRequiredFeatures(rules: readonly RecordValue[], descriptors: read
 // rules, descriptors, manifest set, feature closure, windows and content digest.
 function normalizePolicyBundle(
   bundle: RecordValue,
-  rejectByteIdenticalDescriptorDuplicates: boolean,
+  rejectDescriptorIdentityConflicts: boolean,
 ): RecordValue {
   const inputRules = bundle.rules as RecordValue[];
   validateSupportedFeatures(bundle.required_features as string[], "required_features");
@@ -1720,13 +1737,13 @@ function normalizePolicyBundle(
     }
   }
   const orderedRules = sortCanonical(rules);
-  // Self-validation settles structural duplicates before descriptor digest
-  // recomputation: byte-identical bodies are invalid_request, while a
-  // conflicting body for one action identity remains integrity_error. Other
+  // Self-validation settles action identities in first-seen order before
+  // descriptor digest recomputation: a repeated body is invalid_request, while
+  // a conflicting body for one action identity remains integrity_error. Other
   // operations keep their existing ordering.
   const inputDescriptors = bundle.effective_actions as RecordValue[];
-  if (rejectByteIdenticalDescriptorDuplicates) {
-    rejectByteIdenticalDescriptors(inputDescriptors.map(normalizeEffectiveAction));
+  if (rejectDescriptorIdentityConflicts) {
+    rejectBundleDescriptorIdentities(inputDescriptors);
   }
   if (new Set(inputDescriptors.map((descriptor) => descriptor.action)).size !== inputDescriptors.length) {
     throw integrity("PolicyBundle effective_actions contain duplicate actions");

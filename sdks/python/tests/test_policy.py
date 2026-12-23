@@ -2320,6 +2320,34 @@ def test_s05_04_self_validate_rejects_byte_identical_actions_before_digest() -> 
     ) == _rejected_result("policy_bundle_self_validate", "invalid_request")
 
 
+def test_s05_04_self_validate_settles_mixed_action_identities_in_first_seen_order() -> None:
+    bundle = _s05_04_compiled_bundle()
+    action = copy.deepcopy(bundle["effective_actions"][0])
+    conflict = copy.deepcopy(action)
+    conflict["effective_max_stale_ms"] += 1
+    conflict["action_descriptor_digest"] = _domain_digest(
+        "omni.foundation.effective-action-descriptor.v1",
+        {key: item for key, item in conflict.items() if key != "action_descriptor_digest"},
+    )
+
+    for order, error_code in (
+        ([action, conflict, action], "integrity_error"),
+        ([action, action, conflict], "invalid_request"),
+        ([conflict, action, action], "integrity_error"),
+    ):
+        damaged = copy.deepcopy(bundle)
+        damaged["effective_actions"] = copy.deepcopy(order)
+        body = copy.deepcopy(damaged)
+        body["effective_actions"] = sorted(body["effective_actions"], key=rfc8785.dumps)
+        damaged["content_digest"] = _domain_digest(
+            "omni.foundation.policy-bundle.v1",
+            {key: item for key, item in body.items() if key not in ("content_digest", "content_signatures")},
+        )
+        assert foundation_sdk.execute_policy_operation(
+            _raw({"operation": "policy_bundle_self_validate", "value": damaged})
+        ) == _rejected_result("policy_bundle_self_validate", error_code)
+
+
 def test_s05_04_provenance_validate_rejects_context_and_priority_defects() -> None:
     bundle = _s05_04_compiled_bundle()
     stale = "2026-11-26T00:00:00.000Z"

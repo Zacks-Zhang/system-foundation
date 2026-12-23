@@ -2827,6 +2827,48 @@ def test_reference_self_validate_rejects_byte_identical_actions_before_digest() 
     assert outcome(conflicting)["error_code"] == "integrity_error"
 
 
+def test_reference_self_validate_settles_mixed_action_identities_in_first_seen_order() -> None:
+    vector_bundle = deepcopy(
+        load_json(REPOSITORY / "contract/generated/vectors/policy.json")["values"]["bundle"]
+    )
+    catalog = load_json(DEFAULT_CATALOG)
+    request_schema = load_json(
+        REPOSITORY / "contract/generated/json-schema/policy-operation-request.json"
+    )
+    validator = Draft202012Validator(request_schema)
+
+    def outcome(bundle: dict) -> dict:
+        raw = json.dumps(
+            {"operation": "policy_bundle_self_validate", "value": bundle},
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        return evaluate_s05_04_outcome(raw, set(catalog["features"]), validator)
+
+    action = deepcopy(vector_bundle["effective_actions"][0])
+    conflict = deepcopy(action)
+    conflict["effective_max_stale_ms"] += 1
+    conflict["action_descriptor_digest"] = domain_digest(
+        EFFECTIVE_ACTION_DESCRIPTOR_DOMAIN,
+        {key: item for key, item in conflict.items() if key != "action_descriptor_digest"},
+    )
+
+    for order, error_code in (
+        ([action, conflict, action], "integrity_error"),
+        ([action, action, conflict], "invalid_request"),
+        ([conflict, action, action], "integrity_error"),
+    ):
+        damaged = deepcopy(vector_bundle)
+        damaged["effective_actions"] = deepcopy(order)
+        body = deepcopy(damaged)
+        body["effective_actions"] = sorted(body["effective_actions"], key=rfc8785.dumps)
+        damaged["content_digest"] = domain_digest(
+            POLICY_BUNDLE_DOMAIN,
+            {key: item for key, item in body.items() if key not in {"content_digest", "content_signatures"}},
+        )
+        assert outcome(damaged)["error_code"] == error_code
+
+
 def test_rbac_compile_role_arrays_keep_the_policy_rbac_compile_input_owner() -> None:
     contract = load_array_order_contract()
     for path_id in ("rbac_compile.role_definitions", "rbac_compile.role_bindings"):
