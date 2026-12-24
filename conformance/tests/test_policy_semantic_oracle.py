@@ -16,7 +16,13 @@ import pytest
 import rfc8785
 import tomllib
 from jsonschema import Draft202012Validator
-from policy.oracle.reference_evaluator import evaluate_s05_04_outcome
+from policy.oracle.reference_evaluator import (
+    EvaluationError,
+    evaluate_s05_04,
+    evaluate_s05_04_outcome,
+    evaluate_s05_05,
+    evaluate_s05_05_outcome,
+)
 from policy.semantic_oracle.canonical import canonical_bytes, decode_base64, domain_digest, encode_base64, sha256_bytes
 from policy.semantic_oracle.errors import FixtureError, OracleError
 from policy.semantic_oracle.jsonio import (
@@ -3076,3 +3082,215 @@ def test_semantic_oracle_unbound_mode_does_not_weaken_bound_validation_or_compil
     ) as error:
         validate_data_scope(scope, resource_attribute_types={})
     assert error.value.code == "integrity_error"
+
+
+def _public_policy_fixture_request(fixture_id: str) -> dict:
+    fixture_index = json.loads(
+        (CONFORMANCE / "policy/oracle/fixture-index.json").read_text()
+    )
+    fixture = next(
+        item for item in fixture_index["fixtures"] if item["fixture_id"] == fixture_id
+    )
+    return json.loads(decode_base64(fixture["raw_base64"]))
+
+
+def _policy_request_bytes(request: dict) -> bytes:
+    return json.dumps(
+        request,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+
+
+def _fragment_with_scope_reference(
+    *,
+    source: str,
+    name: str,
+    scope_features: list[str],
+    rule_features: list[str],
+) -> dict:
+    request = _public_policy_fixture_request("policy.fragment.accept.digest.public")
+    rule = request["value"]["rules"][0]
+    rule["data_scope"] = {
+        "scope_id": "orders-reader",
+        "resource_type": rule["resource_types"][0],
+        "expression": {
+            "op": "EQ",
+            "args": [
+                {"kind": "ATTR", "source": source, "name": name},
+                {"kind": "LITERAL", "type": "STRING", "value": "value"},
+            ],
+        },
+        "required_features": scope_features,
+        "attribute_schema_digest": "sha256:" + "1" * 64,
+        "policy_revision": request["value"]["policy_revision"],
+        "scope_digest": "sha256:" + "2" * 64,
+    }
+    rule["required_features"] = sorted(rule_features)
+    return request
+
+
+def _authorization_request_with_scope_reference(
+    *,
+    source: str,
+    name: str,
+    scope_features: list[str],
+) -> dict:
+    request = _public_policy_fixture_request("policy.authorization.accept.data-scope")
+    request["resource_attribute_type_map"] = {}
+    data_scope = request["value"]["data_scope"]
+    data_scope["expression"] = {
+        "op": "EQ",
+        "args": [
+            {"kind": "ATTR", "source": source, "name": name},
+            {"kind": "LITERAL", "type": "STRING", "value": "value"},
+        ],
+    }
+    data_scope["required_features"] = scope_features
+    data_scope.pop("scope_digest")
+    data_scope["scope_digest"] = domain_digest(DATA_SCOPE_DOMAIN, data_scope)
+    request["value"]["data_scope_digest"] = data_scope["scope_digest"]
+    return request
+
+
+def test_reference_s05_04_enforces_shared_data_scope_attribute_whitelist() -> None:
+    features = set(load_fixture_json(DEFAULT_CATALOG)["features"])
+    request_schema = load_fixture_json(
+        REPOSITORY / "contract/generated/json-schema/policy-operation-request.json"
+    )
+    validator = Draft202012Validator(request_schema)
+
+    invalid_cases = (
+        (
+            "RESOURCE_INSTANCE",
+            "rid",
+            ["resource-instance-digest-v1"],
+            ["policy-ast-v1", "policy-rbac-v1", "resource-instance-digest-v1"],
+        ),
+        (
+            "REQUEST",
+            "bogus",
+            [],
+            ["policy-ast-v1", "policy-rbac-v1"],
+        ),
+    )
+    for source, name, scope_features, rule_features in invalid_cases:
+        request = _fragment_with_scope_reference(
+            source=source,
+            name=name,
+            scope_features=scope_features,
+            rule_features=rule_features,
+        )
+        raw = _policy_request_bytes(request)
+        assert validator.is_valid(request)
+        direct = evaluate_s05_04_outcome(raw, features, validator)
+        assert direct["accepted"] is False
+        assert direct["error_code"] == "invalid_request"
+        with pytest.raises(EvaluationError) as error:
+            evaluate_s05_04(raw, features)
+        assert error.value.error_code == "invalid_request"
+
+    valid_cases = (
+        (
+            "RESOURCE_INSTANCE",
+            "digest",
+            ["resource-instance-digest-v1"],
+            ["policy-ast-v1", "policy-rbac-v1", "resource-instance-digest-v1"],
+        ),
+        (
+            "REQUEST",
+            "operation_digest",
+            [],
+            ["policy-ast-v1", "policy-rbac-v1"],
+        ),
+    )
+    for source, name, scope_features, rule_features in valid_cases:
+        request = _fragment_with_scope_reference(
+            source=source,
+            name=name,
+            scope_features=scope_features,
+            rule_features=rule_features,
+        )
+        raw = _policy_request_bytes(request)
+        assert validator.is_valid(request)
+        assert evaluate_s05_04_outcome(raw, features, validator)["accepted"] is True
+        assert evaluate_s05_04(raw, features)["accepted"] is True
+
+
+def test_reference_s05_05_uses_the_same_data_scope_attribute_whitelist() -> None:
+    features = set(load_fixture_json(DEFAULT_CATALOG)["features"])
+    request_schema = load_fixture_json(
+        REPOSITORY / "contract/generated/json-schema/policy-operation-request.json"
+    )
+    validator = Draft202012Validator(request_schema)
+
+    invalid_request = _authorization_request_with_scope_reference(
+        source="RESOURCE_INSTANCE",
+        name="rid",
+        scope_features=["resource-instance-digest-v1"],
+    )
+    invalid_raw = _policy_request_bytes(invalid_request)
+    assert validator.is_valid(invalid_request)
+    assert evaluate_s05_05_outcome(invalid_raw, features, validator)["error_code"] == (
+        "invalid_request"
+    )
+    with pytest.raises(EvaluationError) as error:
+        evaluate_s05_05(invalid_raw, features)
+    assert error.value.error_code == "invalid_request"
+
+    valid_request = _authorization_request_with_scope_reference(
+        source="RESOURCE_INSTANCE",
+        name="digest",
+        scope_features=["resource-instance-digest-v1"],
+    )
+    valid_raw = _policy_request_bytes(valid_request)
+    assert validator.is_valid(valid_request)
+    assert evaluate_s05_05_outcome(valid_raw, features, validator)["accepted"] is True
+    assert evaluate_s05_05(valid_raw, features)["accepted"] is True
+
+
+def test_reference_self_validate_rejects_duplicate_required_features_before_integrity() -> None:
+    request = _public_supported_feature_bundle_request()
+    features = set(load_fixture_json(DEFAULT_CATALOG)["features"])
+    request_schema = load_fixture_json(
+        REPOSITORY / "contract/generated/json-schema/policy-operation-request.json"
+    )
+    validator = Draft202012Validator(request_schema)
+    branch_schema = {
+        "$schema": request_schema["$schema"],
+        "$defs": request_schema["$defs"],
+        **request_schema["$defs"]["PolicyBundleSelfValidateInput"],
+    }
+    branch_validator = Draft202012Validator(branch_schema)
+
+    assert evaluate_s05_04_outcome(_policy_request_bytes(request), features, validator)[
+        "accepted"
+    ]
+
+    duplicate = deepcopy(request)
+    duplicate["value"]["required_features"] = duplicate["value"]["required_features"] * 2
+    duplicate_raw = _policy_request_bytes(duplicate)
+    assert not validator.is_valid(duplicate)
+    assert [
+        (list(error.absolute_path), error.validator)
+        for error in branch_validator.iter_errors(duplicate)
+    ] == [(["value", "required_features"], "uniqueItems")]
+    wrapper = evaluate_s05_04_outcome(duplicate_raw, features, validator)
+    assert wrapper["accepted"] is False
+    assert wrapper["error_code"] == "invalid_request"
+    with pytest.raises(EvaluationError) as error:
+        evaluate_s05_04(duplicate_raw, features)
+    assert error.value.error_code == "invalid_request"
+
+    unique_but_wrong = deepcopy(request)
+    unique_but_wrong["value"]["required_features"] = sorted(
+        [*unique_but_wrong["value"]["required_features"], "policy-ast-v1"]
+    )
+    unique_raw = _policy_request_bytes(unique_but_wrong)
+    assert validator.is_valid(unique_but_wrong)
+    wrapper = evaluate_s05_04_outcome(unique_raw, features, validator)
+    assert wrapper["accepted"] is False
+    assert wrapper["error_code"] == "integrity_error"
+    with pytest.raises(EvaluationError) as error:
+        evaluate_s05_04(unique_raw, features)
+    assert error.value.error_code == "integrity_error"
