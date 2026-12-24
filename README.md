@@ -79,7 +79,7 @@ uv run --project contract --frozen pytest contract/tests
 
 Wire Markdown 机器块是唯一机器输入；`contract/generated` 和 Wire 中标记包围的生成片段均由生成器维护。`--check` 检测 source/artifact drift、漏文件和手改，不写回。Workload 与 RegistrationFacts canonical bytes/digest、四态读取和仅 ACTIVE 执行、RFC 8785、重复键、domain separator、版本/feature、S04 scope/request/async/replay/nonce 和 Problem 的正负语义测试均由该项目执行，`scripts/check_docs.py` 不再维护另一套近似实现。
 
-完整 OpenAPI 包含 109 个共享 components 与第 10 章 28 条实际路径；累计 18 个 Policy callable operation 继续由 registry 派生。全部 components 与路径通过 OpenAPI/Draft 2020-12 校验；真实 HTTP/MCP/WebSocket、Collector、Policy 与 Fence 服务仍为 UNCOVERED。
+完整 OpenAPI 包含 109 个共享 components 与第 10 章 28 条实际路径；三端当前阶段（`CURRENT_STAGE="S05-06"`）的 18 个 Policy callable operation 继续由 registry 的 `stage_allowlists["S05-06"]` 派生。Wire 机器块 registry 的 `current_stage` 仍为 `S05-01`，`public_router_allowlist` 为空，不是三端 callable operation 集合。全部 components 与路径通过 OpenAPI/Draft 2020-12 校验；真实 HTTP/MCP/WebSocket、Collector、Policy 与 Fence 服务仍为 UNCOVERED。
 
 ## Python SDK 验证与构建
 

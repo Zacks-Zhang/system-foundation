@@ -58,7 +58,7 @@ S04 的语义边界是：
 
 ## S05-01 阶段化 Policy operation 契约
 
-S05-01 不迁移已发布数据，也不增加生产 callable。Wire 机器块一次声明最终 18 个 Policy operation，并生成 18 个闭合 request/result branch、Python/TypeScript 类型、operation inventory 与阶段 allowlist。当前 stage allowlist 为空；未来 operation 不得生成 stub、旧 alias 或固定错误 route。`policy_bundle_validate` 标记 removed-without-alias，由后续 `policy_bundle_self_validate` 与 `policy_bundle_provenance_validate` 替代。
+S05-01 不迁移已发布数据，也不增加生产 callable。Wire 机器块一次声明最终 18 个 Policy operation，并生成 18 个闭合 request/result branch、Python/TypeScript 类型、operation inventory 与阶段 allowlist。该阶段 `stage_allowlists["S05-01"]` 与 `public_router_allowlist` 均为空；未来 operation 不得生成 stub、旧 alias 或固定错误 route。`policy_bundle_validate` 标记 removed-without-alias，由后续 `policy_bundle_self_validate` 与 `policy_bundle_provenance_validate` 替代。
 
 Operation predicate IDs 必须遵循 global error precedence；Python raw parser 在解析阶段拒绝超出 RFC 8785 safe integer 的整数。这些是未发布 Contract 1.0 候选的机读一致性修正，不改变 reader minor、feature 或既有运行向量。
 
@@ -156,7 +156,7 @@ ContextEnvelope/AsyncContextRecord 已完成本地真实 JWS 验签，但生产 
 
 对消费者的影响：
 
-- 累计可路由 operation 由 14 项变为 18 项，`stage_allowlists["S05-05"]` 与 public router allowlist 都精确等于这 18 项，`future_operation_count=0`；不存在第 19 个路由、alias、stub 或兼容层，旧 `policy_bundle_validate` 与 `run_policy_operation` 仍无 route。
+- 累计可路由 operation 由 14 项变为 18 项；`stage_allowlists["S05-05"]` 与三端在该阶段的 callable dispatcher allowlist 都精确等于这 18 项，`future_operation_count=0`。Wire 机器块 registry 的 `current_stage` 仍为 `S05-01`，`public_router_allowlist` 仍为空，不得将该字段解释为阶段内的 callable 集合；不存在第 19 个路由、alias、stub 或兼容层，旧 `policy_bundle_validate` 与 `run_policy_operation` 仍无 route。
 - `authorization_data_scope_validate` 与既有 ContextEnvelope 同类输入的错误码差异是新 operation 的 registry 语义（跨对象关系失败为 rank 6 `integrity_error`、授权扩大为 rank 11 `forbidden`），不是兼容层；既有 `attenuate_authorization_scope` 不修改。
 - 求值预算超限的口径是 D3-B：立即停止继续求值、不返回部分 ALLOW，但必须以超限前已收集的匹配完成 rank 11 判定；Wire §7.3「运行期任何超限立即 `DENY`，不能截断表达式、跳过规则或返回部分结果」的解释边界是不产生部分 ALLOW、不为给出 allow 而截断表达式，rank 11 使用已收集匹配不属于「跳过规则以返回部分结果」。
 - oracle 的 `injected_runtime_fault` 注入点位于 rank 11 求值之后，fault 可以是结构化对象以表达「扩大结果」；TypeScript 的 rank-11 注入点位于 `sdks/typescript/src/policy.ts` 的 `createPolicyOperationDispatcher` 且不从 `index.ts` 导出，既有字符串 fault 仍走不进入发布包的 `sdks/typescript/src/test-only-policy-fault.ts`。
@@ -171,7 +171,7 @@ ContextEnvelope/AsyncContextRecord 已完成本地真实 JWS 验签，但生产 
 
 对消费者的影响：
 
-- 累计可路由 operation 仍为 18 项，`stage_allowlists["S05-06"]`、public router allowlist、callable dispatcher 与 manifest allowlist 都精确等于同一组十八项，`future_operation_count=0`；不新增 operation、不新增 alias、不新增 stub，也不引入第 19 个路由。
+- 累计可路由 operation 仍为 18 项；`stage_allowlists["S05-06"]`、三端 callable dispatcher 与 conformance manifest 的 `callable_allowlist` 都精确等于同一组十八项，`future_operation_count=0`。Wire 机器块 registry 的 `current_stage` 仍为 `S05-01`，`public_router_allowlist` 仍为空，不参与这 18 项派生；不新增 operation、不新增 alias、不新增 stub，也不引入第 19 个路由。
 - 三端 `CURRENT_STAGE` 从 `S05-05` 推进到 `S05-06`。由于 S05-05 与 S05-06 的 allowlist 是同一组十八项，三端的路由集合、结果、错误优先级与错误码均不变；这是阶段标签推进，不是行为变更。
 - product oracle 的阶段映射与 `case-manifest.json` 的 `stage` 推进到 `S05-06`。S05-06 拥有 0 条新 case，复用并原样重跑前序阶段累计 314 条 stage-owned case、131 条 reference-evaluated case、16 条 budget case 与 534 条 fixture；fixture 索引与 `fixture-index.schema.json` 的 `minItems=maxItems=534` 不变。
 - 发布制品的覆盖口径扩大：`conformance/isolation.py` 的制品级 oracle 让隔离安装后的 Python wheel、Python sdist 与 TS tarball 各自执行同一批 296 条公开请求 case 并与 case 预期逐条比对；其余 18 条依赖 harness 注入控制的 case 仍只由源码级 oracle 覆盖并被显式登记。
