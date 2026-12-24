@@ -838,6 +838,20 @@ function featureSet(expression: RecordValue): Set<string> {
   return features;
 }
 
+function ruleSourceFeatures(
+  conditions: RecordValue | null,
+  dataScope: RecordValue | null,
+): Set<string> {
+  const features = new Set<string>();
+  if (conditions !== null) {
+    for (const feature of featureSet(conditions)) features.add(feature);
+  }
+  if (dataScope !== null) {
+    for (const feature of featureSet(dataScope.expression as RecordValue)) features.add(feature);
+  }
+  return features;
+}
+
 function validateSupportedFeatures(value: readonly string[], label: string): void {
   if (value.some((feature) => !SUPPORTED_FEATURES.has(feature))) {
     throw invalidRequest(`${label} contains an unsupported feature`);
@@ -1289,6 +1303,10 @@ function compileRule(scope: RecordValue, role: RecordValue, binding: RecordValue
       requiredFeatures.add(feature);
     }
   }
+  for (const feature of ruleSourceFeatures(
+    permission.conditions as RecordValue | null,
+    permission.data_scope as RecordValue | null,
+  )) requiredFeatures.add(feature);
   const bindingRevision = binding.role_binding_revision;
   return {
     actions: permission.actions,
@@ -1404,12 +1422,8 @@ function normalizePolicyRule(rule: RecordValue, types: TypeMap | null): RecordVa
 // APPROVAL_REQUIRED. The marker part matches compileRule: every ROLE_BINDING
 // rule carries policy-rbac-v1 and adds policy-ast-v1 with an AST (conditions
 // or data_scope); a DIRECT rule derives neither marker.
-// Known gap, intentionally left as is (OP451): compileRule writes only the two
-// markers and the DataScope required_features, never a source feature derived
-// from conditions. A ROLE_BINDING permission whose conditions reference
-// RESOURCE_ATTRIBUTE or RESOURCE_INSTANCE without a data_scope carrying the
-// same source therefore compiles, and the compiled rule fails this closure
-// with integrity_error.
+// Compilation and closure share ruleSourceFeatures so conditions and DataScope
+// expression sources produce the same required_features.
 function ruleDerivedFeatures(rule: RecordValue): Set<string> {
   const derived = new Set<string>();
   const dataScope = rule.data_scope as RecordValue | null;
@@ -1419,11 +1433,11 @@ function ruleDerivedFeatures(rule: RecordValue): Set<string> {
   }
   if (dataScope !== null) {
     for (const feature of dataScope.required_features as string[]) derived.add(feature);
-    for (const feature of featureSet(dataScope.expression as RecordValue)) derived.add(feature);
   }
-  if (rule.conditions !== null) {
-    for (const feature of featureSet(rule.conditions as RecordValue)) derived.add(feature);
-  }
+  for (const feature of ruleSourceFeatures(
+    rule.conditions as RecordValue | null,
+    dataScope,
+  )) derived.add(feature);
   if (rule.effect === "APPROVAL_REQUIRED") derived.add(APPROVAL_FEATURE);
   return derived;
 }

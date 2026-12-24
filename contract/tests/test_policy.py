@@ -2409,8 +2409,8 @@ def test_s05_04_role_binding_rules_close_with_the_compiler_markers() -> None:
     The compiler marks every ROLE_BINDING rule with policy-rbac-v1 and adds
     policy-ast-v1 (plus the DataScope features) when the permission carries an
     AST. A compiled rule from these permission shapes passes closure exactly
-    as produced (the condition-source gap is pinned separately below), a
-    DIRECT rule still derives neither marker, and an unknown name stays
+    as produced, including condition and DataScope source features, a DIRECT
+    rule still derives neither marker, and an unknown name stays
     invalid_request.
     """
 
@@ -2488,37 +2488,169 @@ def test_s05_04_role_binding_rules_close_with_the_compiler_markers() -> None:
     assert fragment_digest(unknown) == _rejected_result(operation)
 
 
-def test_s05_04_known_gap_compiled_rule_without_its_condition_source_feature_is_rejected() -> None:
-    """Pin the current result of a known compiler gap (OP451), not an endorsement.
+def test_s05_04_role_binding_compiler_and_closure_derive_the_same_source_features() -> None:
+    """OP451: compiled ROLE_BINDING rules close for every expression source."""
 
-    The compiler writes the two markers and the DataScope required_features,
-    but no source feature derived from conditions. A ROLE_BINDING permission
-    whose conditions reference RESOURCE_ATTRIBUTE while data_scope is null
-    therefore compiles with only the two markers, and S05-04 closure then
-    rejects the compiled rule. The compiler fix is tracked by OP451 and is
-    deliberately out of scope here; this test fixes the observable status quo.
-    """
-
-    body = _vector_request("policy.rbac.compile.accept")
-    permission = body["role_definitions"][0]["permissions"][0]
-    permission["conditions"] = {
-        "op": "EQ",
-        "args": [
-            {"kind": "ATTR", "name": "owner_id", "source": "RESOURCE_ATTRIBUTE"},
-            {"kind": "LITERAL", "type": "STRING", "value": "u1"},
-        ],
+    attribute_feature = "resource-attributes-v1"
+    instance_feature = "resource-instance-digest-v1"
+    attribute = {
+        "kind": "ATTR",
+        "name": "owner_id",
+        "source": "RESOURCE_ATTRIBUTE",
     }
-    permission["data_scope"] = None
-    body["resource_attribute_type_map"] = {"owner_id": "STRING"}
-    compiled = _run(body)
-    assert compiled["accepted"] is True, compiled
-    (rule,) = _s05_04_decoded(compiled)["rules"]
-    assert rule["required_features"] == ["policy-ast-v1", "policy-rbac-v1"]
-
-    rejected = _run(
-        {"operation": "policy_fragment_digest", "value": _s05_04_fragment(rule["source_scope"], [rule])}
+    instance = {"kind": "ATTR", "name": "digest", "source": "RESOURCE_INSTANCE"}
+    attribute_expression = {
+        "op": "EQ",
+        "args": [copy.deepcopy(attribute), _literal("STRING", "u1")],
+    }
+    instance_expression = {
+        "op": "EQ",
+        "args": [copy.deepcopy(instance), _literal("STRING", "sha256:" + "1" * 64)],
+    }
+    nested_expression = {
+        "op": "AND",
+        "args": [copy.deepcopy(instance_expression), copy.deepcopy(attribute_expression)],
+    }
+    cases = (
+        (
+            "attribute-only",
+            attribute_expression,
+            None,
+            {"owner_id": "STRING"},
+            ["policy-ast-v1", "policy-rbac-v1", attribute_feature],
+        ),
+        (
+            "instance-only",
+            instance_expression,
+            None,
+            {},
+            ["policy-ast-v1", "policy-rbac-v1", instance_feature],
+        ),
+        (
+            "nested-mixed",
+            nested_expression,
+            None,
+            {"owner_id": "STRING"},
+            ["policy-ast-v1", "policy-rbac-v1", attribute_feature, instance_feature],
+        ),
+        (
+            "scope-other-source",
+            attribute_expression,
+            _data_scope(expression=instance_expression, features=[instance_feature]),
+            {"owner_id": "STRING"},
+            ["policy-ast-v1", "policy-rbac-v1", attribute_feature, instance_feature],
+        ),
+        (
+            "scope-same-source-dedup",
+            attribute_expression,
+            _data_scope(expression=attribute_expression, features=[attribute_feature]),
+            {"owner_id": "STRING"},
+            ["policy-ast-v1", "policy-rbac-v1", attribute_feature],
+        ),
     )
-    assert rejected == _rejected_result("policy_fragment_digest", "integrity_error")
+
+    compiled_cases: dict[str, tuple[dict, dict[str, str]]] = {}
+    for name, conditions, data_scope, type_map, expected in cases:
+        body = _vector_request("policy.rbac.compile.accept")
+        permission = body["role_definitions"][0]["permissions"][0]
+        permission["conditions"] = copy.deepcopy(conditions)
+        permission["data_scope"] = copy.deepcopy(data_scope)
+        body["resource_attribute_type_map"] = copy.deepcopy(type_map)
+        compiled = _run(body)
+        assert compiled["accepted"] is True, (name, compiled)
+        (rule,) = _s05_04_decoded(compiled)["rules"]
+        assert rule["required_features"] == expected, name
+        assert rule["required_features"] == sorted(set(rule["required_features"])), name
+
+        fragment = _s05_04_fragment(rule["source_scope"], [rule])
+        closed = _run({"operation": "policy_fragment_digest", "value": fragment})
+        assert closed["accepted"] is True, (name, closed)
+        for source_feature in (attribute_feature, instance_feature):
+            if source_feature not in expected:
+                continue
+            damaged = copy.deepcopy(rule)
+            damaged["required_features"] = [
+                feature for feature in expected if feature != source_feature
+            ]
+            rejected = _run(
+                {
+                    "operation": "policy_fragment_digest",
+                    "value": _s05_04_fragment(rule["source_scope"], [damaged]),
+                }
+            )
+            assert rejected == _rejected_result(
+                "policy_fragment_digest", "integrity_error"
+            ), (name, source_feature)
+        compiled_cases[name] = (copy.deepcopy(rule), copy.deepcopy(type_map))
+
+    unknown = copy.deepcopy(compiled_cases["attribute-only"][0])
+    unknown["required_features"] = ["future-unsafe-v1"]
+    assert _run(
+        {
+            "operation": "policy_fragment_digest",
+            "value": _s05_04_fragment(unknown["source_scope"], [unknown]),
+        }
+    ) == _rejected_result("policy_fragment_digest")
+
+    for name, removed_features in (
+        ("nested-mixed", [attribute_feature, instance_feature]),
+        ("scope-other-source", [attribute_feature]),
+    ):
+        rule, type_map = compiled_cases[name]
+        body = _s05_04_compile_input()
+        caller_input = body["rbac_inputs"][2]
+        permission = caller_input["role_definitions"][0]["permissions"][0]
+        permission["conditions"] = copy.deepcopy(rule["conditions"])
+        permission["data_scope"] = copy.deepcopy(rule["data_scope"])
+        body["resource_attribute_type_map"] = copy.deepcopy(type_map)
+        body["fragments"][2]["rules"] = [copy.deepcopy(rule)]
+        dependency = body["policy_dependencies"][2]
+        dependency["digest"] = _s05_04_fragment_digest(body["fragments"][2])
+        dependency["rbac_input_digest"] = _domain_digest(
+            "omni.foundation.rbac-input.v1",
+            {
+                "role_bindings": caller_input["role_bindings"],
+                "role_definitions": caller_input["role_definitions"],
+            },
+        )
+
+        compiled = _run({"operation": "policy_bundle_compile", "value": body})
+        assert compiled["accepted"] is True, (name, compiled)
+        bundle = _s05_04_decoded(compiled)
+        assert set(rule["required_features"]) <= set(bundle["required_features"]), name
+        self_validated = _run(
+            {"operation": "policy_bundle_self_validate", "value": bundle}
+        )
+        assert self_validated["accepted"] is True, (name, self_validated)
+
+        damaged = copy.deepcopy(bundle)
+        damaged_rule = next(
+            candidate for candidate in damaged["rules"] if candidate["rule_id"] == rule["rule_id"]
+        )
+        damaged_rule["required_features"] = [
+            feature
+            for feature in damaged_rule["required_features"]
+            if feature not in removed_features
+        ]
+        damaged["required_features"] = [
+            feature
+            for feature in damaged["required_features"]
+            if feature not in removed_features
+        ]
+        damaged["content_digest"] = _domain_digest(
+            "omni.foundation.policy-bundle.v1",
+            {
+                key: value
+                for key, value in damaged.items()
+                if key not in ("content_digest", "content_signatures")
+            },
+        )
+        rejected = _run(
+            {"operation": "policy_bundle_self_validate", "value": damaged}
+        )
+        assert rejected == _rejected_result(
+            "policy_bundle_self_validate", "integrity_error"
+        ), name
 
 
 def test_s05_04_compile_emits_a_self_validating_bundle_with_frozen_sub_digests() -> None:

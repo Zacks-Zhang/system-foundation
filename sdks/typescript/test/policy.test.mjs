@@ -1849,6 +1849,21 @@ function dependency(scope, fragmentValue, input) {
 const RBAC_RULE_FEATURES = ["policy-ast-v1", "policy-rbac-v1"];
 const FIXTURE_FEATURES = ["approval-grant-v1", ...RBAC_RULE_FEATURES];
 
+function ruleSourceFeatures(conditions, dataScope) {
+  const features = new Set();
+  const visit = (value) => {
+    if (value.kind === "ATTR") {
+      if (value.source === "RESOURCE_ATTRIBUTE") features.add("resource-attributes-v1");
+      if (value.source === "RESOURCE_INSTANCE") features.add("resource-instance-digest-v1");
+      return;
+    }
+    if (Array.isArray(value.args)) value.args.forEach(visit);
+  };
+  if (conditions !== null) visit(conditions);
+  if (dataScope !== null) visit(dataScope.expression);
+  return features;
+}
+
 // The CALLER rule follows the S05-03 ROLE_BINDING formulas, including the
 // compiler markers, so the same fixture serves compile and provenance validation.
 function rbacRule(binding, role, permissionValue) {
@@ -1865,6 +1880,9 @@ function rbacRule(binding, role, permissionValue) {
   if (permissionValue.conditions !== null || permissionValue.data_scope !== null) requiredFeatures.add("policy-ast-v1");
   if (permissionValue.data_scope !== null) {
     for (const feature of permissionValue.data_scope.required_features) requiredFeatures.add(feature);
+  }
+  for (const feature of ruleSourceFeatures(permissionValue.conditions, permissionValue.data_scope)) {
+    requiredFeatures.add(feature);
   }
   return {
     actions: permissionValue.actions,
@@ -2037,8 +2055,8 @@ test("S05-04 rule feature closure mirrors the S05-03 compiler markers per rule o
   // The compiler marks every ROLE_BINDING rule with policy-rbac-v1 and adds
   // policy-ast-v1 (plus the DataScope features) when the permission carries an
   // AST. A compiled rule from these permission shapes passes closure exactly
-  // as produced (the condition-source gap is pinned separately below), a
-  // DIRECT rule still derives neither marker, and an unknown name stays
+  // as produced, including condition and DataScope source features, a DIRECT
+  // rule still derives neither marker, and an unknown name stays
   // invalid_request.
   const compiledRule = (mutate) => {
     const request = compileRequestRbac();
@@ -2075,31 +2093,101 @@ test("S05-04 rule feature closure mirrors the S05-03 compiler markers per rule o
   assertRejected(fragmentDigest({ ...structuredClone(conditioned), required_features: ["future-unsafe-v1"] }), "policy_fragment_digest", "invalid_request");
 });
 
-test("S05-04 known gap (OP451): a compiled rule without its condition source feature is rejected by fragment closure", (context) => {
-  context.mock.method(performance, "now", () => 0);
-  // Pins the current result of a known compiler gap; it is not an endorsement
-  // of that behaviour. compileRule writes the two markers and the DataScope
-  // required_features, but no source feature derived from conditions. A
-  // ROLE_BINDING permission whose conditions reference RESOURCE_ATTRIBUTE while
-  // data_scope is null therefore compiles with only the two markers, and S05-04
-  // closure then rejects the compiled rule. The compiler fix is tracked by
-  // OP451 and is deliberately out of scope here.
-  const request = compileRequestRbac({ resource_attribute_type_map: { owner_id: "STRING" } });
-  const permissionValue = request.role_definitions[0].permissions[0];
-  permissionValue.conditions = {
-    op: "EQ",
-    args: [
-      { kind: "ATTR", name: "owner_id", source: "RESOURCE_ATTRIBUTE" },
-      { kind: "LITERAL", type: "STRING", value: "u1" },
-    ],
-  };
-  permissionValue.data_scope = null;
-  const compiled = execute(request);
-  assert.equal(compiled.accepted, true, JSON.stringify(compiled));
-  const rule = JSON.parse(Buffer.from(compiled.canonical_hex, "hex")).rules[0];
-  assert.deepEqual(rule.required_features, ["policy-ast-v1", "policy-rbac-v1"]);
-  const rejected = execute(fragmentRequest(fragment(rule.source_scope, [rule], [descriptor()])));
-  assertRejected(rejected, "policy_fragment_digest", "integrity_error");
+test("S05-04 ROLE_BINDING compiler and closure derive the same source features (OP451)", () => {
+  const attributeFeature = "resource-attributes-v1";
+  const instanceFeature = "resource-instance-digest-v1";
+  const attribute = { kind: "ATTR", name: "owner_id", source: "RESOURCE_ATTRIBUTE" };
+  const instance = { kind: "ATTR", name: "digest", source: "RESOURCE_INSTANCE" };
+  const attributeExpression = { op: "EQ", args: [structuredClone(attribute), { kind: "LITERAL", type: "STRING", value: "u1" }] };
+  const instanceExpression = { op: "EQ", args: [structuredClone(instance), { kind: "LITERAL", type: "STRING", value: `sha256:${"1".repeat(64)}` }] };
+  const nestedExpression = { op: "AND", args: [structuredClone(instanceExpression), structuredClone(attributeExpression)] };
+  const scopeFor = (expression, features) => sealedDataScope({
+    ...ownerScope(),
+    scope_id: "scope-test",
+    expression: structuredClone(expression),
+    required_features: [...features],
+  });
+  const cases = [
+    ["attribute-only", attributeExpression, null, { owner_id: "STRING" }, ["policy-ast-v1", "policy-rbac-v1", attributeFeature]],
+    ["instance-only", instanceExpression, null, {}, ["policy-ast-v1", "policy-rbac-v1", instanceFeature]],
+    ["nested-mixed", nestedExpression, null, { owner_id: "STRING" }, ["policy-ast-v1", "policy-rbac-v1", attributeFeature, instanceFeature]],
+    ["scope-other-source", attributeExpression, scopeFor(instanceExpression, [instanceFeature]), { owner_id: "STRING" }, ["policy-ast-v1", "policy-rbac-v1", attributeFeature, instanceFeature]],
+    ["scope-same-source-dedup", attributeExpression, scopeFor(attributeExpression, [attributeFeature]), { owner_id: "STRING" }, ["policy-ast-v1", "policy-rbac-v1", attributeFeature]],
+  ];
+
+  const compiledCases = new Map();
+  for (const [name, conditions, dataScope, typeMap, expected] of cases) {
+    const request = compileRequestRbac({ resource_attribute_type_map: structuredClone(typeMap) });
+    const permissionValue = request.role_definitions[0].permissions[0];
+    permissionValue.conditions = structuredClone(conditions);
+    permissionValue.data_scope = structuredClone(dataScope);
+    const compiled = execute(request);
+    assert.equal(compiled.accepted, true, `${name}: ${JSON.stringify(compiled)}`);
+    const rule = JSON.parse(Buffer.from(compiled.canonical_hex, "hex")).rules[0];
+    assert.deepEqual(rule.required_features, expected, name);
+    assert.deepEqual(rule.required_features, [...new Set(rule.required_features)].sort(), name);
+
+    const closed = execute(fragmentRequest(fragment(rule.source_scope, [rule], [descriptor()])));
+    assert.equal(closed.accepted, true, `${name}: ${JSON.stringify(closed)}`);
+    for (const sourceFeature of [attributeFeature, instanceFeature]) {
+      if (!expected.includes(sourceFeature)) continue;
+      const damaged = structuredClone(rule);
+      damaged.required_features = expected.filter((feature) => feature !== sourceFeature);
+      assertRejected(
+        execute(fragmentRequest(fragment(rule.source_scope, [damaged], [descriptor()]))),
+        "policy_fragment_digest",
+        "integrity_error",
+      );
+    }
+    compiledCases.set(name, { rule, typeMap });
+  }
+
+  const unknown = structuredClone(compiledCases.get("attribute-only").rule);
+  unknown.required_features = ["future-unsafe-v1"];
+  assertRejected(
+    execute(fragmentRequest(fragment(unknown.source_scope, [unknown], [descriptor()]))),
+    "policy_fragment_digest",
+    "invalid_request",
+  );
+
+  for (const [name, removedFeatures] of [
+    ["nested-mixed", [attributeFeature, instanceFeature]],
+    ["scope-other-source", [attributeFeature]],
+  ]) {
+    const { rule, typeMap } = compiledCases.get(name);
+    const fixture = compileFixture();
+    const value = fixture.value;
+    const callerInput = value.rbac_inputs[2];
+    const permissionValue = callerInput.role_definitions[0].permissions[0];
+    permissionValue.conditions = structuredClone(rule.conditions);
+    permissionValue.data_scope = structuredClone(rule.data_scope);
+    value.resource_attribute_type_map = structuredClone(typeMap);
+    const bundleRule = rbacRule(callerInput.role_bindings[0], callerInput.role_definitions[0], permissionValue);
+    assert.deepEqual(bundleRule.required_features, rule.required_features, name);
+    value.fragments[2].rules = [bundleRule];
+    value.policy_dependencies[2].digest = fragmentDigestOf(value.fragments[2]);
+    value.policy_dependencies[2].rbac_input_digest = domainDigest(RBAC_INPUT_DOMAIN, {
+      role_bindings: callerInput.role_bindings,
+      role_definitions: callerInput.role_definitions,
+    });
+
+    const compiled = execute(fixture);
+    assert.equal(compiled.accepted, true, `${name}: ${JSON.stringify(compiled)}`);
+    const bundle = JSON.parse(Buffer.from(compiled.canonical_hex, "hex"));
+    assert.equal(rule.required_features.every((feature) => bundle.required_features.includes(feature)), true, name);
+    const selfValidated = execute({ operation: "policy_bundle_self_validate", value: bundle });
+    assert.equal(selfValidated.accepted, true, `${name}: ${JSON.stringify(selfValidated)}`);
+
+    const damaged = structuredClone(bundle);
+    const damagedRule = damaged.rules.find((candidate) => candidate.rule_id === bundleRule.rule_id);
+    damagedRule.required_features = damagedRule.required_features.filter((feature) => !removedFeatures.includes(feature));
+    const resealed = resealBundle(damaged);
+    assertRejected(
+      execute({ operation: "policy_bundle_self_validate", value: resealed }),
+      "policy_bundle_self_validate",
+      "integrity_error",
+    );
+  }
 });
 
 test("S05-04 frozen fragment and compile vectors stay golden through the public entry", (context) => {
