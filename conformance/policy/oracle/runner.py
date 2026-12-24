@@ -2070,6 +2070,39 @@ def stage_oracle_cases(
     ]
 
 
+def _with_deterministic_policy_clock(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Freeze unspecified Policy clocks at 0 ms without overriding fixture controls.
+
+    Missing ``injected_ms`` means the fixture did not inject a clock. Both the
+    standalone runner and the L0 wrapper use this policy so neither falls back
+    to real wall time; explicit fixture values such as 51 are preserved for
+    deterministic deadline rejection.
+    """
+    return [
+        item if item.get("injected_ms") is not None else {**item, "injected_ms": 0}
+        for item in items
+    ]
+
+
+def _policy_dispatch_items(
+    cases: list[dict[str, Any]],
+    raws: list[bytes],
+    fixtures: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Build observed-runner items with the shared deterministic clock default."""
+    dispatch_items: list[dict[str, Any]] = []
+    for case, raw in zip(cases, raws, strict=True):
+        controls = fixtures[case["fixture_id"]]["oracle_controls"] or {}
+        dispatch_items.append(
+            {
+                "raw": raw,
+                "injected_ms": controls.get("injected_monotonic_elapsed_ms"),
+                "fault": controls.get("injected_runtime_fault"),
+            }
+        )
+    return _with_deterministic_policy_clock(dispatch_items)
+
+
 def run_stage(stage: str, *, repository: Path | None = None, oracle_root: Path | None = None) -> dict[str, Any]:
     if stage not in STAGES:
         raise OracleError(f"stage runner semantics are not implemented for {stage}")
@@ -2168,18 +2201,7 @@ def run_stage(stage: str, *, repository: Path | None = None, oracle_root: Path |
             ):
                 raise OracleError(f"reference evaluator projection mismatch: {case['case_id']}")
         reference_results.append(reference)
-    dispatch_items = [
-        {
-            "raw": raw,
-            "injected_ms": fixtures[case["fixture_id"]]["oracle_controls"].get(
-                "injected_monotonic_elapsed_ms"
-            )
-            if fixtures[case["fixture_id"]]["oracle_controls"]
-            else None,
-            "fault": fixtures[case["fixture_id"]]["oracle_controls"].get("injected_runtime_fault"),
-        }
-        for case, raw in zip(cases, raws, strict=True)
-    ]
+    dispatch_items = _policy_dispatch_items(cases, raws, fixtures)
 
     foundation = run("S05-01", repository=repository, oracle_root=oracle_root)
     observed_results = (

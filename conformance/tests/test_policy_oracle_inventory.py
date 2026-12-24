@@ -15,6 +15,7 @@ from policy.oracle.reference_evaluator import (
     evaluate_raw_json,
     parse_raw_json,
 )
+from policy.oracle import runner
 from policy.oracle.runner import OracleError, run, stage_oracle_cases
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -54,6 +55,72 @@ def test_s05_01_policy_oracle_executes_only_stage_owned_foundations() -> None:
 def test_policy_oracle_rejects_future_stage_execution() -> None:
     with pytest.raises(OracleError, match="not implemented"):
         run("S05-02")
+
+
+def test_policy_dispatch_items_default_to_frozen_clock_and_preserve_fixture_value() -> None:
+    cases = [
+        {"fixture_id": "no-controls"},
+        {"fixture_id": "budget-only"},
+        {"fixture_id": "deadline"},
+        {"fixture_id": "runtime-fault"},
+    ]
+    raws = [b"plain", b"budget", b"deadline", b"fault"]
+    fixtures = {
+        "no-controls": {"oracle_controls": {}},
+        "budget-only": {"oracle_controls": {"budget_key": "deadline_ms"}},
+        "deadline": {
+            "oracle_controls": {
+                "budget_key": "deadline_ms",
+                "injected_monotonic_elapsed_ms": 51,
+            }
+        },
+        "runtime-fault": {
+            "oracle_controls": {"injected_runtime_fault": "after_schema"}
+        },
+    }
+
+    items = runner._policy_dispatch_items(cases, raws, fixtures)
+
+    assert [item["raw"] for item in items] == raws
+    assert [item["injected_ms"] for item in items] == [0, 0, 51, 0]
+    assert [item["fault"] for item in items] == [None, None, None, "after_schema"]
+
+
+def test_standalone_policy_stage_dispatches_default_to_frozen_clock(monkeypatch) -> None:
+    class StopAfterDispatch(Exception):
+        pass
+
+    captured_cases: list[str] = []
+    captured_items: list[dict] = []
+    original_stage_cases = runner._stage_cases
+
+    def capture_stage_cases(*args, **kwargs):
+        cases, raws = original_stage_cases(*args, **kwargs)
+        captured_cases.extend(case["case_id"] for case in cases)
+        return cases, raws
+
+    def capture_dispatch(repository, module, items):
+        captured_items.extend(items)
+        raise StopAfterDispatch
+
+    monkeypatch.setattr(runner, "_stage_cases", capture_stage_cases)
+    monkeypatch.setattr(
+        runner, "_dispatch_many_python_observed", capture_dispatch
+    )
+    monkeypatch.setattr(runner, "run", lambda *args, **kwargs: {})
+
+    with pytest.raises(StopAfterDispatch):
+        runner.run_stage("S05-04", repository=ROOT)
+
+    by_case = dict(zip(captured_cases, captured_items, strict=True))
+    assert by_case["case.rel-bundle-provenance-context"]["injected_ms"] == 0
+    assert (
+        by_case[
+            "case.budget.s05-04.deadline-plus-one.policy_bundle_provenance_validate"
+        ]["injected_ms"]
+        == 51
+    )
+    assert all(item["injected_ms"] is not None for item in captured_items)
 
 
 def test_s05_06_final_stage_reuses_the_cumulative_case_set_and_adds_no_operation() -> (
