@@ -2273,21 +2273,17 @@ POLICY_STAGE_DISPATCHERS = (
 
 
 def l0_policy_dispatch_items(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Give every Policy dispatch the L0 clock unless its fixture injects elapsed time.
+    """Apply the runner-owned deterministic clock policy to Policy dispatch items.
 
     The stage runner installs a deterministic clock in Contract, Python and
-    TypeScript only for dispatch items that carry ``injected_ms``; every other
-    item reads the real monotonic clock, so CPU load can push a request past the
-    50 ms aggregate or 10 ms local deadline and turn an expected accepted result
-    or a specific error code into ``invalid_request`` (OP443). The L0 path
-    injects an elapsed time of 0 ms for those items. Fixtures that inject
-    ``injected_monotonic_elapsed_ms`` keep their own value, so deadline limit+1
-    cases still reject deterministically.
+    TypeScript from ``injected_ms``. The runner owns the default of 0 ms for
+    items without a fixture injection, so standalone and L0 runs share one
+    policy. Fixtures that inject ``injected_monotonic_elapsed_ms`` keep their
+    own value, so deadline limit+1 cases still reject deterministically.
     """
-    return [
-        item if item.get("injected_ms") is not None else {**item, "injected_ms": 0}
-        for item in items
-    ]
+    from policy.oracle.runner import _with_deterministic_policy_clock
+
+    return _with_deterministic_policy_clock(items)
 
 
 @contextlib.contextmanager
@@ -2296,9 +2292,9 @@ def l0_policy_clock() -> Iterator[None]:
 
     ``run_stage`` builds its dispatch items internally and hands them to the
     module-level dispatchers below, so the L0 kit wraps those two entry points
-    for one stage run and restores them afterwards; the runner is not edited.
-    A new observed dispatcher in the runner fails closed here instead of
-    silently reading the wall clock.
+    for one stage run and restores them afterwards. The wrapper reuses the
+    runner-owned deterministic clock policy, and a new or renamed observed
+    dispatcher fails closed instead of silently reading the wall clock.
     """
     from policy.oracle import runner
 

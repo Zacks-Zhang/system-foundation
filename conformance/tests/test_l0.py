@@ -1584,7 +1584,7 @@ def test_l0_policy_clock_keeps_deadline_rejection_deterministic(label):
     ]
 
 
-def test_l0_policy_clock_applies_to_run_stage_dispatch_items_and_restores(monkeypatch):
+def test_l0_policy_clock_applies_to_run_stage_dispatch_items_and_restores_on_return(monkeypatch):
     received = []
     fakes = {}
     for name in l0.POLICY_STAGE_DISPATCHERS:
@@ -1592,6 +1592,7 @@ def test_l0_policy_clock_applies_to_run_stage_dispatch_items_and_restores(monkey
         monkeypatch.setattr(runner, name, fakes[name])
 
     def run_stage(stage, *, repository):
+        assert all(getattr(runner, name) is not fake for name, fake in fakes.items())
         # Same call shape as the real stage runner: module-level dispatchers.
         runner._dispatch_many_python_observed(repository, "foundation_contract", [{"raw": b"", "injected_ms": None}])
         runner._dispatch_many_python_observed(repository, "foundation_sdk", [{"raw": b"", "injected_ms": None}, {"raw": b"", "injected_ms": 51}])
@@ -1606,6 +1607,74 @@ def test_l0_policy_clock_applies_to_run_stage_dispatch_items_and_restores(monkey
         ("_dispatch_many_typescript_observed", [{"raw": b"", "injected_ms": 0}]),
     ]
     assert all(getattr(runner, name) is fake for name, fake in fakes.items())
+
+
+@pytest.mark.parametrize("mutation", ["added", "renamed"])
+def test_l0_policy_clock_rejects_unknown_observed_dispatcher_before_run_stage(
+    monkeypatch, mutation
+):
+    originals = {
+        name: getattr(runner, name) for name in l0.POLICY_STAGE_DISPATCHERS
+    }
+    called = []
+
+    def run_stage(stage, *, repository):
+        called.append((stage, repository))
+        return {"stage": stage}
+
+    monkeypatch.setattr(runner, "run_stage", run_stage)
+    if mutation == "added":
+        monkeypatch.setattr(
+            runner,
+            "_dispatch_many_future_observed",
+            lambda *args, **kwargs: None,
+            raising=False,
+        )
+    else:
+        monkeypatch.delattr(runner, "_dispatch_many_typescript_observed")
+        monkeypatch.setattr(
+            runner,
+            "_dispatch_many_typescript_observed_v2",
+            lambda *args, **kwargs: None,
+            raising=False,
+        )
+
+    with pytest.raises(ComparisonError, match="stage runner observed dispatchers drifted"):
+        l0.run_policy_stage("S05-04")
+
+    assert called == []
+    for name, original in originals.items():
+        if mutation == "renamed" and name == "_dispatch_many_typescript_observed":
+            assert not hasattr(runner, name)
+        else:
+            assert getattr(runner, name) is original
+
+
+@pytest.mark.parametrize("raises", [False, True], ids=["return", "exception"])
+def test_l0_policy_clock_restores_original_dispatcher_bindings(monkeypatch, raises):
+    originals = {
+        name: getattr(runner, name) for name in l0.POLICY_STAGE_DISPATCHERS
+    }
+    stage_error = RuntimeError("stage failed")
+
+    def run_stage(stage, *, repository):
+        assert all(getattr(runner, name) is not original for name, original in originals.items())
+        if raises:
+            raise stage_error
+        return {"stage": stage, "repository": repository}
+
+    monkeypatch.setattr(runner, "run_stage", run_stage)
+    if raises:
+        with pytest.raises(RuntimeError) as exc_info:
+            l0.run_policy_stage("S05-04")
+        assert exc_info.value is stage_error
+    else:
+        assert l0.run_policy_stage("S05-04") == {
+            "stage": "S05-04",
+            "repository": l0.REPOSITORY,
+        }
+
+    assert all(getattr(runner, name) is original for name, original in originals.items())
 
 
 # ---- OP498: AND/OR operand order must agree across the four ends ----
