@@ -660,10 +660,15 @@ def _normalize_policy_expr(
 def _normalize_conditions(
     value: Any,
     contract: ArrayOrderContract,
+    *,
+    allow_unbound_resource_attributes: bool = False,
 ) -> dict[str, Any] | None:
     if value is None:
         return None
-    return validate_policy_expr(_normalize_policy_expr(value, contract))
+    return validate_policy_expr(
+        _normalize_policy_expr(value, contract),
+        allow_unbound_resource_attributes=allow_unbound_resource_attributes,
+    )
 
 
 def _normalize_projection(
@@ -692,6 +697,8 @@ def _normalize_data_scope(
     value: Any,
     contract: ArrayOrderContract,
     feature_catalog: FeatureCatalog,
+    *,
+    allow_unbound_resource_attributes: bool = False,
 ) -> dict[str, Any] | None:
     if value is None:
         return None
@@ -716,7 +723,11 @@ def _normalize_data_scope(
         "data_scope.required_features",
         scope["required_features"],
     )
-    return validate_data_scope(scope, feature_catalog=feature_catalog)
+    return validate_data_scope(
+        scope,
+        feature_catalog=feature_catalog,
+        allow_unbound_resource_attributes=allow_unbound_resource_attributes,
+    )
 
 
 def _normalize_permission(
@@ -886,10 +897,34 @@ def _rule_id(
     return "rb-" + digest
 
 
+def _rule_required_features(
+    rule: Mapping[str, Any],
+    feature_catalog: FeatureCatalog,
+) -> set[str]:
+    features: set[str] = set()
+    if rule["rule_origin"] == "ROLE_BINDING":
+        features.add("policy-rbac-v1")
+        if rule["conditions"] is not None or rule["data_scope"] is not None:
+            features.add("policy-ast-v1")
+    if rule["conditions"] is not None:
+        features.update(
+            derive_policy_expr_feature_trace(
+                rule["conditions"], feature_catalog
+            ).required
+        )
+    if rule["data_scope"] is not None:
+        features.update(rule["data_scope"]["required_features"])
+    if rule["effect"] == "APPROVAL_REQUIRED":
+        features.add("approval-grant-v1")
+    return features
+
+
 def _normalize_policy_rule(
     value: Any,
     contract: ArrayOrderContract,
     feature_catalog: FeatureCatalog,
+    *,
+    allow_unbound_resource_attributes: bool = False,
 ) -> dict[str, Any]:
     _preflight_structure(value)
     rule = _closed_object(
@@ -936,13 +971,13 @@ def _normalize_policy_rule(
     )
     if rule_origin == "ROLE_BINDING" and principal_selector is None:
         raise _fail("ROLE_BINDING PolicyRule requires principal_selector")
-    module_ids: list[str] | None = None
-    if "module_ids" in rule:
-        module_ids = normalize_array_path(
-            contract, "policy_rule.module_ids", rule["module_ids"]
-        )
-        for module_id in module_ids:
-            _id(module_id, "PolicyRule.module_ids item")
+    module_ids = normalize_array_path(
+        contract,
+        "policy_rule.module_ids",
+        rule.get("module_ids", []),
+    )
+    for module_id in module_ids:
+        _id(module_id, "PolicyRule.module_ids item")
 
     actions = _ordered_strings(
         contract,
@@ -958,8 +993,17 @@ def _normalize_policy_rule(
         RESOURCE_TYPE,
         "PolicyRule.resource_types",
     )
-    conditions = _normalize_conditions(rule["conditions"], contract)
-    data_scope = _normalize_data_scope(rule["data_scope"], contract, feature_catalog)
+    conditions = _normalize_conditions(
+        rule["conditions"],
+        contract,
+        allow_unbound_resource_attributes=allow_unbound_resource_attributes,
+    )
+    data_scope = _normalize_data_scope(
+        rule["data_scope"],
+        contract,
+        feature_catalog,
+        allow_unbound_resource_attributes=allow_unbound_resource_attributes,
+    )
     field_projection = _normalize_projection(
         rule["field_projection"],
         contract,
@@ -972,13 +1016,15 @@ def _normalize_policy_rule(
         feature_catalog,
         "PolicyRule.required_features",
     )
-    expected_features: set[str] = set()
-    if conditions is not None:
-        expected_features.update(
-            derive_policy_expr_feature_trace(conditions, feature_catalog).required
-        )
-    if data_scope is not None:
-        expected_features.update(data_scope["required_features"])
+    expected_features = _rule_required_features(
+        {
+            "rule_origin": rule_origin,
+            "effect": effect,
+            "conditions": conditions,
+            "data_scope": data_scope,
+        },
+        feature_catalog,
+    )
     if set(required_features) != expected_features:
         raise _fail("PolicyRule.required_features differ from its conditions/DataScope")
 
@@ -1039,6 +1085,7 @@ def _normalize_policy_rule(
         "principal_selector": principal_selector,
         "actions": actions,
         "resource_types": resource_types,
+        "module_ids": module_ids,
         "conditions": conditions,
         "data_scope": data_scope,
         "field_projection": field_projection,
@@ -1055,8 +1102,6 @@ def _normalize_policy_rule(
         "expires_at": expires_at,
         "required_features": required_features,
     }
-    if module_ids is not None:
-        normalized["module_ids"] = module_ids
     return normalized
 
 
@@ -1074,15 +1119,6 @@ def _rule(
         "role_binding": binding,
         "permission": permission,
     }
-    source_features: set[str] = set()
-    if permission["data_scope"] is not None:
-        source_features.update(permission["data_scope"]["required_features"])
-    if permission["conditions"] is not None:
-        source_features.update(
-            derive_policy_expr_feature_trace(
-                permission["conditions"], feature_catalog
-            ).required
-        )
     rule = {
         "rule_id": _rule_id(scope["scope_key"], binding, role, permission),
         "rule_revision": binding["role_binding_revision"],
@@ -1103,10 +1139,14 @@ def _rule(
         "source_scope": scope,
         "source_revision": binding["role_binding_revision"],
         "source_digest": domain_digest(POLICY_SOURCE_DOMAIN, source),
-        "not_before": binding["not_before"],
-        "expires_at": binding["expires_at"],
-        "required_features": sorted(source_features, key=canonical_bytes),
+        "not_before": None,
+        "expires_at": None,
+        "module_ids": [],
+        "required_features": [],
     }
+    rule["required_features"] = sorted(
+        _rule_required_features(rule, feature_catalog), key=canonical_bytes
+    )
     return _normalize_policy_rule(rule, contract, feature_catalog)
 
 
@@ -1306,7 +1346,15 @@ def normalize_policy_fragment(
     raw_effective_actions = _require_list(
         fragment["effective_actions"], "PolicyFragment.effective_actions"
     )
-    rules = [_normalize_policy_rule(rule, contract, catalog) for rule in raw_rules]
+    rules = [
+        _normalize_policy_rule(
+            rule,
+            contract,
+            catalog,
+            allow_unbound_resource_attributes=True,
+        )
+        for rule in raw_rules
+    ]
     for rule in rules:
         if rule["source_scope"] != scope:
             raise _fail("PolicyFragment rule source_scope differs from fragment scope")
@@ -1525,7 +1573,15 @@ def normalize_policy_bundle(
     if any(not _dependency_allowed(item["scope"], scope) for item in dependencies):
         raise _fail("PolicyBundle contains a cross-scope dependency")
 
-    rules = [_normalize_policy_rule(rule, contract, catalog) for rule in raw_rules]
+    rules = [
+        _normalize_policy_rule(
+            rule,
+            contract,
+            catalog,
+            allow_unbound_resource_attributes=True,
+        )
+        for rule in raw_rules
+    ]
     for rule in rules:
         if rule["source_scope"]["scope_key"] not in dependency_scopes:
             raise _fail("PolicyBundle rule source_scope is not a declared dependency")

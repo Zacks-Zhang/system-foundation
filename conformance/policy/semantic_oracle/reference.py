@@ -32,6 +32,7 @@ POLICY_EXPRESSION_DEPTH_BUDGET = 16
 POLICY_EXPRESSION_CONTAINER_BUDGET = 1024
 
 POLICY_VALUE_TYPES = frozenset({"STRING", "NUMBER", "BOOLEAN", "TIME", "STRING_SET"})
+RESOURCE_ATTRIBUTE_UNBOUND = "UNBOUND"
 POLICY_SOURCES = {
     "ACTOR": {
         "actor_kind": "STRING",
@@ -292,9 +293,10 @@ def _resource_attribute_types(value: Any) -> dict[str, str]:
 def _attribute_type(
     source: str,
     name: str,
-    resource_attribute_types: Mapping[str, str],
+    resource_attribute_types: Mapping[str, str] | None,
     *,
     scope_mode: bool,
+    allow_unbound_resource_attributes: bool = False,
 ) -> str:
     if not isinstance(source, str) or not isinstance(name, str):
         raise _invalid("attribute source and name must be strings")
@@ -305,7 +307,9 @@ def _attribute_type(
     if source == "RESOURCE_ATTRIBUTE":
         if RESOURCE_ATTRIBUTE_NAME.fullmatch(name) is None:
             raise _invalid("RESOURCE_ATTRIBUTE name does not match the Wire grammar")
-        if name not in resource_attribute_types:
+        if allow_unbound_resource_attributes:
+            return RESOURCE_ATTRIBUTE_UNBOUND
+        if resource_attribute_types is None or name not in resource_attribute_types:
             raise _invalid(f"RESOURCE_ATTRIBUTE is not declared: {name}")
         return resource_attribute_types[name]
     if scope_mode and source == "REQUEST" and name != "operation_digest":
@@ -362,14 +366,20 @@ def _safe_json_number(value: Any, label: str) -> int | float:
 
 def _expr_operand_type(
     operand: dict[str, Any],
-    resource_attribute_types: Mapping[str, str],
+    resource_attribute_types: Mapping[str, str] | None,
     *,
     scope_mode: bool,
+    allow_unbound_resource_attributes: bool = False,
 ) -> str:
     if not isinstance(operand, dict):
         raise _invalid("operand is not one of the closed PolicyExpr forms")
     if set(operand) == {"op", "args"}:
-        return _expr_type(operand, resource_attribute_types, scope_mode=scope_mode)
+        return _expr_type(
+            operand,
+            resource_attribute_types,
+            scope_mode=scope_mode,
+            allow_unbound_resource_attributes=allow_unbound_resource_attributes,
+        )
     if operand.get("kind") == "ATTR":
         _object(operand, {"kind", "source", "name"}, "ATTR")
         return _attribute_type(
@@ -377,6 +387,7 @@ def _expr_operand_type(
             operand["name"],
             resource_attribute_types,
             scope_mode=scope_mode,
+            allow_unbound_resource_attributes=allow_unbound_resource_attributes,
         )
     if operand.get("kind") == "LITERAL":
         _object(operand, {"kind", "type", "value"}, "LITERAL")
@@ -386,22 +397,41 @@ def _expr_operand_type(
 
 def _expr_type(
     expression: dict[str, Any],
-    resource_attribute_types: Mapping[str, str],
+    resource_attribute_types: Mapping[str, str] | None,
     *,
     scope_mode: bool,
+    allow_unbound_resource_attributes: bool = False,
 ) -> str:
     operator = expression["op"]
     operands = expression["args"]
     operand_types = [
-        _expr_operand_type(item, resource_attribute_types, scope_mode=scope_mode)
+        _expr_operand_type(
+            item,
+            resource_attribute_types,
+            scope_mode=scope_mode,
+            allow_unbound_resource_attributes=allow_unbound_resource_attributes,
+        )
         for item in operands
     ]
+
+    def matches(patterns: set[tuple[str, ...]]) -> bool:
+        candidates = [
+            pattern
+            for pattern in patterns
+            if len(operand_types) == len(pattern)
+            and all(
+                actual == expected or actual == RESOURCE_ATTRIBUTE_UNBOUND
+                for actual, expected in zip(operand_types, pattern)
+            )
+        ]
+        return len(candidates) == 1
+
     if operator in {"AND", "OR"}:
-        if any(item != "BOOLEAN" for item in operand_types):
+        if not matches({("BOOLEAN",) * len(operand_types)}):
             raise _invalid(f"{operator} operands must be BOOLEAN")
         return "BOOLEAN"
     if operator == "NOT":
-        if operand_types != ["BOOLEAN"]:
+        if not matches({("BOOLEAN",)}):
             raise _invalid("NOT requires one BOOLEAN")
         return "BOOLEAN"
     if operator == "EXISTS":
@@ -409,29 +439,34 @@ def _expr_type(
             raise _invalid("EXISTS requires one ATTR")
         return "BOOLEAN"
     if operator in {"EQ", "NE"}:
-        if len(operand_types) != 2 or operand_types[0] != operand_types[1]:
+        if len(operand_types) != 2 or not matches(
+            {(value_type, value_type) for value_type in POLICY_VALUE_TYPES}
+        ):
             raise _invalid(f"{operator} requires two same-type operands")
         return "BOOLEAN"
     if operator in {"IN", "NOT_IN"}:
-        if operand_types != ["STRING", "STRING_SET"]:
+        patterns = {("STRING", "STRING_SET")}
+        if allow_unbound_resource_attributes and scope_mode:
+            patterns.add(("STRING_SET", "STRING_SET"))
+        if not matches(patterns):
             raise _invalid(f"{operator} requires STRING and STRING_SET")
         return "BOOLEAN"
     if operator in {"LT", "LE", "GT", "GE"}:
-        if len(operand_types) != 2 or operand_types[0] != operand_types[1]:
-            raise _invalid(f"{operator} requires two same-type operands")
-        if operand_types[0] not in {"NUMBER", "TIME"}:
-            raise _invalid(f"{operator} requires NUMBER or TIME")
+        if len(operand_types) != 2 or not matches(
+            {(value_type, value_type) for value_type in {"NUMBER", "TIME"}}
+        ):
+            raise _invalid(f"{operator} requires two same-type NUMBER or TIME operands")
         return "BOOLEAN"
     if operator in {"STARTS_WITH", "ENDS_WITH"}:
-        if operand_types != ["STRING", "STRING"]:
+        if not matches({("STRING", "STRING")}):
             raise _invalid(f"{operator} requires two STRING operands")
         return "BOOLEAN"
     if operator == "CONTAINS":
-        if operand_types not in (["STRING", "STRING"], ["STRING_SET", "STRING"]):
+        if not matches({("STRING", "STRING"), ("STRING_SET", "STRING")}):
             raise _invalid("CONTAINS operand types are incompatible")
         return "BOOLEAN"
     if operator in {"TIME_BEFORE", "TIME_AFTER"}:
-        if operand_types != ["TIME", "TIME"]:
+        if not matches({("TIME", "TIME")}):
             raise _invalid(f"{operator} requires two TIME operands")
         return "BOOLEAN"
     raise _invalid(f"operator is not supported: {operator}")
@@ -469,6 +504,7 @@ def validate_policy_expr(
     *,
     resource_attribute_types: Mapping[str, str] | None = None,
     scope_mode: bool = False,
+    allow_unbound_resource_attributes: bool = False,
 ) -> dict[str, Any]:
     allowed_operators = DATA_SCOPE_OPERATORS if scope_mode else POLICY_OPERATORS
     node_budget = 128 if scope_mode else 256
@@ -486,7 +522,11 @@ def validate_policy_expr(
     attribute_budget = 32 if scope_mode else 64
     serialized_budget = 32768 if scope_mode else 65536
     _preflight_expression_structure(value, depth_budget, container_budget)
-    attribute_types = _resource_attribute_types(resource_attribute_types or {})
+    attribute_types = (
+        None
+        if allow_unbound_resource_attributes
+        else _resource_attribute_types(resource_attribute_types or {})
+    )
 
     class State:
         nodes = 0
@@ -515,7 +555,10 @@ def validate_policy_expr(
                 continue
             State.nodes += 1
             child_type = _expr_operand_type(
-                child, attribute_types, scope_mode=scope_mode
+                child,
+                attribute_types,
+                scope_mode=scope_mode,
+                allow_unbound_resource_attributes=allow_unbound_resource_attributes,
             )
             if child_type == "ATTR":
                 raise AssertionError(
@@ -541,11 +584,24 @@ def validate_policy_expr(
                 raise _invalid(
                     f"{operator} arguments must be canonical, sorted, and unique"
                 )
-        _expr_type(normalized, attribute_types, scope_mode=scope_mode)
+        _expr_type(
+            normalized,
+            attribute_types,
+            scope_mode=scope_mode,
+            allow_unbound_resource_attributes=allow_unbound_resource_attributes,
+        )
         return normalized
 
     normalized = visit(value, 1)
-    if _expr_type(normalized, attribute_types, scope_mode=scope_mode) != "BOOLEAN":
+    if (
+        _expr_type(
+            normalized,
+            attribute_types,
+            scope_mode=scope_mode,
+            allow_unbound_resource_attributes=allow_unbound_resource_attributes,
+        )
+        != "BOOLEAN"
+    ):
         raise _invalid("top-level PolicyExpr must evaluate to BOOLEAN")
     if State.nodes > node_budget:
         raise _invalid("PolicyExpr exceeds the node budget")
@@ -718,9 +774,10 @@ def validate_data_scope(
     *,
     resource_attribute_types: Mapping[str, str] | None = None,
     feature_catalog: FeatureCatalog | None = None,
+    allow_unbound_resource_attributes: bool = False,
 ) -> dict[str, Any]:
     catalog = feature_catalog or load_feature_catalog()
-    attribute_types = _resource_attribute_types(resource_attribute_types or {})
+    attribute_types = None if allow_unbound_resource_attributes else _resource_attribute_types(resource_attribute_types or {})
     raw_scope = _object(
         value,
         {
@@ -750,7 +807,7 @@ def validate_data_scope(
         or RESOURCE_TYPE.fullmatch(scope["resource_type"]) is None
     ):
         raise _invalid("DataScope resource_type is invalid")
-    if not resource_attribute_names(scope["expression"]).issubset(attribute_types):
+    if not allow_unbound_resource_attributes and not resource_attribute_names(scope["expression"]).issubset(attribute_types):
         raise _invalid(
             "resource_attribute_types omits an attribute used by the expression",
             "integrity_error",
@@ -759,8 +816,10 @@ def validate_data_scope(
         scope["expression"],
         resource_attribute_types=attribute_types,
         scope_mode=True,
+        allow_unbound_resource_attributes=allow_unbound_resource_attributes,
     )
-    require_exact_attribute_mapping(scope["expression"], attribute_types)
+    if not allow_unbound_resource_attributes:
+        require_exact_attribute_mapping(scope["expression"], attribute_types)
     declared_features = _feature_list(
         scope["required_features"], "required_features", catalog
     )
@@ -774,12 +833,13 @@ def validate_data_scope(
     _digest(scope["attribute_schema_digest"], "attribute_schema_digest")
     _revision(scope["policy_revision"])
     supplied_digest = _digest(scope["scope_digest"], "scope_digest")
-    body = {key: item for key, item in scope.items() if key != "scope_digest"}
-    expected_digest = domain_digest(DATA_SCOPE_DOMAIN, body)
-    if supplied_digest != expected_digest:
-        raise _invalid(
-            "DataScope scope_digest does not match its body", "integrity_error"
-        )
+    if not allow_unbound_resource_attributes:
+        body = {key: item for key, item in scope.items() if key != "scope_digest"}
+        expected_digest = domain_digest(DATA_SCOPE_DOMAIN, body)
+        if supplied_digest != expected_digest:
+            raise _invalid(
+                "DataScope scope_digest does not match its body", "integrity_error"
+            )
     return scope
 
 
