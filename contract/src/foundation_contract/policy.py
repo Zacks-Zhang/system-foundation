@@ -627,6 +627,15 @@ def _source_features(expression: Any) -> set[str]:
     return features
 
 
+def _rule_source_features(conditions: Any, data_scope: Mapping[str, Any] | None) -> set[str]:
+    """Source features shared by ROLE_BINDING compilation and rule closure."""
+
+    features = _source_features(conditions)
+    if data_scope is not None:
+        features.update(_source_features(data_scope["expression"]))
+    return features
+
+
 def _supported_features() -> set[str]:
     # The generated catalog is the only feature authority. The source-to-feature
     # table above derives required_features from expression sources; it is not an
@@ -997,6 +1006,9 @@ def _rbac_rule(
         features.add(RBAC_AST_FEATURE)
     if permission["data_scope"] is not None:
         features.update(permission["data_scope"]["required_features"])
+    features.update(
+        _rule_source_features(permission["conditions"], permission["data_scope"])
+    )
     rule_id_preimage = {
         "scope_key": scope["scope_key"],
         "role_binding_id": binding["role_binding_id"],
@@ -1299,34 +1311,18 @@ def _rule_derived_features(rule: Mapping[str, Any]) -> set[str]:
     (conditions or data_scope) adds the AST marker, and a DIRECT rule derives
     neither marker, so declaring one breaks its closure. The DataScope
     features and the source features referenced by conditions or the DataScope
-    expression are derived from the rule itself.
-
-    Known gap, intentionally left as is (OP451): the compiler writes only the
-    two markers and the DataScope required_features, never a source feature
-    derived from conditions. A ROLE_BINDING permission whose conditions
-    reference RESOURCE_ATTRIBUTE or RESOURCE_INSTANCE without a data_scope
-    carrying the same source therefore compiles, and the compiled rule is
-    rejected by this closure with integrity_error.
+    expression are derived from the rule itself through the same helper used
+    by the S05-03 compiler.
     """
 
     features: set[str] = set()
-    expressions: list[Any] = []
     if rule["rule_origin"] == "ROLE_BINDING":
         features.add(RBAC_RULE_FEATURE)
         if rule["conditions"] is not None or rule["data_scope"] is not None:
             features.add(RBAC_AST_FEATURE)
     if rule["data_scope"] is not None:
         features.update(rule["data_scope"]["required_features"])
-        expressions.append(rule["data_scope"]["expression"])
-    if rule["conditions"] is not None:
-        expressions.append(rule["conditions"])
-    sources: set[str] = set()
-    for expression in expressions:
-        sources.update(_expr_attribute_sources(expression))
-    if "RESOURCE_ATTRIBUTE" in sources:
-        features.add(RESOURCE_ATTRIBUTE_FEATURE)
-    if "RESOURCE_INSTANCE" in sources:
-        features.add(RESOURCE_INSTANCE_FEATURE)
+    features.update(_rule_source_features(rule["conditions"], rule["data_scope"]))
     if rule["effect"] == "APPROVAL_REQUIRED":
         features.add(APPROVAL_GRANT_FEATURE)
     return features

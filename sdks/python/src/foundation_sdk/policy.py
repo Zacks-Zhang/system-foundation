@@ -702,6 +702,15 @@ def _source_features(expression: Any) -> set[str]:
     return features
 
 
+def _rule_source_features(conditions: Any, data_scope: Mapping[str, Any] | None) -> set[str]:
+    """Source features shared by ROLE_BINDING compilation and rule closure."""
+
+    features = _source_features(conditions)
+    if data_scope is not None:
+        features.update(_source_features(data_scope["expression"]))
+    return features
+
+
 def _supported_features() -> set[str]:
     # The generated catalog is the only feature authority. The source-to-feature
     # table above derives required_features from expression sources; it is not an
@@ -1178,6 +1187,9 @@ def _compile_rule(
         required_features.add("policy-ast-v1")
     if permission["data_scope"] is not None:
         required_features.update(permission["data_scope"]["required_features"])
+    required_features.update(
+        _rule_source_features(permission["conditions"], permission["data_scope"])
+    )
     return {
         "actions": permission["actions"],
         "approval_template_id": None,
@@ -1322,14 +1334,8 @@ def _derived_rule_features(rule: Mapping[str, Any]) -> set[str]:
     (conditions or data_scope) adds the AST marker, and a DIRECT rule derives
     neither marker, so declaring one breaks its closure. The DataScope
     features and the source features referenced by conditions or the DataScope
-    expression are derived from the rule itself.
-
-    Known gap, intentionally left as is (OP451): the compiler writes only the
-    two markers and the DataScope required_features, never a source feature
-    derived from conditions. A ROLE_BINDING permission whose conditions
-    reference RESOURCE_ATTRIBUTE or RESOURCE_INSTANCE without a data_scope
-    carrying the same source therefore compiles, and the compiled rule is
-    rejected by this closure with integrity_error.
+    expression are derived from the rule itself through the same helper used
+    by the S05-03 compiler.
     """
 
     features: set[str] = set()
@@ -1337,11 +1343,7 @@ def _derived_rule_features(rule: Mapping[str, Any]) -> set[str]:
         features.add("policy-rbac-v1")
         if rule["conditions"] is not None or rule["data_scope"] is not None:
             features.add("policy-ast-v1")
-    for expression in (
-        rule["conditions"],
-        rule["data_scope"]["expression"] if rule["data_scope"] is not None else None,
-    ):
-        features.update(_source_features(expression))
+    features.update(_rule_source_features(rule["conditions"], rule["data_scope"]))
     if rule["data_scope"] is not None:
         features.update(rule["data_scope"]["required_features"])
     if rule["effect"] == "APPROVAL_REQUIRED":
