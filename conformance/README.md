@@ -159,7 +159,7 @@ Runner 会独立校验：
 - catalog artifact identities 经 RFC 8785 JCS 和 SHA-256 重算后等于声明的 catalog digest。
 - 123 个制品的实际摘要、唯一 path/source ID、109 个 schema 的 catalog binding、OpenAPI `info` 与全部 component binding。
 - OpenAPI 的 109 个 components 逐个通过 `Draft202012Validator.check_schema`；其中 98 个包含非空本地 `$defs`，所有 components 均不得保留 `$id`，全部根 `$ref` 必须可解析。
-- 13 个向量文件 envelope 的 catalog/contract/vector version 与 `source_id`；十二份运行向量的跨文件 ID 全局唯一，Policy inventory 单独验证 92 条和空 runner allowlist。
+- 13 个向量文件 envelope 的 catalog/contract/vector version 与 `source_id`；十二份运行向量的跨文件 ID 全局唯一，Policy inventory 单独验证 92 条和空 runner allowlist，并把 `cases/current-policy-vectors.json` 的 `catalog_digest`/`vector_version` 与 generated `contract/generated/vectors/policy.json` 精确比对；任一项漂移时 S05-01 在回读 92 条 vectors/values 前后均 fail-closed。
 
 路由只按 catalog `source_id` 和 operation capability 选择，未知 source、operation 或错配组合立即失败：
 
