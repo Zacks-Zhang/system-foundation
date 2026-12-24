@@ -175,7 +175,7 @@ ContextEnvelope/AsyncContextRecord 已完成本地真实 JWS 验签，但生产 
 - 三端 `CURRENT_STAGE` 从 `S05-05` 推进到 `S05-06`。由于 S05-05 与 S05-06 的 allowlist 是同一组十八项，三端的路由集合、结果、错误优先级与错误码均不变；这是阶段标签推进，不是行为变更。
 - product oracle 的阶段映射与 `case-manifest.json` 的 `stage` 推进到 `S05-06`。S05-06 拥有 0 条新 case，复用并原样重跑前序阶段累计 314 条 stage-owned case、131 条 reference-evaluated case、16 条 budget case 与 534 条 fixture；fixture 索引与 `fixture-index.schema.json` 的 `minItems=maxItems=534` 不变。
 - 发布制品的覆盖口径扩大：`conformance/isolation.py` 的制品级 oracle 让隔离安装后的 Python wheel、Python sdist 与 TS tarball 各自执行同一批 296 条公开请求 case 并与 case 预期逐条比对；其余 18 条依赖 harness 注入控制的 case 仍只由源码级 oracle 覆盖并被显式登记。
-- CI 的 conformance job 沿用既有的 `bash conformance/check-isolation.sh` 这一步；S05-06 更新了步骤名、注释与脚本行为，`conformance/check-isolation.sh` 默认 `policy_stage="S05-06"`，在制品级隔离 oracle 之后以 `exec bash conformance/run-policy-oracle.sh --stage "$policy_stage"` 间接执行 S05-06 policy oracle，stage 取自脚本默认值而非 CI 步骤参数，S05-06 policy oracle 因此仍在该 conformance job 内执行。
+- CI 的 conformance job 显式执行 `bash conformance/check-isolation.sh --policy-stage S05-06`；该显式 stage 命令同时由 CONTRIBUTING 与 `scripts/check_workflow.py` 冻结，避免依赖脚本默认值。`conformance/check-isolation.sh` 接受显式 `--policy-stage`，先以该 stage 运行制品级隔离 oracle，再以 `exec bash conformance/run-policy-oracle.sh --stage "$policy_stage"` 执行同一 S05-06 policy oracle，S05-06 policy oracle 因此仍在该 conformance job 内执行。
 
 回滚方式：整体 revert 对应 PR；由于机器契约未变，回滚不需要重新生成任何产物。
 
