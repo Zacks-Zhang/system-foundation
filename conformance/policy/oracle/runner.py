@@ -944,6 +944,13 @@ def run(
 
     current = _load(oracle_root / "cases/current-policy-vectors.json")
     generated = _load(repository / "contract/generated/vectors/policy.json")
+    for metadata_field in ("catalog_digest", "vector_version"):
+        if current.get(metadata_field) != generated.get(metadata_field):
+            raise OracleError(
+                "conformance Policy inventory metadata drifted at "
+                f"{metadata_field}: current={current.get(metadata_field)!r} "
+                f"generated={generated.get(metadata_field)!r}"
+            )
     if (
         current.get("source_id") != "vectors.policy.v1"
         or current.get("inventory_only") is not True

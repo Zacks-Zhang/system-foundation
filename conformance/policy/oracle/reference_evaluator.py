@@ -158,6 +158,15 @@ CATEGORY_RANK = {
 SCOPE_RANK = {"GLOBAL": 0, "TENANT": 1, "CALLER": 2}
 SCOPE_FIELDS = ("scope_type", "tenant_id", "caller_id", "scope_key")
 SOURCE_FEATURES = {"RESOURCE_ATTRIBUTE": "resource-attributes-v1", "RESOURCE_INSTANCE": "resource-instance-digest-v1"}
+POLICY_ATTRIBUTE_FIELDS = {
+    "ACTOR": {"actor_kind", "user_id", "membership_id", "org_unit_ids"},
+    "DELEGATION": {"leaf_delegation_id", "root_delegation_id", "remaining_depth", "chain_digest"},
+    "TENANT": {"tenant_id"},
+    "CALLER": {"caller_id", "client_id"},
+    "REQUEST": {"action", "resource_type", "operation_digest", "request_id"},
+    "RESOURCE_INSTANCE": {"digest"},
+}
+DATA_SCOPE_SOURCES = {"TENANT", "CALLER", "RESOURCE_ATTRIBUTE", "RESOURCE_INSTANCE", "REQUEST"}
 APPROVAL_FEATURE = "approval-grant-v1"
 
 
@@ -261,16 +270,49 @@ def _expr_nodes(expression: Any) -> list[dict[str, Any]]:
     return nodes
 
 
-def _normalize_expression(expression: Any) -> Any:
+def _check_attribute_reference(
+    operand: dict[str, Any],
+    *,
+    type_map: dict[str, str] | None,
+    data_scope: bool,
+) -> None:
+    source = operand.get("source")
+    name = operand.get("name")
+    if data_scope and source not in DATA_SCOPE_SOURCES:
+        raise _invalid(f"DataScope source is not whitelisted: {source}")
+    if source == "RESOURCE_ATTRIBUTE":
+        if type_map is not None and name not in type_map:
+            raise _invalid("RESOURCE_ATTRIBUTE is not declared")
+        return
+    if data_scope and source == "REQUEST" and name != "operation_digest":
+        raise _invalid("DataScope REQUEST references are restricted to operation_digest")
+    if data_scope and source == "RESOURCE_INSTANCE" and name != "digest":
+        raise _invalid("DataScope RESOURCE_INSTANCE references are restricted to digest")
+    if source not in POLICY_ATTRIBUTE_FIELDS or name not in POLICY_ATTRIBUTE_FIELDS[source]:
+        raise _invalid(f"attribute source/name is not whitelisted: {source}.{name}")
+
+
+def _normalize_expression(
+    expression: Any,
+    *,
+    type_map: dict[str, str] | None = None,
+    data_scope: bool = False,
+) -> Any:
     value = copy.deepcopy(expression)
     if not isinstance(value, dict):
         return value
     if value.get("type") == "STRING_SET":
         value["value"] = sorted(value["value"])
         return value
+    if value.get("kind") == "ATTR":
+        _check_attribute_reference(value, type_map=type_map, data_scope=data_scope)
+        return value
     if "op" not in value:
         return value
-    args = [_normalize_expression(item) for item in value.get("args", [])]
+    args = [
+        _normalize_expression(item, type_map=type_map, data_scope=data_scope)
+        for item in value.get("args", [])
+    ]
     if value.get("op") in {"AND", "OR"}:
         keys = [jcs(item) for item in args]
         if keys != sorted(keys) or len(keys) != len(set(keys)):
@@ -308,22 +350,25 @@ def _normalize_rule(rule: dict[str, Any], features: set[str], type_map: dict[str
     normalized["required_features"] = sorted(rule["required_features"])
     normalized["module_ids"] = sorted(rule.get("module_ids", []))
     if normalized["conditions"] is not None:
-        normalized["conditions"] = _normalize_expression(normalized["conditions"])
-        if type_map is not None and not _attribute_names(normalized["conditions"]) <= set(type_map):
-            raise _invalid("RESOURCE_ATTRIBUTE is not declared")
+        normalized["conditions"] = _normalize_expression(
+            normalized["conditions"],
+            type_map=type_map,
+            data_scope=False,
+        )
     scope = normalized["data_scope"]
     if scope is not None:
         scope["required_features"] = sorted(scope["required_features"])
-        scope["expression"] = _normalize_expression(scope["expression"])
+        scope["expression"] = _normalize_expression(
+            scope["expression"],
+            type_map=type_map,
+            data_scope=True,
+        )
         unknown = [item for item in scope["required_features"] if item not in features]
         if unknown:
             raise _invalid("required_features contains an unsupported feature")
         if set(scope["required_features"]) != _source_features(scope["expression"]):
             raise _integrity("DataScope required_features do not match expression semantics")
         if type_map is not None:
-            names = _attribute_names(scope["expression"])
-            if not names <= set(type_map):
-                raise _invalid("RESOURCE_ATTRIBUTE is not declared")
             body = {key: item for key, item in scope.items() if key != "scope_digest"}
             if scope["scope_digest"] != domain_digest(DATA_SCOPE_DOMAIN, body):
                 raise _integrity("DataScope scope_digest does not match its body")
@@ -337,16 +382,19 @@ def _normalize_permission(permission: dict[str, Any], type_map: dict[str, str]) 
     normalized["actions"] = sorted(permission["actions"])
     normalized["resource_types"] = sorted(permission["resource_types"])
     if normalized["conditions"] is not None:
-        normalized["conditions"] = _normalize_expression(normalized["conditions"])
-        if not _attribute_names(normalized["conditions"]) <= set(type_map):
-            raise _invalid("RESOURCE_ATTRIBUTE is not declared")
+        normalized["conditions"] = _normalize_expression(
+            normalized["conditions"],
+            type_map=type_map,
+            data_scope=False,
+        )
     scope = normalized["data_scope"]
     if scope is not None:
         scope["required_features"] = sorted(scope["required_features"])
-        scope["expression"] = _normalize_expression(scope["expression"])
-        names = _attribute_names(scope["expression"])
-        if not names <= set(type_map):
-            raise _invalid("RESOURCE_ATTRIBUTE is not declared")
+        scope["expression"] = _normalize_expression(
+            scope["expression"],
+            type_map=type_map,
+            data_scope=True,
+        )
         body = {key: item for key, item in scope.items() if key != "scope_digest"}
         if scope["scope_digest"] != domain_digest(DATA_SCOPE_DOMAIN, body):
             raise _integrity("DataScope scope_digest does not match its body")
@@ -497,6 +545,9 @@ def _normalize_bundle(
 ) -> dict[str, Any]:
     """Shared self-validation: internal structure, canonical form and digests."""
 
+    required_feature_bodies = [jcs(item) for item in bundle["required_features"]]
+    if len(required_feature_bodies) != len(set(required_feature_bodies)):
+        raise _invalid("bundle required_features contains duplicate values")
     unknown = [item for item in bundle["required_features"] if item not in features]
     if unknown:
         raise _invalid("bundle required_features contains an unsupported feature")
@@ -870,12 +921,7 @@ def _s05_05_expression(expression: Any, type_map: dict[str, str] | None, *, data
         if "op" in operand:
             args.append(_s05_05_expression(operand, type_map, data_scope=data_scope))
         elif operand.get("kind") == "ATTR":
-            if (
-                operand.get("source") == "RESOURCE_ATTRIBUTE"
-                and type_map is not None
-                and operand["name"] not in type_map
-            ):
-                raise _invalid("RESOURCE_ATTRIBUTE is not declared")
+            _check_attribute_reference(operand, type_map=type_map, data_scope=data_scope)
             args.append(copy.deepcopy(operand))
         elif operand.get("kind") == "LITERAL":
             normalized = copy.deepcopy(operand)

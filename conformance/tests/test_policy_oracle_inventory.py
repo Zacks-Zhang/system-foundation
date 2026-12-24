@@ -443,3 +443,46 @@ def test_policy_adapter_skeletons_accept_raw_bytes_only_and_are_not_callable_rou
             adapter.invoke({"decoded": True})
         with pytest.raises(NotImplementedError):
             adapter.invoke(b"{}")
+
+
+def _copied_oracle_root(tmp_path: Path) -> Path:
+    copied = tmp_path / "oracle"
+    shutil.copytree(ORACLE, copied)
+    return copied
+
+
+def test_policy_inventory_metadata_matches_generated_artifact_and_keeps_vectors() -> None:
+    current = _json(ORACLE / "cases/current-policy-vectors.json")
+    generated = _json(ROOT / "contract/generated/vectors/policy.json")
+    assert current["vectors"] == generated["vectors"]
+    assert current["values"] == generated["values"]
+    assert len(current["vectors"]) == 92
+    assert current["catalog_digest"] == generated["catalog_digest"]
+    assert current["vector_version"] == generated["vector_version"]
+    assert run("S05-01")["status"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    ("field", "tampered"),
+    [
+        ("catalog_digest", "sha256:" + "0" * 64),
+        ("vector_version", "9.9.9"),
+    ],
+)
+def test_policy_inventory_metadata_tampering_fails_s05_01_before_pass(
+    tmp_path: Path,
+    field: str,
+    tampered: str,
+) -> None:
+    copied = _copied_oracle_root(tmp_path)
+    path = copied / "cases/current-policy-vectors.json"
+    document = copy.deepcopy(_json(path))
+    original_vectors = copy.deepcopy(document["vectors"])
+    original_values = copy.deepcopy(document["values"])
+    document[field] = tampered
+    path.write_text(json.dumps(document, ensure_ascii=False, indent=2) + chr(10))
+
+    assert document["vectors"] == original_vectors
+    assert document["values"] == original_values
+    with pytest.raises(OracleError, match=f"metadata drifted at {field}"):
+        run("S05-01", repository=ROOT, oracle_root=copied)
