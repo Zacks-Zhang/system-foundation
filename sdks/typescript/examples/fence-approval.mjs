@@ -19,7 +19,14 @@ if (vectorPath === undefined) {
 } else {
   const catalog = JSON.parse(await readFile(catalogPath, "utf8"));
   const document = JSON.parse(await readFile(vectorPath, "utf8"));
-  if (document.catalog_digest !== catalog.catalog_digest || document.test_only !== true) {
+  if (
+    document.machine_identity?.algorithm !== catalog.machine_identity?.algorithm
+    || document.machine_identity?.digest !== catalog.machine_identity?.digest
+    || document.generation_profile?.profile_schema !== catalog.generation_profile?.profile_schema
+    || document.generation_profile?.profile_version !== catalog.generation_profile?.profile_version
+    || document.generation_profile?.digest !== catalog.generation_profile?.digest
+    || document.test_only !== true
+  ) {
     throw new ContractError("invalid_request", "S07 vector catalog binding or test-only marker mismatch");
   }
   const results = document.vectors.map((vector) => {

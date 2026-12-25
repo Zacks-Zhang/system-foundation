@@ -9,7 +9,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Sequence
 
-from ._generated import CATALOG_DIGEST, CATALOG_FILE_SHA256, WORKLOAD_DIGEST_DOMAIN
+from ._generated import (
+    CATALOG_FILE_SHA256,
+    GENERATION_PROFILE,
+    MACHINE_IDENTITY,
+    WORKLOAD_DIGEST_DOMAIN,
+)
 from ._generated._constants import DESCRIPTOR_PREIMAGE_FIELDS
 from .contract import (
     ContractError,
@@ -200,7 +205,11 @@ def run_vector(vector: dict[str, Any]) -> dict[str, Any]:
 
 def _read_vector_file(path: Path) -> list[dict[str, Any]]:
     document = parse_json(path.read_bytes())
-    if not isinstance(document, dict) or document.get("catalog_digest") != CATALOG_DIGEST:
+    if (
+        not isinstance(document, dict)
+        or document.get("machine_identity") != MACHINE_IDENTITY
+        or document.get("generation_profile") != GENERATION_PROFILE
+    ):
         raise ContractError("invalid_request", "vector catalog binding mismatch")
     vectors = document.get("vectors")
     if not isinstance(vectors, list) or not all(isinstance(item, dict) for item in vectors):
@@ -220,7 +229,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         raw_catalog = args.catalog.read_bytes()
         if "sha256:" + hashlib.sha256(raw_catalog).hexdigest() != CATALOG_FILE_SHA256:
             raise ContractError("invalid_request", "catalog file digest differs from generated types")
-        parse_json(raw_catalog)
+        catalog = parse_json(raw_catalog)
+        if (
+            not isinstance(catalog, dict)
+            or catalog.get("machine_identity") != MACHINE_IDENTITY
+            or catalog.get("generation_profile") != GENERATION_PROFILE
+        ):
+            raise ContractError("invalid_request", "catalog identity differs from generated types")
         results = [run_vector(vector) for vector in _read_vector_file(args.vector)]
     except (OSError, ContractError) as error:
         error_code = error.error_code if isinstance(error, ContractError) else "invalid_request"

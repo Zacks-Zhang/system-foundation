@@ -39,7 +39,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     catalog = json.loads(args.catalog.read_bytes())
     document = json.loads(args.vector.read_bytes())
-    if document.get("catalog_digest") != catalog.get("catalog_digest") or document.get("test_only") is not True:
+    if (
+        document.get("machine_identity") != catalog.get("machine_identity")
+        or document.get("generation_profile") != catalog.get("generation_profile")
+        or document.get("test_only") is not True
+    ):
         raise ContractError("invalid_request", "S07 vector catalog binding or test-only marker mismatch")
     sys.stdout.buffer.write(canonicalize([_run(vector) for vector in document["vectors"]]) + b"\n")
     return 0

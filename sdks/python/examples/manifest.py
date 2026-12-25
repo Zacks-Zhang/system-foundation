@@ -26,7 +26,12 @@ from foundation_sdk import (
     validate_namespace_ownership,
     validate_urn,
 )
-from foundation_sdk._generated import CATALOG_DIGEST, CATALOG_FILE_SHA256, CONTRACT_VERSION
+from foundation_sdk._generated import (
+    CATALOG_FILE_SHA256,
+    CONTRACT_VERSION,
+    GENERATION_PROFILE,
+    MACHINE_IDENTITY,
+)
 
 
 _OPERATIONS = {
@@ -145,7 +150,11 @@ def _read_vectors(catalog_path: Path, vector_path: Path) -> list[dict[str, Any]]
     if "sha256:" + hashlib.sha256(raw_catalog).hexdigest() != CATALOG_FILE_SHA256:
         raise ContractError("invalid_request", "catalog file digest differs from generated constants")
     catalog = parse_json(raw_catalog)
-    if not isinstance(catalog, dict) or catalog.get("catalog_digest") != CATALOG_DIGEST:
+    if (
+        not isinstance(catalog, dict)
+        or catalog.get("machine_identity") != MACHINE_IDENTITY
+        or catalog.get("generation_profile") != GENERATION_PROFILE
+    ):
         raise ContractError("invalid_request", "catalog identity differs from generated constants")
     raw_vectors = vector_path.read_bytes()
     artifacts = catalog.get("artifacts")
@@ -166,7 +175,8 @@ def _read_vectors(catalog_path: Path, vector_path: Path) -> list[dict[str, Any]]
     document = parse_json(raw_vectors)
     if (
         not isinstance(document, dict)
-        or document.get("catalog_digest") != CATALOG_DIGEST
+        or document.get("machine_identity") != MACHINE_IDENTITY
+        or document.get("generation_profile") != GENERATION_PROFILE
         or document.get("contract_version") != CONTRACT_VERSION
         or document.get("vector_version") != catalog.get("vector_version")
         or document.get("source_id") != artifact.get("source_id")

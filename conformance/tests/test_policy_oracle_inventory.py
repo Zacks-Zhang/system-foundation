@@ -457,7 +457,8 @@ def test_policy_inventory_metadata_matches_generated_artifact_and_keeps_vectors(
     assert current["vectors"] == generated["vectors"]
     assert current["values"] == generated["values"]
     assert len(current["vectors"]) == 92
-    assert current["catalog_digest"] == generated["catalog_digest"]
+    assert current["machine_identity"] == generated["machine_identity"]
+    assert current["generation_profile"] == generated["generation_profile"]
     assert current["vector_version"] == generated["vector_version"]
     assert run("S05-01")["status"] == "PASS"
 
@@ -465,7 +466,8 @@ def test_policy_inventory_metadata_matches_generated_artifact_and_keeps_vectors(
 @pytest.mark.parametrize(
     ("field", "tampered"),
     [
-        ("catalog_digest", "sha256:" + "0" * 64),
+        ("machine_identity", {"algorithm": "omni.foundation.catalog-machine-identity.v1", "digest": "sha256:" + "0" * 64}),
+        ("generation_profile", {"profile_schema": "omni.foundation.generation-profile.v1", "profile_version": "1.0.0", "digest": "sha256:" + "0" * 64}),
         ("vector_version", "9.9.9"),
     ],
 )

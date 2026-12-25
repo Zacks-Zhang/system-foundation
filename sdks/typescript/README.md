@@ -1,6 +1,6 @@
 # @foundation/sdk-core
 
-FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其全部 JSON Schema 动态生成；不维护第二套手写字段模型。当前 catalog identity 为 `sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74`、catalog file SHA-256 为 `6afb6c6302de2b437b6212400c6ab964167a529445e2063b2af29fe51ac21bdc`，生成 109 个 schema/123 个 artifacts（含 S08 的 8 个对象与 80 条向量）。S05-05 在 package root 提供唯一 `executePolicyOperation(rawBytes)`，仍精确路由累计十八项 operation；`catalog.features` 保持五个既有名称，SDK 不维护私有 feature allowlist。S01–S08 公共语义与历史向量保持。
+FC-03C 的 Node.js Foundation 契约消费包。线类型、closed schema 常量和契约元数据均由 `catalog.json` 及其全部 JSON Schema 动态生成；不维护第二套手写字段模型。当前 machine identity 为 `sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3`、generation profile digest 为 `sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d`、catalog file SHA-256 为 `f46f2483944267e63d5a074e6941e576f4aafdbbe19b61e30a5d73ed8b8411ff`，TypeScript generator 为 `0.6.0`，catalog/schema/vector 为 `0.10.0`，生成 109 个 schema/123 个 artifacts（含 S08 的 8 个对象与 80 条向量）。S05-05 在 package root 提供唯一 `executePolicyOperation(rawBytes)`，仍精确路由累计十八项 operation；`catalog.features` 保持五个既有名称，SDK 不维护私有 feature allowlist。S01–S08 公共语义与历史向量保持。
 
 ## 安装与配置
 
@@ -35,7 +35,7 @@ node scripts/generate.mjs \
   --out /tmp/foundation-sdk-generated
 ```
 
-`--check` 比较完整期望文件集，手改、漏生成和额外文件都会失败，且检查过程不写文件。生成器从 catalog 枚举全部 JSON Schema，递归输出 root schema 与 `$defs` 类型，支持本地 `$ref`、`anyOf`/`oneOf`/`allOf`、nullable/type 数组、闭合对象和有界 map；未知类型构造直接失败，不生成 `any` 隐藏问题。生成物记录原始 catalog 字节的 SHA-256、catalog 自身的 `catalog_digest`，以及每份 schema 的 catalog 路径和原始字节 SHA-256。每份 schema 的 `x-catalog-digest` 必须与 catalog 一致。
+`--check` 比较完整期望文件集，手改、漏生成和额外文件都会失败，且检查过程不写文件。生成器从 catalog 枚举全部 JSON Schema，递归输出 root schema 与 `$defs` 类型，支持本地 `$ref`、`anyOf`/`oneOf`/`allOf`、nullable/type 数组、闭合对象和有界 map；未知类型构造直接失败，不生成 `any` 隐藏问题。生成物通过 `generatedCatalog` 与 `sourceDigests` 分别记录 structured `machineIdentity`、`generationProfile`、catalog 文件 SHA-256、generator version `0.6.0`，以及每份 schema 的 catalog 路径和原始字节 SHA-256。源 JSON Schema 的 `x-machine-identity` 与 `x-generation-profile` 必须分别与 catalog 一致；运行时 schema 常量剥离这两个非校验 annotation，避免旧 Ajv 消费者误读，身份仍由上述 public generated exports 保留。旧 `catalog_digest`/`x-catalog-digest` 会被拒绝，且生成器不读取 Wire prose 或原始整文摘要。
 
 ## 构建与测试
 

@@ -30,7 +30,6 @@ from l0 import (
     SNAPSHOT_SOURCE_ID,
     SOURCE_ROUTES,
     ComparisonError,
-    _recompute_catalog_digest,
     _identity_normalize,
     check_context_envelope_semantics,
     check_identity_context_semantics,
@@ -366,6 +365,18 @@ def _temporary_contract_repository(tmp_path):
     for filename in ("l0.py", "common.py"):
         shutil.copy2(repository / "conformance" / filename, conformance / filename)
     shutil.copytree(repository / "contract/generated", temporary_repository / "contract/generated")
+    provenance = temporary_repository / "contract/provenance"
+    provenance.mkdir(parents=True)
+    shutil.copy2(
+        repository / "contract/provenance/wire-source.json",
+        provenance / "wire-source.json",
+    )
+    profile = temporary_repository / "contract/src/foundation_contract"
+    profile.mkdir(parents=True)
+    shutil.copy2(
+        repository / "contract/src/foundation_contract/generation-profile.json",
+        profile / "generation-profile.json",
+    )
     source = temporary_repository / "docs/design/foundation/wire-contract.md"
     source.parent.mkdir(parents=True)
     shutil.copy2(repository / "docs/design/foundation/wire-contract.md", source)
@@ -411,12 +422,15 @@ def test_synchronized_catalog_and_vector_digest_tamper_fails_cli(tmp_path):
     generated = repository / "contract/generated"
     catalog_path = generated / "catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-    tampered_digest = "sha256:" + "0" * 64
-    catalog["catalog_digest"] = tampered_digest
+    tampered_identity = {
+        "algorithm": "omni.foundation.catalog-machine-identity.v1",
+        "digest": "sha256:" + "0" * 64,
+    }
+    catalog["machine_identity"] = tampered_identity
 
     vector_path = generated / "vectors/jcs.json"
     vector_document = json.loads(vector_path.read_text(encoding="utf-8"))
-    vector_document["catalog_digest"] = tampered_digest
+    vector_document["machine_identity"] = tampered_identity
     vector_path.write_text(json.dumps(vector_document), encoding="utf-8")
     _sync_artifact_sha(catalog, generated, "vectors/jcs.json")
     catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
@@ -424,24 +438,30 @@ def test_synchronized_catalog_and_vector_digest_tamper_fails_cli(tmp_path):
     output = tmp_path / "synchronized-report.json"
     completed = _run_temporary_l0(repository, output)
     assert completed.returncode == 1
-    assert "independently recomputed identity" in completed.stderr
+    assert "independently recomputed Wire identity" in completed.stderr
     assert not output.exists()
 
 
 @pytest.mark.parametrize("mutation", ["info", "nested", "missing_nested"])
-def test_openapi_catalog_digest_binding_tamper_fails_cli(tmp_path, mutation):
+def test_openapi_machine_identity_binding_tamper_fails_cli(tmp_path, mutation):
     repository = _temporary_contract_repository(tmp_path)
     generated = repository / "contract/generated"
     openapi_path = generated / "openapi/foundation.json"
     openapi_document = json.loads(openapi_path.read_text(encoding="utf-8"))
     if mutation == "info":
-        openapi_document["info"]["x-catalog-digest"] = "sha256:" + "0" * 64
+        openapi_document["info"]["x-machine-identity"] = {
+            "algorithm": "omni.foundation.catalog-machine-identity.v1",
+            "digest": "sha256:" + "0" * 64,
+        }
     else:
         component_schema = next(iter(openapi_document["components"]["schemas"].values()))
         if mutation == "nested":
-            component_schema["x-catalog-digest"] = "sha256:" + "0" * 64
+            component_schema["x-machine-identity"] = {
+                "algorithm": "omni.foundation.catalog-machine-identity.v1",
+                "digest": "sha256:" + "0" * 64,
+            }
         else:
-            del component_schema["x-catalog-digest"]
+            del component_schema["x-machine-identity"]
     openapi_path.write_text(json.dumps(openapi_document), encoding="utf-8")
 
     catalog_path = generated / "catalog.json"
@@ -452,15 +472,22 @@ def test_openapi_catalog_digest_binding_tamper_fails_cli(tmp_path, mutation):
     output = tmp_path / "openapi-report.json"
     completed = _run_temporary_l0(repository, output)
     assert completed.returncode == 1
-    assert "OpenAPI x-catalog-digest bindings mismatch" in completed.stderr
+    assert "OpenAPI x-machine-identity bindings mismatch" in completed.stderr
     assert "artifact digest mismatch" not in completed.stderr
     assert not output.exists()
 
 
 def test_catalog_identity_digest_matches_the_frozen_source_and_artifacts():
-    catalog_path = Path(__file__).parents[2] / "contract/generated/catalog.json"
-    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-    assert _recompute_catalog_digest(catalog) == catalog["catalog_digest"]
+    inspected = inspect_catalog()
+    assert inspected["machine_identity"]["digest"] == (
+        "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+    )
+    assert inspected["generation_profile"]["digest"] == (
+        "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d"
+    )
+    assert inspected["provenance_digest"] == (
+        "sha256:5ed8a8dc978f854b6baf140489a3404eee9a9231311d5eab3a60721a1cdbeb47"
+    )
 
 
 def test_actual_catalog_inventory_and_source_bindings_are_derived():
@@ -471,8 +498,9 @@ def test_actual_catalog_inventory_and_source_bindings_are_derived():
     assert inspected["vector_file_count"] == 13
     assert inspected["artifact_count"] == 123
     assert len(inspected["artifact_digests"]) == inspected["artifact_count"]
-    assert inspected["source"]["sha256"] == inspected["source"]["actual_sha256"]
-    assert inspected["catalog_digest"] == inspected["catalog"]["catalog_digest"]
+    assert inspected["source"]["file_sha256"] == inspected["source"]["actual_sha256"]
+    assert inspected["machine_identity"] == inspected["catalog"]["machine_identity"]
+    assert inspected["generation_profile"] == inspected["catalog"]["generation_profile"]
     assert inspected["openapi_summary"] == {
         "component_count": 109,
         "component_defs_count": 98,
@@ -483,11 +511,11 @@ def test_actual_catalog_inventory_and_source_bindings_are_derived():
     }
 
 
-def test_catalog_source_sha_tamper_fails(tmp_path):
+def test_prose_change_without_sidecar_refresh_fails_provenance(tmp_path):
     repository = _temporary_contract_repository(tmp_path)
     source = repository / "docs/design/foundation/wire-contract.md"
     source.write_bytes(source.read_bytes() + b"\n")
-    with pytest.raises(ComparisonError, match="catalog source digest mismatch"):
+    with pytest.raises(ComparisonError, match="provenance sidecar differs"):
         inspect_catalog(repository)
 
 
@@ -1428,7 +1456,6 @@ def test_final_catalog_inventory_count_drift_fails(tmp_path):
         {field: artifact[field] for field in l0.ARTIFACT_IDENTITY_FIELDS}
         for artifact in catalog["artifacts"]
     ]
-    catalog["catalog_digest"] = _recompute_catalog_digest(catalog)
     catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
     with pytest.raises(ComparisonError, match="catalog inventory differs"):
         inspect_catalog(repository)

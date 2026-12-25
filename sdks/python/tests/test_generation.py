@@ -8,9 +8,13 @@ from typing import Literal, get_type_hints
 import pytest
 
 from foundation_sdk._generated import (
-    CATALOG_DIGEST,
     CATALOG_FILE_SHA256,
     CONTEXT_ENVELOPE_DIGEST_DOMAIN,
+    GENERATION_PROFILE,
+    GENERATION_PROFILE_DIGEST,
+    MACHINE_IDENTITY,
+    MACHINE_IDENTITY_DIGEST,
+    PYTHON_GENERATOR_VERSION,
 )
 from foundation_sdk_generator import GenerationError, generate
 from foundation_sdk_generator.cli import main
@@ -53,9 +57,18 @@ def test_checked_in_generated_files_cover_complete_catalog(repository_root: Path
     catalog = json.loads(catalog_path.read_bytes())
     output = repository_root / "sdks/python/src/foundation_sdk/_generated"
     assert main(["--catalog", str(catalog_path), "--output", str(output), "--check"]) == 0
-    assert CATALOG_DIGEST == catalog["catalog_digest"]
+    assert "catalog_digest" not in catalog
+    assert MACHINE_IDENTITY == catalog["machine_identity"]
+    assert GENERATION_PROFILE == catalog["generation_profile"]
+    assert MACHINE_IDENTITY_DIGEST == catalog["machine_identity"]["digest"]
+    assert GENERATION_PROFILE_DIGEST == catalog["generation_profile"]["digest"]
+    assert PYTHON_GENERATOR_VERSION == "0.6.0"
     assert CATALOG_FILE_SHA256 == "sha256:" + hashlib.sha256(catalog_path.read_bytes()).hexdigest()
     generated = json.loads((output / "manifest.json").read_bytes())
+    assert "catalog_digest" not in generated
+    assert generated["machine_identity"] == catalog["machine_identity"]
+    assert generated["generation_profile"] == catalog["generation_profile"]
+    assert generated["generator_version"] == "0.6.0"
     generated_titles = {value["title"] for value in generated["schemas"].values()}
     catalog_titles = {
         artifact["path"].removeprefix("json-schema/").removesuffix(".json")
@@ -214,6 +227,32 @@ def test_schema_source_drift_fails_before_generation(repository_root: Path, tmp_
     schema = copied / "json-schema/problem.json"
     schema.write_bytes(schema.read_bytes() + b"\n")
     with pytest.raises(GenerationError, match="schema digest mismatch"):
+        generate(catalog_path, tmp_path / "output")
+
+
+def test_legacy_or_unknown_catalog_identity_fails_closed(repository_root: Path, tmp_path: Path) -> None:
+    catalog_path = _copy_generated(repository_root / "contract/generated", tmp_path / "generated")
+    catalog = json.loads(catalog_path.read_bytes())
+    legacy = {**catalog, "catalog_digest": "sha256:" + "0" * 64}
+    catalog_path.write_text(json.dumps(legacy), encoding="utf-8")
+    with pytest.raises(GenerationError, match="retired catalog_digest"):
+        generate(catalog_path, tmp_path / "legacy-output")
+    unknown = {**catalog, "generation_profile": {**catalog["generation_profile"], "profile_version": "9.9.9"}}
+    catalog_path.write_text(json.dumps(unknown), encoding="utf-8")
+    with pytest.raises(GenerationError, match="generation_profile is unknown"):
+        generate(catalog_path, tmp_path / "unknown-output")
+
+
+def test_schema_machine_identity_binding_tamper_fails_closed(repository_root: Path, tmp_path: Path) -> None:
+    source = repository_root / "contract/generated"
+    copied = tmp_path / "generated"
+    catalog_path = _copy_generated(source, copied)
+    schema_path = copied / "json-schema/problem.json"
+    schema = json.loads(schema_path.read_bytes())
+    schema["x-machine-identity"] = {**schema["x-machine-identity"], "digest": "sha256:" + "0" * 64}
+    schema_path.write_text(json.dumps(schema, sort_keys=True), encoding="utf-8")
+    _sync_artifact(catalog_path, "json-schema/problem.json")
+    with pytest.raises(GenerationError, match="machine identity binding mismatch"):
         generate(catalog_path, tmp_path / "output")
 
 

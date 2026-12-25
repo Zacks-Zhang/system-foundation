@@ -35,9 +35,9 @@ jobs:
       - name: Install locked dependencies
         run: uv sync --project contract --frozen
       - name: Check generated contract
-        run: uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated --check
+        run: uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated --provenance-output contract/provenance/wire-source.json --check
       - name: Validate contract catalog
-        run: uv run --project contract --frozen foundation-contract validate --catalog contract/generated/catalog.json
+        run: uv run --project contract --frozen foundation-contract validate --catalog contract/generated/catalog.json --source docs/design/foundation/wire-contract.md --provenance contract/provenance/wire-source.json
       - name: Test contract
         run: uv run --project contract --frozen pytest contract/tests
 

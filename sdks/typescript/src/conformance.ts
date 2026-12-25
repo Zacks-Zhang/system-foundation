@@ -1069,7 +1069,10 @@ function main(): ProbeResult[] {
   const payload = parseJson(vectorBytes);
   if (
     !isRecord(payload)
-    || payload.catalog_digest !== generatedCatalog.catalog_digest
+    || !isRecord(payload.machine_identity)
+    || canonicalHex(payload.machine_identity) !== canonicalHex(generatedCatalog.machine_identity)
+    || !isRecord(payload.generation_profile)
+    || canonicalHex(payload.generation_profile) !== canonicalHex(generatedCatalog.generation_profile)
     || payload.contract_version !== generatedCatalog.contract_version
     || payload.vector_version !== generatedCatalog.vector_version
     || payload.source_id !== artifact.source_id

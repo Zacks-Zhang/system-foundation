@@ -119,8 +119,11 @@ const registrationFactsAjv = new Ajv2020({
 });
 const addRegistrationFactsFormats = addFormatsModule.default;
 addRegistrationFactsFormats(registrationFactsAjv);
-for (const keyword of ["x-revision-max", "x-catalog-digest", "x-contract-version", "x-source-id"]) {
+for (const keyword of ["x-revision-max", "x-contract-version", "x-source-id"]) {
   registrationFactsAjv.addKeyword({ keyword, schemaType: "string", code: () => undefined });
+}
+for (const keyword of ["x-generation-profile", "x-machine-identity"]) {
+  registrationFactsAjv.addKeyword({ keyword, schemaType: "object", code: () => undefined });
 }
 const validateRegistrationFactsSchema: ValidateFunction = registrationFactsAjv.compile(
   registrationFactsSchema,

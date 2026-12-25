@@ -55,6 +55,12 @@ test("generated schemas cover the complete catalog and preserve RegistrationFact
   assert.equal(schemasByTitle.AsyncContextRecord.title, "AsyncContextRecord");
   assert.equal(generatedCatalog.contract_version, "1.0");
   assert.equal(generatedCatalog.reader_minor, 0);
+  assert.equal(Object.hasOwn(generatedCatalog, "catalog_digest"), false);
+  assert.equal(generatedCatalog.machine_identity.algorithm, "omni.foundation.catalog-machine-identity.v1");
+  assert.match(generatedCatalog.machine_identity.digest, /^sha256:[0-9a-f]{64}$/);
+  assert.deepEqual(sourceDigests.machineIdentity, generatedCatalog.machine_identity);
+  assert.deepEqual(sourceDigests.generationProfile, generatedCatalog.generation_profile);
+  assert.equal(sourceDigests.generatorVersion, "0.6.0");
   assert.deepEqual(generatedCatalog.features, [
     "approval-grant-v1",
     "policy-ast-v1",
@@ -167,7 +173,8 @@ test("generator derives new schemas, $defs refs, unions, intersections and bound
     required: ["bounded", "exact", "nullable", "root", "tree", "union"],
     title: "DynamicFixture",
     type: "object",
-    "x-catalog-digest": catalog.catalog_digest,
+    "x-generation-profile": catalog.generation_profile,
+    "x-machine-identity": catalog.machine_identity,
     "x-contract-version": "1.0",
     "x-source-id": "schema.dynamic-fixture.v1",
   };
@@ -238,6 +245,47 @@ async function runGenerator(out) {
     "--out",
     out,
   ], { cwd: repositoryRoot });
+}
+
+for (const mutation of ["legacy-catalog", "unknown-profile", "identity-mismatch"]) {
+  test(`generator rejects ${mutation} without writing output`, async (context) => {
+    const { root, isolatedPackage } = await isolatedProject();
+    context.after(() => rm(root, { recursive: true, force: true }));
+    const catalogPathname = path.join(root, "contract/generated/catalog.json");
+    const catalog = JSON.parse(await readFile(catalogPathname, "utf8"));
+    if (mutation === "legacy-catalog") {
+      catalog.catalog_digest = "sha256:" + "0".repeat(64);
+    } else if (mutation === "unknown-profile") {
+      catalog.generation_profile.profile_version = "9.9.9";
+    } else {
+      catalog.machine_identity.digest = "sha256:" + "0".repeat(64);
+    }
+    await writeFile(catalogPathname, `${JSON.stringify(catalog, null, 2)}\n`);
+    const output = path.join(root, "output");
+    let failure;
+    try {
+      await execute(process.execPath, [
+        path.join(isolatedPackage, "scripts/generate.mjs"),
+        "--catalog",
+        catalogPathname,
+        "--out",
+        output,
+      ], { cwd: root });
+    } catch (error) {
+      failure = error;
+    }
+    assert.ok(failure, `${mutation} unexpectedly generated output`);
+    const diagnostic = `${failure.stdout ?? ""}${failure.stderr ?? ""}`;
+    assert.match(
+      diagnostic,
+      mutation === "legacy-catalog"
+        ? /retired catalog_digest/
+        : mutation === "unknown-profile"
+          ? /generation_profile is unknown/
+          : /x-machine-identity mismatch/,
+    );
+    await assert.rejects(readFile(path.join(output, "index.ts")));
+  });
 }
 
 async function isolatedProject() {

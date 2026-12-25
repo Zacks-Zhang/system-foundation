@@ -20,6 +20,7 @@ from .workload_jws import (
     sign_workload_registration_descriptor,
     verify_workload_registration_descriptor,
 )
+from .wire_identity import WireIdentity, parse_wire, parse_wire_text, validate_provenance_document
 
 __all__ = [
     "CompatibilityResult",
@@ -37,4 +38,8 @@ __all__ = [
     "WorkloadRegistrationVerification",
     "sign_workload_registration_descriptor",
     "verify_workload_registration_descriptor",
+    "WireIdentity",
+    "parse_wire",
+    "parse_wire_text",
+    "validate_provenance_document",
 ]

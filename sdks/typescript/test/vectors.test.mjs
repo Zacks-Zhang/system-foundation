@@ -77,7 +77,9 @@ test("RegistrationFacts binding grammar precedes integrity comparisons", () => {
 test("catalog supplies all 619 vectors and preserves the T01 regression subset", (context) => {
   assert.equal(vectors.length, 619);
   assert.equal(vectorById.size, 619);
-  assert.match(catalog.catalog_digest, /^sha256:[0-9a-f]{64}$/);
+  assert.equal(Object.hasOwn(catalog, "catalog_digest"), false);
+  assert.match(catalog.machine_identity.digest, /^sha256:[0-9a-f]{64}$/);
+  assert.match(catalog.generation_profile.digest, /^sha256:[0-9a-f]{64}$/);
   assert.ok(policyVectorSet);
   assert.equal(policyVectorSet.document.inventory_only, true);
   assert.equal(policyVectorSet.document.vectors.length, 92);

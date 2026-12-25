@@ -17,177 +17,93 @@ from openapi_spec_validator import validate as validate_openapi
 
 from .errors import ContractError
 from .jsonio import canonicalize, parse_json
-
-GENERATOR_VERSION = "0.7.0"
-CONTRACT_VERSION = "1.0"
-BEGIN_MARKER = "<!-- BEGIN GENERATED: foundation-contract -->"
-END_MARKER = "<!-- END GENERATED: foundation-contract -->"
-FORBIDDEN_SIDE_EFFECTS = [
-    "business_write",
-    "grant_consumption",
-    "permit_issuance",
-    "success_audit",
-    "external_send",
-]
-UNKNOWN_OPERATION = "unknown"
-UNKNOWN_RESULT_DEF = "UnknownResult"
-PROBLEM_STATUSES = {
-    "invalid_request": 400,
-    "invalid_urn": 400,
-    "invalid_cursor": 400,
-    "cursor_binding_mismatch": 400,
-    "context_mismatch": 400,
-    "unauthenticated": 401,
-    "forbidden": 403,
-    "approval_required": 403,
-    "grant_invalid": 403,
-    "not_found": 404,
-    "cursor_stale": 410,
-    "revision_conflict": 409,
-    "idempotency_conflict": 409,
-    "idempotency_in_progress": 409,
-    "snapshot_stale": 409,
-    "revocation_gap": 409,
-    "integrity_error": 409,
-    "rate_limited": 429,
-    "fence_unavailable": 503,
-    "unavailable": 503,
-    "outcome_unknown": 503,
-    "internal": 500,
-}
-MAX_REVISION = "18446744073709551615"
-POLICY_WORK_UNITS_FORMULA = (
-    "json_nodes + policy_expr_nodes + 2*rule_count + "
-    "2*effective_action_count + relation_edge_count"
+from .wire_identity import (
+    WireIdentity,
+    parse_wire,
+    parse_wire_text,
+    validate_provenance_document,
 )
-IDENTITY_DIGEST_DOMAINS = {
-    "principal_context_digest_domain",
-    "execution_context_digest_domain",
-    "actor_context_digest_domain",
-    "actor_assertion_digest_domain",
-    "external_subject_digest_domain",
-    "field_projection_digest_domain",
-    "delegation_grant_digest_domain",
-    "delegation_chain_digest_domain",
-}
-CONTEXT_DIGEST_DOMAINS = {
-    "authorization_scope_digest_domain",
-    "resource_facts_digest_domain",
-    "request_binding_digest_domain",
-    "semantic_headers_digest_domain",
-    "http_body_digest_domain",
-    "async_context_record_digest_domain",
-    "context_envelope_digest_domain",
-}
-GENERATED_DIGEST_DOMAINS = IDENTITY_DIGEST_DOMAINS | CONTEXT_DIGEST_DOMAINS
-IDENTITY_DIGEST_OPERATIONS = {
-    "principal_context_digest",
-    "execution_context_digest",
-    "external_subject_digest",
-    "field_projection_digest",
-    "actor_assertion_digest",
-}
 
-# S06 Trust / Identity / Registration / Snapshot vector operations (Wire 6.2-6.6).
-# Each operation declares its accepted output keys, its binding inputs and the
-# stable error codes a rejected vector may carry; the generator fails closed on
-# anything else so three language implementations share one vector contract.
-SNAPSHOT_OUTPUT_KEYS = {"canonical_hex", "digest", "verified_kid", "next_cursor"}
+
+GENERATION_PROFILE_SCHEMA = "omni.foundation.generation-profile.v1"
+GENERATION_PROFILE_VERSION = "1.0.0"
+GENERATION_PROFILE_DIGEST = "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d"
+GENERATION_PROFILE_PATH = Path(__file__).with_name("generation-profile.json")
+
+
+def load_generation_profile(path: Path | None = None) -> dict[str, Any]:
+    profile_path = path or GENERATION_PROFILE_PATH
+    try:
+        raw = profile_path.read_bytes()
+    except OSError as error:
+        raise ContractError(
+            "invalid_request", f"generation profile is missing or unreadable: {profile_path}"
+        ) from error
+    try:
+        profile = parse_json(raw)
+    except ContractError as error:
+        raise ContractError("invalid_request", f"generation profile is invalid: {error}") from error
+    if not isinstance(profile, dict):
+        raise ContractError("invalid_request", "generation profile must be an object")
+    if profile.get("profile_schema") != GENERATION_PROFILE_SCHEMA:
+        raise ContractError(
+            "invalid_request", f"unknown generation profile schema: {profile.get('profile_schema')!r}"
+        )
+    if profile.get("profile_version") != GENERATION_PROFILE_VERSION:
+        raise ContractError(
+            "invalid_request", f"unknown generation profile version: {profile.get('profile_version')!r}"
+        )
+    digest = "sha256:" + hashlib.sha256(
+        GENERATION_PROFILE_SCHEMA.encode("ascii") + b"\x00" + canonicalize(profile)
+    ).hexdigest()
+    if digest != GENERATION_PROFILE_DIGEST:
+        raise ContractError(
+            "invalid_request",
+            f"generation profile digest mismatch: expected={GENERATION_PROFILE_DIGEST}; actual={digest}",
+        )
+    return profile
+
+
+GENERATION_PROFILE = load_generation_profile()
+GENERATION_PROFILE_REF = {
+    "profile_schema": GENERATION_PROFILE["profile_schema"],
+    "profile_version": GENERATION_PROFILE["profile_version"],
+    "digest": GENERATION_PROFILE_DIGEST,
+}
+_PROFILE_ABI = GENERATION_PROFILE["abi"]
+GENERATOR_VERSION = _PROFILE_ABI["contract_generator_version"]
+CONTRACT_VERSION = _PROFILE_ABI["contract_version"]
+CATALOG_VERSION = _PROFILE_ABI["catalog_version"]
+SCHEMA_VERSION = _PROFILE_ABI["schema_version"]
+VECTOR_VERSION = _PROFILE_ABI["vector_version"]
+READER_MINOR = _PROFILE_ABI["reader_minor"]
+BEGIN_MARKER = GENERATION_PROFILE["wire"]["begin_marker"]
+END_MARKER = GENERATION_PROFILE["wire"]["end_marker"]
+FORBIDDEN_SIDE_EFFECTS = list(GENERATION_PROFILE["forbidden_side_effects"])
+UNKNOWN_OPERATION = GENERATION_PROFILE["unknown_operation"]
+UNKNOWN_RESULT_DEF = GENERATION_PROFILE["unknown_result_def"]
+PROBLEM_STATUSES = dict(GENERATION_PROFILE["problem_statuses"])
+MAX_REVISION = GENERATION_PROFILE["max_revision"]
+POLICY_WORK_UNITS_FORMULA = GENERATION_PROFILE["policy_work_units_formula"]
+IDENTITY_DIGEST_DOMAINS = set(GENERATION_PROFILE["digest_domains"]["identity"])
+CONTEXT_DIGEST_DOMAINS = set(GENERATION_PROFILE["digest_domains"]["context"])
+GENERATED_DIGEST_DOMAINS = IDENTITY_DIGEST_DOMAINS | CONTEXT_DIGEST_DOMAINS
+IDENTITY_DIGEST_OPERATIONS = set(GENERATION_PROFILE["identity_digest_operations"])
+SNAPSHOT_OUTPUT_KEYS = set(GENERATION_PROFILE["snapshot"]["output_keys"])
 SNAPSHOT_OUTPUTS = {
-    "trust_root_digest": {"canonical_hex", "digest"},
-    "trust_bundle_validate": {"canonical_hex", "digest", "verified_kid"},
-    "bootstrap_pin_validate": {"canonical_hex", "digest", "verified_kid"},
-    "bootstrap_request_digest": {"canonical_hex", "digest"},
-    "attestation_request_digest": {"canonical_hex", "digest"},
-    "root_rotation_verify": {"canonical_hex", "digest", "verified_kid"},
-    "identity_org_unit_match": {"canonical_hex", "digest"},
-    "identity_snapshot_validate": {"canonical_hex", "digest", "verified_kid"},
-    "revocation_validate": {"canonical_hex", "digest", "verified_kid"},
-    "revocation_page_apply": {"next_cursor"},
-    "registration_coverage_digest": {"canonical_hex", "digest"},
-    "registration_snapshot_validate": {"canonical_hex", "digest", "verified_kid"},
-    "snapshot_content_digest": {"canonical_hex", "digest"},
-    "snapshot_head_validate": {"canonical_hex", "digest", "verified_kid"},
-    "policy_attestation_validate": {"canonical_hex", "digest", "verified_kid"},
-    "snapshot_load": {"canonical_hex", "digest"},
+    operation: set(outputs)
+    for operation, outputs in GENERATION_PROFILE["snapshot"]["outputs"].items()
 }
 SNAPSHOT_OPERATIONS = set(SNAPSHOT_OUTPUTS)
-S07_VECTOR_OPERATIONS = {
-    "approval_operation_digest",
-    "approval_request_scope_derive",
-    "approval_case_create",
-    "approval_case_decide",
-    "approval_callback_apply",
-    "approval_grant_revoke",
-    "execution_permit_logical_digest",
-    "execution_permit_digest",
-    "execution_permit_issue_or_recover",
-    "execution_permit_discover",
-    "permit_consumption_register",
-    "permit_send_start",
-    "permit_send_outcome",
-    "fence_state_digest",
-}
-S08_VECTOR_OPERATIONS = {
-    "http_request_digest",
-    "idempotency_key_validate",
-    "idempotency_record_validate",
-    "idempotency_replay",
-    "cursor_issue",
-    "cursor_verify",
-    "cloud_event_validate",
-    "cloud_event_inbox_apply",
-    "audit_record_validate",
-    "usage_record_validate",
-    "usage_ledger_apply",
-    "compatibility_check",
-    "rolling_upgrade_check",
-}
+S07_VECTOR_OPERATIONS = set(GENERATION_PROFILE["s07_vector_operations"])
+S08_VECTOR_OPERATIONS = set(GENERATION_PROFILE["s08_vector_operations"])
 SNAPSHOT_BINDINGS = {
-    "trust_root_digest": (set(), set()),
-    "trust_bundle_validate": ({"effective_now"}, set()),
-    "bootstrap_pin_validate": ({"trust_bundle", "effective_now"}, set()),  # the pin is the main value
-    "bootstrap_request_digest": (set(), set()),
-    "attestation_request_digest": (set(), set()),
-    "root_rotation_verify": ({"old_root_public_jwk", "new_root_public_jwk", "effective_now"}, set()),
-    "identity_org_unit_match": ({"membership_id", "org_unit_ids", "tenant_id", "effective_now"}, set()),
-    "identity_snapshot_validate": ({"trust_bundle", "effective_now"}, set()),
-    "revocation_validate": ({"expected_scope", "trust_bundle", "effective_now"}, set()),
-    "revocation_page_apply": ({"highest_cursor", "highest_digest", "trust_bundle", "effective_now"}, set()),
-    "registration_coverage_digest": (set(), set()),
-    "registration_snapshot_validate": (
-        {"requesting_workload_id", "manifest_digests", "view_artifact_digests", "trust_bundle", "effective_now"},
-        {"revocation_page"},
-    ),
-    "snapshot_content_digest": (set(), set()),
-    "snapshot_head_validate": ({"snapshot_content", "trust_bundle", "effective_now"}, {"persisted_head"}),
-    "policy_attestation_validate": (
-        {"attestation_request", "snapshot_content", "trust_bundle", "effective_now"},
-        {"previous_attestation", "persisted_head"},
-    ),
-    "snapshot_load": (
-        {"snapshot_head", "snapshot_content", "policy_attestation", "attestation_request", "persisted_state",
-         "trust_bundle", "effective_now", "process"},
-        set(),
-    ),
+    operation: (set(binding["required"]), set(binding["optional"]))
+    for operation, binding in GENERATION_PROFILE["snapshot"]["bindings"].items()
 }
 SNAPSHOT_ERROR_CODES = {
-    "trust_root_digest": {"invalid_request"},
-    "trust_bundle_validate": {"invalid_request", "unauthenticated", "integrity_error", "snapshot_stale"},
-    "bootstrap_pin_validate": {"invalid_request", "unauthenticated", "revision_conflict", "integrity_error", "snapshot_stale"},
-    "bootstrap_request_digest": {"invalid_request"},
-    "attestation_request_digest": {"invalid_request"},
-    "root_rotation_verify": {"invalid_request", "unauthenticated", "integrity_error"},
-    "identity_org_unit_match": {"invalid_request", "forbidden"},
-    "identity_snapshot_validate": {"invalid_request", "unauthenticated", "integrity_error", "snapshot_stale"},
-    "revocation_validate": {"invalid_request", "unauthenticated", "integrity_error"},
-    "revocation_page_apply": {"invalid_request", "unauthenticated", "integrity_error", "revocation_gap", "cursor_stale"},
-    "registration_coverage_digest": {"invalid_request"},
-    "registration_snapshot_validate": {"invalid_request", "unauthenticated", "integrity_error"},
-    "snapshot_content_digest": {"invalid_request"},
-    "snapshot_head_validate": {"invalid_request", "unauthenticated", "integrity_error", "snapshot_stale"},
-    "policy_attestation_validate": {"invalid_request", "unauthenticated", "context_mismatch", "integrity_error", "snapshot_stale"},
-    "snapshot_load": {"invalid_request", "unauthenticated", "context_mismatch", "integrity_error", "snapshot_stale", "revocation_gap", "cursor_stale"},
+    operation: set(codes)
+    for operation, codes in GENERATION_PROFILE["snapshot"]["error_codes"].items()
 }
 
 
@@ -246,26 +162,8 @@ class Specification:
 
 
 def _blocks(source: str) -> list[tuple[int, dict[str, Any]]]:
-    lines = source.splitlines()
-    result: list[tuple[int, dict[str, Any]]] = []
-    index = 0
-    while index < len(lines):
-        if lines[index] != "```foundation-contract":
-            index += 1
-            continue
-        start = index + 1
-        index = start
-        while index < len(lines) and lines[index] != "```":
-            index += 1
-        if index == len(lines):
-            _fail(f"unclosed foundation-contract fence at line {start}")
-        raw = "\n".join(lines[start:index]).encode("utf-8")
-        value = parse_json(raw)
-        if not isinstance(value, dict):
-            _fail(f"machine block at line {start} is not an object")
-        result.append((start, value))
-        index += 1
-    return result
+    identity = parse_wire_text(source)
+    return [(block.start_line, block.block) for block in identity.blocks]
 
 
 def _check_closed_objects(value: Any, *, conditional_fragment: bool = False) -> None:
@@ -365,7 +263,15 @@ def _strip_generated_metadata(schema: dict[str, Any]) -> dict[str, Any]:
     return {
         key: copy.deepcopy(value)
         for key, value in schema.items()
-        if key not in {"$schema", "$id", "title", "x-source-id", "x-contract-version", "x-catalog-digest"}
+        if key not in {
+            "$schema",
+            "$id",
+            "title",
+            "x-source-id",
+            "x-contract-version",
+            "x-machine-identity",
+            "x-generation-profile",
+        }
     }
 
 
@@ -1561,7 +1467,7 @@ def _parse_policy_registry(source_id: str, payload: dict[str, Any]) -> PolicyOpe
     )
 
 
-def parse_specification(source: str) -> Specification:
+def parse_specification(source: str, *, identity: WireIdentity | None = None) -> Specification:
     catalogs: list[tuple[str, dict[str, Any]]] = []
     schemas: list[SchemaBlock] = []
     vector_blocks: list[VectorBlock] = []
@@ -1569,7 +1475,9 @@ def parse_specification(source: str) -> Specification:
     policy_registry: PolicyOperationRegistry | None = None
     seen_ids: set[str] = set()
     seen_vectors: set[str] = set()
-    for line, block in _blocks(source):
+    if identity is None:
+        identity = parse_wire_text(source)
+    for line, block in [(item.start_line, item.block) for item in identity.blocks]:
         _require_keys(block, {"source_id", "contract_version", "kind", "payload"})
         source_id = block["source_id"]
         if not isinstance(source_id, str) or not source_id:
@@ -1717,16 +1625,12 @@ def parse_specification(source: str) -> Specification:
     if policy_registry is None:
         _fail("exactly one PolicyOperationRegistry machine block is required")
     schema_titles = {schema.name for schema in schemas}
-    required_policy_schemas = {
-        "PolicyOperationRequest",
-        "PolicyOperationResult",
-        "PolicyBundleValidationContext",
-        "PolicyProvenanceProof",
-    }
+    required_policy_schemas = set(GENERATION_PROFILE["schema_contract"]["required_policy_schemas"])
     if not required_policy_schemas.issubset(schema_titles):
         _fail(f"policy operation schemas are missing: {sorted(required_policy_schemas - schema_titles)}")
-    if len(schemas) != 109:
-        _fail(f"S08 requires exactly 109 JSON schemas, got {len(schemas)}")
+    expected_schema_count = GENERATION_PROFILE["schema_contract"]["exact_schema_count"]
+    if len(schemas) != expected_schema_count:
+        _fail(f"S08 requires exactly {expected_schema_count} JSON schemas, got {len(schemas)}")
     target_operations = {operation["operation"] for operation in policy_registry.operations}
     for block in vector_blocks:
         if block.inventory_only:
@@ -1736,12 +1640,15 @@ def parse_specification(source: str) -> Specification:
                 _fail(f"Policy inventory vectors contain unknown operations: {sorted(unknown)}")
             if any(not isinstance(value["expected"].get("accepted"), bool) for value in block.vectors):
                 _fail("Policy inventory vectors require boolean expected.accepted")
-    if len(policy_registry.operations) != 18:
-        _fail("target Policy operation count must be 18")
+    expected_policy_operations = GENERATION_PROFILE["schema_contract"]["exact_policy_operation_count"]
+    if len(policy_registry.operations) != expected_policy_operations:
+        _fail(f"target Policy operation count must be {expected_policy_operations}")
     request_root = next(schema.schema for schema in schemas if schema.name == "PolicyOperationRequest")
     result_root = next(schema.schema for schema in schemas if schema.name == "PolicyOperationResult")
     if request_root.get("properties") != {} or result_root.get("properties") != {}:
         _fail("policy operation request/result source schemas must be registry-generated placeholders")
+    if catalogs[0][1]["reader_minor"] != READER_MINOR:
+        _fail("Wire catalog reader_minor conflicts with the generation profile")
     return Specification(
         catalogs[0][0],
         catalogs[0][1],
@@ -1750,34 +1657,6 @@ def parse_specification(source: str) -> Specification:
         tuple(vector_blocks),
         policy_registry,
     )
-
-
-def _render_fragment(spec: Specification) -> str:
-    rows = [(schema.artifact, schema.source_id) for schema in spec.schemas]
-    rows.extend((block.artifact, block.source_id) for block in spec.vector_blocks)
-    rows.append(("openapi/foundation.json", spec.catalog_id))
-    lines = [
-        BEGIN_MARKER,
-        "",
-        "| 下游产物 | 版本化机器源 |",
-        "| --- | --- |",
-        *(f"| `{path}` | `{source_id}` / Contract `{CONTRACT_VERSION}` |" for path, source_id in sorted(rows)),
-        "",
-        f"catalog/schema/vector/generator SemVer：`{spec.catalog['catalog_version']}` / `{spec.catalog['schema_version']}` / `{spec.catalog['vector_version']}` / `{GENERATOR_VERSION}`。OpenAPI 覆盖第 10 章完整路径、header、状态码和 Problem components；S04 Context/Scope/RequestBinding 与 S08 HTTP/event 仍只提供语言中立语义和 test_only 向量，不声明生产 HTTP/collector 服务。",
-        "",
-        "本纵切不覆盖：" + "；".join(spec.catalog["uncovered"]) + "。",
-        "",
-        END_MARKER,
-    ]
-    return "\n".join(lines)
-
-
-def _replace_fragment(source: str, spec: Specification) -> str:
-    if source.count(BEGIN_MARKER) != 1 or source.count(END_MARKER) != 1:
-        _fail("exactly one generated-fragment marker pair is required")
-    before, remainder = source.split(BEGIN_MARKER, 1)
-    _, after = remainder.split(END_MARKER, 1)
-    return before + _render_fragment(spec) + after
 
 
 def _json_bytes(value: Any) -> bytes:
@@ -1906,86 +1785,8 @@ def _materialize_policy_operation_schemas(
             raise ContractError("invalid_request", f"generated policy operation schema is invalid: {error.message}") from error
 
 
-def _s08_openapi_paths() -> dict[str, Any]:
-    response_headers = {
-        "X-Request-Id": {"schema": {"type": "string"}},
-        "X-Contract-Version": {"schema": {"type": "string", "const": CONTRACT_VERSION}},
-    }
-    problem = {
-        "description": "RFC 9457 Foundation Problem",
-        "headers": response_headers,
-        "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}},
-    }
-    result = {
-        "type": "object", "additionalProperties": False, "required": ["status"],
-        "properties": {"status": {"type": "string", "minLength": 1}},
-    }
-    command = {
-        "type": "object", "additionalProperties": False, "required": ["request"],
-        "properties": {"request": {"type": "object", "additionalProperties": False}},
-    }
-    operations: list[tuple[str, str, str, list[int], bool, bool]] = [
-        ("/v1/foundation/capabilities", "get", "getCapabilities", [200], False, False),
-        ("/v1/foundation/bootstrap", "post", "bootstrapFoundation", [200], True, True),
-        ("/v1/foundation/manifests", "post", "submitManifest", [201], False, True),
-        ("/v1/foundation/manifests/{publisher_id}/{module_id}/head", "get", "getManifestHead", [200], False, False),
-        ("/v1/foundation/manifests/{publisher_id}/{module_id}/revisions/{revision}", "get", "getManifestRevisionV1", [200, 304], False, False),
-        ("/v1/foundation/manifests/{publisher_id}/{module_id}:activate", "post", "activateManifest", [200], False, True),
-        ("/v1/foundation/manifests/{publisher_id}/{module_id}:revoke", "post", "revokeManifest", [200], False, True),
-        ("/v1/foundation/workload-registrations", "post", "createWorkloadRegistration", [201], False, True),
-        ("/v1/foundation/workload-registrations/{workload_id}", "get", "getWorkloadRegistration", [200], False, False),
-        ("/v1/foundation/sync/head", "get", "getSnapshotHead", [200], True, False),
-        ("/v1/foundation/sync/snapshots/{snapshot_id}", "get", "getSnapshotContent", [200, 304], True, False),
-        ("/v1/foundation/sync/attestations", "post", "issueSnapshotAttestation", [200], True, False),
-        ("/v1/foundation/sync/revocations", "get", "listRevocations", [200], False, False),
-        ("/v1/foundation/fence:get-current", "post", "getAuthorizationFence", [200], True, False),
-        ("/v1/foundation/approval-cases", "post", "createApprovalCase", [201], True, True),
-        ("/v1/foundation/approval-cases/{case_id}", "get", "getApprovalCase", [200], True, False),
-        ("/v1/foundation/approval-grants/{grant_id}", "get", "getApprovalGrant", [200], True, False),
-        ("/v1/foundation/approval-grants/{grant_id}:revoke", "post", "revokeApprovalGrant", [200], True, True),
-        ("/v1/foundation/execution-permits", "post", "issueOrRecoverExecutionPermit", [201], True, True),
-        ("/v1/foundation/execution-permits:discover", "post", "discoverExecutionPermit", [200], True, False),
-        ("/v1/foundation/execution-permits/{permit_id}", "get", "getExecutionPermit", [200], True, False),
-        ("/v1/foundation/approval-callbacks", "post", "applyApprovalCallback", [200], False, True),
-        ("/v1/foundation/audit/events", "post", "appendAuditEvent", [201, 202], False, True),
-        ("/v1/foundation/audit/events", "get", "listAuditEvents", [200], False, False),
-        ("/v1/foundation/usage/records", "post", "appendUsageRecord", [201, 202], False, True),
-        ("/v1/foundation/usage/records", "get", "listUsageRecords", [200], False, False),
-        ("/v1/foundation/audit/replay-requests", "post", "requestAuditReplay", [202], False, True),
-        ("/v1/foundation/sessions/{session_id}:revoke", "post", "revokeSession", [200], True, True),
-        ("/v1/foundation/delegations", "post", "createDelegation", [201], False, True),
-        ("/v1/foundation/delegations/{delegation_id}:revoke", "post", "revokeDelegation", [200], False, True),
-    ]
-    paths: dict[str, Any] = {}
-    for path, method, operation_id, statuses, no_store, idempotent in operations:
-        parameters: list[dict[str, Any]] = [
-            {"name": name, "in": "path", "required": True, "schema": {"type": "string", "minLength": 1}}
-            for name in re.findall(r"\{([A-Za-z0-9_]+)\}", path)
-        ]
-        parameters.append({"name": "X-Request-Id", "in": "header", "required": False, "schema": {"type": "string"}})
-        if idempotent and method == "post":
-            parameters.append({"name": "Idempotency-Key", "in": "header", "required": True, "schema": {"type": "string", "minLength": 16, "maxLength": 128, "pattern": "^[A-Za-z0-9._~-]+$"}})
-        if method == "get" and path not in {"/v1/foundation/capabilities", "/v1/foundation/sync/head", "/v1/foundation/sync/revocations", "/v1/foundation/audit/events", "/v1/foundation/usage/records"}:
-            parameters.append({"name": "If-None-Match", "in": "header", "required": False, "schema": {"type": "string"}})
-        responses: dict[str, Any] = {}
-        for status in statuses:
-            headers = copy.deepcopy(response_headers)
-            headers["X-Revision"] = {"schema": {"type": "string"}}
-            if no_store:
-                headers["Cache-Control"] = {"schema": {"type": "string", "const": "no-store"}}
-            if idempotent:
-                headers["Idempotency-Replayed"] = {"schema": {"type": "string", "enum": ["true"]}}
-            responses[str(status)] = {"description": "Successful Foundation response", "headers": headers, **({} if status == 304 else {"content": {"application/json": {"schema": copy.deepcopy(result)}}})}
-        for status in (400, 401, 403, 404, 409, 410, 429, 500, 503):
-            responses[str(status)] = copy.deepcopy(problem)
-        operation: dict[str, Any] = {"operationId": operation_id, "summary": operation_id, "parameters": parameters, "responses": responses, "x-contract-version": CONTRACT_VERSION}
-        if method == "post":
-            operation["requestBody"] = {"required": True, "content": {"application/json": {"schema": copy.deepcopy(command)}}}
-        paths.setdefault(path, {})[method] = operation
-    return paths
-
-
-def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
+def _build(spec: Specification, identity: WireIdentity) -> dict[str, bytes]:
+    profile = load_generation_profile()
     catalog = spec.catalog
     artifact_identities = [
         *({"path": schema.artifact, "kind": "json-schema", "source_id": schema.source_id, "contract_version": CONTRACT_VERSION} for schema in spec.schemas),
@@ -1993,19 +1794,8 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
         {"path": "openapi/foundation.json", "kind": "openapi", "source_id": spec.catalog_id, "contract_version": CONTRACT_VERSION},
     ]
     artifact_identities.sort(key=lambda item: item["path"])
-    identity = {
-        "contract_version": CONTRACT_VERSION,
-        "generator_version": GENERATOR_VERSION,
-        "catalog_version": catalog["catalog_version"],
-        "schema_version": catalog["schema_version"],
-        "vector_version": catalog["vector_version"],
-        "reader_minor": catalog["reader_minor"],
-        "features": catalog["features"],
-        "source": {"path": catalog["source_path"], "sha256": source_sha256},
-        "artifact_identities": artifact_identities,
-        "digest_scope": "catalog identity only; artifact content hashes are excluded to avoid a hash cycle",
-    }
-    catalog_digest = "sha256:" + hashlib.sha256(canonicalize(identity)).hexdigest()
+    machine_identity = identity.machine_identity
+    generation_profile = GENERATION_PROFILE_REF
     schemas: dict[str, dict[str, Any]] = {}
     openapi_schemas: dict[str, dict[str, Any]] = {}
     contents: dict[str, bytes] = {}
@@ -2026,7 +1816,8 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
         value["title"] = block.name
         value["x-source-id"] = block.source_id
         value["x-contract-version"] = CONTRACT_VERSION
-        value["x-catalog-digest"] = catalog_digest
+        value["x-machine-identity"] = copy.deepcopy(machine_identity)
+        value["x-generation-profile"] = copy.deepcopy(generation_profile)
         schemas[block.name] = value
         openapi_schemas[block.name] = _openapi_component_schema(value, block.name)
         contents[block.artifact] = _json_bytes(value)
@@ -2035,8 +1826,9 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
             "artifact_type": "foundation-contract-vectors",
             "source_id": block.source_id,
             "contract_version": CONTRACT_VERSION,
-            "vector_version": catalog["vector_version"],
-            "catalog_digest": catalog_digest,
+            "vector_version": VECTOR_VERSION,
+            "machine_identity": copy.deepcopy(machine_identity),
+            "generation_profile": copy.deepcopy(generation_profile),
             "vectors": block.vectors,
         }
         if block.inventory_only:
@@ -2053,165 +1845,18 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
             vector_artifact["production_trust_status"] = "UNVERIFIED/UNCOVERED"
         contents[block.artifact] = _json_bytes(vector_artifact)
     openapi = {
-        "openapi": "3.1.0",
+        "openapi": profile["openapi"]["version"],
         "info": {
-            "title": "Foundation Contract 1.0 contextual request binding slice",
-            "version": catalog["catalog_version"],
+            "title": profile["openapi"]["title"],
+            "version": CATALOG_VERSION,
             "x-source-id": spec.catalog_id,
             "x-contract-version": CONTRACT_VERSION,
-            "x-catalog-digest": catalog_digest,
+            "x-machine-identity": copy.deepcopy(machine_identity),
+            "x-generation-profile": copy.deepcopy(generation_profile),
         },
         "components": {"schemas": openapi_schemas},
-        "paths": {
-            "/v1/foundation/manifests": {
-                "post": {
-                    "operationId": "acceptManifest",
-                    "summary": "Accept one immutable Manifest revision or replay the same digest",
-                    "requestBody": {
-                        "required": True,
-                        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Manifest"}}},
-                    },
-                    "responses": {
-                        "200": {
-                            "description": "Accepted or idempotent replay",
-                            "content": {
-                                "application/json": {
-                                    "schema": {
-                                        "type": "object",
-                                        "additionalProperties": False,
-                                        "required": ["status", "manifest_digest"],
-                                        "properties": {
-                                            "status": {"type": "string", "enum": ["ACCEPTED", "IDEMPOTENT"]},
-                                            "manifest_digest": {"type": "string", "pattern": "^(?!.*[\\r\\n])sha256:[0-9a-f]{64}$"},
-                                        },
-                                    }
-                                }
-                            },
-                        },
-                        "409": {
-                            "description": "Same revision with a different digest, or an integrity failure",
-                            "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}},
-                        },
-                    },
-                }
-            },
-            "/v1/foundation/manifests/{publisher_id}/{module_id}/revisions/{revision}": {
-                "get": {
-                    "operationId": "getManifestRevision",
-                    "summary": "Read one immutable Manifest revision",
-                    "parameters": [
-                        {
-                            "name": "publisher_id",
-                            "in": "path",
-                            "required": True,
-                            "schema": {"type": "string", "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$"},
-                        },
-                        {
-                            "name": "module_id",
-                            "in": "path",
-                            "required": True,
-                            "schema": {"type": "string", "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$"},
-                        },
-                        {
-                            "name": "revision",
-                            "in": "path",
-                            "required": True,
-                            "schema": {"type": "string", "pattern": decimal_lexical_pattern()},
-                        },
-                    ],
-                    "responses": {
-                        "200": {
-                            "description": "The immutable Manifest",
-                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Manifest"}}},
-                        },
-                        "404": {
-                            "description": "Manifest revision not found",
-                            "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}},
-                        },
-                    },
-                }
-            },
-            "/v1/foundation/workload-registrations": {
-                "post": {
-                    "operationId": "registerWorkload",
-                    "summary": "Accept one immutable Workload registration descriptor",
-                    "requestBody": {
-                        "required": True,
-                        "content": {
-                            "application/json": {
-                                "schema": {"$ref": "#/components/schemas/WorkloadRegistrationDescriptor"}
-                            }
-                        },
-                    },
-                    "responses": {
-                        "200": {
-                            "description": "The accepted or idempotent registration descriptor",
-                            "content": {
-                                "application/json": {
-                                    "schema": {"$ref": "#/components/schemas/WorkloadRegistrationDescriptor"}
-                                }
-                            },
-                        },
-                        "409": {
-                            "description": "Registration revision or descriptor integrity conflict",
-                            "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}},
-                        },
-                    },
-                }
-            },
-            "/v1/foundation/workload-registrations/{workload_id}": {
-                "get": {
-                    "operationId": "getWorkloadRegistrationFacts",
-                    "summary": "Read the current workload registration state facts",
-                    "parameters": [
-                        {
-                            "name": "workload_id",
-                            "in": "path",
-                            "required": True,
-                            "schema": {"type": "string", "pattern": "^(?!.*[\\r\\n])[a-z][a-z0-9_-]{0,127}$"},
-                        }
-                    ],
-                    "responses": {
-                        "200": {
-                            "description": "Current RegistrationFacts",
-                            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RegistrationFacts"}}},
-                        },
-                        "404": {
-                            "description": "Workload registration not found",
-                            "content": {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}},
-                        },
-                    },
-                }
-            },
-        },
+        "paths": copy.deepcopy(profile["openapi"]["paths"]),
     }
-    for path, path_item in _s08_openapi_paths().items():
-        existing_path = openapi["paths"].setdefault(path, {})
-        for method, s08_operation in path_item.items():
-            existing = existing_path.get(method)
-            if existing is None:
-                existing_path[method] = s08_operation
-                continue
-            existing_parameters = existing.setdefault("parameters", [])
-            names = {(item["name"], item["in"]) for item in existing_parameters}
-            for parameter in s08_operation["parameters"]:
-                key = (parameter["name"], parameter["in"])
-                if key not in names:
-                    existing_parameters.append(parameter)
-                    names.add(key)
-            for response in existing["responses"].values():
-                response.setdefault("headers", {}).update(
-                    {
-                        "X-Request-Id": {"schema": {"type": "string"}},
-                        "X-Contract-Version": {"schema": {"type": "string", "const": CONTRACT_VERSION}},
-                    }
-                )
-            for status, response in s08_operation["responses"].items():
-                if status not in existing["responses"]:
-                    existing["responses"][status] = response
-                elif "headers" in response:
-                    existing["responses"][status].setdefault("headers", {}).update(response["headers"])
-            existing.setdefault("x-contract-version", CONTRACT_VERSION)
     validate_openapi_components(openapi)
     contents["openapi/foundation.json"] = _json_bytes(openapi)
     artifacts = [
@@ -2219,8 +1864,18 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
         for item in artifact_identities
     ]
     catalog_value = {
-        **identity,
-        "catalog_digest": catalog_digest,
+        "contract_version": CONTRACT_VERSION,
+        "generator_version": GENERATOR_VERSION,
+        "catalog_version": CATALOG_VERSION,
+        "schema_version": SCHEMA_VERSION,
+        "vector_version": VECTOR_VERSION,
+        "reader_minor": READER_MINOR,
+        "features": catalog["features"],
+        "source": {"path": catalog["source_path"]},
+        "machine_identity": copy.deepcopy(machine_identity),
+        "generation_profile": copy.deepcopy(generation_profile),
+        "machine_identity_scope": "explicit Wire machine manifest blocks only; prose, generation profile, and artifact content hashes are excluded",
+        "artifact_identities": artifact_identities,
         "workload_digest_domain": catalog["workload_digest_domain"],
         "registration_facts_digest_domain": catalog["registration_facts_digest_domain"],
         "manifest_digest_domain": catalog["manifest_digest_domain"],
@@ -2277,12 +1932,10 @@ def _build(spec: Specification, source_sha256: str) -> dict[str, bytes]:
     return contents
 
 
-def _expected(source_path: Path) -> tuple[str, dict[str, bytes]]:
-    source = source_path.read_bytes().decode("utf-8")
-    spec = parse_specification(source)
-    normalized = _replace_fragment(source, spec)
-    source_sha256 = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
-    return normalized, _build(spec, source_sha256)
+def _expected(source_path: Path) -> tuple[WireIdentity, dict[str, bytes]]:
+    identity = parse_wire(source_path.read_bytes())
+    spec = parse_specification(identity.normalized_source, identity=identity)
+    return identity, _build(spec, identity)
 
 
 def _atomic_write(path: Path, content: bytes) -> None:
@@ -2311,49 +1964,146 @@ def _reject_output_symlinks(output: Path) -> None:
                 raise ContractError("invalid_request", f"generated output must not contain symlinks: {path}")
 
 
-def generate(source_path: Path, output: Path, check: bool = False) -> dict[str, bytes]:
-    _reject_output_symlinks(output)
-    normalized, expected = _expected(source_path)
-    normalized_bytes = normalized.encode("utf-8")
-    current_source = source_path.read_bytes()
-    differences: list[str] = []
-    if current_source != normalized_bytes:
-        differences.append(f"source generated fragment drift: {source_path}")
-    actual_paths = {str(path.relative_to(output)) for path in output.rglob("*") if path.is_file()} if output.exists() else set()
+def _semantic_differences(output: Path, expected: dict[str, bytes]) -> list[str]:
+    actual_paths = (
+        {str(path.relative_to(output)) for path in output.rglob("*") if path.is_file()}
+        if output.exists()
+        else set()
+    )
     expected_paths = set(expected)
-    differences.extend(f"missing generated artifact: {path}" for path in sorted(expected_paths - actual_paths))
-    differences.extend(f"unexpected generated artifact: {path}" for path in sorted(actual_paths - expected_paths))
+    differences = [
+        f"missing generated artifact: {path}"
+        for path in sorted(expected_paths - actual_paths)
+    ]
+    differences.extend(
+        f"unexpected generated artifact: {path}"
+        for path in sorted(actual_paths - expected_paths)
+    )
     for relative in sorted(expected_paths & actual_paths):
         if (output / relative).read_bytes() != expected[relative]:
-            differences.append(f"generated artifact drift: {relative}")
+            differences.append(f"modified generated artifact: {relative}")
+    return differences
+
+
+def _provenance_differences(provenance_output: Path, expected: bytes) -> list[str]:
+    if provenance_output.is_symlink():
+        raise ContractError("invalid_request", f"provenance output must not be a symlink: {provenance_output}")
+    if not provenance_output.exists():
+        return ["provenance sidecar is missing"]
+    if not provenance_output.is_file():
+        raise ContractError("invalid_request", f"provenance output must be a file: {provenance_output}")
+    if provenance_output.read_bytes() != expected:
+        return ["provenance sidecar differs from the Wire source"]
+    return []
+
+
+def generate(
+    source_path: Path,
+    output: Path,
+    provenance_output: Path,
+    check: bool = False,
+) -> dict[str, bytes]:
+    load_generation_profile()
+    _reject_output_symlinks(output)
+    resolved_output = output.resolve()
+    resolved_provenance = provenance_output.resolve()
+    if resolved_provenance == resolved_output or resolved_output in resolved_provenance.parents:
+        raise ContractError(
+            "invalid_request",
+            "provenance output must remain outside the semantic generated tree",
+        )
+    identity, expected = _expected(source_path)
+    expected_provenance = _json_bytes(identity.provenance)
+    semantic_problems = _semantic_differences(output, expected)
+    provenance_problems = _provenance_differences(provenance_output, expected_provenance)
     if check:
-        if differences:
-            raise ContractError("invalid_request", "; ".join(differences))
+        messages: list[str] = []
+        if semantic_problems:
+            messages.append("semantic artifact drift: " + "; ".join(semantic_problems))
+        if provenance_problems:
+            messages.append("provenance drift: " + "; ".join(provenance_problems))
+        if messages:
+            raise ContractError("invalid_request", "; ".join(messages))
         return expected
-    unexpected = actual_paths - expected_paths
+    unexpected = [
+        item.removeprefix("unexpected generated artifact: ")
+        for item in semantic_problems
+        if item.startswith("unexpected generated artifact: ")
+    ]
     if unexpected:
-        raise ContractError("invalid_request", f"refusing to delete unexpected output files: {sorted(unexpected)}")
-    _atomic_write(source_path, normalized_bytes)
+        raise ContractError(
+            "invalid_request", f"refusing to delete unexpected output files: {sorted(unexpected)}"
+        )
     for relative, content in expected.items():
         target = output / relative
         if not target.exists() or target.read_bytes() != content:
             _atomic_write(target, content)
+    if provenance_problems:
+        _atomic_write(provenance_output, expected_provenance)
     return expected
 
 
-def validate_catalog(catalog_path: Path) -> None:
+_FORBIDDEN_IDENTITY_FIELDS = frozenset({"catalog_digest", "x-catalog-digest", "source.sha256"})
+
+
+def _reject_forbidden_identity_fields(value: Any, label: str) -> None:
+    if isinstance(value, dict):
+        forbidden = _FORBIDDEN_IDENTITY_FIELDS & value.keys()
+        if forbidden:
+            raise ContractError(
+                "invalid_request",
+                f"{label} contains forbidden legacy identity fields: {sorted(forbidden)}",
+            )
+        if isinstance(value.get("source"), dict) and "sha256" in value["source"]:
+            raise ContractError("invalid_request", f"{label} contains forbidden legacy source.sha256")
+        for item in value.values():
+            _reject_forbidden_identity_fields(item, label)
+    elif isinstance(value, list):
+        for item in value:
+            _reject_forbidden_identity_fields(item, label)
+
+
+def validate_catalog(catalog_path: Path, source_path: Path, provenance_path: Path) -> None:
+    load_generation_profile()
     _reject_output_symlinks(catalog_path.parent)
+    if provenance_path.is_symlink():
+        raise ContractError("invalid_request", "provenance sidecar must not be a symlink")
     catalog = parse_json(catalog_path.read_bytes())
     if not isinstance(catalog, dict) or not isinstance(catalog.get("source"), dict):
         _fail("invalid catalog source metadata")
-    source_path = Path(catalog["source"]["path"])
-    expected = generate(source_path, catalog_path.parent, check=True)
+    _reject_forbidden_identity_fields(catalog, "catalog")
+    identity, expected = _expected(source_path)
+    expected_catalog = parse_json(expected["catalog.json"])
+    if catalog.get("source") != {"path": identity.source_path}:
+        _fail("catalog source metadata differs from the Wire machine catalog")
+    if catalog.get("machine_identity") != identity.machine_identity:
+        _fail("catalog machine_identity differs from the independently recomputed Wire identity")
+    if catalog.get("generation_profile") != GENERATION_PROFILE_REF:
+        _fail("catalog generation_profile differs from the locked generation profile")
+    try:
+        provenance = parse_json(provenance_path.read_bytes())
+    except OSError as error:
+        raise ContractError("invalid_request", "provenance sidecar is missing or unreadable") from error
+    validate_provenance_document(provenance, identity)
+    if canonicalize(catalog) != canonicalize(expected_catalog):
+        _fail("catalog differs from deterministic generation output")
+    semantic_problems = _semantic_differences(catalog_path.parent, expected)
+    if semantic_problems:
+        _fail("semantic artifact drift: " + "; ".join(semantic_problems))
+    for relative, content in expected.items():
+        document = json.loads(content)
+        _reject_forbidden_identity_fields(document, relative)
+        if relative.startswith("json-schema/") and (
+            document.get("x-machine-identity") != identity.machine_identity
+            or document.get("x-generation-profile") != GENERATION_PROFILE_REF
+        ):
+            _fail(f"schema identity/profile binding mismatch: {relative}")
+        if relative.startswith("json-schema/"):
+            Draft202012Validator.check_schema(document)
+    openapi = json.loads(expected["openapi/foundation.json"])
+    validate_openapi_components(openapi)
     for entry in catalog["artifacts"]:
         path = catalog_path.parent / entry["path"]
         digest = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
         if digest != entry["sha256"]:
             _fail(f"artifact digest mismatch: {entry['path']}")
-    for relative, content in expected.items():
-        if relative.startswith("json-schema/"):
-            Draft202012Validator.check_schema(json.loads(content))
-    validate_openapi_components(json.loads(expected["openapi/foundation.json"]))

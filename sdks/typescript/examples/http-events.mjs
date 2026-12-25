@@ -14,7 +14,14 @@ const values = new Map();
 for (let index = 0; index < args.length; index += 2) values.set(args[index], args[index + 1]);
 const catalog = JSON.parse(readFileSync(values.get("--catalog"), "utf8"));
 const document = JSON.parse(readFileSync(values.get("--vector"), "utf8"));
-if (document.catalog_digest !== catalog.catalog_digest || document.test_only !== true) {
+if (
+  document.machine_identity?.algorithm !== catalog.machine_identity?.algorithm
+  || document.machine_identity?.digest !== catalog.machine_identity?.digest
+  || document.generation_profile?.profile_schema !== catalog.generation_profile?.profile_schema
+  || document.generation_profile?.profile_version !== catalog.generation_profile?.profile_version
+  || document.generation_profile?.digest !== catalog.generation_profile?.digest
+  || document.test_only !== true
+) {
   throw new Error("S08 vector catalog binding or test-only marker mismatch");
 }
 const results = document.vectors.map((vector) => {

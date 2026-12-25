@@ -40,8 +40,8 @@ DOCS_COMMANDS = [
 ]
 CONTRACT_COMMANDS = [
     "uv sync --project contract --frozen",
-    "uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated --check",
-    "uv run --project contract --frozen foundation-contract validate --catalog contract/generated/catalog.json",
+    "uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated --provenance-output contract/provenance/wire-source.json --check",
+    "uv run --project contract --frozen foundation-contract validate --catalog contract/generated/catalog.json --source docs/design/foundation/wire-contract.md --provenance contract/provenance/wire-source.json",
     "uv run --project contract --frozen pytest contract/tests",
 ]
 PYTHON_COMMANDS = [

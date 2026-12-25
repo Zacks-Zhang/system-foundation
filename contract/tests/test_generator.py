@@ -26,9 +26,13 @@ from foundation_contract.generator import (
 
 from conftest import CATALOG, GENERATED, REPO_ROOT, SOURCE
 
+PROVENANCE = REPO_ROOT / "contract/provenance/wire-source.json"
+MACHINE_IDENTITY_DIGEST = "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+GENERATION_PROFILE_DIGEST = "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d"
 
-def _snapshot(source: Path, output: Path) -> dict[str, bytes]:
-    result = {"source": source.read_bytes()}
+
+def _snapshot(source: Path, output: Path, provenance: Path) -> dict[str, bytes]:
+    result = {"source": source.read_bytes(), "provenance": provenance.read_bytes()}
     result.update({str(path.relative_to(output)): path.read_bytes() for path in output.rglob("*") if path.is_file()})
     return result
 
@@ -37,12 +41,13 @@ def test_generate_is_deterministic_and_check_is_clean(tmp_path: Path) -> None:
     source = tmp_path / "wire-contract.md"
     source.write_bytes(SOURCE.read_bytes())
     output = tmp_path / "generated"
-    generate(source, output)
-    first = _snapshot(source, output)
-    generate(source, output)
-    assert _snapshot(source, output) == first
-    generate(source, output, check=True)
-    assert _snapshot(source, output) == first
+    provenance = tmp_path / "wire-source.json"
+    generate(source, output, provenance)
+    first = _snapshot(source, output, provenance)
+    generate(source, output, provenance)
+    assert _snapshot(source, output, provenance) == first
+    generate(source, output, provenance, check=True)
+    assert _snapshot(source, output, provenance) == first
     openapi = json.loads((output / "openapi/foundation.json").read_bytes())
     assert set(openapi) == {"openapi", "info", "components", "paths"}
     assert openapi["openapi"] == "3.1.0"
@@ -71,42 +76,63 @@ def test_check_detects_artifact_drift_without_writing(tmp_path: Path, drift: str
     source = tmp_path / "wire-contract.md"
     source.write_bytes(SOURCE.read_bytes())
     output = tmp_path / "generated"
-    generate(source, output)
+    provenance = tmp_path / "wire-source.json"
+    generate(source, output, provenance)
     if drift == "modified":
         (output / "catalog.json").write_bytes(b"{}\n")
     elif drift == "missing":
         (output / "openapi/foundation.json").unlink()
     else:
         (output / "stale.json").write_bytes(b"{}\n")
-    before = _snapshot(source, output)
+    before = _snapshot(source, output, provenance)
     with pytest.raises(ContractError):
-        generate(source, output, check=True)
-    assert _snapshot(source, output) == before
+        generate(source, output, provenance, check=True)
+    assert _snapshot(source, output, provenance) == before
 
 
-def test_check_detects_source_drift_without_writing(tmp_path: Path) -> None:
+def test_pure_prose_change_reports_only_provenance_drift(tmp_path: Path) -> None:
     source = tmp_path / "wire-contract.md"
     source.write_bytes(SOURCE.read_bytes())
     output = tmp_path / "generated"
-    generate(source, output)
-    source.write_text(source.read_text(encoding="utf-8") + "\n", encoding="utf-8")
-    before = _snapshot(source, output)
-    with pytest.raises(ContractError, match="drift"):
-        generate(source, output, check=True)
-    assert _snapshot(source, output) == before
+    provenance = tmp_path / "wire-source.json"
+    generate(source, output, provenance)
+    source.write_text(source.read_text(encoding="utf-8") + "prose only\n", encoding="utf-8")
+    before = _snapshot(source, output, provenance)
+    with pytest.raises(ContractError, match="^provenance drift:") as error:
+        generate(source, output, provenance, check=True)
+    assert "semantic artifact drift" not in str(error.value)
+    assert _snapshot(source, output, provenance) == before
 
 
-@pytest.mark.parametrize("newline", [b"\r\n", b"\r"])
-def test_check_detects_newline_byte_drift_without_writing(tmp_path: Path, newline: bytes) -> None:
+def test_crlf_is_accepted_but_changes_only_raw_hash_and_provenance(tmp_path: Path) -> None:
     source = tmp_path / "wire-contract.md"
     source.write_bytes(SOURCE.read_bytes())
     output = tmp_path / "generated"
-    generate(source, output)
-    source.write_bytes(source.read_bytes().replace(b"\n", newline))
-    before = _snapshot(source, output)
-    with pytest.raises(ContractError, match="drift"):
-        generate(source, output, check=True)
-    assert _snapshot(source, output) == before
+    provenance = tmp_path / "wire-source.json"
+    generate(source, output, provenance)
+    source.write_bytes(source.read_bytes().replace(b"\n", b"\r\n"))
+    before = _snapshot(source, output, provenance)
+    with pytest.raises(ContractError, match="^provenance drift:") as error:
+        generate(source, output, provenance, check=True)
+    assert "semantic artifact drift" not in str(error.value)
+    assert _snapshot(source, output, provenance) == before
+
+
+def test_isolated_cr_is_rejected_before_writing(tmp_path: Path) -> None:
+    source = tmp_path / "wire-contract.md"
+    source.write_bytes(
+        SOURCE.read_bytes().replace(
+            b"# Foundation Wire Contract 1.0\n",
+            b"# Foundation Wire Contract 1.0\rX\n",
+            1,
+        )
+    )
+    output = tmp_path / "generated"
+    provenance = tmp_path / "wire-source.json"
+    with pytest.raises(ContractError, match="isolated CR"):
+        generate(source, output, provenance)
+    assert not output.exists()
+    assert not provenance.exists()
 
 
 @pytest.mark.parametrize("kind", ["directory", "file", "broken"])
@@ -115,6 +141,7 @@ def test_output_symlinks_fail_before_source_or_external_writes(tmp_path: Path, k
     source.write_bytes(SOURCE.read_bytes())
     original_source = source.read_bytes()
     output = tmp_path / "generated"
+    provenance = tmp_path / "wire-source.json"
     output.mkdir()
     external = tmp_path / "external"
     external.mkdir()
@@ -128,7 +155,7 @@ def test_output_symlinks_fail_before_source_or_external_writes(tmp_path: Path, k
         (output / "broken-link.json").symlink_to(external / "missing")
     for check in (False, True):
         with pytest.raises(ContractError, match="symlink"):
-            generate(source, output, check=check)
+            generate(source, output, provenance, check=check)
         assert source.read_bytes() == original_source
     if kind == "directory":
         assert list(external.iterdir()) == []
@@ -142,9 +169,10 @@ def test_output_root_symlink_is_rejected(tmp_path: Path) -> None:
     external = tmp_path / "external"
     external.mkdir()
     output = tmp_path / "generated"
+    provenance = tmp_path / "wire-source.json"
     output.symlink_to(external, target_is_directory=True)
     with pytest.raises(ContractError, match="output root"):
-        generate(source, output)
+        generate(source, output, provenance)
     assert list(external.iterdir()) == []
 
 
@@ -186,10 +214,20 @@ def test_machine_blocks_fail_closed(replacement: tuple[str, str]) -> None:
 
 def test_final_catalog_validates(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(REPO_ROOT)
-    validate_catalog(CATALOG)
+    validate_catalog(CATALOG, SOURCE, PROVENANCE)
     catalog = json.loads(CATALOG.read_bytes())
-    assert catalog["catalog_digest"].startswith("sha256:")
-    assert "artifact content hashes are excluded" in catalog["digest_scope"]
+    assert catalog["machine_identity"] == {
+        "algorithm": "omni.foundation.catalog-machine-identity.v1",
+        "digest": MACHINE_IDENTITY_DIGEST,
+    }
+    assert catalog["generation_profile"] == {
+        "profile_schema": "omni.foundation.generation-profile.v1",
+        "profile_version": "1.0.0",
+        "digest": GENERATION_PROFILE_DIGEST,
+    }
+    assert catalog["source"] == {"path": "docs/design/foundation/wire-contract.md"}
+    assert {"catalog_digest", "digest_scope"}.isdisjoint(catalog)
+    assert "artifact content hashes are excluded" in catalog["machine_identity_scope"]
     assert len(catalog["problem_errors"]) == 22
     assert len(catalog["artifacts"]) == 123
     assert catalog["manifest_digest_domain"] == "omni.foundation.manifest.v1"
@@ -410,20 +448,24 @@ def test_unknown_result_sentinel_is_a_result_side_variant_only() -> None:
         with pytest.raises(ValidationError):
             validator.validate({**sentinel, **mutation})
 
-    assert GENERATOR_VERSION == "0.7.0"
+    assert GENERATOR_VERSION == "0.8.0"
     assert catalog["generator_version"] == GENERATOR_VERSION
-    assert catalog["catalog_version"] == "0.9.0"
-    assert catalog["schema_version"] == "0.9.0"
-    assert catalog["vector_version"] == "0.9.0"
+    assert catalog["catalog_version"] == "0.10.0"
+    assert catalog["schema_version"] == "0.10.0"
+    assert catalog["vector_version"] == "0.10.0"
     assert catalog["contract_version"] == "1.0"
     assert catalog["reader_minor"] == 0
-    vector_digests = set()
+    vector_identities = set()
+    vector_profiles = set()
     for path in sorted((GENERATED / "vectors").glob("*.json")):
         document = json.loads(path.read_bytes())
-        assert document["vector_version"] == "0.9.0", path
+        assert document["vector_version"] == "0.10.0", path
         assert document["contract_version"] == "1.0", path
-        vector_digests.add(document["catalog_digest"])
-    assert len(vector_digests) == 1
+        assert "catalog_digest" not in document
+        vector_identities.add(json.dumps(document["machine_identity"], sort_keys=True))
+        vector_profiles.add(json.dumps(document["generation_profile"], sort_keys=True))
+    assert len(vector_identities) == 1
+    assert len(vector_profiles) == 1
 
 
 def test_identity_schema_and_vector_slice_is_closed_and_complete() -> None:
@@ -511,12 +553,16 @@ def test_generate_refuses_extra_file_before_any_write(tmp_path: Path) -> None:
     source = tmp_path / "wire-contract.md"
     source.write_bytes(SOURCE.read_bytes())
     output = tmp_path / "generated"
+    provenance = tmp_path / "wire-source.json"
     output.mkdir()
     (output / "user-owned.json").write_bytes(b"{}")
-    before = _snapshot(source, output)
+    before_source = source.read_bytes()
+    before_output = (output / "user-owned.json").read_bytes()
     with pytest.raises(ContractError, match="refusing to delete"):
-        generate(source, output)
-    assert _snapshot(source, output) == before
+        generate(source, output, provenance)
+    assert source.read_bytes() == before_source
+    assert (output / "user-owned.json").read_bytes() == before_output
+    assert not provenance.exists()
     assert (output / "user-owned.json").read_bytes() == b"{}"
 
 

@@ -82,8 +82,18 @@ CONTEXT_ENVELOPE_OPERATIONS = {
     "scope_attenuate",
     "semantic_headers_digest",
 }
-CATALOG_DIGEST_ALGORITHM = "artifact-identities-rfc8785-sha256-v1"
-CATALOG_DIGEST_SCOPE = "catalog identity only; artifact content hashes are excluded to avoid a hash cycle"
+MACHINE_IDENTITY_ALGORITHM = "omni.foundation.catalog-machine-identity.v1"
+PROSE_PROJECTION_ALGORITHM = "omni.foundation.wire-prose-projection.v1"
+MACHINE_MANIFEST_SCHEMA = "omni.foundation.machine-manifest.v1"
+MACHINE_BLOCK_DOMAIN = "omni.foundation.machine-block.v1"
+PROVENANCE_SCHEMA = "omni.foundation.wire-source-provenance.v1"
+PROVENANCE_DIGEST_DOMAIN = "omni.foundation.wire-provenance.v1"
+GENERATION_PROFILE_DOMAIN = "omni.foundation.generation-profile.v1"
+EXPECTED_GENERATION_PROFILE = {
+    "profile_schema": "omni.foundation.generation-profile.v1",
+    "profile_version": "1.0.0",
+    "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+}
 ARTIFACT_IDENTITY_FIELDS = ("path", "kind", "source_id", "contract_version")
 CRITICAL = {
     "workload.golden.preimage",
@@ -1645,27 +1655,250 @@ def _source_digest(paths: list[Path], *, root: Path = REPOSITORY, prefix: str = 
     return {"algorithm": "path-sha256-v1", "digest": aggregate.hexdigest(), "files": entries}
 
 
-def _recompute_catalog_digest(catalog: dict[str, Any]) -> str:
-    artifact_identities = [
-        {field: artifact[field] for field in ARTIFACT_IDENTITY_FIELDS}
-        for artifact in catalog["artifacts"]
-    ]
-    artifact_identities.sort(key=lambda item: item["path"])
-    if catalog.get("artifact_identities") != artifact_identities:
-        raise ComparisonError("catalog artifact_identities differ from artifacts")
-    identity = {
-        "contract_version": catalog["contract_version"],
-        "generator_version": catalog["generator_version"],
-        "catalog_version": catalog["catalog_version"],
-        "schema_version": catalog["schema_version"],
-        "vector_version": catalog["vector_version"],
-        "reader_minor": catalog["reader_minor"],
-        "features": catalog["features"],
-        "source": {"path": catalog["source"]["path"], "sha256": catalog["source"]["sha256"]},
-        "artifact_identities": artifact_identities,
-        "digest_scope": CATALOG_DIGEST_SCOPE,
+def _strict_json_bytes(raw: bytes, label: str) -> Any:
+    def unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ComparisonError(f"{label} contains duplicate JSON key: {key}")
+            result[key] = value
+        return result
+
+    def reject_constant(value: str) -> None:
+        raise ComparisonError(f"{label} contains non-finite JSON number: {value}")
+
+    def parse_int(token: str) -> int:
+        value = int(token)
+        if abs(value) > 9_007_199_254_740_991:
+            raise ComparisonError(f"{label} contains an unsafe JSON integer")
+        return value
+
+    def parse_float(token: str) -> float:
+        value = float(token)
+        if not (value == value and abs(value) != float("inf")) or abs(value) > 9_007_199_254_740_991:
+            raise ComparisonError(f"{label} contains an unsafe JSON number")
+        return value
+
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ComparisonError(f"{label} is not strict UTF-8") from error
+    try:
+        return json.loads(
+            text,
+            object_pairs_hook=unique,
+            parse_int=parse_int,
+            parse_float=parse_float,
+            parse_constant=reject_constant,
+        )
+    except ComparisonError:
+        raise
+    except (json.JSONDecodeError, ValueError) as error:
+        raise ComparisonError(f"{label} is not valid JSON") from error
+
+
+def _domain_digest(domain: str, value: Any) -> str:
+    return "sha256:" + hashlib.sha256(domain.encode("ascii") + b"\x00" + rfc8785.dumps(value)).hexdigest()
+
+
+def _recompute_wire_identity(repository: Path) -> dict[str, Any]:
+    catalog_raw = json.loads((repository / "contract/generated/catalog.json").read_text(encoding="utf-8"))
+    source = catalog_raw.get("source")
+    if not isinstance(source, dict) or set(source) != {"path"} or not isinstance(source.get("path"), str):
+        raise ComparisonError("catalog source must contain only a canonical Wire path")
+    source_path = (repository / source["path"]).resolve()
+    if not source_path.is_relative_to(repository.resolve()) or not source_path.is_file():
+        raise ComparisonError("catalog source escapes repository or is missing")
+    raw = source_path.read_bytes()
+    if raw.startswith(b"\xef\xbb\xbf"):
+        raise ComparisonError("Wire contains a forbidden UTF-8 BOM")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ComparisonError("Wire is not strict UTF-8") from error
+    if "\x00" in text:
+        raise ComparisonError("Wire contains a forbidden NUL")
+    if "\r" in text.replace("\r\n", ""):
+        raise ComparisonError("Wire contains an isolated CR")
+    normalized = text.replace("\r\n", "\n")
+    ends_newline = normalized.endswith("\n")
+    lines = (normalized[:-1] if ends_newline else normalized).split("\n")
+    blocks: list[tuple[int, int, dict[str, Any]]] = []
+    spans: list[tuple[int, int, str]] = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        if line == "```foundation-contract":
+            start = index
+            index += 1
+            body: list[str] = []
+            while index < len(lines) and lines[index] != "```":
+                if lines[index].lstrip().startswith(("```", "~~~")):
+                    raise ComparisonError(f"nested fence inside machine block at line {index + 1}")
+                body.append(lines[index])
+                index += 1
+            if index == len(lines):
+                raise ComparisonError(f"unclosed foundation-contract fence at line {start + 1}")
+            block_raw = "\n".join(body).encode("utf-8")
+            block = _strict_json_bytes(block_raw, f"machine block {start + 1}")
+            if not isinstance(block, dict) or set(block) != {"source_id", "contract_version", "kind", "payload"}:
+                raise ComparisonError(f"machine block {start + 1} has an invalid shape")
+            if block.get("contract_version") != "1.0":
+                raise ComparisonError(f"machine block {start + 1} has an unsupported contract_version")
+            source_id = block.get("source_id")
+            if not isinstance(source_id, str) or not source_id or not isinstance(block.get("payload"), dict):
+                raise ComparisonError(f"machine block {start + 1} has invalid source metadata")
+            blocks.append((start, index, block))
+            spans.append((start, index, source_id))
+        elif line.lstrip().startswith(("```", "~~~")) and line != "```":
+            marker = line.lstrip()[0]
+            count = len(line.lstrip()) - len(line.lstrip().lstrip(marker))
+            suffix = line.lstrip()[count:]
+            if "foundation-contract" in suffix.lower().replace("_", "-"):
+                raise ComparisonError(f"ambiguous machine fence at line {index + 1}")
+            index += 1
+            while index < len(lines):
+                candidate = lines[index]
+                stripped = candidate.lstrip()
+                if stripped.startswith(marker * count) and not stripped[count:].strip():
+                    if "foundation-contract" in candidate.lower().replace("_", "-"):
+                        raise ComparisonError(f"machine fence inside another fence at line {index + 1}")
+                    break
+                if "foundation-contract" in candidate.lower().replace("_", "-") and candidate.lstrip().startswith(("```", "~~~")):
+                    raise ComparisonError(f"machine fence inside another fence at line {index + 1}")
+                index += 1
+            if index == len(lines):
+                raise ComparisonError("unclosed ordinary fence in Wire")
+        index += 1
+    ids = [block["source_id"] for _, _, block in blocks]
+    if len(ids) != len(set(ids)):
+        raise ComparisonError("Wire contains duplicate machine source_id values")
+    if len(blocks) != 125:
+        raise ComparisonError(f"Wire machine block count differs from 125: {len(blocks)}")
+    kinds = Counter(block["kind"] for _, _, block in blocks)
+    if kinds.get("catalog") != 1 or kinds.get("policy-operation-registry") != 1 or kinds.get("problem-mapping") != 1:
+        raise ComparisonError("Wire catalog, policy registry or problem mapping cardinality is invalid")
+    if kinds.get("json-schema") != 109 or kinds.get("vectors") != 12 or kinds.get("inventory-vectors") != 1:
+        raise ComparisonError("Wire machine inventory counts differ from 109 schemas and 13 vector blocks")
+    sorted_blocks = sorted((block for _, _, block in blocks), key=lambda value: value["source_id"].encode("utf-8"))
+    manifest = {"manifest_schema": MACHINE_MANIFEST_SCHEMA, "blocks": sorted_blocks}
+    machine_identity = {
+        "algorithm": MACHINE_IDENTITY_ALGORITHM,
+        "digest": _domain_digest(MACHINE_IDENTITY_ALGORITHM, manifest),
     }
-    return "sha256:" + hashlib.sha256(rfc8785.dumps(identity)).hexdigest()
+    begins = [i for i, line in enumerate(lines) if line == "<!-- BEGIN GENERATED: foundation-contract -->"]
+    ends = [i for i, line in enumerate(lines) if line == "<!-- END GENERATED: foundation-contract -->"]
+    if len(begins) != 1 or len(ends) != 1 or begins[0] >= ends[0]:
+        raise ComparisonError("Wire must contain exactly one ordered generated-fragment marker pair")
+    begin_index, end_index = begins[0], ends[0]
+    for start, stop, _ in spans:
+        if not (stop < begin_index or start > end_index):
+            raise ComparisonError("Wire machine block overlaps the generated fragment")
+    edits = [(start, stop, f'<foundation-contract source_id="{source_id}"/>') for start, stop, source_id in spans]
+    edits.append((begin_index, end_index, '<generated-fragment source_id="foundation-contract"/>'))
+    edits.sort()
+    projected: list[str] = []
+    cursor = 0
+    for start, stop, replacement in edits:
+        projected.extend(lines[cursor:start])
+        projected.append(replacement)
+        cursor = stop + 1
+    projected.extend(lines[cursor:])
+    prose_text = "\n".join(projected) + ("\n" if ends_newline else "")
+    prose_digest = _domain_digest(PROSE_PROJECTION_ALGORITHM, prose_text)
+    inventory = sorted(
+        (
+            {
+                "source_id": block["source_id"],
+                "kind": block["kind"],
+                "contract_version": block["contract_version"],
+                "start_line": start + 1,
+                "end_line": stop + 1,
+                "block_digest": _domain_digest(MACHINE_BLOCK_DOMAIN, block),
+            }
+            for start, stop, block in blocks
+        ),
+        key=lambda item: item["source_id"].encode("utf-8"),
+    )
+    provenance_body = {
+        "schema": PROVENANCE_SCHEMA,
+        "machine_identity": machine_identity,
+        "source": {"path": source["path"], "file_sha256": hashlib.sha256(raw).hexdigest()},
+        "prose_projection": {"algorithm": PROSE_PROJECTION_ALGORITHM, "digest": prose_digest},
+        "blocks": inventory,
+    }
+    provenance_digest = _domain_digest(PROVENANCE_DIGEST_DOMAIN, provenance_body)
+    provenance = {
+        **provenance_body,
+        "provenance_digest": provenance_digest,
+        "summary": {
+            "line_count": len(lines),
+            "machine_block_count": len(blocks),
+            "prose_projection_bytes": len(prose_text.encode("utf-8")),
+        },
+    }
+    sidecar_path = repository / "contract/provenance/wire-source.json"
+    sidecar = _strict_json_bytes(sidecar_path.read_bytes(), "Wire provenance sidecar")
+    if rfc8785.dumps(sidecar) != rfc8785.dumps(provenance):
+        raise ComparisonError("Wire provenance sidecar differs from the independently recomputed provenance")
+    profile_path = repository / "contract/src/foundation_contract/generation-profile.json"
+    profile = _strict_json_bytes(profile_path.read_bytes(), "generation profile")
+    if not isinstance(profile, dict):
+        raise ComparisonError("generation profile must be an object")
+    profile_reference = {
+        "profile_schema": profile.get("profile_schema"),
+        "profile_version": profile.get("profile_version"),
+        "digest": _domain_digest(GENERATION_PROFILE_DOMAIN, profile),
+    }
+    if profile_reference != EXPECTED_GENERATION_PROFILE:
+        raise ComparisonError("generation profile is unknown or does not match the locked digest")
+    return {
+        "source_path": source["path"],
+        "raw_sha256": hashlib.sha256(raw).hexdigest(),
+        "machine_identity": machine_identity,
+        "generation_profile": profile_reference,
+        "prose_projection": {"algorithm": PROSE_PROJECTION_ALGORITHM, "digest": prose_digest},
+        "provenance_digest": provenance_digest,
+    }
+
+
+def _machine_identity_values(value: Any, key: str) -> list[Any]:
+    values: list[Any] = []
+    if isinstance(value, dict):
+        if key in value:
+            values.append(value[key])
+        for item in value.values():
+            values.extend(_machine_identity_values(item, key))
+    elif isinstance(value, list):
+        for item in value:
+            values.extend(_machine_identity_values(item, key))
+    return values
+
+
+def _require_identity_bindings(
+    document: Any,
+    *,
+    identity_key: str,
+    identity: dict[str, str],
+    count: int,
+    label: str,
+) -> None:
+    values = _machine_identity_values(document, identity_key)
+    if len(values) != count or any(value != identity for value in values):
+        raise ComparisonError(f"{label} {identity_key} bindings mismatch")
+
+
+def _reject_legacy_identity_fields(value: Any, label: str) -> None:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key in {"catalog_digest", "x-catalog-digest"}:
+                raise ComparisonError(f"{label} contains retired identity field {key}")
+            if key == "source" and isinstance(item, dict) and "sha256" in item:
+                raise ComparisonError(f"{label} contains retired source.sha256")
+            _reject_legacy_identity_fields(item, label)
+    elif isinstance(value, list):
+        for item in value:
+            _reject_legacy_identity_fields(item, label)
 
 
 def _safe_generated_path(generated: Path, relative: str) -> Path:
@@ -1675,19 +1908,6 @@ def _safe_generated_path(generated: Path, relative: str) -> Path:
     except ValueError as error:
         raise ComparisonError(f"catalog artifact escapes generated directory: {relative}") from error
     return path
-
-
-def _x_catalog_digests(value: Any) -> list[Any]:
-    values = []
-    if isinstance(value, dict):
-        for key, item in value.items():
-            if key == "x-catalog-digest":
-                values.append(item)
-            values.extend(_x_catalog_digests(item))
-    elif isinstance(value, list):
-        for item in value:
-            values.extend(_x_catalog_digests(item))
-    return values
 
 
 def _recursive_schema_ids(value: Any) -> list[str]:
@@ -1734,37 +1954,30 @@ def _resolve_document_ref(document: Any, reference: str) -> Any:
     return current
 
 
-def _require_x_catalog_digests(document: Any, *, count: int, expected: str, label: str) -> None:
-    values = _x_catalog_digests(document)
-    if len(values) != count or any(value != expected for value in values):
-        raise ComparisonError(
-            f"{label} x-catalog-digest bindings mismatch: expected_count={count}; values={values!r}"
-        )
-
-
 def inspect_catalog(repository: Path = REPOSITORY) -> dict[str, Any]:
     catalog_path = repository / "contract/generated/catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    if not isinstance(catalog, dict):
+        raise ComparisonError("catalog must be an object")
+    _reject_legacy_identity_fields(catalog, "catalog")
     generated = catalog_path.parent.resolve()
     source = catalog.get("source")
-    if not isinstance(source, dict) or not isinstance(source.get("path"), str) or not isinstance(source.get("sha256"), str):
+    if not isinstance(source, dict) or set(source) != {"path"} or not isinstance(source.get("path"), str):
         raise ComparisonError("catalog source identity is invalid")
-    source_path = (repository / source["path"]).resolve()
-    try:
-        source_path.relative_to(repository.resolve())
-    except ValueError as error:
-        raise ComparisonError("catalog source escapes repository") from error
-    actual_source = sha256(source_path)
-    if source["sha256"] != actual_source:
+    recomputed = _recompute_wire_identity(repository)
+    if source != {"path": recomputed["source_path"]}:
+        raise ComparisonError("catalog source path differs from the Wire machine catalog")
+    actual_source = sha256((repository / recomputed["source_path"]).resolve())
+    if recomputed["raw_sha256"] != actual_source:
+        raise ComparisonError("Wire provenance file hash differs from the actual Wire bytes")
+    machine_identity = recomputed["machine_identity"]
+    generation_profile = recomputed["generation_profile"]
+    if catalog.get("machine_identity") != machine_identity:
         raise ComparisonError(
-            f"catalog source digest mismatch: expected={source['sha256']}; actual={actual_source}"
+            "catalog machine_identity differs from the independently recomputed Wire identity"
         )
-    digest = _recompute_catalog_digest(catalog)
-    if catalog.get("catalog_digest") != digest:
-        raise ComparisonError(
-            "catalog_digest differs from independently recomputed identity: "
-            f"declared={catalog.get('catalog_digest')}; recomputed={digest}"
-        )
+    if catalog.get("generation_profile") != generation_profile:
+        raise ComparisonError("catalog generation_profile differs from the locked profile")
     artifacts = catalog.get("artifacts")
     if not isinstance(artifacts, list) or not artifacts:
         raise ComparisonError("catalog artifacts must be a non-empty array")
@@ -1823,7 +2036,21 @@ def inspect_catalog(repository: Path = REPOSITORY) -> dict[str, Any]:
         document = json.loads(path.read_text(encoding="utf-8"))
         if artifact["source_id"] == "schema.common-types.v1":
             common_types_document = document
-        _require_x_catalog_digests(document, count=1, expected=digest, label=f"JSON Schema {artifact['path']}")
+        _reject_legacy_identity_fields(document, f"JSON Schema {artifact['path']}")
+        _require_identity_bindings(
+            document,
+            identity_key="x-machine-identity",
+            identity=machine_identity,
+            count=1,
+            label=f"JSON Schema {artifact['path']}",
+        )
+        _require_identity_bindings(
+            document,
+            identity_key="x-generation-profile",
+            identity=generation_profile,
+            count=1,
+            label=f"JSON Schema {artifact['path']}",
+        )
         title = document.get("title")
         if not isinstance(title, str) or not title:
             raise ComparisonError(f"JSON Schema lacks title: {artifact['path']}")
@@ -1838,10 +2065,19 @@ def inspect_catalog(repository: Path = REPOSITORY) -> dict[str, Any]:
         raise ComparisonError("JSON Schema titles are not unique")
     openapi_artifact = openapi_artifacts[0]
     openapi_document = json.loads(_safe_generated_path(generated, openapi_artifact["path"]).read_text(encoding="utf-8"))
-    _require_x_catalog_digests(
+    _reject_legacy_identity_fields(openapi_document, "OpenAPI")
+    _require_identity_bindings(
         openapi_document,
+        identity_key="x-machine-identity",
+        identity=machine_identity,
         count=1 + len(schema_artifacts),
-        expected=digest,
+        label="OpenAPI",
+    )
+    _require_identity_bindings(
+        openapi_document,
+        identity_key="x-generation-profile",
+        identity=generation_profile,
+        count=1 + len(schema_artifacts),
         label="OpenAPI",
     )
     paths = openapi_document.get("paths")
@@ -1901,15 +2137,23 @@ def inspect_catalog(repository: Path = REPOSITORY) -> dict[str, Any]:
         "title_count": len(titles),
         "vector_file_count": len(vector_artifacts),
         "catalog_inventory": catalog_inventory,
-        "source": {**source, "actual_sha256": actual_source},
-        "catalog_digest": digest,
+        "source": {
+            "path": recomputed["source_path"],
+            "file_sha256": recomputed["raw_sha256"],
+            "actual_sha256": actual_source,
+        },
+        "machine_identity": machine_identity,
+        "generation_profile": generation_profile,
+        "provenance_digest": recomputed["provenance_digest"],
     }
 
 
 def _load_vectors(catalog_path: Path, artifact: dict[str, Any], catalog: dict[str, Any]) -> list[dict[str, Any]]:
     document = json.loads((catalog_path.parent / artifact["path"]).read_text(encoding="utf-8"))
+    _reject_legacy_identity_fields(document, artifact["path"])
     for field, expected in (
-        ("catalog_digest", catalog["catalog_digest"]),
+        ("machine_identity", catalog["machine_identity"]),
+        ("generation_profile", catalog["generation_profile"]),
         ("contract_version", catalog["contract_version"]),
         ("vector_version", catalog["vector_version"]),
         ("source_id", artifact["source_id"]),
@@ -2048,7 +2292,12 @@ def validate_full_coverage(
         "baseline_tree": FINAL_BASELINE_TREE,
         "contract_version": catalog["contract_version"],
         "catalog_version": catalog["catalog_version"],
-        "catalog_digest": catalog["catalog_digest"],
+        "machine_identity": inspected["machine_identity"],
+        "generation_profile": inspected["generation_profile"],
+        "provenance_digest": inspected["provenance_digest"],
+        "wire_file_sha256": inspected["source"]["file_sha256"],
+        "catalog_file_sha256": hashlib.sha256(inspected["catalog_path"].read_bytes()).hexdigest(),
+        "artifact_hashes": inspected["artifact_digests"],
         "catalog_artifact_count": inspected["catalog_inventory"]["artifacts"],
         "schema_artifact_count": inspected["catalog_inventory"]["schemas"],
         "vector_artifact_count": inspected["catalog_inventory"]["vector_artifacts"],
@@ -2542,7 +2791,7 @@ def main() -> int:
         for operation in all_operations
     }
     report = {
-        "report_schema_version": "6.0.0",
+        "report_schema_version": "7.0.0",
         "status": "PASS",
         "scope": "FC/FS-00 complete catalog-driven Python and TypeScript L0 on recorded S02-S08 artifacts",
         "kit": {
@@ -2558,6 +2807,8 @@ def main() -> int:
                 HERE / "run-l0.sh",
                 HERE / "policy/oracle/runner.py",
                 HERE / "policy/oracle/case.schema.json",
+                REPOSITORY / "contract/src/foundation_contract/wire_identity.py",
+                REPOSITORY / "contract/src/foundation_contract/generation-profile.json",
                 REPOSITORY / "contract/src/foundation_contract/policy.py",
                 REPOSITORY / "sdks/python/src/foundation_sdk/policy.py",
                 REPOSITORY / "sdks/typescript/src/policy.ts",
@@ -2582,14 +2833,17 @@ def main() -> int:
         "contract_version": catalog["contract_version"],
         "schema_version": catalog["schema_version"],
         "vector_version": catalog["vector_version"],
+        "machine_identity": inspected["machine_identity"],
+        "generation_profile": inspected["generation_profile"],
+        "provenance_digest": inspected["provenance_digest"],
         "catalog": {
             "path": str(catalog_path),
             "sha256": sha256(catalog_path),
             "source": inspected["source"],
             "catalog_version": catalog["catalog_version"],
-            "catalog_digest": catalog["catalog_digest"],
-            "recomputed_catalog_digest": inspected["catalog_digest"],
-            "digest_algorithm": CATALOG_DIGEST_ALGORITHM,
+            "machine_identity": inspected["machine_identity"],
+            "generation_profile": inspected["generation_profile"],
+            "provenance_digest": inspected["provenance_digest"],
             "artifact_count": inspected["artifact_count"],
             "artifact_counts": {
                 **inspected["catalog_inventory"],
@@ -2647,7 +2901,9 @@ def main() -> int:
             "path": str(catalog_path.parent / vector_documents[CONTEXT_ENVELOPE_SOURCE_ID][0]["path"]),
             "sha256": sha256(catalog_path.parent / vector_documents[CONTEXT_ENVELOPE_SOURCE_ID][0]["path"]),
             "source_id": CONTEXT_ENVELOPE_SOURCE_ID,
-            "catalog_digest": catalog["catalog_digest"],
+            "machine_identity": inspected["machine_identity"],
+            "generation_profile": inspected["generation_profile"],
+            "provenance_digest": inspected["provenance_digest"],
             "test_only": True,
             "production_trust_bundle": "UNCOVERED",
             "golden_marker_sha256": _context_golden_marker_digest(context_vectors),
@@ -2660,7 +2916,9 @@ def main() -> int:
             "path": str(jws_path),
             "sha256": sha256(jws_path),
             "source_id": jws_artifact["source_id"],
-            "catalog_digest": catalog["catalog_digest"],
+            "machine_identity": inspected["machine_identity"],
+            "generation_profile": inspected["generation_profile"],
+            "provenance_digest": inspected["provenance_digest"],
             "test_only": True,
             "production_trust_bundle": "UNCOVERED",
             "operation_counts": jws_summary,
@@ -2682,7 +2940,7 @@ def main() -> int:
         "implementations": implementations,
         "git_head": run(["git", "rev-parse", "HEAD"], cwd=REPOSITORY).strip(),
         "test_profile": {
-            "name": "foundation-fc-fs-00-final-cross-language-l0-v6",
+            "name": "foundation-fc-fs-00-final-cross-language-l0-v7",
             "requirement": "FC-FS-00/OP306 L0",
             "level": "L0",
             "source_sha256": inspected["source"]["actual_sha256"],
@@ -2713,7 +2971,9 @@ def main() -> int:
         "status": "PASS",
         "scope": "FC/FS-00/OP306-L0",
         "stage": FINAL_STAGE,
-        "catalog_digest": catalog["catalog_digest"],
+        "machine_identity": inspected["machine_identity"],
+        "generation_profile": inspected["generation_profile"],
+        "provenance_digest": inspected["provenance_digest"],
         "catalog": {
             "schemas": inspected["schema_count"],
             "objects": inspected["object_schema_count"],

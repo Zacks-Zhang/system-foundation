@@ -944,7 +944,7 @@ def run(
 
     current = _load(oracle_root / "cases/current-policy-vectors.json")
     generated = _load(repository / "contract/generated/vectors/policy.json")
-    for metadata_field in ("catalog_digest", "vector_version"):
+    for metadata_field in ("machine_identity", "generation_profile", "vector_version"):
         if current.get(metadata_field) != generated.get(metadata_field):
             raise OracleError(
                 "conformance Policy inventory metadata drifted at "
@@ -1046,10 +1046,13 @@ def run(
         budget_document, profile, fixtures, schema, request_schema
     )
 
+    provenance = _load(repository / "contract/provenance/wire-source.json")
     return {
         "status": "PASS",
         "stage": stage,
-        "catalog_digest": catalog["catalog_digest"],
+        "machine_identity": catalog["machine_identity"],
+        "generation_profile": catalog["generation_profile"],
+        "provenance_digest": provenance["provenance_digest"],
         "target_operation_count": len(target_operations),
         "implemented_operation_count": 0,
         "callable_allowlist": [],
@@ -2353,11 +2356,14 @@ def run_stage(stage: str, *, repository: Path | None = None, oracle_root: Path |
     observed_side_effects = sorted(
         {effect for item in case_results for effect in item["side_effects"]}
     )
+    provenance = _load(repository / "contract/provenance/wire-source.json")
     return {
         "status": "PASS",
         "stage": stage,
         "dispatcher_stage": manifest_stage,
-        "catalog_digest": catalog["catalog_digest"],
+        "machine_identity": catalog["machine_identity"],
+        "generation_profile": catalog["generation_profile"],
+        "provenance_digest": provenance["provenance_digest"],
         "target_operation_count": len(target_operations),
         "implemented_operation_count": len(callable_operations),
         "dispatcher_callable_count": len(dispatcher_allowlist),
