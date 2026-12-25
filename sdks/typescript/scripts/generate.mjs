@@ -309,8 +309,12 @@ function typeFromSchema(schema, context, registry) {
 async function loadInputs(catalogPath) {
   const catalogBytes = await readFile(catalogPath);
   const catalog = requireObject(parseJson(catalogBytes, catalogPath), "catalog");
+  rejectRetiredSchemaKeywords(catalog, catalogPath);
   if (Object.hasOwn(catalog, "catalog_digest")) {
     throw new Error("catalog contains the retired catalog_digest field");
+  }
+  if (isObject(catalog.source) && Object.hasOwn(catalog.source, "sha256")) {
+    throw new Error("catalog contains the retired source.sha256 field");
   }
   const machineIdentity = catalog.machine_identity;
   if (

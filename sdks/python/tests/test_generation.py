@@ -237,10 +237,49 @@ def test_legacy_or_unknown_catalog_identity_fails_closed(repository_root: Path, 
     catalog_path.write_text(json.dumps(legacy), encoding="utf-8")
     with pytest.raises(GenerationError, match="retired catalog_digest"):
         generate(catalog_path, tmp_path / "legacy-output")
+    retired_source = {**catalog, "source": {**catalog["source"], "sha256": "sha256:" + "0" * 64}}
+    catalog_path.write_text(json.dumps(retired_source), encoding="utf-8")
+    with pytest.raises(GenerationError, match=r"retired source\.sha256"):
+        generate(catalog_path, tmp_path / "source-output")
     unknown = {**catalog, "generation_profile": {**catalog["generation_profile"], "profile_version": "9.9.9"}}
     catalog_path.write_text(json.dumps(unknown), encoding="utf-8")
     with pytest.raises(GenerationError, match="generation_profile is unknown"):
         generate(catalog_path, tmp_path / "unknown-output")
+
+
+@pytest.mark.parametrize("location", ["properties", "array", "catalog"])
+def test_nested_retired_schema_annotation_fails_before_generation(
+    repository_root: Path, tmp_path: Path, location: str
+) -> None:
+    source = repository_root / "contract/generated"
+    copied = tmp_path / "generated"
+    catalog_path = _copy_generated(source, copied)
+    if location == "catalog":
+        catalog = json.loads(catalog_path.read_bytes())
+        catalog["policy_operation_inventory"][0]["x-catalog-digest"] = "sha256:" + "0" * 64
+        catalog_path.write_text(json.dumps(catalog, sort_keys=True), encoding="utf-8")
+        output = tmp_path / "output"
+        with pytest.raises(GenerationError, match="retired x-catalog-digest"):
+            generate(catalog_path, output)
+        assert not output.exists() or not any(output.iterdir())
+        return
+    relative = (
+        "json-schema/workload-registration-descriptor-preimage.json"
+        if location == "properties"
+        else "json-schema/problem.json"
+    )
+    schema_path = copied / relative
+    schema = json.loads(schema_path.read_bytes())
+    if location == "properties":
+        schema["properties"]["schema"]["x-catalog-digest"] = "sha256:" + "0" * 64
+    else:
+        schema["allOf"][0]["then"]["x-catalog-digest"] = "sha256:" + "0" * 64
+    schema_path.write_text(json.dumps(schema, sort_keys=True), encoding="utf-8")
+    _sync_artifact(catalog_path, relative)
+    output = tmp_path / "output"
+    with pytest.raises(GenerationError, match="retired x-catalog-digest"):
+        generate(catalog_path, output)
+    assert not output.exists() or not any(output.iterdir())
 
 
 def test_schema_machine_identity_binding_tamper_fails_closed(repository_root: Path, tmp_path: Path) -> None:

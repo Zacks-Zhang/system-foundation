@@ -56,6 +56,7 @@ test("generated schemas cover the complete catalog and preserve RegistrationFact
   assert.equal(generatedCatalog.contract_version, "1.0");
   assert.equal(generatedCatalog.reader_minor, 0);
   assert.equal(Object.hasOwn(generatedCatalog, "catalog_digest"), false);
+  assert.equal(Object.hasOwn(generatedCatalog.source, "sha256"), false);
   assert.equal(generatedCatalog.machine_identity.algorithm, "omni.foundation.catalog-machine-identity.v1");
   assert.match(generatedCatalog.machine_identity.digest, /^sha256:[0-9a-f]{64}$/);
   assert.deepEqual(sourceDigests.machineIdentity, generatedCatalog.machine_identity);
@@ -247,7 +248,15 @@ async function runGenerator(out) {
   ], { cwd: repositoryRoot });
 }
 
-for (const mutation of ["legacy-catalog", "unknown-profile", "identity-mismatch", "retired-schema-keyword"]) {
+for (const mutation of [
+  "legacy-catalog",
+  "unknown-profile",
+  "identity-mismatch",
+  "retired-source-sha256",
+  "retired-catalog-keyword-array",
+  "retired-schema-keyword",
+  "retired-schema-keyword-array",
+]) {
   test(`generator rejects ${mutation} without writing output`, async (context) => {
     const { root, isolatedPackage } = await isolatedProject();
     context.after(() => rm(root, { recursive: true, force: true }));
@@ -259,11 +268,21 @@ for (const mutation of ["legacy-catalog", "unknown-profile", "identity-mismatch"
       catalog.generation_profile.profile_version = "9.9.9";
     } else if (mutation === "identity-mismatch") {
       catalog.machine_identity.digest = "sha256:" + "0".repeat(64);
+    } else if (mutation === "retired-source-sha256") {
+      catalog.source.sha256 = "sha256:" + "0".repeat(64);
+    } else if (mutation === "retired-catalog-keyword-array") {
+      catalog.policy_operation_inventory[0]["x-catalog-digest"] = "sha256:" + "0".repeat(64);
     } else {
-      const schemaRelative = "json-schema/workload-registration-descriptor-preimage.json";
+      const schemaRelative = mutation === "retired-schema-keyword"
+        ? "json-schema/workload-registration-descriptor-preimage.json"
+        : "json-schema/problem.json";
       const schemaPathname = path.join(root, "contract/generated", schemaRelative);
       const schema = JSON.parse(await readFile(schemaPathname, "utf8"));
-      schema.properties.schema["x-catalog-digest"] = "sha256:" + "0".repeat(64);
+      if (mutation === "retired-schema-keyword") {
+        schema.properties.schema["x-catalog-digest"] = "sha256:" + "0".repeat(64);
+      } else {
+        schema.allOf[0].then["x-catalog-digest"] = "sha256:" + "0".repeat(64);
+      }
       const schemaBytes = Buffer.from(`${JSON.stringify(schema, null, 2)}\n`);
       await writeFile(schemaPathname, schemaBytes);
       const artifact = catalog.artifacts.find((candidate) => candidate.path === schemaRelative);
@@ -293,7 +312,9 @@ for (const mutation of ["legacy-catalog", "unknown-profile", "identity-mismatch"
           ? /generation_profile is unknown/
           : mutation === "identity-mismatch"
             ? /x-machine-identity mismatch/
-            : /retired x-catalog-digest schema annotation/,
+            : mutation === "retired-source-sha256"
+              ? /retired source\.sha256/
+              : /retired x-catalog-digest schema annotation/,
     );
     await assert.rejects(readFile(path.join(output, "index.ts")));
   });

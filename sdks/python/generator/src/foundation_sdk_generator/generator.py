@@ -64,6 +64,20 @@ def _load(raw: bytes, path: Path) -> Any:
         raise GenerationError(f"invalid JSON: {path}") from error
 
 
+def _reject_retired_schema_annotations(value: Any, location: str) -> None:
+    if isinstance(value, list):
+        for index, item in enumerate(value):
+            _reject_retired_schema_annotations(item, f"{location}[{index}]")
+        return
+    if not isinstance(value, dict):
+        return
+    for key, child in value.items():
+        child_location = f"{location}.{key}"
+        if key == "x-catalog-digest":
+            raise GenerationError(f"schema contains the retired x-catalog-digest field at {child_location}")
+        _reject_retired_schema_annotations(child, child_location)
+
+
 def _json(raw: Any) -> bytes:
     return (json.dumps(raw, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
 
@@ -457,6 +471,7 @@ def _init(schemas: list[dict[str, Any]]) -> bytes:
 def _sources(catalog_path: Path) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, bytes]]:
     raw_catalog = catalog_path.read_bytes()
     catalog = _load(raw_catalog, catalog_path)
+    _reject_retired_schema_annotations(catalog, str(catalog_path))
     if not isinstance(catalog, dict) or not isinstance(catalog.get("artifacts"), list):
         raise GenerationError("catalog must be an object with artifacts")
     if "catalog_digest" in catalog:
@@ -490,8 +505,7 @@ def _sources(catalog_path: Path) -> tuple[dict[str, Any], list[dict[str, Any]], 
         if _digest(raw) != artifact.get("sha256"):
             raise GenerationError(f"schema digest mismatch: {relative}")
         schema = _load(raw, path)
-        if "x-catalog-digest" in schema:
-            raise GenerationError(f"schema contains the retired x-catalog-digest field: {relative}")
+        _reject_retired_schema_annotations(schema, relative)
         if schema.get("$schema") != "https://json-schema.org/draft/2020-12/schema":
             raise GenerationError(f"unsupported schema dialect: {relative}")
         if schema.get("x-machine-identity") != machine_identity:
