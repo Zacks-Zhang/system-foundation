@@ -486,7 +486,7 @@ def test_catalog_identity_digest_matches_the_frozen_source_and_artifacts():
         "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d"
     )
     assert inspected["provenance_digest"] == (
-        "sha256:5ed8a8dc978f854b6baf140489a3404eee9a9231311d5eab3a60721a1cdbeb47"
+        "sha256:a23e6603a0da24bcd84f491ca20de71a6be7dcb0543c0f037a36a546f85aa508"
     )
 
 

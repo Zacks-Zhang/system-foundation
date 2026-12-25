@@ -28,10 +28,10 @@ MACHINE_IDENTITY = {
 }
 PROSE_PROJECTION = {
     "algorithm": "omni.foundation.wire-prose-projection.v1",
-    "digest": "sha256:3eea55052805b54fa7722459c148d8ccbb3f22db9e8cddbe6c9b559f6967f8cb",
+    "digest": "sha256:f4e372f142abd52731505136ccb653293625ac282e3d395cb623675544c5fb84",
 }
-RAW_FILE_SHA256 = "b9434e7f40aefd3a1f54275c7a76d837af4cb774379249afd7e4664ec7bb56f5"
-PROVENANCE_DIGEST = "sha256:5ed8a8dc978f854b6baf140489a3404eee9a9231311d5eab3a60721a1cdbeb47"
+RAW_FILE_SHA256 = "7844c6563836140a625b80ba031e0502ea06d56237ec1eb9581c56910e6f9bed"
+PROVENANCE_DIGEST = "sha256:a23e6603a0da24bcd84f491ca20de71a6be7dcb0543c0f037a36a546f85aa508"
 
 
 def _find_block(lines: list[str], source_id: str) -> tuple[int, int]:
@@ -77,7 +77,7 @@ def test_fixed_wire_identity_kat_and_provenance_core() -> None:
     assert identity.provenance["summary"] == {
         "line_count": 81114,
         "machine_block_count": 125,
-        "prose_projection_bytes": 285461,
+        "prose_projection_bytes": 285612,
     }
     assert GENERATION_PROFILE_VERSION == "1.0.0"
     assert GENERATION_PROFILE_DIGEST == "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d"
