@@ -38,7 +38,8 @@ function digest(bytes) {
 function readManifestVectors(catalogPathname, vectorPathname) {
   const catalogBytes = readFileSync(catalogPathname);
   const catalog = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(catalogBytes));
-  assert.equal(catalog.catalog_digest, generatedCatalog.catalog_digest);
+  assert.deepEqual(catalog.machine_identity, generatedCatalog.machine_identity);
+  assert.deepEqual(catalog.generation_profile, generatedCatalog.generation_profile);
   const vectorPath = path.resolve(vectorPathname);
   const matches = catalog.artifacts.filter(
     (artifact) => artifact.kind === "vectors"
@@ -49,7 +50,8 @@ function readManifestVectors(catalogPathname, vectorPathname) {
   const vectorBytes = readFileSync(vectorPath);
   assert.equal(matches[0].sha256, digest(vectorBytes));
   const document = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(vectorBytes));
-  assert.equal(document.catalog_digest, generatedCatalog.catalog_digest);
+  assert.deepEqual(document.machine_identity, generatedCatalog.machine_identity);
+  assert.deepEqual(document.generation_profile, generatedCatalog.generation_profile);
   assert.equal(document.contract_version, generatedCatalog.contract_version);
   assert.equal(document.vector_version, generatedCatalog.vector_version);
   assert.equal(document.source_id, matches[0].source_id);

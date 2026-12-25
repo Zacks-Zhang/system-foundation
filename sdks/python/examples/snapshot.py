@@ -39,7 +39,12 @@ from foundation_sdk import (
     validate_snapshot_head,
     validate_trust_bundle,
 )
-from foundation_sdk._generated import CATALOG_DIGEST, CATALOG_FILE_SHA256, CONTRACT_VERSION
+from foundation_sdk._generated import (
+    CATALOG_FILE_SHA256,
+    CONTRACT_VERSION,
+    GENERATION_PROFILE,
+    MACHINE_IDENTITY,
+)
 from foundation_sdk.snapshot import (
     IDENTITY_SNAPSHOT_DOMAIN,
     POLICY_ATTESTATION_DOMAIN,
@@ -333,7 +338,11 @@ def _read_vectors(catalog_path: Path, vector_path: Path) -> list[dict[str, Any]]
     if "sha256:" + hashlib.sha256(raw_catalog).hexdigest() != CATALOG_FILE_SHA256:
         raise ContractError("invalid_request", "catalog file digest differs from generated constants")
     catalog = parse_json(raw_catalog)
-    if not isinstance(catalog, dict) or catalog.get("catalog_digest") != CATALOG_DIGEST:
+    if (
+        not isinstance(catalog, dict)
+        or catalog.get("machine_identity") != MACHINE_IDENTITY
+        or catalog.get("generation_profile") != GENERATION_PROFILE
+    ):
         raise ContractError("invalid_request", "catalog identity differs from generated constants")
     raw_vectors = vector_path.read_bytes()
     matching = [
@@ -346,7 +355,7 @@ def _read_vectors(catalog_path: Path, vector_path: Path) -> list[dict[str, Any]]
     if matching[0].get("sha256") != "sha256:" + hashlib.sha256(raw_vectors).hexdigest():
         raise ContractError("invalid_request", "snapshot vector artifact digest mismatch")
     document = parse_json(raw_vectors)
-    if not isinstance(document, dict) or document.get("catalog_digest") != CATALOG_DIGEST or document.get("source_id") != "vectors.snapshot.v1" or not isinstance(document.get("vectors"), list):
+    if not isinstance(document, dict) or document.get("machine_identity") != MACHINE_IDENTITY or document.get("generation_profile") != GENERATION_PROFILE or document.get("source_id") != "vectors.snapshot.v1" or not isinstance(document.get("vectors"), list):
         raise ContractError("invalid_request", "snapshot vector envelope is invalid")
     if document.get("test_only") is not True or document.get("production_trust_bundle") != "UNCOVERED":
         raise ContractError("invalid_request", "snapshot vectors must be explicitly test-only with production trust uncovered")

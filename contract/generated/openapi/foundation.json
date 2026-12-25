@@ -263,8 +263,16 @@
         ],
         "title": "ActionDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.action-descriptor.v1"
       },
       "ActionInvocation": {
@@ -642,8 +650,16 @@
         ],
         "title": "ActionInvocation",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.action-invocation.v1"
       },
       "ActorAssertion": {
@@ -1252,8 +1268,16 @@
         ],
         "title": "ActorAssertion",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.actor-assertion.v1"
       },
       "ActorAssertionReference": {
@@ -1471,8 +1495,16 @@
         ],
         "title": "ActorAssertionReference",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.actor-assertion-reference.v1"
       },
       "ActorAssertionVerificationEvidence": {
@@ -1718,8 +1750,16 @@
         ],
         "title": "ActorAssertionVerificationEvidence",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.actor-assertion-verification-evidence.v1"
       },
       "ActorContext": {
@@ -2255,8 +2295,16 @@
         ],
         "title": "ActorContext",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.actor-context.v1"
       },
       "ApiDescriptor": {
@@ -2534,8 +2582,16 @@
         ],
         "title": "ApiDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.api-descriptor.v1"
       },
       "ApiOperation": {
@@ -2774,8 +2830,16 @@
         ],
         "title": "ApiOperation",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.api-operation.v1"
       },
       "ApprovalCallback": {
@@ -3083,8 +3147,16 @@
         ],
         "title": "ApprovalCallback",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.approval-callback.v1"
       },
       "ApprovalCase": {
@@ -3937,8 +4009,16 @@
         ],
         "title": "ApprovalCase",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.approval-case.v1"
       },
       "ApprovalDecision": {
@@ -4182,8 +4262,16 @@
         ],
         "title": "ApprovalDecision",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.approval-decision.v1"
       },
       "ApprovalGrant": {
@@ -5010,8 +5098,16 @@
         ],
         "title": "ApprovalGrant",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.approval-grant.v1"
       },
       "ApprovalOperation": {
@@ -5702,8 +5798,16 @@
         ],
         "title": "ApprovalOperation",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.approval-operation.v1"
       },
       "ApprovalRequestOperation": {
@@ -5921,8 +6025,16 @@
         ],
         "title": "ApprovalRequestOperation",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.approval-request-operation.v1"
       },
       "AssertionActorContext": {
@@ -6426,8 +6538,16 @@
         ],
         "title": "AssertionActorContext",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.assertion-actor-context.v1"
       },
       "AssertionExecutionFacts": {
@@ -6762,8 +6882,16 @@
         ],
         "title": "AssertionExecutionFacts",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.assertion-execution-facts.v1"
       },
       "AsyncContextRecord": {
@@ -7877,8 +8005,16 @@
         ],
         "title": "AsyncContextRecord",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.async-context-record.v1"
       },
       "AttestationRequest": {
@@ -8123,8 +8259,16 @@
         ],
         "title": "AttestationRequest",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.attestation-request.v1"
       },
       "AuditRecord": {
@@ -8620,8 +8764,16 @@
         ],
         "title": "AuditRecord",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.audit-record.v1"
       },
       "AuthorizationScope": {
@@ -9271,8 +9423,16 @@
         ],
         "title": "AuthorizationScope",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.authorization-scope.v1"
       },
       "BootstrapRequest": {
@@ -9600,8 +9760,16 @@
         ],
         "title": "BootstrapRequest",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.bootstrap-request.v1"
       },
       "BootstrapResponse": {
@@ -15070,8 +15238,16 @@
         ],
         "title": "BootstrapResponse",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.bootstrap-response.v1"
       },
       "BootstrapTrustPin": {
@@ -15321,8 +15497,16 @@
         ],
         "title": "BootstrapTrustPin",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.bootstrap-trust-pin.v1"
       },
       "CloudEvent": {
@@ -16296,8 +16480,16 @@
         ],
         "title": "CloudEvent",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.cloud-event.v1"
       },
       "CommonTypes": {
@@ -16507,8 +16699,16 @@
         ],
         "title": "CommonTypes",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.common-types.v1"
       },
       "ContextEnvelope": {
@@ -17656,8 +17856,16 @@
         ],
         "title": "ContextEnvelope",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.context-envelope.v1"
       },
       "CorrectionScope": {
@@ -17888,8 +18096,16 @@
         ],
         "title": "CorrectionScope",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.correction-scope.v1"
       },
       "CursorBinding": {
@@ -18160,8 +18376,16 @@
         ],
         "title": "CursorBinding",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.cursor-binding.v1"
       },
       "DataSchema": {
@@ -18494,8 +18718,16 @@
         ],
         "title": "DataSchema",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.data-schema.v1"
       },
       "DataScope": {
@@ -18943,8 +19175,16 @@
         ],
         "title": "DataScope",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.data-scope.v1"
       },
       "DelegationGrant": {
@@ -19356,8 +19596,16 @@
         ],
         "title": "DelegationGrant",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.delegation-grant.v1"
       },
       "EffectiveActionDescriptor": {
@@ -19691,8 +19939,16 @@
         ],
         "title": "EffectiveActionDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.effective-action-descriptor.v1"
       },
       "EnvironmentBinding": {
@@ -19934,8 +20190,16 @@
         ],
         "title": "EnvironmentBinding",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.environment-binding.v1"
       },
       "EventData": {
@@ -20807,8 +21071,16 @@
           }
         ],
         "title": "EventData",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.event-data.v1"
       },
       "EventDescriptor": {
@@ -21160,8 +21432,16 @@
         ],
         "title": "EventDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.event-descriptor.v1"
       },
       "EventSchema": {
@@ -21289,8 +21569,16 @@
         "$ref": "#/components/schemas/EventSchema/$defs/SchemaNode",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "EventSchema",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.event-schema.v1"
       },
       "ExecutionContext": {
@@ -21653,8 +21941,16 @@
         ],
         "title": "ExecutionContext",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.execution-context.v1"
       },
       "ExecutionPermit": {
@@ -22431,8 +22727,16 @@
         ],
         "title": "ExecutionPermit",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.execution-permit.v1"
       },
       "ExecutionPermitDiscoveryResponse": {
@@ -23682,8 +23986,16 @@
         ],
         "title": "ExecutionPermitDiscoveryResponse",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.execution-permit-discovery-response.v1"
       },
       "ExecutionPermitRequest": {
@@ -27637,8 +27949,16 @@
         ],
         "title": "ExecutionPermitRequest",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.execution-permit-request.v1"
       },
       "ExecutionPermitResponse": {
@@ -28881,8 +29201,16 @@
         ],
         "title": "ExecutionPermitResponse",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.execution-permit-response.v1"
       },
       "ExternalSubject": {
@@ -29099,8 +29427,16 @@
         ],
         "title": "ExternalSubject",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.external-subject.v1"
       },
       "FenceAttestation": {
@@ -29648,8 +29984,16 @@
         ],
         "title": "FenceAttestation",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.fence-attestation.v1"
       },
       "FenceEvidence": {
@@ -29908,8 +30252,16 @@
         ],
         "title": "FenceEvidence",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.fence-evidence.v1"
       },
       "FenceObserved": {
@@ -30163,8 +30515,16 @@
         ],
         "title": "FenceObserved",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.fence-observed.v1"
       },
       "FenceRequest": {
@@ -31884,8 +32244,16 @@
         ],
         "title": "FenceRequest",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.fence-request.v1"
       },
       "FenceResponse": {
@@ -35544,8 +35912,16 @@
         ],
         "title": "FenceResponse",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.fence-response.v1"
       },
       "FenceSource": {
@@ -35970,8 +36346,16 @@
         ],
         "title": "FenceSource",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.fence-source.v1"
       },
       "FieldProjection": {
@@ -35994,8 +36378,16 @@
         ],
         "title": "FieldProjection",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.field-projection.v1"
       },
       "HTTPBody": {
@@ -36225,8 +36617,16 @@
         ],
         "title": "HTTPBody",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.http-body.v1"
       },
       "HookDescriptor": {
@@ -36512,8 +36912,16 @@
         ],
         "title": "HookDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.hook-descriptor.v1"
       },
       "IdempotencyRecord": {
@@ -36818,8 +37226,16 @@
         ],
         "title": "IdempotencyRecord",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.idempotency-record.v1"
       },
       "IdentitySnapshot": {
@@ -37484,8 +37900,16 @@
         ],
         "title": "IdentitySnapshot",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.identity-snapshot.v1"
       },
       "IssuerTrust": {
@@ -37748,8 +38172,16 @@
         ],
         "title": "IssuerTrust",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.issuer-trust.v1"
       },
       "Manifest": {
@@ -38850,8 +39282,16 @@
         ],
         "title": "Manifest",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.manifest.v1"
       },
       "ManifestSet": {
@@ -39101,8 +39541,16 @@
         ],
         "title": "ManifestSet",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.manifest-set.v1"
       },
       "MicrofrontendCSP": {
@@ -39158,8 +39606,16 @@
         ],
         "title": "MicrofrontendCSP",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.microfrontend-csp.v1"
       },
       "MicrofrontendDescriptor": {
@@ -39457,8 +39913,16 @@
         ],
         "title": "MicrofrontendDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.microfrontend-descriptor.v1"
       },
       "NamespaceOwnership": {
@@ -39741,8 +40205,16 @@
         ],
         "title": "NamespaceOwnership",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.namespace-ownership.v1"
       },
       "NonceRecord": {
@@ -39978,8 +40450,16 @@
         ],
         "title": "NonceRecord",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.nonce-record.v1"
       },
       "PermitConsumption": {
@@ -40277,8 +40757,16 @@
         ],
         "title": "PermitConsumption",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.permit-consumption.v1"
       },
       "PermitIssueRecord": {
@@ -40545,8 +41033,16 @@
         ],
         "title": "PermitIssueRecord",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.permit-issue-record.v1"
       },
       "PolicyAttestation": {
@@ -41094,8 +41590,16 @@
         ],
         "title": "PolicyAttestation",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.policy-attestation.v1"
       },
       "PolicyBundle": {
@@ -42247,8 +42751,16 @@
         ],
         "title": "PolicyBundle",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.policy-bundle.v1"
       },
       "PolicyBundleValidationContext": {
@@ -44564,8 +45076,16 @@
         ],
         "title": "PolicyBundleValidationContext",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.policy-bundle-validation-context.v1"
       },
       "PolicyCompileInput": {
@@ -46288,8 +46808,16 @@
         ],
         "title": "PolicyCompileInput",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.policy-compile-input.v1"
       },
       "PolicyComposition": {
@@ -46624,8 +47152,16 @@
         ],
         "title": "PolicyComposition",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.policy-composition.v1"
       },
       "PolicyDependency": {
@@ -46888,8 +47424,16 @@
         ],
         "title": "PolicyDependency",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.policy-dependency.v1"
       },
       "PolicyExpr": {
@@ -47106,8 +47650,16 @@
         "$ref": "#/components/schemas/PolicyExpr/$defs/Expr",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "PolicyExpr",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.policy-expr.v1"
       },
       "PolicyFragment": {
@@ -48102,8 +48654,16 @@
         ],
         "title": "PolicyFragment",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.policy-fragment.v1"
       },
       "PolicyHead": {
@@ -48487,8 +49047,16 @@
         ],
         "title": "PolicyHead",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.policy-head.v1"
       },
       "PolicyOperationRequest": {
@@ -59422,8 +59990,16 @@
           }
         ],
         "title": "PolicyOperationRequest",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.policy-operation-request.v1"
       },
       "PolicyOperationResult": {
@@ -62936,8 +63512,16 @@
           }
         ],
         "title": "PolicyOperationResult",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.policy-operation-result.v1"
       },
       "PolicyProvenanceProof": {
@@ -63243,8 +63827,16 @@
         ],
         "title": "PolicyProvenanceProof",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.policy-provenance-proof.v1"
       },
       "PolicyRBACInput": {
@@ -64109,8 +64701,16 @@
         ],
         "title": "PolicyRBACInput",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.policy-rbac-input.v1"
       },
       "PolicyRBACInputs": {
@@ -64989,8 +65589,16 @@
         ],
         "title": "PolicyRBACInputs",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.policy-rbac-inputs.v1"
       },
       "PolicyRule": {
@@ -65780,8 +66388,16 @@
         ],
         "title": "PolicyRule",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.policy-rule.v1"
       },
       "PolicyScope": {
@@ -66023,8 +66639,16 @@
         ],
         "title": "PolicyScope",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.policy-scope.v1"
       },
       "PolicySource": {
@@ -67423,8 +68047,16 @@
         ],
         "title": "PolicySource",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.policy-source.v1"
       },
       "PrincipalContext": {
@@ -67769,8 +68401,16 @@
         ],
         "title": "PrincipalContext",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.principal-context.v1"
       },
       "Problem": {
@@ -67932,8 +68572,16 @@
         ],
         "title": "Problem",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.problem.v1"
       },
       "ReconciliationDescriptor": {
@@ -67959,8 +68607,16 @@
         ],
         "title": "ReconciliationDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.reconciliation-descriptor.v1"
       },
       "RegistrationFacts": {
@@ -68041,8 +68697,16 @@
         ],
         "title": "RegistrationFacts",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.registration-facts.v1"
       },
       "RegistrationSnapshot": {
@@ -70455,8 +71119,16 @@
         ],
         "title": "RegistrationSnapshot",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.registration-snapshot.v1"
       },
       "RegistrationStateRecord": {
@@ -71763,8 +72435,16 @@
         ],
         "title": "RegistrationStateRecord",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.registration-state-record.v1"
       },
       "ReplayRecord": {
@@ -71999,8 +72679,16 @@
         ],
         "title": "ReplayRecord",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.replay-record.v1"
       },
       "RequestBinding": {
@@ -72230,8 +72918,16 @@
         ],
         "title": "RequestBinding",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.request-binding.v1"
       },
       "ResourceAttribute": {
@@ -72267,8 +72963,16 @@
         ],
         "title": "ResourceAttribute",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.resource-attribute.v1"
       },
       "ResourceDescriptor": {
@@ -72532,8 +73236,16 @@
         ],
         "title": "ResourceDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.resource-descriptor.v1"
       },
       "ResourceFacts": {
@@ -72781,8 +73493,16 @@
         ],
         "title": "ResourceFacts",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.resource-facts.v1"
       },
       "Revocation": {
@@ -73153,8 +73873,16 @@
         ],
         "title": "Revocation",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.revocation.v1"
       },
       "RevocationPage": {
@@ -73623,8 +74351,16 @@
         ],
         "title": "RevocationPage",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.revocation-page.v1"
       },
       "RoleBinding": {
@@ -73996,8 +74732,16 @@
         ],
         "title": "RoleBinding",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.role-binding.v1"
       },
       "RoleDefinition": {
@@ -74623,8 +75367,16 @@
         ],
         "title": "RoleDefinition",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.role-definition.v1"
       },
       "RolePermission": {
@@ -75152,8 +75904,16 @@
         ],
         "title": "RolePermission",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.role-permission.v1"
       },
       "RootRotationProof": {
@@ -75395,8 +76155,16 @@
         ],
         "title": "RootRotationProof",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.root-rotation-proof.v1"
       },
       "SdkRequirement": {
@@ -75437,8 +76205,16 @@
         ],
         "title": "SdkRequirement",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.sdk-requirement.v1"
       },
       "SemanticHeaders": {
@@ -75461,8 +76237,16 @@
         "title": "SemanticHeaders",
         "type": "object",
         "x-bounded-map": true,
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.semantic-headers.v1"
       },
       "SigningKey": {
@@ -75744,8 +76528,16 @@
         ],
         "title": "SigningKey",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.signing-key.v1"
       },
       "SnapshotContent": {
@@ -80233,8 +81025,16 @@
         ],
         "title": "SnapshotContent",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.snapshot-content.v1"
       },
       "SnapshotHead": {
@@ -80628,8 +81428,16 @@
         ],
         "title": "SnapshotHead",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.snapshot-head.v1"
       },
       "TrustBundle": {
@@ -81197,8 +82005,16 @@
         ],
         "title": "TrustBundle",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.trust-bundle.v1"
       },
       "TrustRoot": {
@@ -81476,8 +82292,16 @@
         ],
         "title": "TrustRoot",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.trust-root.v1"
       },
       "UsageDimensions": {
@@ -81493,8 +82317,16 @@
         "title": "UsageDimensions",
         "type": "object",
         "x-bounded-map": true,
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.usage-dimensions.v1"
       },
       "UsageMeterDescriptor": {
@@ -81741,8 +82573,16 @@
         ],
         "title": "UsageMeterDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.usage-meter-descriptor.v1"
       },
       "UsageRecord": {
@@ -82312,8 +83152,16 @@
         ],
         "title": "UsageRecord",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.usage-record.v1"
       },
       "WorkloadDescriptor": {
@@ -82551,8 +83399,16 @@
         ],
         "title": "WorkloadDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.workload-descriptor.v1"
       },
       "WorkloadRegistrationDescriptor": {
@@ -82610,8 +83466,16 @@
         ],
         "title": "WorkloadRegistrationDescriptor",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.workload-registration-descriptor.v1"
       },
       "WorkloadRegistrationDescriptorPreimage": {
@@ -82653,17 +83517,33 @@
         ],
         "title": "WorkloadRegistrationDescriptorPreimage",
         "type": "object",
-        "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
         "x-contract-version": "1.0",
+        "x-generation-profile": {
+          "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+          "profile_schema": "omni.foundation.generation-profile.v1",
+          "profile_version": "1.0.0"
+        },
+        "x-machine-identity": {
+          "algorithm": "omni.foundation.catalog-machine-identity.v1",
+          "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+        },
         "x-source-id": "schema.workload-registration-descriptor-preimage.v1"
       }
     }
   },
   "info": {
     "title": "Foundation Contract 1.0 contextual request binding slice",
-    "version": "0.9.0",
-    "x-catalog-digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
+    "version": "0.10.0",
     "x-contract-version": "1.0",
+    "x-generation-profile": {
+      "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+      "profile_schema": "omni.foundation.generation-profile.v1",
+      "profile_version": "1.0.0"
+    },
+    "x-machine-identity": {
+      "algorithm": "omni.foundation.catalog-machine-identity.v1",
+      "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+    },
     "x-source-id": "catalog.s04.v1"
   },
   "openapi": "3.1.0",

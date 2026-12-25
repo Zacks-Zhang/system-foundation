@@ -185,7 +185,7 @@ def test_semantic_oracle_runner_executes_every_case_without_side_effects() -> No
         "side_effect_count": 0,
         "feature_catalog": {
             "contract_version": "1.0",
-            "sha256": "sha256:6afb6c6302de2b437b6212400c6ab964167a529445e2063b2af29fe51ac21bdc",
+            "sha256": "sha256:f46f2483944267e63d5a074e6941e576f4aafdbbe19b61e30a5d73ed8b8411ff",
             "supported_features": [
                 "approval-grant-v1",
                 "policy-ast-v1",
@@ -1573,7 +1573,7 @@ def test_array_normalizer_consumes_every_manifest_path_without_parallel_taxonomy
         ),
         lambda manifest: manifest["digest_projections"][0]["included_path_ids"].pop(),
         lambda manifest: manifest["arrays"][0]["digest_domains"].pop(),
-        lambda manifest: manifest["source"].__setitem__("sha256", "0" * 64),
+        lambda manifest: manifest["machine_identity"].__setitem__("digest", "sha256:" + "0" * 64),
     ],
 )
 def test_rbac_runtime_contract_drift_fails_closed(tmp_path, mutator) -> None:
@@ -1583,6 +1583,26 @@ def test_rbac_runtime_contract_drift_fails_closed(tmp_path, mutator) -> None:
     path.write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(OracleError) as error:
         load_array_order_contract(path, ORACLE / "array-order.schema.json")
+    assert error.value.code == "integrity_error"
+
+
+@pytest.mark.parametrize(
+    "mutator",
+    [
+        lambda value: value["machine_identity"].__setitem__("digest", "sha256:" + "0" * 64),
+        lambda value: value["source"].__setitem__("file_sha256", "0" * 64),
+        lambda value: value["anchors"][0]["source_refs"][0].__setitem__("quote", "not in Wire"),
+        lambda value: value["anchors"][0]["source_refs"][0].__setitem__("lines", "1-951"),
+        lambda value: value.__setitem__("provenance_digest", "sha256:" + "0" * 64),
+    ],
+)
+def test_rbac_provenance_drift_fails_closed(tmp_path, mutator) -> None:
+    provenance = load_json(ORACLE / "array-order-provenance.json")
+    mutator(provenance)
+    path = tmp_path / "array-order-provenance.json"
+    path.write_text(json.dumps(provenance), encoding="utf-8")
+    with pytest.raises(OracleError) as error:
+        load_array_order_contract(provenance_path=path)
     assert error.value.code == "integrity_error"
 
 

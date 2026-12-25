@@ -4,7 +4,7 @@ system-foundation 是 omni-agent 的公共底座仓库，包含组织与鉴权�
 
 > 当前交付在 S01–S07 之上新增 S08 HTTP / Event / Audit / Usage / Compatibility 领域契约与三端参考语义：共 109 个 schema（S08 新增 8 个对象）、13 个向量制品（12 个可运行向量文件共 619 条，含 S08 80 条；另 1 个 Policy inventory 92 条）与 18 个 Policy operation。S08 完整 OpenAPI 与 RFC 9457 Problem、显式审计 allowlist/redaction、精确十进制 Usage、CloudEvent 连续性及兼容拒绝规则由三端共享；真实 HTTP、Collector、生产投递与 GA 仍为 UNCOVERED。
 
-T05 最终门禁在固定制品上核对 112 个对象/语义 ID、123/109/13/1 catalog 库存、619=166/453 双语言向量、S05-06 的 18 operation/314 case/534 fixture，以及 wheel、sdist、npm tarball 对全部 12 类向量的隔离执行。三制品还各执行 296 条公共 Policy case；另外 18 条依赖 harness 控制项的 case 必须显式排除并保留冻结/推进时钟控制。报告 schema 为 `6.0.0`，不再接受 S04/OP305 身份。
+T05 最终门禁在固定制品上核对 112 个对象/语义 ID、123/109/13/1 catalog 库存、619=166/453 双语言向量、S05-06 的 18 operation/314 case/534 fixture，以及 wheel、sdist、npm tarball 对全部 12 类向量的隔离执行。三制品还各执行 296 条公共 Policy case；另外 18 条依赖 harness 控制项的 case 必须显式排除并保留冻结/推进时钟控制。报告 schema 为 `7.0.0`，分别记录 machine identity、generation profile、provenance digest 与逐文件哈希。
 
 ## 当前内容
 
@@ -18,7 +18,7 @@ T05 最终门禁在固定制品上核对 112 个对象/语义 ID、123/109/13/1 
 - [L0 conformance](conformance/README.md)：按 catalog source/operation 路由，比较 Python、TypeScript 与 source expected 三方结果，验证 FC/FS-00 的 112 对象覆盖、全部 12 类运行向量和 wheel/sdist/npm tarball 隔离安装。
 - [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts、S02–S04 与 S05 机器契约、S05-06 的无机器契约变更说明、无数据迁移的前提和未覆盖边界。
 
-当前 Wire source SHA-256 为 `sha256:b9434e7f40aefd3a1f54275c7a76d837af4cb774379249afd7e4664ec7bb56f5`，catalog identity 为 `sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74`，catalog 文件 SHA-256 为 `sha256:6afb6c6302de2b437b6212400c6ab964167a529445e2063b2af29fe51ac21bdc`，OpenAPI SHA-256 为 `sha256:b61ef484ffafd2df1483d845aee32564b1da57c4c4a13b2db4916518aa851639`，Policy inventory 向量 SHA-256 为 `sha256:0c7aec94563eaf1e9b9979e241a9cbe5adab43a7b735c5d467a1ccce276ec4ab`；catalog/schema/vector 版本为 `0.9.0`，Contract `1.0` 与 `min_reader_minor=0` 不变。
+当前 Wire 原始文件 SHA-256 为 `sha256:b9434e7f40aefd3a1f54275c7a76d837af4cb774379249afd7e4664ec7bb56f5`；显式 125 个机器块的 machine identity 为 `sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3`，与 prose 及原始文件字节分离。generation profile digest 为 `sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d`，独立 provenance digest 为 `sha256:5ed8a8dc978f854b6baf140489a3404eee9a9231311d5eab3a60721a1cdbeb47`，catalog 文件 SHA-256 为 `sha256:f46f2483944267e63d5a074e6941e576f4aafdbbe19b61e30a5d73ed8b8411ff`，OpenAPI SHA-256 为 `sha256:d8d7f1a72cf84296b02f7115211aa21c7c12edbc2cc442532f3e645d7892ae65`，Policy inventory 向量 SHA-256 为 `sha256:0268671d6af831ed133ea05a4a88fe18002fca83f7dc67e27699a092b98b9b15`；catalog/schema/vector 版本为 `0.10.0`，Contract generator 为 `0.8.0`，Python/TypeScript generator 为 `0.6.0`，Contract `1.0` 与 `min_reader_minor=0` 不变。旧 `catalog_digest`/整文身份无别名、双字段或 fallback。
 
 按当前机器源复算，13 个向量制品由十二份可运行文件共 619 条（166 accepted / 453 rejected）和一份 Policy inventory 92 条（32 accepted / 60 rejected）组成；运行文件中 S08 覆盖 80 条（26 accepted / 54 rejected），S07 覆盖 46 条（18 accepted / 28 rejected），不计作 callable 实现。S08 向量由 Contract、Python SDK 与 TypeScript SDK 的同一冻结语义执行；真实 HTTP、Collector、生产投递、网络副作用与完整 SDK 仍为 UNCOVERED。
 
@@ -71,13 +71,13 @@ uv venv --python 3.12.12 --seed --clear .venv
 
 ```bash
 uv sync --project contract --frozen
-uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated
-uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated --check
-uv run --project contract --frozen foundation-contract validate --catalog contract/generated/catalog.json
+uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated --provenance-output contract/provenance/wire-source.json
+uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated --provenance-output contract/provenance/wire-source.json --check
+uv run --project contract --frozen foundation-contract validate --catalog contract/generated/catalog.json --source docs/design/foundation/wire-contract.md --provenance contract/provenance/wire-source.json
 uv run --project contract --frozen pytest contract/tests
 ```
 
-Wire Markdown 机器块是唯一机器输入；`contract/generated` 和 Wire 中标记包围的生成片段均由生成器维护。`--check` 检测 source/artifact drift、漏文件和手改，不写回。Workload 与 RegistrationFacts canonical bytes/digest、四态读取和仅 ACTIVE 执行、RFC 8785、重复键、domain separator、版本/feature、S04 scope/request/async/replay/nonce 和 Problem 的正负语义测试均由该项目执行，`scripts/check_docs.py` 不再维护另一套近似实现。
+Wire Markdown 的顶层精确 `foundation-contract` 机器块是唯一机器输入；`contract/generated` 是语义生成树，`contract/provenance/wire-source.json` 是独立、非语义的 prose provenance sidecar。生成器不改写 Wire，也不把 prose、原始文件哈希或 provenance 放进语义制品。`--check` 分别报告 semantic artifact drift 与 provenance drift：纯 prose/format-only 变异只报告 provenance drift，机器事实变化才报告 semantic artifact drift。Workload 与 RegistrationFacts canonical bytes/digest、四态读取和仅 ACTIVE 执行、RFC 8785、重复键、domain separator、版本/feature、S04 scope/request/async/replay/nonce 和 Problem 的正负语义测试均由该项目执行，`scripts/check_docs.py` 不再维护另一套近似实现。
 
 完整 OpenAPI 包含 109 个共享 components 与第 10 章 28 条实际路径；三端当前阶段（`CURRENT_STAGE="S05-06"`）的 18 个 Policy callable operation 继续由 registry 的 `stage_allowlists["S05-06"]` 派生。Wire 机器块 registry 的 `current_stage` 仍为 `S05-01`，`public_router_allowlist` 为空，不是三端 callable operation 集合。全部 components 与路径通过 OpenAPI/Draft 2020-12 校验；真实 HTTP/MCP/WebSocket、Collector、Policy 与 Fence 服务仍为 UNCOVERED。
 

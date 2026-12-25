@@ -141,7 +141,7 @@ function domainDigest(domain: string, value: unknown): string {
 
 const ajv = new Ajv2020({ allErrors: true, ownProperties: true, strict: true, strictRequired: false, validateFormats: true });
 addFormatsModule.default(ajv);
-for (const keyword of ["x-bounded-map", "x-catalog-digest", "x-contract-version", "x-deduplicate-before-digest", "x-revision-max", "x-source-id", "x-unordered"]) {
+for (const keyword of ["x-bounded-map", "x-contract-version", "x-deduplicate-before-digest", "x-revision-max", "x-source-id", "x-unordered"]) {
   ajv.addKeyword({ keyword, code: () => undefined });
 }
 const validatorCache = new Map<string, ValidateFunction>();

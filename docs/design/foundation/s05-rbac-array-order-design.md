@@ -2,7 +2,7 @@
 
 ## 状态与范围
 
-本文是 S05-CANON-B01 的 test-only 设计切片，基于 Wire Contract 1.0 基线和 origin/main `20a6cd4fd96d4f69ae731358bdf2115dd7c6ba14`。机器可读真源是 `conformance/policy/semantic_oracle/array-order.json`，其闭合结构由 `array-order.schema.json` 约束。本文与 manifest 使用同一套 26 条路径分类：4 条 `ORDERED_PRESERVE`，22 条 `UNORDERED_SORT`。
+本文是 S05-CANON-B01 的 test-only 设计切片，基于 Wire Contract 1.0 基线和 origin/main `20a6cd4fd96d4f69ae731358bdf2115dd7c6ba14`。语义真源是 `conformance/policy/semantic_oracle/array-order.json`，其闭合结构由 `array-order.schema.json` 约束；它只绑定 machine identity、分类/约束、digest projection membership 与 inventory digest。`array-order-provenance.json` 独立保存原始 Wire 文件摘要、baseline commit、最小 prose 行号、quote、quote SHA-256 与 provenance digest，不进入语义 manifest。本文与 manifest 使用同一套 26 条路径分类：4 条 `ORDERED_PRESERVE`，22 条 `UNORDERED_SORT`。
 
 本切片不实现生产 RBAC compiler、normalizer、dispatcher、PolicyBundle 发布、Decision 或服务集成。它也不把冻结 PR #12 的实现当作规范；PR #12 只提供 B01 的历史证据：当时 Wire 尚未写明 `RolePermission.actions` 与 `resource_types` 无序，排序后两个不同声明顺序折叠成相同规则和摘要。FC-ALL-F1 起 Wire 机器块把这组数组登记为 `x-unordered`，本 manifest 按机器块对齐。
 
@@ -35,7 +35,7 @@ B01 的正确结论是输入、来源摘要和输出字段都必须保真，而�
 
 ## 完整路径矩阵
 
-下表是独立 reviewed tuple 的人审镜像。focused test 解析表格并与 frozen review inventory、manifest 逐字段比较；只比较 path_id 或计数不构成通过。source refs 显示精确最小行号；完整 required quote 与 quote SHA-256 同时固定在 test 的 independent inventory 和 manifest。
+下表是独立 reviewed tuple 的人审镜像。focused test 解析表格并与 frozen review inventory、语义 manifest 逐字段比较；只比较 path_id 或计数不构成通过。`source_lines` 显示 provenance sidecar 中的精确最小行号；完整 quote 与 quote SHA-256 固定在 `array-order-provenance.json` 并由独立测试按 machine identity 与当前 Wire 校验。
 
 <!-- reviewed-array-matrix:start -->
 | path_id | owner | json_path | classification | canonical_action | sort_key | constraints | selector | digest_domains | guard | output_rule | source_lines |
@@ -74,7 +74,7 @@ B01 的正确结论是输入、来源摘要和输出字段都必须保真，而�
 
 本次对齐的路径（`content_signatures`、各 `actions`/`resource_types`、`module_ids`、四个 role 容器、`policy_expr.ordered.args` 与无上界的 `effective_action.approval_request_field_projection.fields`）的 `constraints` 与 generated schema 的数组节点一致：`min_items`、`max_items` 等于对应节点的 `minItems`、`maxItems`（缺省即 `0`、无上界）；其中值集合路径的 `unique` 等于 `uniqueItems`（缺省即 `false`）。identity 唯一性（`unique_by` 非空）与 `AND`/`OR` operand 唯一性由关系规则或代码表达，不由完整元素的 `uniqueItems` 表达。
 
-`rbac_compile.role_definitions` 与 `rbac_compile.role_bindings` 的 `semantic_owner` 是 `PolicyRbacCompileInput`，对应 generated request schema `PolicyOperationRequest#/$defs/PolicyRbacCompileInput`。对齐 owner 名称不改写 `json_path`（仍为 `$.RbacCompileInput.*`）、`rbac_input` projection 的 `root_path`（仍为 `$.RbacCompileInput`）或 13 个 owner 的 `source.coverage_boundary`（仍含 `RbacCompileInput`）。
+`rbac_compile.role_definitions` 与 `rbac_compile.role_bindings` 的 `semantic_owner` 是 `PolicyRbacCompileInput`，对应 generated request schema `PolicyOperationRequest#/$defs/PolicyRbacCompileInput`。对齐 owner 名称不改写 `json_path`（仍为 `$.RbacCompileInput.*`）、`rbac_input` projection 的 `root_path`（仍为 `$.RbacCompileInput`）或顶层 13 个 owner 的 `coverage_boundary`（仍含 `RbacCompileInput`）。
 
 `policy_rbac_inputs.entries` 保持 `SORT_BY_SCOPE_PRECEDENCE_REJECT_DUPLICATE_SCOPE` 与 `SCOPE_PRECEDENCE`。`SCOPE_PRECEDENCE` 是 `GLOBAL→TENANT→CALLER` 的语义优先级排序，不是通用 `x-unordered` 声明，因此机器块与 `policy-rbac-inputs.json` 的 `inputs` 没有 `x-unordered` 并不构成漂移。
 
@@ -98,7 +98,7 @@ B01 的正确结论是输入、来源摘要和输出字段都必须保真，而�
 
 PolicyComposition 的直接 preimage 只有 `policy_bundle.policy_dependencies`；每个 dependency 同时绑定 fragment digest 与单 scope RBAC-input digest。因此 composition 的 derived 闭包严格等于 `PolicyFragment` 的 included+derived 与 `rbac_input.included_path_ids` 的并集，并反投影为相应数组的 composition domain。
 
-`source.coverage_boundary` 的语义是 13-owner 无序集合，而不是可由 manifest 自身收缩的范围提示。完整集合同时冻结在独立 reviewed inventory 中并参加 inventory anchor；合法重排不改变规范化摘要，缺失、重复、未知或额外 owner 均 fail-closed。
+顶层 `coverage_boundary` 的语义是 13-owner 无序集合，而不是可由 manifest 自身收缩的范围提示。完整集合同时冻结在独立 reviewed inventory 中并参加 inventory anchor；合法重排不改变规范化摘要，缺失、重复、未知或额外 owner 均 fail-closed；同一集合须与 provenance sidecar 精确一致。
 
 后续实现按 domain 缓存的前置条件是：先对 `included_path_ids` 所需路径执行统一分类，再一次性计算对应 digest。field sets、PolicyExpr、STRING_SET 与 DataScope features 同时出现在 role input、source、fragment 与 bundle 的传递闭包中，不能只规范化其中最浅的一层。
 
@@ -176,14 +176,14 @@ manifest 的 selector 因此允许同一 owner 内按父对象属性选择规则
 后续变更必须遵守以下 fail-closed 流程：
 
 1. Wire Contract 先明确数组语义及约束；未写“无序”即自动属于 ordered，但实现仍必须新增精确 manifest 条目，不能依赖运行时缺省。
-2. 新条目必须包含唯一 `path_id/json_path`、semantic owner、selector、分类、固定 canonical action/sort key pair、guard、非空 source refs（精确最小行、quote 与 SHA-256）、digest projection membership 反投影、min/max/unique 约束、验证规则和 output rule。
-3. schema 变化必须更新 Wire 锚点、manifest inventory anchor，并在同一 PR 更新设计与测试命令。
+2. 语义 manifest 新条目必须包含唯一 `path_id/json_path`、semantic owner、selector、分类、固定 canonical action/sort key pair、guard、digest projection membership 反投影、min/max/unique 约束、验证规则和 output rule；对应 provenance sidecar 条目单独包含非空 source refs（精确最小行、quote 与 SHA-256），不得回塞进语义 manifest。
+3. schema/语义变化必须更新 machine identity/inventory anchor，prose 变化单独更新 provenance sidecar，并在同一 PR 更新设计与测试命令。
 4. 生产 parser、normalizer、validator、dispatcher、Python/TypeScript 类型生成和 fixture 生成器只消费 manifest。focused test 中的 reviewed reference inventory 是独立冻结的测试期望，用于防止 manifest 自证，不得被生产代码作为第二份运行列表。
 5. 任何未知 owner/path/action/domain、未命中或重复 selector、重复 manifest path、重复实际匹配、空或过宽的 source ref、quote/hash 漂移、未知分类、错配 action/sort pair、错误 scope sort 上下文、projection membership 漂移、计数不符或额外 normalization marker 都必须失败。
 6. 已发布 schema 的新增数组若尚未完成分类，发布和验签保持拒绝；不能以兼容层或“未知数组忽略”绕过。
 7. schema guard 枚举必须精确等于 manifest 实际使用的 guard 集合；新增 guard 而不在 manifest 使用，或 manifest 使用了枚举外的 guard，均 fail-closed。
 
-manifest 的 `source_sha256` 固定当前 Wire 原文，`inventory_sha256` 固定全部规则、projection membership 与规范化后的 13-owner boundary 集合，每一步测试还冻结 manifest 与 schema 文件摘要。合法新增必须显式改变这些锚点并接受 diff 审查。FC-ALL-F1 引入、OP482 与 OP491 对齐后的最终锚点为：Wire `cfa1a2848c58d5b32622f3ce87bb938befb8941c58e745969e0f9c05a9ac30f8`、manifest 文件 `a5273a1354e49e1db7469f63abd6bc628990274a3784464f7b6e589d07b12be0`、schema 文件 `9afec8f6980230366ea08e6e750bf13341901ba9549a978749a439f9d08a64fa`、inventory `b4e2fe8d8fd19062c3d08e0a71cb1abc23f4aa96307942e97e228730cca4f931`、frozen reviewed inventory `f9345e60d2b2e29c5880213c41a8b3e8e27612c964902880ea2f4e821d4e68da`。
+语义 manifest 的 `machine_identity` 固定显式 Wire 机器清单的 B2 身份 `sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3`，`inventory_sha256` 固定全部规则、projection membership 与规范化后的 13-owner boundary 集合；provenance sidecar 独立固定当前 Wire 原始文件 SHA-256 `b9434e7f40aefd3a1f54275c7a76d837af4cb774379249afd7e4664ec7bb56f5`、baseline commit 与全部 prose anchors。每一步测试还冻结 manifest、schema 与 provenance sidecar 文件摘要。合法变更必须显式改变对应锚点并接受 diff 审查；纯 prose 修改只允许 provenance 漂移。当前锚点为：manifest 文件 `20f0975c2d0989db7c9bb8e656558a8c043533ec9bb49db32501f18e86c84619`、schema 文件 `97135ac1d0d2e8422a4cd6258fdbb5b54262ff01caa2f5545e700d410f1287fc`、provenance 文件 `4ae27c58a90071a89c170341bfa445740f808fc08f8857fbbe619b39191b9e28`、inventory `83ce050efef6e18edd0264360d66263e894d6e0942aebaae023b20629a8c325d`、provenance digest `sha256:754eeed7dd5c0462c7d30cdedae9c7decc49ddfb5b35acce87352611934cb23e`、frozen reviewed inventory `c6b17b84249daaa02c02d5d049f81baf4e9dff13cac253896c3e07f25af85a0d`。
 
 ## 后续测试矩阵
 

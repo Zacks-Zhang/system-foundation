@@ -38,12 +38,11 @@ const STAGE = "S05-06";
 const stageOperations = generatedCatalog.policy_operation_registry.stage_allowlists[STAGE];
 const policyVectors = JSON.parse(readFileSync(new URL("../../../contract/generated/vectors/policy.json", import.meta.url), "utf8"));
 
-const ajv = new Ajv2020({ allErrors: true, ownProperties: true, strict: false, validateFormats: true });
+const ajv = new Ajv2020({ allErrors: true, ownProperties: true, strict: true, validateFormats: true });
 const addFormats = addFormatsModule.default;
 addFormats(ajv);
 for (const keyword of [
   "x-bounded-map",
-  "x-catalog-digest",
   "x-contract-version",
   "x-deduplicate-before-digest",
   "x-revision-max",
@@ -52,6 +51,16 @@ for (const keyword of [
 ]) ajv.addKeyword({ keyword, code: () => undefined });
 const validateRequest = ajv.compile(policyOperationRequestSchema);
 const validateResult = ajv.compile(policyOperationResultSchema);
+
+test("retired x-catalog-digest schema annotation fails closed", () => {
+  const schema = structuredClone(policyOperationRequestSchema);
+  delete schema.$id;
+  schema["x-catalog-digest"] = "sha256:" + "0".repeat(64);
+  assert.throws(
+    () => ajv.compile(schema),
+    /unknown keyword: "x-catalog-digest"/,
+  );
+});
 
 function bytes(value) {
   return Buffer.from(typeof value === "string" ? value : JSON.stringify(value));

@@ -9,14 +9,15 @@
     "contract_version",
     "status",
     "authoritative_rule",
-    "source",
     "coverage",
     "digest_projections",
-    "arrays"
+    "arrays",
+    "machine_identity",
+    "coverage_boundary"
   ],
   "properties": {
     "schema": {
-      "const": "omni.foundation.test-only.rbac-array-order.v1"
+      "const": "omni.foundation.test-only.rbac-array-order.v2"
     },
     "contract_version": {
       "const": "1.0"
@@ -26,9 +27,6 @@
     },
     "authoritative_rule": {
       "const": "An array is unordered only when the Wire Contract explicitly says so; every other array preserves declaration order."
-    },
-    "source": {
-      "$ref": "#/$defs/source"
     },
     "coverage": {
       "$ref": "#/$defs/coverage"
@@ -47,57 +45,18 @@
       "items": {
         "$ref": "#/$defs/digestProjection"
       }
+    },
+    "machine_identity": {
+      "$ref": "#/$defs/machineIdentity"
+    },
+    "coverage_boundary": {
+      "$ref": "#/$defs/coverageBoundary"
     }
   },
   "$defs": {
     "sha256": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
-    },
-    "source": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "document",
-        "sha256",
-        "baseline_commit",
-        "coverage_boundary"
-      ],
-      "properties": {
-        "document": {
-          "const": "docs/design/foundation/wire-contract.md"
-        },
-        "sha256": {
-          "$ref": "#/$defs/sha256"
-        },
-        "baseline_commit": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{40}$"
-        },
-        "coverage_boundary": {
-          "type": "array",
-          "minItems": 13,
-          "uniqueItems": true,
-          "items": {
-            "enum": [
-              "RbacCompileInput",
-              "PolicyRbacInput",
-              "PolicyRbacInputs",
-              "PolicyScope",
-              "RoleDefinition",
-              "RolePermission",
-              "RoleBinding",
-              "PolicyExpr",
-              "DataScope",
-              "PolicyRule",
-              "PolicyFragment",
-              "PolicyBundle",
-              "EffectiveActionDescriptor"
-            ]
-          },
-          "maxItems": 13
-        }
-      }
     },
     "coverage": {
       "type": "object",
@@ -128,32 +87,6 @@
         "digest_projections": {
           "type": "integer",
           "minimum": 1
-        }
-      }
-    },
-    "sourceRef": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "file",
-        "lines",
-        "quote",
-        "quote_sha256"
-      ],
-      "properties": {
-        "file": {
-          "const": "docs/design/foundation/wire-contract.md"
-        },
-        "lines": {
-          "type": "string",
-          "pattern": "^[1-9][0-9]*(-[1-9][0-9]*)?$"
-        },
-        "quote": {
-          "type": "string",
-          "minLength": 1
-        },
-        "quote_sha256": {
-          "$ref": "#/$defs/sha256"
         }
       }
     },
@@ -283,7 +216,6 @@
         "canonical_action",
         "sort_key",
         "digest_domains",
-        "source_refs",
         "guard",
         "selector",
         "constraints",
@@ -344,13 +276,6 @@
           "uniqueItems": true,
           "items": {
             "$ref": "#/$defs/domain"
-          }
-        },
-        "source_refs": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "$ref": "#/$defs/sourceRef"
           }
         },
         "selector": {
@@ -599,6 +524,46 @@
             "pattern": "^[a-z][a-z0-9_.-]+$"
           }
         }
+      }
+    },
+    "machineIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "digest"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "omni.foundation.catalog-machine-identity.v1"
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    },
+    "coverageBoundary": {
+      "type": "array",
+      "minItems": 13,
+      "maxItems": 13,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "RbacCompileInput",
+          "PolicyRbacInput",
+          "PolicyRbacInputs",
+          "PolicyScope",
+          "RoleDefinition",
+          "RolePermission",
+          "RoleBinding",
+          "PolicyExpr",
+          "DataScope",
+          "PolicyRule",
+          "PolicyFragment",
+          "PolicyBundle",
+          "EffectiveActionDescriptor"
+        ]
       }
     }
   }

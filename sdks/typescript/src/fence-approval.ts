@@ -68,7 +68,7 @@ const MAX_SEND_ATTEMPTS = 3;
 const ajv = new Ajv2020({ allErrors: true, ownProperties: true, strict: true, strictRequired: false, validateFormats: true });
 const addFormats = addFormatsModule.default;
 addFormats(ajv);
-for (const keyword of ["x-revision-max", "x-catalog-digest", "x-contract-version", "x-source-id"]) {
+for (const keyword of ["x-revision-max", "x-contract-version", "x-source-id"]) {
   ajv.addKeyword({ keyword, schemaType: "string", code: () => undefined });
 }
 for (const keyword of ["x-unordered", "x-deduplicate-before-digest", "x-bounded-map"]) {

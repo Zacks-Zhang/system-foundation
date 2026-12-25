@@ -1,6 +1,6 @@
 # Foundation Contract
 
-本包从 `docs/design/foundation/wire-contract.md` 的 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量。当前交付包含 S01–S08 领域对象，其中 S08 提供完整第 10 章 OpenAPI、显式 CloudEvent 上下文、精确 Usage/兼容语义与 80 条向量。S05-06 累计十八项 public operation；它不是生产 HTTP 服务、真实 Foundation Core、完整 Policy 实现或 SDK GA。
+本包从 `docs/design/foundation/wire-contract.md` 的精确顶层 `foundation-contract` 机器块生成闭合 JSON Schema 2020-12、OpenAPI 3.1 components/paths、catalog 和语言中立向量，并把机器身份与非语义 prose provenance 分开。当前交付包含 S01–S08 领域对象，其中 S08 提供完整第 10 章 OpenAPI、显式 CloudEvent 上下文、精确 Usage/兼容语义与 80 条向量。S05-06 累计十八项 public operation；它不是生产 HTTP 服务、真实 Foundation Core、完整 Policy 实现或 SDK GA。
 
 ## 安装与生成
 
@@ -10,21 +10,29 @@
 uv sync --project contract --frozen
 uv run --project contract --frozen foundation-contract generate \
   --source docs/design/foundation/wire-contract.md \
-  --output contract/generated
+  --output contract/generated \
+  --provenance-output contract/provenance/wire-source.json
 uv run --project contract --frozen foundation-contract generate \
   --source docs/design/foundation/wire-contract.md \
   --output contract/generated \
+  --provenance-output contract/provenance/wire-source.json \
   --check
 uv run --project contract --frozen foundation-contract validate \
-  --catalog contract/generated/catalog.json
+  --catalog contract/generated/catalog.json \
+  --source docs/design/foundation/wire-contract.md \
+  --provenance contract/provenance/wire-source.json
 uv run --project contract --frozen pytest contract/tests
 ```
 
-Wire Markdown 机器块是唯一机器输入。生成器维护 Wire 中 `BEGIN/END GENERATED: foundation-contract` 标记之间的片段；`--check` 只检测 source、生成片段、制品 hash、缺漏和额外文件，不写回。禁止手改 `contract/generated` 或生成片段绕过生成器。`schema://Name#/fragment` 是 Wire 构造块内的机械引用；生成器把引用定义合并到消费 schema 的本地 `$defs`，生成物不残留该自定义引用，所有独立 JSON Schema 的 `#/$defs/...` 都可在其自身 canonical absolute `$id` 下解析。OpenAPI component 副本移除 `$id`，递归引用机械改写为 `#/components/schemas/<name>/$defs/...`，由文档根解析；全部 components 必须通过 Draft 2020-12 metaschema 和 OpenAPI 校验，不得含非空 fragment `$id`。
+Wire Markdown 的 125 个显式机器块是 machine identity 的唯一输入。`wire_identity.py` 以严格 UTF-8、精确 fence、闭合 JSON、RFC 8785 和按 `source_id` UTF-8 字节排序构造 `omni.foundation.machine-manifest.v1`，再以 `omni.foundation.catalog-machine-identity.v1` 域摘要；prose、块位置、原始文件字节、generation profile 与 artifact hashes 均不进入该身份。`contract/provenance/wire-source.json` 独立记录源路径、原始文件 SHA-256、prose projection digest、块行号/摘要和最终 `omni.foundation.wire-provenance.v1` 摘要，不进入 catalog 或语义生成树。生成器不改写 Wire；`--check` 分别报告 semantic artifact drift 与 provenance drift，纯 prose 或 format-only 变异只报告 provenance drift。禁止手改 `contract/generated` 或 sidecar 绕过生成器。`schema://Name#/fragment` 是 Wire 构造块内的机械引用；生成器把引用定义合并到消费 schema 的本地 `$defs`，生成物不残留该自定义引用，所有独立 JSON Schema 的 `#/$defs/...` 都可在其自身 canonical absolute `$id` 下解析。OpenAPI component 副本移除 `$id`，递归引用机械改写为 `#/components/schemas/<name>/$defs/...`，由文档根解析；全部 components 必须通过 Draft 2020-12 metaschema 和 OpenAPI 校验，不得含非空 fragment `$id`。
+
+`generation-profile.json` 是随包发布的冻结 ABI/version 输入：它包含 30 条 OpenAPI operation（含状态码、header、条件 GET 与幂等规则）、Problem 状态映射、`FORBIDDEN_SIDE_EFFECTS`、`MAX_REVISION`、`POLICY_WORK_UNITS_FORMULA`、digest domain、S06/S07/S08 向量 operation/绑定/错误规则，以及 Contract `1.0`、catalog/schema/vector `0.10.0`、Contract generator `0.8.0`、Python/TypeScript generator `0.6.0`。catalog 以独立 `generation_profile` 记录其 schema/version/canonical digest；profile 不进入 machine identity。缺失、未知或篡改 profile 均 fail-closed。
+
+本变更写集禁止修改 `docs/design/foundation/wire-contract.md`。Wire 中原有 `BEGIN/END GENERATED` 片段只作为 prose projection 被固定标记替换，不进入 machine identity，生成器也不回写 Wire；当前版本、operation 规则与生成物清单以 `generation-profile.json`、catalog 和 provenance sidecar 为准。
 
 ## 制品打包与资源定位
 
-`contract/generated` 始终是唯一受版本控制的生成源。源码 checkout 运行时按已加载包的位置解析该生成源；构建 wheel 时由 Hatchling 将同一棵 `generated/` 树映射到安装后的 `foundation_contract/generated/`，不向源码包目录提交第二份副本。sdist 保留生成源根目录 `generated/`，从 sdist 正常构建的 wheel 使用同一映射携带资源。
+`contract/generated` 始终是唯一受版本控制的语义生成源。源码 checkout 运行时按已加载包的位置解析该生成源；构建 wheel 时由 Hatchling 将同一棵 `generated/` 树映射到安装后的 `foundation_contract/generated/`，不向源码包目录提交第二份副本。sdist 保留生成源根目录 `generated/`，从 sdist 正常构建的 wheel 使用同一映射携带资源。`foundation_contract/generation-profile.json` 随模块打包；仓库内的 `contract/provenance/wire-source.json` 只用于审阅与独立校验，不进入 catalog/SDK 运行时制品或发布包，也不改变现有发布策略。
 
 正常安装后的 wheel 与 sdist 只从已安装的 `foundation_contract/generated/` 读取 catalog、JSON Schema 及其他生成制品，不依赖进程 cwd、仓库源码或 `PYTHONPATH`；源码 checkout 与安装制品的解析路径明确分开，不存在跳回旧外部布局的兼容回退。`contract/tests/test_archives.py` 会构建并逐文件审计 wheel/sdist、再从 sdist 构建 wheel，并把真实 wheel 与 sdist 正常安装到仓库外的独立环境，验证五个消费模块的默认资源解析与 `execute_policy_operation` 公共入口。
 
@@ -142,7 +150,7 @@ Policy 唯一公共入口为 `foundation_contract.execute_policy_operation(raw_b
 
 固定 digest domain 由 generated catalog 提供，调用方不能替换：Manifest、ManifestSet、EffectiveActionDescriptor、ApprovalOperation、ApprovalRequest operation/payload、EventSchema，S03 的 PrincipalContext、ExecutionContext、ActorContext、ActorAssertion、ExternalSubject、FieldProjection、DelegationGrant/Chain，以及 S04 的 ContextEnvelope、AuthorizationScope、ResourceFacts、RequestBinding、SemanticHeaders、HTTPBody 与 AsyncContextRecord 分别使用 Wire 第 1.3 章/第 5 章既定 domain。除 HTTPBody 对 raw bytes 使用 `SHA-256(UTF-8(domain) || 0x00 || raw_body)` 外，JCS 对象统一为 `SHA-256(UTF-8(domain) || 0x00 || JCS(value))`。
 
-兼容元数据仍为 Contract `1.0`、`min_reader_minor=0`，feature 集为 `approval-grant-v1`、`policy-ast-v1`、`policy-rbac-v1`、`resource-attributes-v1` 与 `resource-instance-digest-v1`；generated `catalog.features` 是 feature 名称的唯一权威，SDK 不得维护私有 feature allowlist。Wire 机器块登记 `policy-ast-v1` 与 `policy-rbac-v1` 不推进 `contract_version` 或 reader minor，catalog digest 与全部派生制品哈希随之变化。S05-02 把 catalog/schema/vector 与 generator 局部版本从 `0.5.0` 推进到 `0.6.0`；登记这两个 feature 的同一变更把 catalog/schema/vector 推进到 `0.7.0`，contract generator `GENERATOR_VERSION` 仍为 `0.6.0`（vector 文件嵌入 catalog digest，内容实际变化）；历史运行向量语义、RegistrationFacts 四态和 S02–S04 行为保持不变。
+兼容元数据仍为 Contract `1.0`、`min_reader_minor=0`，feature 集为 `approval-grant-v1`、`policy-ast-v1`、`policy-rbac-v1`、`resource-attributes-v1` 与 `resource-instance-digest-v1`；generated `catalog.features` 是 feature 名称的唯一权威，SDK 不得维护私有 feature allowlist。B2 破坏性切换将 catalog/schema/vector 推进到 `0.10.0`、Contract generator 推进到 `0.8.0`、Python/TypeScript generator 推进到 `0.6.0`；generated `catalog.machine_identity` 只绑定显式 Wire 机器块，`generation_profile` 独立绑定工具链，schema/vector/OpenAPI 均使用 `x-machine-identity` 与 `x-generation-profile`。旧 `catalog_digest`、`x-catalog-digest`、`CATALOG_DIGEST`、`source.sha256` 与旧整文身份被直接移除，无别名、双字段、隐式 legacy fallback 或通用兼容读取。以下 S05-02/S05-04 等段落保留各阶段历史事实，不表示旧字段仍可使用。
 
 ## 向量与回归
 
@@ -216,6 +224,6 @@ S07 在 Wire 第 8/9 章登记 17 个闭合对象：`FenceRequest`、`FenceSourc
 
 ## S08 HTTP / Event / Audit / Usage
 
-The generated catalog includes IdempotencyRecord, CursorBinding, CloudEvent, EventData, AuditRecord, UsageRecord, CorrectionScope and UsageDimensions. foundation-contract also emits the complete Chapter 10 OpenAPI path/header/status surface and vectors/http-events.json. Run foundation-contract generate after editing a machine block; never edit generated artifacts.
+The generated catalog includes IdempotencyRecord, CursorBinding, CloudEvent, EventData, AuditRecord, UsageRecord, CorrectionScope and UsageDimensions. foundation-contract also emits the complete Chapter 10 OpenAPI path/header/status surface and vectors/http-events.json. Run foundation-contract generate (with `--provenance-output`) after editing a machine block; never edit generated artifacts or the provenance sidecar by hand.
 
 The module foundation_contract.http_events implements original-response idempotency replay, Permit logical-digest priority, authenticated cursor binding, event inbox ordering/gap isolation, audit allowlists, decimal Usage corrections and compatibility checks. It is a pure contract model; it does not provide a production HTTP service or collector.

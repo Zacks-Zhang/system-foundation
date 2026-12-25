@@ -313,7 +313,6 @@ const addFormats = addFormatsModule.default;
 addFormats(ajv);
 for (const keyword of [
   "x-bounded-map",
-  "x-catalog-digest",
   "x-contract-version",
   "x-deduplicate-before-digest",
   "x-revision-max",

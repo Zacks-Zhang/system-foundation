@@ -1,10 +1,17 @@
 {
   "schema_version": "1.0.0",
   "source_id": "vectors.policy.v1",
-  "catalog_digest": "sha256:fbf6061f06b8783bbba7ee560149deefd0660be0747d96d517ed267988440f74",
-  "vector_version": "0.9.0",
+  "machine_identity": {
+    "algorithm": "omni.foundation.catalog-machine-identity.v1",
+    "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3"
+  },
+  "generation_profile": {
+    "digest": "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+    "profile_schema": "omni.foundation.generation-profile.v1",
+    "profile_version": "1.0.0"
+  },
+  "vector_version": "0.10.0",
   "inventory_only": true,
-  "runnable_operations": [],
   "values": {
     "active_stale_compile": {
       "effective_actions": [
@@ -14247,5 +14254,6 @@
       "provenance": "S05 policy conformance",
       "vector_id": "policy.bundle.reject-resource-types-duplicate"
     }
-  ]
+  ],
+  "runnable_operations": []
 }

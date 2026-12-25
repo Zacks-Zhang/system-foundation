@@ -10,6 +10,12 @@ const DEFAULT_CATALOG = fileURLToPath(
 );
 const DEFAULT_OUTPUT = fileURLToPath(new URL("../src/_generated/", import.meta.url));
 const OUTPUT_FILE = "index.ts";
+const TYPESCRIPT_GENERATOR_VERSION = "0.6.0";
+const EXPECTED_GENERATION_PROFILE = {
+  profile_schema: "omni.foundation.generation-profile.v1",
+  profile_version: "1.0.0",
+  digest: "sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d",
+};
 
 const STRUCTURAL_KEYWORDS = new Set([
   "$defs",
@@ -49,9 +55,10 @@ const VALIDATION_KEYWORDS = new Set([
   "propertyNames",
   "uniqueItems",
   "x-bounded-map",
-  "x-catalog-digest",
   "x-contract-version",
   "x-deduplicate-before-digest",
+  "x-generation-profile",
+  "x-machine-identity",
   "x-revision-max",
   "x-source-id",
   "x-unordered",
@@ -89,6 +96,14 @@ function isObject(value) {
 function requireObject(value, label) {
   if (!isObject(value)) throw new Error(`${label} must be an object`);
   return value;
+}
+
+function sameFlatObject(left, right) {
+  if (!isObject(left) || !isObject(right)) return false;
+  const leftKeys = Object.keys(left).sort();
+  const rightKeys = Object.keys(right).sort();
+  return leftKeys.length === rightKeys.length
+    && leftKeys.every((key, index) => key === rightKeys[index] && left[key] === right[key]);
 }
 
 function parseJson(bytes, label) {
@@ -138,6 +153,21 @@ function schemaConstantName(title) {
 
 function decodePointerSegment(value) {
   return value.replaceAll("~1", "/").replaceAll("~0", "~");
+}
+
+function rejectRetiredSchemaKeywords(value, location) {
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => rejectRetiredSchemaKeywords(item, `${location}[${index}]`));
+    return;
+  }
+  if (!isObject(value)) return;
+  for (const [key, child] of Object.entries(value)) {
+    const childLocation = `${location}.${key}`;
+    if (key === "x-catalog-digest") {
+      throw new Error(`retired x-catalog-digest schema annotation at ${childLocation}`);
+    }
+    rejectRetiredSchemaKeywords(child, childLocation);
+  }
 }
 
 function ensureSchemaKeywords(schema, label) {
@@ -279,8 +309,28 @@ function typeFromSchema(schema, context, registry) {
 async function loadInputs(catalogPath) {
   const catalogBytes = await readFile(catalogPath);
   const catalog = requireObject(parseJson(catalogBytes, catalogPath), "catalog");
-  if (typeof catalog.catalog_digest !== "string" || !Array.isArray(catalog.artifacts)) {
-    throw new Error("catalog requires catalog_digest and artifacts");
+  rejectRetiredSchemaKeywords(catalog, catalogPath);
+  if (Object.hasOwn(catalog, "catalog_digest")) {
+    throw new Error("catalog contains the retired catalog_digest field");
+  }
+  if (isObject(catalog.source) && Object.hasOwn(catalog.source, "sha256")) {
+    throw new Error("catalog contains the retired source.sha256 field");
+  }
+  const machineIdentity = catalog.machine_identity;
+  if (
+    !isObject(machineIdentity) ||
+    Object.keys(machineIdentity).length !== 2 ||
+    machineIdentity.algorithm !== "omni.foundation.catalog-machine-identity.v1" ||
+    typeof machineIdentity.digest !== "string" ||
+    !/^sha256:[0-9a-f]{64}$/.test(machineIdentity.digest)
+  ) {
+    throw new Error("catalog requires a valid structured machine_identity");
+  }
+  if (!sameFlatObject(catalog.generation_profile, EXPECTED_GENERATION_PROFILE)) {
+    throw new Error("catalog generation_profile is unknown or does not match the locked profile");
+  }
+  if (!Array.isArray(catalog.artifacts)) {
+    throw new Error("catalog requires artifacts");
   }
   const schemaArtifacts = catalog.artifacts
     .filter((artifact) => isObject(artifact) && artifact.kind === "json-schema")
@@ -305,19 +355,26 @@ async function loadInputs(catalogPath) {
     const actualDigest = sha256(schemaBytes);
     if (actualDigest !== artifact.sha256) throw new Error(`schema digest mismatch: ${artifact.path}`);
     const schema = requireObject(parseJson(schemaBytes, schemaPath), artifact.path);
-    if (schema["x-catalog-digest"] !== catalog.catalog_digest) {
-      throw new Error(`x-catalog-digest mismatch: ${artifact.path}`);
+    rejectRetiredSchemaKeywords(schema, schemaPath);
+    if (!sameFlatObject(schema["x-machine-identity"], machineIdentity)) {
+      throw new Error(`x-machine-identity mismatch: ${artifact.path}`);
+    }
+    if (!sameFlatObject(schema["x-generation-profile"], catalog.generation_profile)) {
+      throw new Error(`x-generation-profile mismatch: ${artifact.path}`);
     }
     if (typeof schema.title !== "string" || seenTitles.has(schema.title)) {
       throw new Error(`missing or duplicate schema title: ${String(schema.title)}`);
     }
     seenTitles.add(schema.title);
+    const runtimeSchema = structuredClone(schema);
+    delete runtimeSchema["x-machine-identity"];
+    delete runtimeSchema["x-generation-profile"];
     roots.push({
       title: schema.title,
       constant: schemaConstantName(schema.title),
       path: artifact.path,
       sourceId: artifact.source_id,
-      schema,
+      schema: runtimeSchema,
       source: { path: artifact.path, sha256: actualDigest },
     });
   }
@@ -359,7 +416,9 @@ async function loadInputs(catalogPath) {
 function render(inputs) {
   const sourceDigests = {
     catalog: { path: "catalog.json", sha256: inputs.catalogSha256 },
-    catalogDigest: inputs.catalog.catalog_digest,
+    machineIdentity: inputs.catalog.machine_identity,
+    generationProfile: inputs.catalog.generation_profile,
+    generatorVersion: TYPESCRIPT_GENERATOR_VERSION,
     schemas: inputs.roots.map(({ source }) => source),
   };
   const sections = [

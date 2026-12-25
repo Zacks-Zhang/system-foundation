@@ -1,5 +1,17 @@
 # Foundation Contract 1.0 迁移与兼容说明
 
+## B2 机器身份与 prose provenance 破坏性切换
+
+本次按用户“不做兼容，直接实现”的决定，在未冻结的 Contract 1.0 初始全集内一次性切断旧整文摘要传播链。`catalog_digest`、`x-catalog-digest`、`CATALOG_DIGEST`、`source.sha256` 与旧整文身份均被直接移除，不提供别名、双字段、双读写、legacy fallback、Contract 1.1 预留分支或兼容窗口。`contract_version` 保持 `1.0`、`reader_minor=0`；catalog/schema/vector 从 `0.9.0` 推进到 `0.10.0`，Contract generator 从 `0.7.0` 推进到 `0.8.0`，Python/TypeScript generator 从 `0.5.0` 推进到 `0.6.0`。本次没有创建 Version、tag 或 Release，未授权发布，也未改变发布打包策略。固定 Wire 未被修改；其既有 `BEGIN/END GENERATED` 片段只作为 prose projection 处理，当前版本与生成 ABI 以 `generation-profile.json`、catalog 和 provenance sidecar 为准。
+
+machine identity 只绑定 Wire 中显式、顶层、精确 `foundation-contract` fence 内的 125 个机器块，按 `source_id` UTF-8 字节排序后构造 `omni.foundation.machine-manifest.v1`，并以 `omni.foundation.catalog-machine-identity.v1` 域计算 RFC 8785/SHA-256。固定基线 KAT 为 machine identity `sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3`、Wire 原始文件 SHA-256 `b9434e7f40aefd3a1f54275c7a76d837af4cb774379249afd7e4664ec7bb56f5`、prose projection `sha256:3eea55052805b54fa7722459c148d8ccbb3f22db9e8cddbe6c9b559f6967f8cb`、provenance `sha256:5ed8a8dc978f854b6baf140489a3404eee9a9231311d5eab3a60721a1cdbeb47`。generation profile 独立冻结当前代码态生成输入（30 条 OpenAPI operation 及状态码/header/幂等规则、Problem 映射、`FORBIDDEN_SIDE_EFFECTS`、`MAX_REVISION`、`POLICY_WORK_UNITS_FORMULA`、向量 operation/绑定/错误规则与版本 ABI），digest 为 `sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d`，不进入 machine identity。
+
+`contract/provenance/wire-source.json` 是独立、非语义 sidecar，记录 `source.path`、`source.file_sha256`、prose projection、按 `source_id` 排序的块行号/摘要、machine identity 与最终 `omni.foundation.wire-provenance.v1` 摘要；它不进入 catalog、JSON Schema、向量、OpenAPI 或 SDK 运行时生成物。纯 prose 修改只改变 provenance；format-only 保持 machine identity、prose projection、generation profile、语义生成树与 SDK generated 不变，同时确定性更新原始文件哈希与最终 provenance digest；机器事实变化改变 machine identity 并确定性重建受影响语义制品。`generate --check` 分别报告 semantic artifact drift 与 provenance drift。S05 `array-order.json` 只保留 machine identity、分类/约束与 inventory digest，prose 行号/quote/hash 迁至 `array-order-provenance.json`；314 条 Policy 语义及 26/4/22/9 结论保持不变。
+
+消费者必须把 catalog 的 `machine_identity`、`generation_profile`、artifact hashes 与独立 provenance digest 分开读取；schema/vector/OpenAPI 使用 `x-machine-identity`/`x-generation-profile`，SDK 通过 structured identity/profile 绑定。任何旧整文身份、旧字段、未知算法/profile、缺失或篡改 sidecar、mixed-version catalog/SDK/vector 均 fail-closed。Python/TypeScript generated 由各生成器从同一 catalog 重建；Contract 124 个语义制品与 sidecar 由 `foundation-contract generate` 一次重建。两套 SDK generator 都在写出任何输出前按精确输入边界拒绝退休 `catalog_digest` 与 `catalog.source.sha256` 形状，不提供别名、双字段或迁移窗口；Python generator 对 catalog/schema 全部对象与数组递归拒绝任意层级的 `x-catalog-digest`，TypeScript generator 对结构化 catalog/source 旧字段和 schema 任意层级 `x-catalog-digest` 显式失败，并保持合法 machine identity、generation profile 与逐文件 artifact `sha256` 的既有权威。8 个 TypeScript runtime 的 strict Ajv 也不再注册该 keyword；policy runtime 的负控要求 schema 编译直接失败，不能以未知 keyword 警告后继续校验。
+
+回滚只能整体回退本次原子变更，并同时回退 identity 内核、generation profile、Contract 语义生成树、sidecar、Python/TypeScript generated、Conformance/S05 与文档；不得只回退某一语言、某个 catalog 字段或单个生成树。不得回滚授权、审计、fence/identity epoch 等运行数据。包注册表历史、真实外部消费者、发布签名与信任根仍为 UNCOVERED；若发现真实已发布消费者，必须停止并按独立版本/兼容决策重新评估。
+
 ## RegistrationFacts 初始全集修正
 
 本次变更是**未冻结 Contract 1.0 初始全集的缺漏修正**，不是已发布契约的 minor 升级。权威设计原来已要求 `RegistrationStateRecord` 表达 `DISABLED`，fresh 二次检查也要求拒绝该状态，但 `RegistrationFacts.manifest.state` 漏列了它。当前没有真实已发布的 RegistrationFacts 数据、GA 消费者、Release 或 tag，因此直接在初始全集中闭合定义，**没有既有 RegistrationFacts 数据迁移**。
@@ -114,13 +126,13 @@ RegistrationFacts 切片保持 25 条（7 accepted / 18 rejected），并包含�
 
 ```bash
 uv sync --project contract --frozen
-uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated
-uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated --check
-uv run --project contract --frozen foundation-contract validate --catalog contract/generated/catalog.json
+uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated --provenance-output contract/provenance/wire-source.json
+uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated --provenance-output contract/provenance/wire-source.json --check
+uv run --project contract --frozen foundation-contract validate --catalog contract/generated/catalog.json --source docs/design/foundation/wire-contract.md --provenance contract/provenance/wire-source.json
 uv run --project contract --frozen pytest contract/tests
 ```
 
-SDK 生成/测试和跨语言 L0 使用根 [README](../../README.md) 与 [CONTRIBUTING](../../CONTRIBUTING.md) 中的完整命令；S04 示例入口为 `sdks/python/examples/context-envelope.py` 和 `sdks/typescript/examples/context-envelope.mjs`。回退本变更时必须从同一 Wire 源重新生成并复核完整生成 diff，不能只还旧 catalog digest、部分 schema 或单一语言实现。
+SDK 生成/测试和跨语言 L0 使用根 [README](../../README.md) 与 [CONTRIBUTING](../../CONTRIBUTING.md) 中的完整命令；S04 示例入口为 `sdks/python/examples/context-envelope.py` 和 `sdks/typescript/examples/context-envelope.mjs`。回退本变更时必须整体回退同一原子生成树；不得只还旧字段、部分 schema 或单一语言实现。
 
 ## 仍未覆盖
 

@@ -17,6 +17,7 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 ORACLE = REPOSITORY / "conformance/policy/semantic_oracle"
 MANIFEST_PATH = ORACLE / "array-order.json"
 SCHEMA_PATH = ORACLE / "array-order.schema.json"
+PROVENANCE_PATH = ORACLE / "array-order-provenance.json"
 DESIGN_PATH = REPOSITORY / "docs/design/foundation/s05-rbac-array-order-design.md"
 CONFORMANCE_README = REPOSITORY / "conformance/README.md"
 ORACLE_README = ORACLE / "README.md"
@@ -25,9 +26,16 @@ WIRE_LINES = tuple(WIRE_PATH.read_text(encoding="utf-8").splitlines())
 
 BASELINE_COMMIT = "5298c895d88fd18973577d73b1ddaba66d45aff2"
 WIRE_SHA256 = "b9434e7f40aefd3a1f54275c7a76d837af4cb774379249afd7e4664ec7bb56f5"
-MANIFEST_SHA256 = "d4a84b087f227cba1e6e56746bc6ffdec2f1000e93936ee2fcc12a2df7879545"
-SCHEMA_SHA256 = "9afec8f6980230366ea08e6e750bf13341901ba9549a978749a439f9d08a64fa"
-INVENTORY_SHA256 = "b4e2fe8d8fd19062c3d08e0a71cb1abc23f4aa96307942e97e228730cca4f931"
+MANIFEST_SHA256 = "20f0975c2d0989db7c9bb8e656558a8c043533ec9bb49db32501f18e86c84619"
+SCHEMA_SHA256 = "97135ac1d0d2e8422a4cd6258fdbb5b54262ff01caa2f5545e700d410f1287fc"
+INVENTORY_SHA256 = "83ce050efef6e18edd0264360d66263e894d6e0942aebaae023b20629a8c325d"
+PROVENANCE_SHA256 = "4ae27c58a90071a89c170341bfa445740f808fc08f8857fbbe619b39191b9e28"
+PROVENANCE_DIGEST = "sha256:754eeed7dd5c0462c7d30cdedae9c7decc49ddfb5b35acce87352611934cb23e"
+MACHINE_IDENTITY = {
+    "algorithm": "omni.foundation.catalog-machine-identity.v1",
+    "digest": "sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3",
+}
+PROVENANCE_DOMAIN = "omni.foundation.rbac-array-order-provenance.v1"
 
 ORDERED = "ORDERED_PRESERVE"
 UNORDERED = "UNORDERED_SORT"
@@ -47,14 +55,6 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.policy-fragment.v1",
         "omni.foundation.policy-bundle.v1",
         "omni.foundation.policy-composition.v1"
-      ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "115",
-          "quote": "排序后的 `{role_definitions,role_bindings}`",
-          "quote_sha256": "3bcda7fe5158e0ed785de2ece8a38da20129084cbd4cf3f48c58346da084fc8a"
-        }
       ],
       "selector": {
         "kind": "NONE",
@@ -84,14 +84,6 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.policy-fragment.v1",
         "omni.foundation.policy-bundle.v1",
         "omni.foundation.policy-composition.v1"
-      ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "115",
-          "quote": "排序后的 `{role_definitions,role_bindings}`",
-          "quote_sha256": "3bcda7fe5158e0ed785de2ece8a38da20129084cbd4cf3f48c58346da084fc8a"
-        }
       ],
       "selector": {
         "kind": "NONE",
@@ -123,14 +115,6 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.policy-bundle.v1",
         "omni.foundation.policy-composition.v1"
       ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "946",
-          "quote": "`permissions` | object[] | 1..1024；每项见下",
-          "quote_sha256": "a8013d34857d3e5c0638300d1457447a2b156cae5c31a51468574916bf684420"
-        }
-      ],
       "selector": {
         "kind": "NONE",
         "property": null,
@@ -161,20 +145,6 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.policy-bundle.v1",
         "omni.foundation.policy-composition.v1"
       ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "952",
-          "quote": "`actions` | action URN[] | 非空、无序且唯一，重复值拒绝",
-          "quote_sha256": "5f2c471974c5ebdd3695a0fafc45de3f9667729e8f34dfd72369c224e068191d"
-        },
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "973",
-          "quote": "source_digest",
-          "quote_sha256": "27ccd6648a09cee25b70ab420cc65771bf663d5ad8a0b241ccd51e2ea39b9f50"
-        }
-      ],
       "selector": {
         "kind": "NONE",
         "property": null,
@@ -204,20 +174,6 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.policy-fragment.v1",
         "omni.foundation.policy-bundle.v1",
         "omni.foundation.policy-composition.v1"
-      ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "953",
-          "quote": "`resource_types` | resource type URN[] | 非空、无序且唯一，重复值拒绝",
-          "quote_sha256": "737275e033a2c6c73b72ad634087946b72bc5bd179c45b43662933c6c82a6919"
-        },
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "973",
-          "quote": "source_digest",
-          "quote_sha256": "27ccd6648a09cee25b70ab420cc65771bf663d5ad8a0b241ccd51e2ea39b9f50"
-        }
       ],
       "selector": {
         "kind": "NONE",
@@ -250,14 +206,6 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.policy-bundle.v1",
         "omni.foundation.policy-composition.v1"
       ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "606",
-          "quote": "该数组最多 256 项、无序且唯一",
-          "quote_sha256": "3eeecbd9620dc8428157f111adcbb9809ce5b7bf400a58f426967e1f8d50005f"
-        }
-      ],
       "selector": {
         "kind": "NONE",
         "property": null,
@@ -288,14 +236,6 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.policy-fragment.v1",
         "omni.foundation.policy-bundle.v1",
         "omni.foundation.policy-composition.v1"
-      ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "3485",
-          "quote": "canonical JCS 字节排序并去重",
-          "quote_sha256": "1a7b2e068878bd520e720f01aefff0ca345f0234b30177e04218106419eb5fc1"
-        }
       ],
       "selector": {
         "kind": "PROPERTY_IN",
@@ -330,20 +270,6 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.policy-fragment.v1",
         "omni.foundation.policy-bundle.v1",
         "omni.foundation.policy-composition.v1"
-      ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "3469",
-          "quote": "数量由 `op` 固定",
-          "quote_sha256": "893797975d570a7d24ae794f10cb6282aaa8e5f6abeb207e483955ffb4f0102f"
-        },
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "3494",
-          "quote": "EQ",
-          "quote_sha256": "18558cfbecef7f60340e1cc4976baa3ab6722350137755039d3fe4ea9b435bee"
-        }
       ],
       "selector": {
         "kind": "PROPERTY_IN",
@@ -392,14 +318,6 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.policy-bundle.v1",
         "omni.foundation.policy-composition.v1"
       ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "3479",
-          "quote": "非空、无序去重的 string[]",
-          "quote_sha256": "d673c647b4303ec790cad82916859a917ccb5a35f59ecc14207b8082dc4c3671"
-        }
-      ],
       "selector": {
         "kind": "PARENT_PROPERTY_IN",
         "property": "type",
@@ -433,14 +351,6 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.policy-bundle.v1",
         "omni.foundation.policy-composition.v1"
       ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "3551",
-          "quote": "无序唯一",
-          "quote_sha256": "f0c95a664a3d60b28b51443ee197693a946c4b8b1222b111813f67532fa4a0d5"
-        }
-      ],
       "selector": {
         "kind": "NONE",
         "property": null,
@@ -468,14 +378,6 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.policy-fragment.v1",
         "omni.foundation.policy-bundle.v1",
         "omni.foundation.policy-composition.v1"
-      ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "917",
-          "quote": "`module_ids` | `id`[] | 可选；无序且唯一，重复值拒绝",
-          "quote_sha256": "73965881dc489d1440cdbef133b9ab84814940ab4c8bd4bcfaafc542e920dfe6"
-        }
       ],
       "selector": {
         "kind": "NONE",
@@ -505,20 +407,6 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.policy-bundle.v1",
         "omni.foundation.policy-composition.v1"
       ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "918",
-          "quote": "`actions` | action URN[] | 非空、无序且唯一，重复值拒绝",
-          "quote_sha256": "5f2c471974c5ebdd3695a0fafc45de3f9667729e8f34dfd72369c224e068191d"
-        },
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "973",
-          "quote": "生成的规则复制",
-          "quote_sha256": "c0504792506e6ec6e4e7ebf5cf722a294684962d434ea0c8971e211aa0c8eed6"
-        }
-      ],
       "selector": {
         "kind": "NONE",
         "property": null,
@@ -546,20 +434,6 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.policy-fragment.v1",
         "omni.foundation.policy-bundle.v1",
         "omni.foundation.policy-composition.v1"
-      ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "919",
-          "quote": "`resource_types` | resource type URN[] | 非空、无序且唯一，重复值拒绝",
-          "quote_sha256": "737275e033a2c6c73b72ad634087946b72bc5bd179c45b43662933c6c82a6919"
-        },
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "973",
-          "quote": "生成的规则复制",
-          "quote_sha256": "c0504792506e6ec6e4e7ebf5cf722a294684962d434ea0c8971e211aa0c8eed6"
-        }
       ],
       "selector": {
         "kind": "NONE",
@@ -590,20 +464,6 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.policy-bundle.v1",
         "omni.foundation.policy-composition.v1"
       ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "606",
-          "quote": "无序且唯一",
-          "quote_sha256": "f3512c5be06b9c9676a7285406d171a0a68ec761442a797e6adb01541bcd29dc"
-        },
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "922",
-          "quote": "field_projection",
-          "quote_sha256": "6cb8a7819d1dfb9e319139699ae34912643ab937b1af64b2268ca888f6933550"
-        }
-      ],
       "selector": {
         "kind": "NONE",
         "property": null,
@@ -632,14 +492,6 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.policy-bundle.v1",
         "omni.foundation.policy-composition.v1"
       ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "934",
-          "quote": "`required_features` | string[] | 无序且唯一，重复值拒绝",
-          "quote_sha256": "90b2cec5e6fcaecb28ce84bf00fa94e0f8afd19d4e0227bd3fb4ad16a7397d8d"
-        }
-      ],
       "selector": {
         "kind": "NONE",
         "property": null,
@@ -667,14 +519,6 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.policy-bundle.v1",
         "omni.foundation.policy-composition.v1"
       ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "900",
-          "quote": "rules",
-          "quote_sha256": "6c621d1a05138a7888d37d9269a9da8e2e11e4aced2f6cfd24b05ab1b9e61bb0"
-        }
-      ],
       "selector": {
         "kind": "NONE",
         "property": null,
@@ -701,14 +545,6 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.policy-fragment.v1",
         "omni.foundation.policy-bundle.v1",
         "omni.foundation.policy-composition.v1"
-      ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "900",
-          "quote": "effective_actions",
-          "quote_sha256": "6d15a0c7941578fcd18ef2b684445c62461720d0f17bf7d0a35512bda3675413"
-        }
       ],
       "selector": {
         "kind": "NONE",
@@ -739,14 +575,6 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.policy-bundle.v1",
         "omni.foundation.policy-composition.v1"
       ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "327",
-          "quote": "无序去重",
-          "quote_sha256": "def10ce610636e53049ba606c3e19caf6299f8ca4d1d9053ea1011101462e69a"
-        }
-      ],
       "selector": {
         "kind": "NONE",
         "property": null,
@@ -773,14 +601,6 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.policy-bundle.v1",
         "omni.foundation.policy-composition.v1"
       ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "882",
-          "quote": "按 `GLOBAL`→`TENANT`→`CALLER` 排序",
-          "quote_sha256": "4a4f257cba469aafcc55147abf86e6320ab91df49bd26c1f7e7a2b4ea6b08978"
-        }
-      ],
       "selector": {
         "kind": "NONE",
         "property": null,
@@ -805,14 +625,6 @@ REVIEWED_CONTRACT_JSON = """{
       "sort_key": "RFC8785_UTF8_BYTES",
       "digest_domains": [
         "omni.foundation.policy-bundle.v1"
-      ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "884",
-          "quote": "无序",
-          "quote_sha256": "f74da603cc4fec13dd25cd2214c4af4c5673fceb2416412839b4c8207deb995e"
-        }
       ],
       "selector": {
         "kind": "NONE",
@@ -839,20 +651,6 @@ REVIEWED_CONTRACT_JSON = """{
       "digest_domains": [
         "omni.foundation.policy-bundle.v1"
       ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "885",
-          "quote": "effective_actions",
-          "quote_sha256": "6d15a0c7941578fcd18ef2b684445c62461720d0f17bf7d0a35512bda3675413"
-        },
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "900",
-          "quote": "`rules`/`effective_actions` 与 `PolicyBundle` 一样声明为无序集合",
-          "quote_sha256": "350e70d7d4af0387982cc7c6df090bbad437a65b18200a02865f4966043aaead"
-        }
-      ],
       "selector": {
         "kind": "NONE",
         "property": null,
@@ -878,14 +676,6 @@ REVIEWED_CONTRACT_JSON = """{
       "digest_domains": [
         "omni.foundation.policy-bundle.v1"
       ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "886",
-          "quote": "无序唯一",
-          "quote_sha256": "f0c95a664a3d60b28b51443ee197693a946c4b8b1222b111813f67532fa4a0d5"
-        }
-      ],
       "selector": {
         "kind": "NONE",
         "property": null,
@@ -909,14 +699,6 @@ REVIEWED_CONTRACT_JSON = """{
       "canonical_action": "PRESERVE_ORDER_REJECT_DUPLICATE_VALUES",
       "sort_key": null,
       "digest_domains": [],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "889",
-          "quote": "`content_signatures`",
-          "quote_sha256": "30cdc41d159f41319d87e937c3a7d1e67b082aa24e267feabecd1969e7943faa"
-        }
-      ],
       "selector": {
         "kind": "NONE",
         "property": null,
@@ -942,14 +724,6 @@ REVIEWED_CONTRACT_JSON = """{
       "digest_domains": [
         "omni.foundation.policy-rbac-inputs.v1",
         "omni.foundation.policy-bundle.v1"
-      ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "116",
-          "quote": "按 scope 排序",
-          "quote_sha256": "debd9acb755705408f039fdcae1dda58b2fab8bcfd0ddb8e37344cc638096199"
-        }
       ],
       "selector": {
         "kind": "NONE",
@@ -980,14 +754,6 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.policy-bundle.v1",
         "omni.foundation.policy-composition.v1"
       ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "115",
-          "quote": "排序后的 `{role_definitions,role_bindings}`",
-          "quote_sha256": "3bcda7fe5158e0ed785de2ece8a38da20129084cbd4cf3f48c58346da084fc8a"
-        }
-      ],
       "selector": {
         "kind": "NONE",
         "property": null,
@@ -1016,14 +782,6 @@ REVIEWED_CONTRACT_JSON = """{
         "omni.foundation.policy-fragment.v1",
         "omni.foundation.policy-bundle.v1",
         "omni.foundation.policy-composition.v1"
-      ],
-      "source_refs": [
-        {
-          "file": "docs/design/foundation/wire-contract.md",
-          "lines": "115",
-          "quote": "排序后的 `{role_definitions,role_bindings}`",
-          "quote_sha256": "3bcda7fe5158e0ed785de2ece8a38da20129084cbd4cf3f48c58346da084fc8a"
-        }
       ],
       "selector": {
         "kind": "NONE",
@@ -1248,7 +1006,7 @@ REVIEWED_CONTRACT_JSON = """{
 }"""
 REVIEWED_CONTRACT = json.loads(REVIEWED_CONTRACT_JSON)
 REVIEWED_CONTRACT_SHA256 = (
-    "f9345e60d2b2e29c5880213c41a8b3e8e27612c964902880ea2f4e821d4e68da"
+    "c6b17b84249daaa02c02d5d049f81baf4e9dff13cac253896c3e07f25af85a0d"
 )
 EXPECTED_CLASSIFICATIONS = {
     rule["path_id"]: rule["classification"] for rule in REVIEWED_CONTRACT["arrays"]
@@ -1315,13 +1073,13 @@ def inventory_digest(manifest: dict[str, Any]) -> str:
             {
                 "arrays": manifest["arrays"],
                 "digest_projections": manifest["digest_projections"],
-                "coverage_boundary": sorted(manifest["source"]["coverage_boundary"]),
+                "coverage_boundary": sorted(manifest["coverage_boundary"]),
             }
         )
     ).hexdigest()
 
 
-def _source_line_text(lines: str) -> str:
+def _source_line_text(lines: str, wire_lines: tuple[str, ...] = WIRE_LINES) -> str:
     try:
         start_text, separator, end_text = lines.partition("-")
         start = int(start_text)
@@ -1334,14 +1092,16 @@ def _source_line_text(lines: str) -> str:
         raise ContractFailure(
             "invalid_source_ref", f"invalid source line range: {lines}"
         )
-    if end > len(WIRE_LINES):
+    if end > len(wire_lines):
         raise ContractFailure(
             "invalid_source_ref", f"source line range exceeds Wire: {lines}"
         )
-    return "\n".join(WIRE_LINES[start - 1 : end])
+    return "\n".join(wire_lines[start - 1 : end])
 
 
-def _minimal_source_range(lines: str, quote: str) -> str:
+def _minimal_source_range(
+    lines: str, quote: str, wire_lines: tuple[str, ...] = WIRE_LINES
+) -> str:
     start_text, separator, end_text = lines.partition("-")
     start = int(start_text)
     end = int(end_text) if separator else start
@@ -1349,7 +1109,7 @@ def _minimal_source_range(lines: str, quote: str) -> str:
         (candidate_end - candidate_start, candidate_start, candidate_end)
         for candidate_start in range(start, end + 1)
         for candidate_end in range(candidate_start, end + 1)
-        if quote in "\n".join(WIRE_LINES[candidate_start - 1 : candidate_end])
+        if quote in "\n".join(wire_lines[candidate_start - 1 : candidate_end])
     ]
     if not candidates:
         raise ContractFailure("source_quote_mismatch", lines)
@@ -1405,13 +1165,9 @@ def validate_manifest(manifest: dict[str, Any], schema: dict[str, Any]) -> None:
         Draft202012Validator.check_schema(schema)
         validator = Draft202012Validator(schema)
     validator.validate(manifest)
-    if manifest["source"]["sha256"] != sha256_file(WIRE_PATH):
-        raise ContractFailure(
-            "source_anchor_mismatch", "Wire source hash differs from manifest"
-        )
-    if manifest["source"]["baseline_commit"] != BASELINE_COMMIT:
-        raise ContractFailure("source_anchor_mismatch", "Wire baseline commit differs")
-    boundary = set(manifest["source"]["coverage_boundary"])
+    if manifest["machine_identity"] != MACHINE_IDENTITY:
+        raise ContractFailure("machine_identity_mismatch", "machine identity differs")
+    boundary = set(manifest["coverage_boundary"])
     reviewed_boundary = set(REVIEWED_CONTRACT["coverage_boundary"])
     if boundary != reviewed_boundary:
         raise ContractFailure(
@@ -1436,31 +1192,6 @@ def validate_manifest(manifest: dict[str, Any], schema: dict[str, Any]) -> None:
     for rule in rules:
         if rule["classification"] != EXPECTED_CLASSIFICATIONS[rule["path_id"]]:
             raise ContractFailure("classification_mismatch", rule["path_id"])
-        if not rule["source_refs"]:
-            raise ContractFailure("missing_source_ref", rule["path_id"])
-        for source_ref in rule["source_refs"]:
-            if not source_ref["quote"].strip():
-                raise ContractFailure("missing_source_ref", rule["path_id"])
-            if source_ref["quote"] not in _source_line_text(source_ref["lines"]):
-                raise ContractFailure(
-                    "source_quote_mismatch",
-                    f"{rule['path_id']}: {source_ref['lines']}",
-                )
-            if source_ref["lines"] != _minimal_source_range(
-                source_ref["lines"], source_ref["quote"]
-            ):
-                raise ContractFailure(
-                    "source_range_not_minimal",
-                    f"{rule['path_id']}: {source_ref['lines']}",
-                )
-            quote_sha256 = hashlib.sha256(
-                source_ref["quote"].encode("utf-8")
-            ).hexdigest()
-            if source_ref["quote_sha256"] != quote_sha256:
-                raise ContractFailure(
-                    "source_quote_anchor_mismatch",
-                    f"{rule['path_id']}: {source_ref['lines']}",
-                )
         constraints = rule["constraints"]
         maximum = constraints["max_items"]
         if maximum is not None and constraints["min_items"] > maximum:
@@ -1532,6 +1263,70 @@ def validate_manifest(manifest: dict[str, Any], schema: dict[str, Any]) -> None:
             "digest_projection_mismatch",
             "manifest digest projections differ from frozen review inventory",
         )
+
+
+def validate_provenance(
+    provenance: dict[str, Any],
+    manifest: dict[str, Any],
+    *,
+    wire_path: Path = WIRE_PATH,
+    wire_lines: tuple[str, ...] = WIRE_LINES,
+) -> None:
+    required = {
+        "schema",
+        "contract_version",
+        "machine_identity",
+        "source",
+        "coverage_boundary",
+        "inventory_sha256",
+        "anchors",
+        "provenance_digest",
+    }
+    if set(provenance) != required:
+        raise ContractFailure("provenance_shape", "provenance fields differ")
+    if provenance["schema"] != "omni.foundation.test-only.rbac-array-order-provenance.v1":
+        raise ContractFailure("provenance_schema", "provenance schema differs")
+    if provenance["contract_version"] != manifest["contract_version"]:
+        raise ContractFailure("provenance_version", "provenance contract version differs")
+    if provenance["machine_identity"] != manifest["machine_identity"]:
+        raise ContractFailure("provenance_identity", "provenance machine identity differs")
+    if provenance["coverage_boundary"] != manifest["coverage_boundary"]:
+        raise ContractFailure("provenance_boundary", "provenance boundary differs")
+    if provenance["inventory_sha256"] != manifest["coverage"]["inventory_sha256"]:
+        raise ContractFailure("provenance_inventory", "provenance inventory digest differs")
+    source = provenance["source"]
+    if not isinstance(source, dict) or set(source) != {"document", "file_sha256", "baseline_commit"}:
+        raise ContractFailure("provenance_source", "provenance source shape differs")
+    if source["document"] != "docs/design/foundation/wire-contract.md":
+        raise ContractFailure("provenance_source", "provenance source document differs")
+    if source["file_sha256"] != sha256_file(wire_path):
+        raise ContractFailure("source_anchor_mismatch", "Wire file hash differs")
+    if source["baseline_commit"] != BASELINE_COMMIT:
+        raise ContractFailure("source_anchor_mismatch", "Wire baseline commit differs")
+    anchors = provenance["anchors"]
+    path_ids = [rule["path_id"] for rule in manifest["arrays"]]
+    if not isinstance(anchors, list) or [item.get("path_id") for item in anchors if isinstance(item, dict)] != path_ids:
+        raise ContractFailure("provenance_anchors", "provenance anchor set differs")
+    for anchor in anchors:
+        if not isinstance(anchor, dict) or set(anchor) != {"path_id", "source_refs"}:
+            raise ContractFailure("provenance_anchor_shape", "anchor shape differs")
+        refs = anchor["source_refs"]
+        if not isinstance(refs, list) or not refs:
+            raise ContractFailure("missing_source_ref", anchor["path_id"])
+        for source_ref in refs:
+            if not isinstance(source_ref, dict) or set(source_ref) != {"file", "lines", "quote", "quote_sha256"}:
+                raise ContractFailure("invalid_source_ref", anchor["path_id"])
+            if source_ref["file"] != source["document"] or not source_ref["quote"].strip():
+                raise ContractFailure("missing_source_ref", anchor["path_id"])
+            if source_ref["quote"] not in _source_line_text(source_ref["lines"], wire_lines):
+                raise ContractFailure("source_quote_mismatch", f"{anchor['path_id']}: {source_ref['lines']}")
+            if source_ref["lines"] != _minimal_source_range(source_ref["lines"], source_ref["quote"], wire_lines):
+                raise ContractFailure("source_range_not_minimal", f"{anchor['path_id']}: {source_ref['lines']}")
+            if source_ref["quote_sha256"] != hashlib.sha256(source_ref["quote"].encode("utf-8")).hexdigest():
+                raise ContractFailure("source_quote_anchor_mismatch", anchor["path_id"])
+    body = {key: value for key, value in provenance.items() if key != "provenance_digest"}
+    if provenance["provenance_digest"] != domain_digest(PROVENANCE_DOMAIN, body):
+        raise ContractFailure("provenance_digest", "provenance digest differs")
 
 
 def _selector_matches(selector: dict[str, Any], parent: dict[str, Any]) -> bool:
@@ -1799,8 +1594,12 @@ def expect_manifest_rejection(mutator) -> None:
 def test_manifest_schema_coverage_and_source_anchors_are_closed() -> None:
     manifest = load_json(MANIFEST_PATH)
     schema = load_json(SCHEMA_PATH)
+    provenance = load_json(PROVENANCE_PATH)
     validate_manifest(manifest, schema)
-    assert manifest["source"]["sha256"] == WIRE_SHA256
+    validate_provenance(provenance, manifest)
+    assert provenance["source"]["file_sha256"] == WIRE_SHA256
+    assert sha256_file(PROVENANCE_PATH) == PROVENANCE_SHA256
+    assert provenance["provenance_digest"] == PROVENANCE_DIGEST
     assert sha256_file(MANIFEST_PATH) == MANIFEST_SHA256
     assert sha256_file(SCHEMA_PATH) == SCHEMA_SHA256
     assert (
@@ -1809,9 +1608,10 @@ def test_manifest_schema_coverage_and_source_anchors_are_closed() -> None:
     )
     assert manifest["arrays"] == REVIEWED_CONTRACT["arrays"]
     assert manifest["digest_projections"] == REVIEWED_CONTRACT["digest_projections"]
-    assert set(manifest["source"]["coverage_boundary"]) == set(
+    assert set(manifest["coverage_boundary"]) == set(
         REVIEWED_CONTRACT["coverage_boundary"]
     )
+    assert all("source_refs" not in rule for rule in manifest["arrays"])
     assert manifest["coverage"] == {
         "total": 26,
         "ordered": 4,
@@ -1821,8 +1621,46 @@ def test_manifest_schema_coverage_and_source_anchors_are_closed() -> None:
     }
 
 
+@pytest.mark.parametrize("mutation", ["quote", "range", "digest", "source_hash"])
+def test_array_order_provenance_rejects_anchor_and_integrity_tamper(mutation: str) -> None:
+    manifest = load_json(MANIFEST_PATH)
+    provenance = load_json(PROVENANCE_PATH)
+    anchor = provenance["anchors"][0]
+    if mutation == "quote":
+        anchor["source_refs"][0]["quote"] = "not in Wire"
+    elif mutation == "range":
+        anchor["source_refs"][0]["lines"] = "1-951"
+    elif mutation == "digest":
+        provenance["anchors"][0]["source_refs"][0]["quote_sha256"] = "0" * 64
+    else:
+        provenance["source"]["file_sha256"] = "0" * 64
+    with pytest.raises(ContractFailure):
+        validate_provenance(provenance, manifest)
+
+
+def test_pure_prose_change_updates_only_array_order_provenance(tmp_path: Path) -> None:
+    manifest_bytes = MANIFEST_PATH.read_bytes()
+    manifest = load_json(MANIFEST_PATH)
+    provenance = load_json(PROVENANCE_PATH)
+    changed_wire = tmp_path / "wire-contract.md"
+    changed_wire.write_bytes(WIRE_PATH.read_bytes() + b"\nProse-only array-order clarification.\n")
+    updated = deepcopy(provenance)
+    updated["source"]["file_sha256"] = sha256_file(changed_wire)
+    body = {key: value for key, value in updated.items() if key != "provenance_digest"}
+    updated["provenance_digest"] = domain_digest(PROVENANCE_DOMAIN, body)
+    changed_lines = tuple(changed_wire.read_text(encoding="utf-8").splitlines())
+
+    validate_manifest(manifest, SCHEMA_DOCUMENT)
+    validate_provenance(updated, manifest, wire_path=changed_wire, wire_lines=changed_lines)
+    assert MANIFEST_PATH.read_bytes() == manifest_bytes
+    assert manifest["coverage"]["inventory_sha256"] == INVENTORY_SHA256
+    assert updated["provenance_digest"] != provenance["provenance_digest"]
+    assert updated["source"]["file_sha256"] != provenance["source"]["file_sha256"]
+
+
 def test_exact_rbac_inventory_has_one_clear_classification_per_array() -> None:
     manifest = load_json(MANIFEST_PATH)
+    provenance = load_json(PROVENANCE_PATH)
     validate_manifest(manifest, load_json(SCHEMA_PATH))
     validate_observations(manifest, complete_observations(manifest))
     assert manifest["arrays"] == REVIEWED_CONTRACT["arrays"]
@@ -1847,7 +1685,14 @@ def test_exact_rbac_inventory_has_one_clear_classification_per_array() -> None:
             "digest_domains": rule["digest_domains"],
             "guard": rule["guard"],
             "output_rule": rule["output_rule"],
-            "source_lines": [ref["lines"] for ref in rule["source_refs"]],
+            "source_lines": [
+                ref["lines"]
+                for ref in next(
+                    anchor["source_refs"]
+                    for anchor in provenance["anchors"]
+                    if anchor["path_id"] == rule["path_id"]
+                )
+            ],
         }
         for rule in manifest["arrays"]
     ]
@@ -2091,15 +1936,21 @@ def test_unknown_missing_duplicate_unknown_classification_and_bad_source_fail() 
     with pytest.raises(ValidationError):
         validate_manifest(unknown_classification, schema)
 
-    missing_ref = json.loads(json.dumps(manifest))
-    missing_ref["arrays"][0]["source_refs"] = []
+    injected_ref = json.loads(json.dumps(manifest))
+    injected_ref["arrays"][0]["source_refs"] = []
     with pytest.raises(ValidationError):
-        validate_manifest(missing_ref, schema)
+        validate_manifest(injected_ref, schema)
 
-    empty_quote = json.loads(json.dumps(manifest))
-    empty_quote["arrays"][0]["source_refs"][0]["quote"] = ""
-    with pytest.raises(ValidationError):
-        validate_manifest(empty_quote, schema)
+    provenance = load_json(PROVENANCE_PATH)
+    missing_ref = json.loads(json.dumps(provenance))
+    missing_ref["anchors"][0]["source_refs"] = []
+    with pytest.raises(ContractFailure, match="missing_source_ref"):
+        validate_provenance(missing_ref, manifest)
+
+    empty_quote = json.loads(json.dumps(provenance))
+    empty_quote["anchors"][0]["source_refs"][0]["quote"] = ""
+    with pytest.raises(ContractFailure, match="missing_source_ref"):
+        validate_provenance(empty_quote, manifest)
 
     contradictory = json.loads(json.dumps(manifest))
     contradictory_ordered = next(
@@ -2139,16 +1990,14 @@ def test_reviewer_16_mutation_matrix_rejects_every_case() -> None:
         for key in ("classification", "canonical_action", "sort_key"):
             ordered[key], unordered[key] = unordered[key], ordered[key]
 
-    def source_quote_drift(manifest: dict[str, Any]) -> None:
-        rule(manifest, "role_permission.actions")["source_refs"][0]["quote"] = (
-            "not in Wire"
-        )
+    def machine_identity_tamper(manifest: dict[str, Any]) -> None:
+        manifest["machine_identity"]["digest"] = "sha256:" + "0" * 64
 
-    def source_range_broadening(manifest: dict[str, Any]) -> None:
-        rule(manifest, "role_permission.actions")["source_refs"][0]["lines"] = "1-951"
-
-    def empty_source_ref(manifest: dict[str, Any]) -> None:
+    def source_refs_injection(manifest: dict[str, Any]) -> None:
         rule(manifest, "role_permission.actions")["source_refs"] = []
+
+    def coverage_boundary_drift(manifest: dict[str, Any]) -> None:
+        manifest["coverage_boundary"].pop()
 
     def coverage_count_drift(manifest: dict[str, Any]) -> None:
         manifest["coverage"]["ordered"] += 1
@@ -2183,9 +2032,9 @@ def test_reviewer_16_mutation_matrix_rejects_every_case() -> None:
         "sort_key_tamper": lambda manifest: rule(
             manifest, "policy_bundle.required_features"
         ).__setitem__("sort_key", "SCOPE_PRECEDENCE"),
-        "source_quote_drift": source_quote_drift,
-        "source_range_broadening": source_range_broadening,
-        "empty_source_ref": empty_source_ref,
+        "machine_identity_tamper": machine_identity_tamper,
+        "source_refs_injection": source_refs_injection,
+        "coverage_boundary_drift": coverage_boundary_drift,
         "coverage_count_drift": coverage_count_drift,
         "unknown_classification": unknown_classification,
         "unknown_owner": unknown_owner,
@@ -2273,33 +2122,6 @@ def test_every_manifest_field_and_digest_membership_mutation_rejects() -> None:
             if item["path_id"] == "policy_expr.and_or.args"
         )["selector"].__setitem__("values", ["AND"])
     )
-
-    for source_rule in manifest["arrays"]:
-        for source_ref in source_rule["source_refs"]:
-            assert source_ref["lines"] == _minimal_source_range(
-                source_ref["lines"], source_ref["quote"]
-            )
-            assert (
-                source_ref["quote_sha256"]
-                == hashlib.sha256(source_ref["quote"].encode("utf-8")).hexdigest()
-            )
-
-    def source_hash_mutation(target: dict[str, Any]) -> None:
-        next(
-            item
-            for item in target["arrays"]
-            if item["path_id"] == "role_permission.actions"
-        )["source_refs"][0]["quote_sha256"] = "0" * 64
-
-    def source_range_mutation(target: dict[str, Any]) -> None:
-        next(
-            item
-            for item in target["arrays"]
-            if item["path_id"] == "role_permission.actions"
-        )["source_refs"][0]["lines"] = "1-951"
-
-    expect_manifest_rejection(source_hash_mutation)
-    expect_manifest_rejection(source_range_mutation)
 
     for domain in known_domains:
         containing = next(
@@ -2399,23 +2221,23 @@ def test_coverage_boundary_is_an_exact_reviewed_13_owner_set() -> None:
     manifest = load_json(MANIFEST_PATH)
     expected = set(REVIEWED_CONTRACT["coverage_boundary"])
     assert len(expected) == 13
-    assert set(manifest["source"]["coverage_boundary"]) == expected
+    assert set(manifest["coverage_boundary"]) == expected
 
     def remove_owner(target: dict[str, Any]) -> None:
-        target["source"]["coverage_boundary"].pop()
+        target["coverage_boundary"].pop()
 
     def duplicate_owner(target: dict[str, Any]) -> None:
-        target["source"]["coverage_boundary"].append("PolicyScope")
+        target["coverage_boundary"].append("PolicyScope")
 
     def unknown_owner(target: dict[str, Any]) -> None:
-        target["source"]["coverage_boundary"][-1] = "InventedOwner"
+        target["coverage_boundary"][-1] = "InventedOwner"
 
     expect_manifest_rejection(remove_owner)
     expect_manifest_rejection(duplicate_owner)
     expect_manifest_rejection(unknown_owner)
 
     reordered = deepcopy(manifest)
-    reordered["source"]["coverage_boundary"].reverse()
+    reordered["coverage_boundary"].reverse()
     reanchor(reordered)
     validate_manifest(reordered, SCHEMA_DOCUMENT)
 
@@ -3406,7 +3228,7 @@ def test_rbac_compile_owners_align_with_generated_request_schema() -> None:
         "$.RbacCompileInput.role_definitions",
         "$.RbacCompileInput.role_bindings",
     }
-    assert "RbacCompileInput" in manifest["source"]["coverage_boundary"]
+    assert "RbacCompileInput" in manifest["coverage_boundary"]
     rbac_input_projection = next(
         projection
         for projection in manifest["digest_projections"]

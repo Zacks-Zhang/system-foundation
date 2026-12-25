@@ -3040,6 +3040,8 @@ def main() -> int:
         failed = True
     catalog_path = REPOSITORY / "contract/generated/catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    provenance_path = REPOSITORY / "contract/provenance/wire-source.json"
+    provenance = json.loads(provenance_path.read_text(encoding="utf-8"))
     catalog_inventory = {
         "artifacts": len(catalog["artifacts"]),
         "schemas": sum(item["kind"] == "json-schema" for item in catalog["artifacts"]),
@@ -3101,7 +3103,19 @@ def main() -> int:
         "kit": {"name": "FC/FS-00-L0", "level": "FC-FS-00/OP306 L0"},
         "scope": "FC/FS-00 S02-S08 conformance, Policy S05-06 public cases, wheel/sdist/npm installation isolation and public-API execution of all 12 runnable vector sources; no production admission",
         "git_head": run(["git", "rev-parse", "HEAD"], cwd=REPOSITORY).strip(),
-        "catalog": {"path": str(catalog_path), "sha256": sha256(catalog_path), "catalog_version": catalog["catalog_version"], "catalog_digest": catalog["catalog_digest"], "artifact_counts": catalog_inventory},
+        "catalog": {
+            "path": str(catalog_path),
+            "sha256": sha256(catalog_path),
+            "catalog_version": catalog["catalog_version"],
+            "machine_identity": catalog["machine_identity"],
+            "generation_profile": catalog["generation_profile"],
+            "provenance": {
+                "path": str(provenance_path),
+                "sha256": sha256(provenance_path),
+                "digest": provenance["provenance_digest"],
+            },
+            "artifact_counts": catalog_inventory,
+        },
         "schemas": _schema_metadata(catalog),
         "consumer_domains": consumer_domains,
         "manifest": {
@@ -3120,7 +3134,9 @@ def main() -> int:
             "path": str(context_path),
             "sha256": sha256(context_path),
             "source_id": context_document["source_id"],
-            "catalog_digest": context_document["catalog_digest"],
+            "machine_identity": context_document["machine_identity"],
+            "generation_profile": context_document["generation_profile"],
+            "provenance_digest": provenance["provenance_digest"],
             "test_only": context_document["test_only"],
             "production_trust_bundle": context_document["production_trust_bundle"],
             "golden_marker_sha256": _context_golden_marker_digest(context_document),
@@ -3133,7 +3149,9 @@ def main() -> int:
             "path": str(snapshot_path),
             "sha256": sha256(snapshot_path),
             "source_id": snapshot_document["source_id"],
-            "catalog_digest": snapshot_document["catalog_digest"],
+            "machine_identity": snapshot_document["machine_identity"],
+            "generation_profile": snapshot_document["generation_profile"],
+            "provenance_digest": provenance["provenance_digest"],
             "test_only": snapshot_document["test_only"],
             "production_trust_bundle": snapshot_document["production_trust_bundle"],
             "vector_count": len(snapshot_document["vectors"]),

@@ -38,11 +38,14 @@
     "time",
     "UNCOVERED",
     "object_coverage",
-    "policy_stage"
+    "policy_stage",
+    "machine_identity",
+    "generation_profile",
+    "provenance_digest"
   ],
   "properties": {
     "report_schema_version": {
-      "const": "6.0.0"
+      "const": "7.0.0"
     },
     "status": {
       "const": "PASS"
@@ -87,12 +90,12 @@
         "sha256",
         "source",
         "catalog_version",
-        "catalog_digest",
-        "recomputed_catalog_digest",
-        "digest_algorithm",
         "artifact_count",
         "artifact_digests",
-        "artifact_counts"
+        "artifact_counts",
+        "machine_identity",
+        "generation_profile",
+        "provenance_digest"
       ],
       "properties": {
         "path": {
@@ -107,7 +110,7 @@
           "additionalProperties": false,
           "required": [
             "path",
-            "sha256",
+            "file_sha256",
             "actual_sha256"
           ],
           "properties": {
@@ -115,26 +118,19 @@
               "type": "string",
               "minLength": 1
             },
-            "sha256": {
-              "$ref": "#/$defs/hash"
-            },
             "actual_sha256": {
-              "$ref": "#/$defs/hash"
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "file_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
             }
           }
         },
         "catalog_version": {
           "type": "string",
           "minLength": 1
-        },
-        "catalog_digest": {
-          "$ref": "#/$defs/prefixedHash"
-        },
-        "recomputed_catalog_digest": {
-          "$ref": "#/$defs/prefixedHash"
-        },
-        "digest_algorithm": {
-          "const": "artifact-identities-rfc8785-sha256-v1"
         },
         "artifact_count": {
           "const": 123
@@ -173,6 +169,15 @@
               "const": 1
             }
           }
+        },
+        "machine_identity": {
+          "$ref": "#/$defs/machineIdentity"
+        },
+        "generation_profile": {
+          "$ref": "#/$defs/generationProfile"
+        },
+        "provenance_digest": {
+          "$ref": "#/$defs/prefixedHash"
         }
       }
     },
@@ -452,14 +457,16 @@
         "path",
         "sha256",
         "source_id",
-        "catalog_digest",
         "test_only",
         "production_trust_bundle",
         "golden_marker_sha256",
         "vector_count",
         "accepted_count",
         "rejected_count",
-        "operation_counts"
+        "operation_counts",
+        "machine_identity",
+        "generation_profile",
+        "provenance_digest"
       ],
       "properties": {
         "path": {
@@ -471,9 +478,6 @@
         },
         "source_id": {
           "const": "vectors.context-envelope.v1"
-        },
-        "catalog_digest": {
-          "$ref": "#/$defs/prefixedHash"
         },
         "test_only": {
           "const": true
@@ -495,6 +499,15 @@
         },
         "operation_counts": {
           "$ref": "#/$defs/operationCounts"
+        },
+        "machine_identity": {
+          "$ref": "#/$defs/machineIdentity"
+        },
+        "generation_profile": {
+          "$ref": "#/$defs/generationProfile"
+        },
+        "provenance_digest": {
+          "$ref": "#/$defs/prefixedHash"
         }
       }
     },
@@ -505,10 +518,12 @@
         "path",
         "sha256",
         "source_id",
-        "catalog_digest",
         "test_only",
         "production_trust_bundle",
-        "operation_counts"
+        "operation_counts",
+        "machine_identity",
+        "generation_profile",
+        "provenance_digest"
       ],
       "properties": {
         "path": {
@@ -520,9 +535,6 @@
         "source_id": {
           "const": "vectors.workload-registration-jws.v1"
         },
-        "catalog_digest": {
-          "$ref": "#/$defs/prefixedHash"
-        },
         "test_only": {
           "const": true
         },
@@ -531,6 +543,15 @@
         },
         "operation_counts": {
           "$ref": "#/$defs/operationCounts"
+        },
+        "machine_identity": {
+          "$ref": "#/$defs/machineIdentity"
+        },
+        "generation_profile": {
+          "$ref": "#/$defs/generationProfile"
+        },
+        "provenance_digest": {
+          "$ref": "#/$defs/prefixedHash"
         }
       }
     },
@@ -639,7 +660,7 @@
       ],
       "properties": {
         "name": {
-          "const": "foundation-fc-fs-00-final-cross-language-l0-v6"
+          "const": "foundation-fc-fs-00-final-cross-language-l0-v7"
         },
         "requirement": {
           "const": "FC-FS-00/OP306 L0"
@@ -2424,6 +2445,15 @@
           "const": 0
         }
       }
+    },
+    "machine_identity": {
+      "$ref": "#/$defs/machineIdentity"
+    },
+    "generation_profile": {
+      "$ref": "#/$defs/generationProfile"
+    },
+    "provenance_digest": {
+      "$ref": "#/$defs/prefixedHash"
     }
   },
   "$defs": {
@@ -3687,6 +3717,42 @@
               }
             }
           }
+        }
+      }
+    },
+    "machineIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "digest"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "omni.foundation.catalog-machine-identity.v1"
+        },
+        "digest": {
+          "$ref": "#/$defs/prefixedHash"
+        }
+      }
+    },
+    "generationProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile_schema",
+        "profile_version",
+        "digest"
+      ],
+      "properties": {
+        "profile_schema": {
+          "const": "omni.foundation.generation-profile.v1"
+        },
+        "profile_version": {
+          "const": "1.0.0"
+        },
+        "digest": {
+          "$ref": "#/$defs/prefixedHash"
         }
       }
     }

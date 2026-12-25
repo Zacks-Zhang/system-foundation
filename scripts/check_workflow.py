@@ -10,7 +10,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW_DIR = ROOT / ".github/workflows"
 # Must equal the largest timeout-minutes across the workflows in .github/workflows.
-MAX_TIMEOUT_MINUTES = 20
+MAX_TIMEOUT_MINUTES = 35
 PYTHON = "3.12.12"
 NODE = "22.22.0"
 UV = "0.9.8"
@@ -40,8 +40,8 @@ DOCS_COMMANDS = [
 ]
 CONTRACT_COMMANDS = [
     "uv sync --project contract --frozen",
-    "uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated --check",
-    "uv run --project contract --frozen foundation-contract validate --catalog contract/generated/catalog.json",
+    "uv run --project contract --frozen foundation-contract generate --source docs/design/foundation/wire-contract.md --output contract/generated --provenance-output contract/provenance/wire-source.json --check",
+    "uv run --project contract --frozen foundation-contract validate --catalog contract/generated/catalog.json --source docs/design/foundation/wire-contract.md --provenance contract/provenance/wire-source.json",
     "uv run --project contract --frozen pytest contract/tests",
 ]
 PYTHON_COMMANDS = [

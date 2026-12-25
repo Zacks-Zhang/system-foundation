@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -31,6 +31,10 @@ HERE = Path(__file__).resolve().parent
 REPOSITORY = HERE.parents[2]
 ARRAY_ORDER_MANIFEST_PATH = HERE / "array-order.json"
 ARRAY_ORDER_SCHEMA_PATH = HERE / "array-order.schema.json"
+ARRAY_ORDER_PROVENANCE_PATH = HERE / "array-order-provenance.json"
+ARRAY_ORDER_PROVENANCE_SCHEMA = "omni.foundation.test-only.rbac-array-order-provenance.v1"
+ARRAY_ORDER_PROVENANCE_DOMAIN = "omni.foundation.rbac-array-order-provenance.v1"
+MACHINE_IDENTITY_ALGORITHM = "omni.foundation.catalog-machine-identity.v1"
 
 POLICY_FRAGMENT_DOMAIN = "omni.foundation.policy-fragment.v1"
 POLICY_SOURCE_DOMAIN = "omni.foundation.policy-source.v1"
@@ -290,25 +294,22 @@ def _validate_contract_integrity(manifest: Mapping[str, Any]) -> None:
                     "arrays": rules,
                     "digest_projections": projections,
                     "coverage_boundary": sorted(
-                        manifest["source"]["coverage_boundary"]
+                        manifest["coverage_boundary"]
                     ),
                 }
             )
         ).hexdigest()
         if inventory != coverage["inventory_sha256"]:
             raise _contract_fail("array-order inventory digest differs")
-
-        source_document = manifest["source"]["document"]
-        if not isinstance(source_document, str):
-            raise _contract_fail("array-order source document is missing")
-        source_path = (REPOSITORY / source_document).resolve()
-        if not source_path.is_relative_to(REPOSITORY) or not source_path.is_file():
-            raise _contract_fail(
-                "array-order source document is outside the repository"
-            )
-        source_digest = hashlib.sha256(source_path.read_bytes()).hexdigest()
-        if source_digest != manifest["source"]["sha256"]:
-            raise _contract_fail("array-order source anchor differs from Wire")
+        machine_identity = manifest["machine_identity"]
+        if (
+            not isinstance(machine_identity, dict)
+            or set(machine_identity) != {"algorithm", "digest"}
+            or machine_identity.get("algorithm") != MACHINE_IDENTITY_ALGORITHM
+            or not isinstance(machine_identity.get("digest"), str)
+            or DIGEST.fullmatch(machine_identity["digest"]) is None
+        ):
+            raise _contract_fail("array-order machine identity is invalid")
     except OracleError:
         raise
     except (KeyError, TypeError, ValueError, OSError) as error:
@@ -317,15 +318,118 @@ def _validate_contract_integrity(manifest: Mapping[str, Any]) -> None:
         ) from error
 
 
+def _source_line_text(lines: str, wire_lines: Sequence[str]) -> str:
+    try:
+        start_text, separator, end_text = lines.partition("-")
+        start = int(start_text)
+        end = int(end_text) if separator else start
+    except ValueError as error:
+        raise _contract_fail(f"invalid source line range: {lines}") from error
+    if start < 1 or end < start or end > len(wire_lines):
+        raise _contract_fail(f"source line range is outside Wire: {lines}")
+    return "\n".join(wire_lines[start - 1 : end])
+
+
+def _minimal_source_range(lines: str, quote: str, wire_lines: Sequence[str]) -> str:
+    start_text, separator, end_text = lines.partition("-")
+    start = int(start_text)
+    end = int(end_text) if separator else start
+    candidates = [
+        (candidate_end - candidate_start, candidate_start, candidate_end)
+        for candidate_start in range(start, end + 1)
+        for candidate_end in range(candidate_start, end + 1)
+        if quote in "\n".join(wire_lines[candidate_start - 1 : candidate_end])
+    ]
+    if not candidates:
+        raise _contract_fail("array-order provenance quote does not occur in its line range")
+    _, minimal_start, minimal_end = min(candidates)
+    return str(minimal_start) if minimal_start == minimal_end else f"{minimal_start}-{minimal_end}"
+
+
+def _validate_provenance(manifest: Mapping[str, Any], provenance: Any) -> None:
+    if not isinstance(provenance, dict):
+        raise _contract_fail("array-order provenance must be an object")
+    required = {
+        "schema",
+        "contract_version",
+        "machine_identity",
+        "source",
+        "coverage_boundary",
+        "inventory_sha256",
+        "anchors",
+        "provenance_digest",
+    }
+    if set(provenance) != required:
+        raise _contract_fail("array-order provenance has missing or unknown fields")
+    if provenance["schema"] != ARRAY_ORDER_PROVENANCE_SCHEMA:
+        raise _contract_fail("array-order provenance schema is unknown")
+    if provenance["contract_version"] != manifest["contract_version"]:
+        raise _contract_fail("array-order provenance contract version differs")
+    if provenance["machine_identity"] != manifest["machine_identity"]:
+        raise _contract_fail("array-order provenance machine identity differs")
+    if provenance["coverage_boundary"] != manifest["coverage_boundary"]:
+        raise _contract_fail("array-order provenance coverage boundary differs")
+    if provenance["inventory_sha256"] != manifest["coverage"]["inventory_sha256"]:
+        raise _contract_fail("array-order provenance inventory digest differs")
+    source = provenance["source"]
+    if not isinstance(source, dict) or set(source) != {"document", "file_sha256", "baseline_commit"}:
+        raise _contract_fail("array-order provenance source is invalid")
+    document = source["document"]
+    if not isinstance(document, str) or not document:
+        raise _contract_fail("array-order provenance source document is missing")
+    source_path = (REPOSITORY / document).resolve()
+    if not source_path.is_relative_to(REPOSITORY.resolve()) or not source_path.is_file():
+        raise _contract_fail("array-order provenance source is outside the repository")
+    source_bytes = source_path.read_bytes()
+    if source["file_sha256"] != hashlib.sha256(source_bytes).hexdigest():
+        raise _contract_fail("array-order provenance source file hash differs from Wire")
+    if not isinstance(source["baseline_commit"], str) or re.fullmatch(r"[0-9a-f]{40}", source["baseline_commit"]) is None:
+        raise _contract_fail("array-order provenance baseline commit is invalid")
+    wire_lines = source_bytes.decode("utf-8").splitlines()
+    anchors = provenance["anchors"]
+    if not isinstance(anchors, list) or not anchors:
+        raise _contract_fail("array-order provenance anchors are missing")
+    path_ids = [rule["path_id"] for rule in manifest["arrays"]]
+    if len(anchors) != len(path_ids) or [item.get("path_id") for item in anchors if isinstance(item, dict)] != path_ids:
+        raise _contract_fail("array-order provenance anchor set differs from manifest arrays")
+    for anchor in anchors:
+        if not isinstance(anchor, dict) or set(anchor) != {"path_id", "source_refs"}:
+            raise _contract_fail("array-order provenance anchor shape is invalid")
+        source_refs = anchor["source_refs"]
+        if not isinstance(source_refs, list) or not source_refs:
+            raise _contract_fail(f"{anchor['path_id']}: provenance source_refs are missing")
+        for source_ref in source_refs:
+            if not isinstance(source_ref, dict) or set(source_ref) != {"file", "lines", "quote", "quote_sha256"}:
+                raise _contract_fail(f"{anchor['path_id']}: provenance source_ref is invalid")
+            if source_ref["file"] != document:
+                raise _contract_fail(f"{anchor['path_id']}: provenance source file differs")
+            lines = source_ref["lines"]
+            quote = source_ref["quote"]
+            if not isinstance(lines, str) or not isinstance(quote, str) or not quote.strip():
+                raise _contract_fail(f"{anchor['path_id']}: provenance quote is missing")
+            if quote not in _source_line_text(lines, wire_lines):
+                raise _contract_fail(f"{anchor['path_id']}: provenance quote differs from Wire")
+            if lines != _minimal_source_range(lines, quote, wire_lines):
+                raise _contract_fail(f"{anchor['path_id']}: provenance line range is not minimal")
+            if source_ref["quote_sha256"] != hashlib.sha256(quote.encode("utf-8")).hexdigest():
+                raise _contract_fail(f"{anchor['path_id']}: provenance quote hash differs")
+    body = {key: value for key, value in provenance.items() if key != "provenance_digest"}
+    if provenance["provenance_digest"] != domain_digest(ARRAY_ORDER_PROVENANCE_DOMAIN, body):
+        raise _contract_fail("array-order provenance digest differs")
+
+
 def load_array_order_contract(
     manifest_path: Path | None = None,
     schema_path: Path | None = None,
+    provenance_path: Path | None = None,
 ) -> ArrayOrderContract:
     manifest_file = (manifest_path or ARRAY_ORDER_MANIFEST_PATH).resolve()
     schema_file = (schema_path or ARRAY_ORDER_SCHEMA_PATH).resolve()
+    provenance_file = (provenance_path or ARRAY_ORDER_PROVENANCE_PATH).resolve()
     try:
         manifest = strict_json_loads(manifest_file.read_bytes())
         schema = strict_json_loads(schema_file.read_bytes())
+        provenance = strict_json_loads(provenance_file.read_bytes())
         Draft202012Validator.check_schema(schema)
         Draft202012Validator(schema).validate(manifest)
     except (OSError, StrictJsonError, SchemaError, ValidationError) as error:
@@ -333,6 +437,7 @@ def load_array_order_contract(
     if not isinstance(manifest, dict):
         raise _contract_fail("array-order manifest must be an object")
     _validate_contract_integrity(manifest)
+    _validate_provenance(manifest, provenance)
     arrays = tuple(manifest["arrays"])
     projections = tuple(manifest["digest_projections"])
     return ArrayOrderContract(
