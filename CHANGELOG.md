@@ -4,7 +4,7 @@
 
 ### 破坏性变化
 
-- B2 不做兼容地拆分机器身份与 prose provenance：`machine_identity` 仅绑定 Wire 中 125 个精确 `foundation-contract` 机器块，按 `source_id` UTF-8 字节排序并经 RFC 8785 后使用 `omni.foundation.catalog-machine-identity.v1` 域摘要；catalog/schema/vector 从 `0.9.0` 推进到 `0.10.0`，Contract generator `0.7.0→0.8.0`，Python/TypeScript generator `0.5.0→0.6.0`，Contract `1.0` 与 `reader_minor=0` 不变。旧整文身份与 `catalog_digest`、`x-catalog-digest`、`CATALOG_DIGEST`、`source.sha256` 被直接移除；新 validator 拒绝旧字段、旧算法、缺/篡改 sidecar、mixed-version 输入，不保留别名、双字段、双读写、legacy fallback 或兼容窗口。纯 prose 修改只更新 `contract/provenance/wire-source.json`；format-only 还只更新原始文件哈希与最终 provenance digest；任一机器事实变化改变 machine identity 并确定性重建语义制品。
+- B2 不做兼容地拆分机器身份与 prose provenance：`machine_identity` 仅绑定 Wire 中 125 个精确 `foundation-contract` 机器块，按 `source_id` UTF-8 字节排序并经 RFC 8785 后使用 `omni.foundation.catalog-machine-identity.v1` 域摘要；catalog/schema/vector 从 `0.9.0` 推进到 `0.10.0`，Contract generator `0.7.0→0.8.0`，Python/TypeScript generator `0.5.0→0.6.0`，Contract `1.0` 与 `reader_minor=0` 不变。旧整文身份与 `catalog_digest`、`x-catalog-digest`、`CATALOG_DIGEST`、`source.sha256` 被直接移除；新 validator 拒绝旧字段、旧算法、缺/篡改 sidecar、mixed-version 输入，不保留别名、双字段、双读写、legacy fallback 或兼容窗口。prose-only 与 format-only 修改都会更新原始文件哈希和最终 provenance digest，并同步 `contract/provenance/wire-source.json`；prose-only 还会改变 prose projection，format-only 保持 prose projection 不变。二者都不改变 machine identity、generation profile 或语义生成树。任一机器事实变化会改变 machine identity 并确定性重建受影响的语义制品；generation profile 仍按其自身规则维护。
 
 ### 新增
 
