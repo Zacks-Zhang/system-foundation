@@ -10,7 +10,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW_DIR = ROOT / ".github/workflows"
 # Must equal the largest timeout-minutes across the workflows in .github/workflows.
-MAX_TIMEOUT_MINUTES = 20
+MAX_TIMEOUT_MINUTES = 35
 PYTHON = "3.12.12"
 NODE = "22.22.0"
 UV = "0.9.8"
