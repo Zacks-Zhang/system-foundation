@@ -24,8 +24,8 @@
       "profile_schema": "omni.foundation.generation-profile.v1",
       "profile_version": "1.0.0"
     },
-    "provenance_digest": "sha256:5ed8a8dc978f854b6baf140489a3404eee9a9231311d5eab3a60721a1cdbeb47",
-    "wire_file_sha256": "b9434e7f40aefd3a1f54275c7a76d837af4cb774379249afd7e4664ec7bb56f5",
+    "provenance_digest": "sha256:a23e6603a0da24bcd84f491ca20de71a6be7dcb0543c0f037a36a546f85aa508",
+    "wire_file_sha256": "7844c6563836140a625b80ba031e0502ea06d56237ec1eb9581c56910e6f9bed",
     "catalog_file_sha256": "f46f2483944267e63d5a074e6941e576f4aafdbbe19b61e30a5d73ed8b8411ff",
     "artifact_hashes": {
       "json-schema/action-descriptor.json": "sha256:676e7296f59701c856beefaf82e6d29b3e62f87548f4e383fd80c8f159ec6e9b",

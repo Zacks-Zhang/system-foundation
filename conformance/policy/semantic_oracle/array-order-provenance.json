@@ -7,7 +7,7 @@
   },
   "source": {
     "document": "docs/design/foundation/wire-contract.md",
-    "file_sha256": "b9434e7f40aefd3a1f54275c7a76d837af4cb774379249afd7e4664ec7bb56f5",
+    "file_sha256": "7844c6563836140a625b80ba031e0502ea06d56237ec1eb9581c56910e6f9bed",
     "baseline_commit": "5298c895d88fd18973577d73b1ddaba66d45aff2"
   },
   "coverage_boundary": [
@@ -356,5 +356,5 @@
       ]
     }
   ],
-  "provenance_digest": "sha256:754eeed7dd5c0462c7d30cdedae9c7decc49ddfb5b35acce87352611934cb23e"
+  "provenance_digest": "sha256:07bad1fbf27d3657aac3d4bc6a1b2e032d471adc1947bd51bf0edff5f0672109"
 }

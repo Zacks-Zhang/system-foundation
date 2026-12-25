@@ -151,7 +151,7 @@ export FC04A_TS_TARBALL=/path/foundation-sdk-core-0.1.0.tgz
 
 ## Catalog、schema 与路由
 
-当前 catalog 为 Contract 1.0、reader minor 0、machine identity `sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3`、generation profile digest `sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d`、provenance digest `sha256:5ed8a8dc978f854b6baf140489a3404eee9a9231311d5eab3a60721a1cdbeb47`、catalog 文件 SHA-256 `sha256:f46f2483944267e63d5a074e6941e576f4aafdbbe19b61e30a5d73ed8b8411ff`、Wire 原始文件 SHA-256 `sha256:b9434e7f40aefd3a1f54275c7a76d837af4cb774379249afd7e4664ec7bb56f5`、OpenAPI SHA-256 `sha256:d8d7f1a72cf84296b02f7115211aa21c7c12edbc2cc442532f3e645d7892ae65`。catalog/schema/vector 版本为 `0.10.0`。Catalog 包含 109 个 JSON Schema、13 个向量文件和 1 个 OpenAPI，共 123 个制品；109 个 schema 均有唯一 title，其中 104 个是顶层 object。
+当前 catalog 为 Contract 1.0、reader minor 0、machine identity `sha256:a36bd137eac6e9ec0f1c249a6e38bc86030c9099acacd730666c8dfd34fbc9e3`、generation profile digest `sha256:eae6266e15837ab6234aaa6108087a73657cd670247e2174907f9f6ea98ae45d`、provenance digest `sha256:a23e6603a0da24bcd84f491ca20de71a6be7dcb0543c0f037a36a546f85aa508`、catalog 文件 SHA-256 `sha256:f46f2483944267e63d5a074e6941e576f4aafdbbe19b61e30a5d73ed8b8411ff`、Wire 原始文件 SHA-256 `sha256:7844c6563836140a625b80ba031e0502ea06d56237ec1eb9581c56910e6f9bed`、OpenAPI SHA-256 `sha256:d8d7f1a72cf84296b02f7115211aa21c7c12edbc2cc442532f3e645d7892ae65`。catalog/schema/vector 版本为 `0.10.0`。Catalog 包含 109 个 JSON Schema、13 个向量文件和 1 个 OpenAPI，共 123 个制品；109 个 schema 均有唯一 title，其中 104 个是顶层 object。
 
 Runner 会独立校验：
 

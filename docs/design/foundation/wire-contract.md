@@ -724,7 +724,7 @@ LocalPEP 的实际调用必须与独立验证的 expected_scope 精确匹配：
 | parent binding | `parent_scope_digest` 必须等于父 scope 的规范摘要；`parent_envelope_digest` 必须等于父 JWS 实际字节摘要 |
 | extensions | 只能保留父级允许的已注册 key，不得新增改变授权语义的扩展 |
 
-DataScope 的 `AND`/`OR` 参数在发布和签名前按 canonical JCS 字节排序并去重；接收方发现未排序、重复或未知节点即拒绝。衰减只做上述结构比较，不把 `(A OR B)` 推断为 `A`，也不做字段级逻辑等价证明。
+DataScope 的每个 `AND`/`OR` 参数先递归规范化；再计算每个规范化副本的 canonical JCS 字节，并按其执行 canonical JCS 字节排序并去重。接收方仍拒绝未排序、重复参数及未知/非法结构；衰减只做上述结构比较，不把 `(A OR B)` 推断为 `A`，也不做字段级逻辑等价证明。
 
 ### 5.2 请求绑定 canonicalization
 
@@ -3482,7 +3482,7 @@ WORKLOAD 的 `subject_digest` 只绑定撤销目标的闭合 `WorkloadRegistrati
 
 `RESOURCE_ATTRIBUTE.name` 只能引用业务 Manifest 声明且 `ResourceDescriptor.attributes` 存在的字段。资源值只能来自 5.1.1 的 `ResourceFacts` 内存投影，其 `resource_attribute_digest` 必须已由签名 `AuthorizationScope` 绑定；Foundation、SDK 和策略表达式都不得直接查询业务数据库、生成 SQL 或从不可信客户端值自举属性。
 
-`AND`/`OR` 的参数在发布和签名前必须按 canonical JCS 字节排序并去重；同一操作符的嵌套只允许规范化后的结构，不得依赖数组顺序表达语义。规范化由上述闭合 `{op,args}` 结构、排序和去重本身表达，不存在也不要求额外 normalization 标记字段。未排序、重复参数、额外标记或未知字段的 AST 拒绝发布和求值。DataScope 缩权只使用实际 `AND` 节点，禁止引入 `ALL` 别名。
+`AND`/`OR` 的每个参数先递归规范化；再计算每个规范化副本的 canonical JCS 字节，并按其执行 canonical JCS 字节排序并去重。同一操作符的嵌套只允许规范化后的结构，不得依赖数组顺序表达语义。规范化由上述闭合 `{op,args}` 结构、排序和去重本身表达，不存在也不要求额外 normalization 标记字段。接收方拒绝未排序、重复参数、额外标记或未知/非法结构的 AST。DataScope 缩权只使用实际 `AND` 节点，禁止引入 `ALL` 别名。
 
 ### 7.2 算子、求值与类型规则
 
