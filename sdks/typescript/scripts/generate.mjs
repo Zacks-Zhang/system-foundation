@@ -155,6 +155,21 @@ function decodePointerSegment(value) {
   return value.replaceAll("~1", "/").replaceAll("~0", "~");
 }
 
+function rejectRetiredSchemaKeywords(value, location) {
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => rejectRetiredSchemaKeywords(item, `${location}[${index}]`));
+    return;
+  }
+  if (!isObject(value)) return;
+  for (const [key, child] of Object.entries(value)) {
+    const childLocation = `${location}.${key}`;
+    if (key === "x-catalog-digest") {
+      throw new Error(`retired x-catalog-digest schema annotation at ${childLocation}`);
+    }
+    rejectRetiredSchemaKeywords(child, childLocation);
+  }
+}
+
 function ensureSchemaKeywords(schema, label) {
   for (const key of Object.keys(schema)) {
     if (!STRUCTURAL_KEYWORDS.has(key) && !VALIDATION_KEYWORDS.has(key)) {
@@ -336,6 +351,7 @@ async function loadInputs(catalogPath) {
     const actualDigest = sha256(schemaBytes);
     if (actualDigest !== artifact.sha256) throw new Error(`schema digest mismatch: ${artifact.path}`);
     const schema = requireObject(parseJson(schemaBytes, schemaPath), artifact.path);
+    rejectRetiredSchemaKeywords(schema, schemaPath);
     if (!sameFlatObject(schema["x-machine-identity"], machineIdentity)) {
       throw new Error(`x-machine-identity mismatch: ${artifact.path}`);
     }

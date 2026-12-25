@@ -247,7 +247,7 @@ async function runGenerator(out) {
   ], { cwd: repositoryRoot });
 }
 
-for (const mutation of ["legacy-catalog", "unknown-profile", "identity-mismatch"]) {
+for (const mutation of ["legacy-catalog", "unknown-profile", "identity-mismatch", "retired-schema-keyword"]) {
   test(`generator rejects ${mutation} without writing output`, async (context) => {
     const { root, isolatedPackage } = await isolatedProject();
     context.after(() => rm(root, { recursive: true, force: true }));
@@ -257,8 +257,17 @@ for (const mutation of ["legacy-catalog", "unknown-profile", "identity-mismatch"
       catalog.catalog_digest = "sha256:" + "0".repeat(64);
     } else if (mutation === "unknown-profile") {
       catalog.generation_profile.profile_version = "9.9.9";
-    } else {
+    } else if (mutation === "identity-mismatch") {
       catalog.machine_identity.digest = "sha256:" + "0".repeat(64);
+    } else {
+      const schemaRelative = "json-schema/workload-registration-descriptor-preimage.json";
+      const schemaPathname = path.join(root, "contract/generated", schemaRelative);
+      const schema = JSON.parse(await readFile(schemaPathname, "utf8"));
+      schema.properties.schema["x-catalog-digest"] = "sha256:" + "0".repeat(64);
+      const schemaBytes = Buffer.from(`${JSON.stringify(schema, null, 2)}\n`);
+      await writeFile(schemaPathname, schemaBytes);
+      const artifact = catalog.artifacts.find((candidate) => candidate.path === schemaRelative);
+      artifact.sha256 = `sha256:${createHash("sha256").update(schemaBytes).digest("hex")}`;
     }
     await writeFile(catalogPathname, `${JSON.stringify(catalog, null, 2)}\n`);
     const output = path.join(root, "output");
@@ -282,7 +291,9 @@ for (const mutation of ["legacy-catalog", "unknown-profile", "identity-mismatch"
         ? /retired catalog_digest/
         : mutation === "unknown-profile"
           ? /generation_profile is unknown/
-          : /x-machine-identity mismatch/,
+          : mutation === "identity-mismatch"
+            ? /x-machine-identity mismatch/
+            : /retired x-catalog-digest schema annotation/,
     );
     await assert.rejects(readFile(path.join(output, "index.ts")));
   });
