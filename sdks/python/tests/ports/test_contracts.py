@@ -32,7 +32,14 @@ from foundation_sdk import (
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from runtime.support import FakeHttpTransport, FakeKeyProvider, FakeReplayStore, ManualClock, ROOT_PIN
+from runtime.support import (
+    FakeHttpTransport,
+    FakeKeyProvider,
+    FakeReplayStore,
+    FaultingClock,
+    ManualClock,
+    ROOT_PIN,
+)
 
 
 def async_test(function):
@@ -529,3 +536,69 @@ async def test_key_provider_is_limited_to_configured_signing_purposes() -> None:
         )
     assert forbidden.value.error_code == "forbidden"
     assert provider.calls == 1
+
+
+@pytest.mark.parametrize("wrapper", ("replay", "http", "key"))
+@pytest.mark.parametrize(
+    ("error_type", "expected_code"),
+    (
+        (OSError, "unavailable"),
+        (RuntimeError, "unavailable"),
+        (TimeoutError, "timeout"),
+    ),
+)
+@async_test
+async def test_public_port_wrappers_normalize_clock_read_failures(
+    wrapper: str,
+    error_type: type[Exception],
+    expected_code: str,
+) -> None:
+    base = ManualClock()
+    clock = FaultingClock(base)
+    deadline = Deadline.from_timeout_ms(1_000, monotonic_now_ns=base.monotonic())
+    cancellation = Cancellation()
+    clock.fail("monotonic", error_type("clock adapter secret must not leak"))
+
+    with pytest.raises(ContractError) as failure:
+        if wrapper == "replay":
+            await consume_replay_once(
+                FakeReplayStore(BINDING),
+                expected_binding=BINDING,
+                namespace="business_jti",
+                key="owner",
+                binding_digest="sha256:" + "a" * 64,
+                ttl=timedelta(seconds=1),
+                clock=clock,
+                deadline=deadline,
+                cancellation=cancellation,
+            )
+        elif wrapper == "http":
+            request = HttpRequest(
+                EndpointPurpose.SNAPSHOT,
+                "GET",
+                "https://core.example.test/snapshot",
+                (),
+                b"",
+            )
+            limits = HttpLimits(1, 1, 1, 1, 300, 100, 100)
+            await call_http_transport(
+                FakeHttpTransport(BINDING),
+                request,
+                limits,
+                clock=clock,
+                deadline=deadline,
+                cancellation=cancellation,
+            )
+        else:
+            await sign_with_key_provider(
+                FakeKeyProvider(BINDING),
+                "workload-key",
+                b"payload",
+                KeyPurpose.CONTEXT_ENVELOPE,
+                clock=clock,
+                deadline=deadline,
+                cancellation=cancellation,
+            )
+
+    assert failure.value.error_code == expected_code
+    assert "clock adapter secret" not in str(failure.value)

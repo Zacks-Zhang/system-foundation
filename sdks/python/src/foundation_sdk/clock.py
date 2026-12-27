@@ -20,16 +20,28 @@ def _invalid(message: str, code: str = "invalid_request") -> ContractError:
     return ContractError(code, message)
 
 
+def _clock_failure(code: str, message: str) -> ContractError:
+    error = ContractError(code, message)
+    setattr(error, "_clock_failure", True)
+    return error
+
+
+def _is_clock_failure(error: ContractError) -> bool:
+    return bool(getattr(error, "_clock_failure", False))
+
+
 def _read_clock(method: str, read: Callable[[], _T]) -> _T:
     try:
         return read()
     except ContractError:
         raise
     except TimeoutError:
-        raise _invalid(f"Clock.{method} port raised TimeoutError", "timeout") from None
+        raise _clock_failure(
+            "timeout", f"Clock.{method} port raised TimeoutError"
+        ) from None
     except Exception as error:
-        raise _invalid(
-            f"Clock.{method} port raised {type(error).__name__}", "unavailable"
+        raise _clock_failure(
+            "unavailable", f"Clock.{method} port raised {type(error).__name__}"
         ) from None
 
 
@@ -76,6 +88,7 @@ class _AnchorState:
     high_water_ns: int | None = None
     rejected_code: str | None = None
     rejected_message: str | None = None
+    rejected_clock: bool = False
 
 
 class AnchoredClock:
@@ -125,15 +138,23 @@ class AnchoredClock:
         if state.rejected_code is None:
             state.rejected_code = error.error_code
             state.rejected_message = str(error)
+            state.rejected_clock = _is_clock_failure(error)
+
+    @staticmethod
+    def _rejected_error(state: _AnchorState) -> ContractError:
+        code = state.rejected_code or "invalid_request"
+        message = state.rejected_message or "anchor was rejected and cannot be reused"
+        if state.rejected_clock:
+            return _clock_failure(code, message)
+        return ContractError(code, message)
 
     def effective_now_ns(self, anchor: ReceivedAnchor) -> int:
         with self._lock:
             state = self._registered(anchor)
-            if state.rejected_code == "clock_regression":
-                raise _invalid(
-                    state.rejected_message or "monotonic anchor suffered clock regression",
-                    state.rejected_code,
-                )
+            if state.rejected_code is not None and (
+                state.rejected_code == "clock_regression" or state.rejected_clock
+            ):
+                raise self._rejected_error(state)
             try:
                 wall_now = _aware(
                     _read_clock("wall_time", self._clock.wall_time), "wall_time"
@@ -165,6 +186,19 @@ class AnchoredClock:
     def effective_now(self, anchor: ReceivedAnchor) -> datetime:
         return _datetime_from_ns(self.effective_now_ns(anchor))
 
+    def effective_now_and_age_ms(
+        self,
+        anchor: ReceivedAnchor,
+        *,
+        issued_at: datetime,
+    ) -> tuple[datetime, int]:
+        effective_ns = self.effective_now_ns(anchor)
+        issued_ns = _timestamp_ns(issued_at)
+        return (
+            _datetime_from_ns(effective_ns),
+            max(0, (effective_ns - issued_ns) // 1_000_000),
+        )
+
     def age_ms(
         self,
         anchor: ReceivedAnchor,
@@ -186,10 +220,7 @@ class AnchoredClock:
         with self._lock:
             state = self._registered(anchor)
             if state.rejected_code is not None:
-                raise _invalid(
-                    state.rejected_message or "anchor was rejected and cannot be reused",
-                    state.rejected_code,
-                )
+                raise self._rejected_error(state)
             try:
                 if (
                     isinstance(max_stale_ms, bool)

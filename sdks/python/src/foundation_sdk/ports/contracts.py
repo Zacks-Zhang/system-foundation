@@ -480,7 +480,19 @@ def _digest_bytes(value: bytes) -> str:
 
 
 def _monotonic_sample(clock: Clock, label: str) -> int:
-    value = clock.monotonic()
+    try:
+        value = clock.monotonic()
+    except ContractError:
+        raise
+    except TimeoutError:
+        raise _invalid(
+            f"{label} monotonic clock raised TimeoutError", "timeout"
+        ) from None
+    except Exception as error:
+        raise _invalid(
+            f"{label} monotonic clock raised {type(error).__name__}",
+            "unavailable",
+        ) from None
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise _invalid(
             f"{label} monotonic clock must return a non-negative integer nanosecond value",

@@ -30,6 +30,52 @@ def _task_names() -> set[str]:
     }
 
 
+async def _cancel_refresh_loop(runtime: Runtime) -> None:
+    task = runtime._refresh_loop_task
+    if task is not None:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+class _CountingFaultClock:
+    def __init__(self, delegate) -> None:
+        self.delegate = delegate
+        self.fail_at: int | None = None
+        self.error: Exception | None = None
+        self.count = 0
+        self.fired = False
+
+    def arm(self, call_number: int, error: Exception) -> None:
+        self.fail_at = call_number
+        self.error = error
+        self.count = 0
+        self.fired = False
+
+    def recover(self) -> None:
+        self.fail_at = None
+        self.error = None
+        self.fired = False
+
+    def _sample(self) -> None:
+        self.count += 1
+        if (
+            not self.fired
+            and self.fail_at is not None
+            and self.error is not None
+            and self.count == self.fail_at
+        ):
+            self.fired = True
+            raise self.error
+
+    def wall_time(self):
+        self._sample()
+        return self.delegate.wall_time()
+
+    def monotonic(self) -> int:
+        self._sample()
+        return self.delegate.monotonic()
+
+
 @async_test
 async def test_six_states_are_observable_and_illegal_transitions_fail() -> None:
     harness = make_harness(max_bootstrap_attempts=1)
@@ -439,18 +485,21 @@ async def test_ready_publication_rechecks_freshness_after_snapshot_save() -> Non
 
 
 @async_test
-async def test_refresh_final_commit_rechecks_candidate_and_keeps_fresh_old_material_degraded() -> None:
+async def test_already_stale_refresh_candidate_never_reaches_save_and_keeps_old_material() -> None:
     harness = make_harness(max_bootstrap_attempts=1)
     runtime = await FoundationSdk.bootstrap(harness.config)
     previous = runtime._material
+    persisted = harness.snapshot_store.bundle
     assert previous is not None
+    assert persisted is not None
+    save_calls = 0
 
-    async def slow_save(expected, bundle, *, deadline, cancellation):
-        cancellation.raise_if_cancelled()
-        harness.clock.wall += timedelta(milliseconds=200)
+    async def unexpected_save(expected, bundle, *, deadline, cancellation):
+        nonlocal save_calls
+        save_calls += 1
         return bundle.watermark
 
-    harness.snapshot_store.compare_and_save = slow_save
+    harness.snapshot_store.compare_and_save = unexpected_save
 
     def short_lived_candidate():
         request = harness.authority.refresh_calls[-1]
@@ -463,10 +512,12 @@ async def test_refresh_final_commit_rechecks_candidate_and_keeps_fresh_old_mater
     with pytest.raises(ContractError) as stale:
         await runtime.refresh_now()
     assert stale.value.error_code == "snapshot_stale"
+    assert save_calls == 0
     health = runtime.health()
     assert health.state is RuntimeState.DEGRADED
     assert health.capabilities.values == harness.config.required_capabilities
     assert runtime._material is previous
+    assert harness.snapshot_store.bundle is persisted
     await runtime.close(0)
 
 
@@ -819,13 +870,15 @@ async def test_same_watermark_different_digest_blocks_without_replacing_material
 
     def conflicting_candidate():
         request = harness.authority.refresh_calls[-1]
-        evidence = harness.authority.make_verified(request, increment=False)
+        evidence = harness.authority.make_verified(request)
         snapshot_bytes = b"same-watermark-different-digest"
         digest = "sha256:" + hashlib.sha256(snapshot_bytes).hexdigest()
         return replace(
             evidence,
             snapshot_bytes=snapshot_bytes,
             snapshot_digest=digest,
+            trust_revision=persisted.watermark.trust_revision,
+            trust_epoch=persisted.watermark.trust_epoch,
             watermark=replace(persisted.watermark, digest=digest),
         )
 
@@ -840,4 +893,279 @@ async def test_same_watermark_different_digest_blocks_without_replacing_material
     assert health.capabilities.values == frozenset()
     assert harness.snapshot_store.bundle is persisted
     assert len(runtime._anchored_clock._anchors) == 0
+    await runtime.close(0)
+
+
+@async_test
+async def test_stale_same_watermark_different_digest_still_blocks_without_saving() -> None:
+    harness = make_harness(max_bootstrap_attempts=1)
+    runtime = await FoundationSdk.bootstrap(harness.config)
+    persisted = harness.snapshot_store.bundle
+    material = runtime._material
+    saves = harness.snapshot_store.saves
+    assert persisted is not None
+
+    def stale_conflicting_candidate():
+        request = harness.authority.refresh_calls[-1]
+        evidence = harness.authority.make_verified(request)
+        snapshot_bytes = b"stale-same-watermark-different-digest"
+        digest = "sha256:" + hashlib.sha256(snapshot_bytes).hexdigest()
+        return replace(
+            evidence,
+            snapshot_bytes=snapshot_bytes,
+            snapshot_digest=digest,
+            trust_revision=persisted.watermark.trust_revision,
+            trust_epoch=persisted.watermark.trust_epoch,
+            watermark=replace(persisted.watermark, digest=digest),
+            max_stale_ms=1,
+        )
+
+    harness.authority.refresh_outcomes.append(stale_conflicting_candidate)
+    with pytest.raises(ContractError) as conflict:
+        await runtime.refresh_now()
+
+    assert conflict.value.error_code == "integrity_error"
+    health = runtime.health()
+    assert health.state is RuntimeState.BLOCKED
+    assert health.reason_code == "integrity_error"
+    assert health.capabilities.values == frozenset()
+    assert runtime._material is material
+    assert harness.snapshot_store.bundle is persisted
+    assert harness.snapshot_store.saves == saves
+    assert len(runtime._anchored_clock._anchors) == 0
+    await runtime.close(0)
+
+
+@async_test
+async def test_stale_same_watermark_different_digest_blocks_bootstrap_without_saving() -> None:
+    harness = make_harness(max_bootstrap_attempts=1)
+    first = await FoundationSdk.bootstrap(harness.config)
+    persisted = harness.snapshot_store.bundle
+    saves = harness.snapshot_store.saves
+    assert persisted is not None
+    await first.close(0)
+
+    def stale_conflicting_candidate():
+        request = harness.authority.bootstrap_calls[-1]
+        evidence = harness.authority.make_verified(request)
+        snapshot_bytes = b"bootstrap-stale-same-watermark-different-digest"
+        digest = "sha256:" + hashlib.sha256(snapshot_bytes).hexdigest()
+        return replace(
+            evidence,
+            snapshot_bytes=snapshot_bytes,
+            snapshot_digest=digest,
+            trust_revision=persisted.watermark.trust_revision,
+            trust_epoch=persisted.watermark.trust_epoch,
+            watermark=replace(persisted.watermark, digest=digest),
+            max_stale_ms=1,
+        )
+
+    harness.authority.bootstrap_outcomes.append(stale_conflicting_candidate)
+    second = Runtime(harness.config)
+    with pytest.raises(Exception) as blocked:
+        await second.bootstrap()
+
+    assert getattr(blocked.value, "error_code", None) == "integrity_error"
+    health = second.health()
+    assert health.state is RuntimeState.BLOCKED
+    assert health.capabilities.values == frozenset()
+    assert second._material is None
+    assert harness.snapshot_store.bundle is persisted
+    assert harness.snapshot_store.saves == saves
+    assert len(second._anchored_clock._anchors) == 0
+    await second.close(0)
+
+
+@pytest.mark.parametrize(
+    ("error_type", "expected_code"),
+    (
+        (OSError, "unavailable"),
+        (RuntimeError, "unavailable"),
+        (TimeoutError, "timeout"),
+    ),
+)
+@async_test
+async def test_explicit_refresh_clock_failure_always_stales_and_requires_bootstrap(
+    error_type: type[Exception],
+    expected_code: str,
+) -> None:
+    harness = make_harness(max_bootstrap_attempts=1)
+    clock = _CountingFaultClock(harness.clock)
+    runtime = await FoundationSdk.bootstrap(replace(harness.config, clock=clock))
+    await _cancel_refresh_loop(runtime)
+    before = runtime.health()
+
+    # One-shot failure: recovery must not let the state commit keep DEGRADED.
+    clock.arm(1, error_type("adapter secret must not leak"))
+    with pytest.raises(ContractError) as failure:
+        await runtime.refresh_now()
+
+    assert failure.value.error_code == expected_code
+    assert "adapter secret" not in str(failure.value)
+    stale = runtime.health()
+    assert stale.state is RuntimeState.STALE
+    assert stale.reason_code == expected_code
+    assert stale.generation == before.generation + 1
+    assert stale.capabilities.values == frozenset()
+    assert len(runtime._anchored_clock._anchors) == 0
+
+    clock.recover()
+    with pytest.raises(ContractError) as direct:
+        await runtime.refresh_now()
+    assert direct.value.error_code == "invalid_transition"
+    assert runtime.health().state is RuntimeState.STALE
+
+    await runtime.bootstrap()
+    assert runtime.health().state is RuntimeState.READY
+    await runtime.close(0)
+
+
+@pytest.mark.parametrize(
+    ("error_type", "expected_code"),
+    (
+        (OSError, "unavailable"),
+        (RuntimeError, "unavailable"),
+        (TimeoutError, "timeout"),
+    ),
+)
+@async_test
+async def test_background_loop_commits_clock_failure_before_any_health_call(
+    error_type: type[Exception],
+    expected_code: str,
+) -> None:
+    harness = make_harness(max_bootstrap_attempts=1, refresh_interval_ms=1)
+    clock = _CountingFaultClock(harness.clock)
+    runtime = await FoundationSdk.bootstrap(replace(harness.config, clock=clock))
+    await _cancel_refresh_loop(runtime)
+    before = runtime.health()
+
+    # The fifth sample was the loop's second effective-time read before the
+    # fix. A single sampled iteration moves it into the guarded refresh path.
+    clock.arm(5, error_type("adapter secret must not leak"))
+    task = asyncio.create_task(runtime._refresh_loop(), name="test-background-clock-fault")
+    runtime._refresh_loop_task = task
+    done, pending = await asyncio.wait({task}, timeout=1.0)
+    assert not pending
+    assert task.exception() is None
+
+    # Inspect the internal committed state before calling health(), proving
+    # the background task itself performed the state transition.
+    assert runtime._state is RuntimeState.STALE
+    assert runtime._reason_code == expected_code
+    assert runtime._generation == before.generation + 1
+    assert runtime._capabilities.values == frozenset()
+    assert len(runtime._anchored_clock._anchors) == 0
+    observed = runtime.health()
+    assert observed.state is RuntimeState.STALE
+    assert observed.generation == before.generation + 1
+
+    clock.recover()
+    with pytest.raises(ContractError) as direct:
+        await runtime.refresh_now()
+    assert direct.value.error_code == "invalid_transition"
+    await runtime.bootstrap()
+    assert runtime.health().state is RuntimeState.READY
+    await runtime.close(0)
+
+
+@async_test
+async def test_refresh_save_then_expire_drops_material_and_recovers_by_bootstrap() -> None:
+    harness = make_harness(max_bootstrap_attempts=1, refresh_interval_ms=60_000)
+    runtime = await FoundationSdk.bootstrap(harness.config)
+    await _cancel_refresh_loop(runtime)
+    old_store = harness.snapshot_store.bundle
+    old_material = runtime._material
+    before = runtime.health()
+    original_save = harness.snapshot_store.compare_and_save
+    save_calls = 0
+
+    async def save_then_expire(expected, bundle, *, deadline, cancellation):
+        nonlocal save_calls
+        save_calls += 1
+        watermark = await original_save(
+            expected,
+            bundle,
+            deadline=deadline,
+            cancellation=cancellation,
+        )
+        harness.clock.wall += timedelta(milliseconds=1000)
+        return watermark
+
+    harness.snapshot_store.compare_and_save = save_then_expire
+
+    def short_lived_candidate():
+        request = harness.authority.refresh_calls[-1]
+        return replace(
+            harness.authority.make_verified(request),
+            max_stale_ms=1500,
+        )
+
+    harness.authority.refresh_outcomes.append(short_lived_candidate)
+    with pytest.raises(ContractError) as stale:
+        await runtime.refresh_now()
+
+    assert stale.value.error_code == "snapshot_stale"
+    assert save_calls == 1
+    assert harness.snapshot_store.bundle is not old_store
+    stored = harness.snapshot_store.bundle
+    assert stored is not None
+    assert stored.watermark != old_material.watermark
+    health = runtime.health()
+    assert health.state is RuntimeState.STALE
+    assert health.reason_code == "snapshot_stale"
+    assert health.generation == before.generation + 1
+    assert health.capabilities.values == frozenset()
+    assert runtime._material is None
+    assert len(runtime._anchored_clock._anchors) == 0
+
+    with pytest.raises(ContractError) as direct:
+        await runtime.refresh_now()
+    assert direct.value.error_code == "invalid_transition"
+    assert runtime.health().state is RuntimeState.STALE
+
+    harness.snapshot_store.compare_and_save = original_save
+    await runtime.bootstrap()
+    assert runtime.health().state is RuntimeState.READY
+    assert runtime._material is not None
+    assert harness.snapshot_store.bundle is runtime._material
+    await runtime.close(0)
+
+
+@async_test
+async def test_bootstrap_retry_after_save_expiry_uses_committed_watermark() -> None:
+    harness = make_harness(max_bootstrap_attempts=2)
+    original_save = harness.snapshot_store.compare_and_save
+    save_calls = 0
+
+    async def save_then_expire_once(expected, bundle, *, deadline, cancellation):
+        nonlocal save_calls
+        save_calls += 1
+        watermark = await original_save(
+            expected,
+            bundle,
+            deadline=deadline,
+            cancellation=cancellation,
+        )
+        if save_calls == 1:
+            harness.clock.wall += timedelta(milliseconds=1000)
+        return watermark
+
+    harness.snapshot_store.compare_and_save = save_then_expire_once
+
+    def short_lived_candidate():
+        request = harness.authority.bootstrap_calls[-1]
+        return replace(
+            harness.authority.make_verified(request),
+            max_stale_ms=1500,
+        )
+
+    harness.authority.bootstrap_outcomes.append(short_lived_candidate)
+    runtime = Runtime(harness.config)
+    await runtime.bootstrap()
+
+    assert save_calls == 2
+    health = runtime.health()
+    assert health.state is RuntimeState.READY
+    assert runtime._material is not None
+    assert harness.snapshot_store.bundle is runtime._material
     await runtime.close(0)

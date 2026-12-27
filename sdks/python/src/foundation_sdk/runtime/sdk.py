@@ -9,7 +9,12 @@ import threading
 from datetime import timedelta
 from typing import Awaitable, Callable, TypeVar
 
-from foundation_sdk.clock import AnchoredClock, ReceivedAnchor
+from foundation_sdk.clock import (
+    AnchoredClock,
+    ReceivedAnchor,
+    _clock_failure,
+    _is_clock_failure,
+)
 from foundation_sdk.contract import ContractError
 from foundation_sdk.ports import (
     Cancellation,
@@ -49,7 +54,8 @@ def _monotonic_now(clock: object, label: str) -> int:
     except ContractError:
         raise
     except Exception as error:
-        raise _normalize_port_error("Clock", error) from None
+        normalized = _normalize_port_error("Clock", error)
+        raise _clock_failure(normalized.error_code, str(normalized)) from None
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ContractError(
             "clock_regression", f"{label} monotonic clock must return non-negative integer nanoseconds"
@@ -311,6 +317,7 @@ class Runtime:
         expected_generation: int,
         phase: str,
         candidate_isolated: bool = False,
+        persisted_candidate: bool = False,
     ) -> int | None:
         """Converge every runtime failure through one serialized state-machine gate."""
 
@@ -329,7 +336,15 @@ class Runtime:
             if self._state not in {RuntimeState.READY, RuntimeState.DEGRADED}:
                 return None
             target = RuntimeState.BLOCKED
-            if candidate_isolated or error.error_code in _DEGRADABLE_REFRESH_CODES:
+            if persisted_candidate:
+                target = (
+                    RuntimeState.STALE
+                    if error.error_code in _TRANSIENT_CODES
+                    else RuntimeState.BLOCKED
+                )
+            elif _is_clock_failure(error):
+                target = RuntimeState.STALE
+            elif candidate_isolated or error.error_code in _DEGRADABLE_REFRESH_CODES:
                 material = self._material
                 anchor = self._material_anchor
                 if material is None or anchor is None:
@@ -370,12 +385,15 @@ class Runtime:
             if target is RuntimeState.DEGRADED
             else CapabilitySet.empty()
         )
-        return self._transition_locked(
+        generation = self._transition_locked(
             target,
             reason.error_code,
             str(reason),
             capabilities=capabilities,
         )
+        if persisted_candidate and target is RuntimeState.STALE:
+            self._material = None
+        return generation
 
     def _publish_ready_locked(
         self,
@@ -459,6 +477,12 @@ class Runtime:
                                     "persistent_state_conflict",
                                     "SnapshotStore returned a watermark other than the compare-and-save candidate",
                                 )
+                            # The durable store has advanced even if the final
+                            # freshness check or publication below fails. A
+                            # bounded bootstrap retry must compare against this
+                            # committed watermark rather than the old one.
+                            persisted = bundle
+                            expected_watermark = stored
                             with self._lock:
                                 if self._closed:
                                     raise _closed_error()
@@ -710,19 +734,6 @@ class Runtime:
                 "capability_unavailable",
                 "configured required capabilities are not all allowed by the accepted Manifest",
             )
-        self._anchored_clock.ensure_fresh(
-            anchor,
-            issued_at=evidence.issued_at,
-            valid_until=evidence.valid_until,
-            max_stale_ms=evidence.max_stale_ms,
-        )
-        previous_watermark = previous.watermark if previous is not None else None
-        try:
-            ensure_watermark_not_lower(previous_watermark, evidence.watermark)
-        except ContractError as error:
-            if active and error.error_code == "revision_conflict":
-                raise _CandidateRejected(error.error_code, str(error)) from error
-            raise
         if previous is not None and (
             evidence.attestation_id == previous.attestation_id
             or evidence.issued_at <= previous.issued_at
@@ -742,6 +753,19 @@ class Runtime:
             raise ContractError(
                 "integrity_error", "refresh reused an attestation id or did not advance issued_at"
             )
+        previous_watermark = previous.watermark if previous is not None else None
+        try:
+            ensure_watermark_not_lower(previous_watermark, evidence.watermark)
+        except ContractError as error:
+            if active and error.error_code == "revision_conflict":
+                raise _CandidateRejected(error.error_code, str(error)) from error
+            raise
+        self._anchored_clock.ensure_fresh(
+            anchor,
+            issued_at=evidence.issued_at,
+            valid_until=evidence.valid_until,
+            max_stale_ms=evidence.max_stale_ms,
+        )
         bundle = VerifiedMaterialBundle(
             snapshot_bytes=evidence.snapshot_bytes,
             snapshot_digest=evidence.snapshot_digest,
@@ -792,6 +816,7 @@ class Runtime:
             if current is None:
                 raise ContractError("anchor_missing", "refresh has no current material")
             request = self._request(current.watermark)
+        persisted_candidate = False
         try:
             await self._acquire_slot(cancellation)
             try:
@@ -814,6 +839,7 @@ class Runtime:
                             "persistent_state_conflict",
                             "SnapshotStore returned a watermark other than the refresh candidate",
                         )
+                    persisted_candidate = True
                     with self._lock:
                         if self._closed:
                             raise _closed_error()
@@ -860,6 +886,7 @@ class Runtime:
                     expected_generation=expected_generation,
                     phase="refresh",
                     candidate_isolated=isinstance(error, _CandidateRejected),
+                    persisted_candidate=persisted_candidate,
                 )
             raise
         except Exception as error:
@@ -875,6 +902,7 @@ class Runtime:
                     normalized,
                     expected_generation=expected_generation,
                     phase="refresh",
+                    persisted_candidate=persisted_candidate,
                 )
             raise normalized from error
         finally:
@@ -909,11 +937,12 @@ class Runtime:
                 if material is None or anchor is None:
                     return
                 try:
-                    effective_now = self._anchored_clock.effective_now(anchor)
+                    effective_now, age_ms = self._anchored_clock.effective_now_and_age_ms(
+                        anchor, issued_at=material.issued_at
+                    )
                 except ContractError:
                     self.health()
                     return
-                age_ms = self._anchored_clock.age_ms(anchor, issued_at=material.issued_at)
                 remaining_age_ns = max(0, (material.max_stale_ms - age_ms) * 1_000_000)
                 remaining_valid = material.valid_until - effective_now
                 remaining_valid_ns = max(
