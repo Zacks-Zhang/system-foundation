@@ -117,6 +117,7 @@ class SdkConfig:
     limits: RuntimeLimits
     _allow_test_adapters: bool = False
     _manifest_digest: str = field(init=False, repr=False, compare=False)
+    _manifest_capabilities: frozenset[str] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         test_mode = _require_bool(self._allow_test_adapters, "_allow_test_adapters")
@@ -191,6 +192,7 @@ class SdkConfig:
         expected_binding = PortBinding(self.trust_domain, self.service_id, self.workload_id)
         self._validate_ports(expected_binding, seen_purposes, production=not test_mode)
         object.__setattr__(self, "_manifest_digest", manifest.digest)
+        object.__setattr__(self, "_manifest_capabilities", manifest_capabilities)
 
     @classmethod
     def for_tests_only(cls, **kwargs: Any) -> "SdkConfig":

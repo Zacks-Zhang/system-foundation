@@ -55,6 +55,14 @@ class ReceivedAnchor:
     token: int
 
 
+@dataclass(slots=True)
+class _AnchorState:
+    anchor: ReceivedAnchor
+    high_water_ns: int | None = None
+    rejected_code: str | None = None
+    rejected_message: str | None = None
+
+
 class AnchoredClock:
     """Keep received-time anchors only for the lifetime of this process object."""
 
@@ -64,7 +72,7 @@ class AnchoredClock:
         self._clock = clock
         self._lock = threading.RLock()
         self._next_token = 1
-        self._anchors: dict[int, ReceivedAnchor] = {}
+        self._anchors: dict[int, _AnchorState] = {}
 
     def capture(self, *, received_wall: datetime | None = None) -> ReceivedAnchor:
         """Capture one arrived response/material before validation or scheduling."""
@@ -78,35 +86,60 @@ class AnchoredClock:
             token = self._next_token
             self._next_token += 1
             anchor = ReceivedAnchor(wall, monotonic_now, token)
-            self._anchors[token] = anchor
+            self._anchors[token] = _AnchorState(anchor)
             return anchor
 
-    def _registered(self, anchor: ReceivedAnchor) -> ReceivedAnchor:
+    def _registered(self, anchor: ReceivedAnchor) -> _AnchorState:
         if not isinstance(anchor, ReceivedAnchor):
             raise _invalid("effective time requires a ReceivedAnchor", "anchor_missing")
         with self._lock:
             registered = self._anchors.get(anchor.token)
-            if registered is not anchor:
+            if registered is None or registered.anchor is not anchor:
                 raise _invalid(
                     "monotonic anchor is absent or belongs to another process lifetime",
                     "anchor_missing",
                 )
             return registered
 
+    @staticmethod
+    def _reject_locked(state: _AnchorState, error: ContractError) -> None:
+        if state.rejected_code is None:
+            state.rejected_code = error.error_code
+            state.rejected_message = str(error)
+
     def effective_now_ns(self, anchor: ReceivedAnchor) -> int:
-        registered = self._registered(anchor)
-        wall_now = _aware(self._clock.wall_time(), "wall_time")
-        monotonic_now = self._clock.monotonic()
-        if isinstance(monotonic_now, bool) or not isinstance(monotonic_now, int) or monotonic_now < 0:
-            raise _invalid("clock.monotonic() must return a non-negative integer nanosecond value")
-        if monotonic_now < registered.received_monotonic_ns:
-            raise _invalid(
-                "monotonic clock moved before the received-material anchor",
-                "clock_regression",
-            )
-        elapsed_ns = monotonic_now - registered.received_monotonic_ns
-        anchored_wall_ns = _timestamp_ns(registered.received_wall) + elapsed_ns
-        return max(_timestamp_ns(wall_now), anchored_wall_ns)
+        with self._lock:
+            state = self._registered(anchor)
+            if state.rejected_code == "clock_regression":
+                raise _invalid(
+                    state.rejected_message or "monotonic anchor suffered clock regression",
+                    state.rejected_code,
+                )
+            try:
+                wall_now = _aware(self._clock.wall_time(), "wall_time")
+                monotonic_now = self._clock.monotonic()
+                if (
+                    isinstance(monotonic_now, bool)
+                    or not isinstance(monotonic_now, int)
+                    or monotonic_now < 0
+                ):
+                    raise _invalid(
+                        "clock.monotonic() must return a non-negative integer nanosecond value"
+                    )
+                if monotonic_now < state.anchor.received_monotonic_ns:
+                    raise _invalid(
+                        "monotonic clock moved before the received-material anchor",
+                        "clock_regression",
+                    )
+                elapsed_ns = monotonic_now - state.anchor.received_monotonic_ns
+                anchored_wall_ns = _timestamp_ns(state.anchor.received_wall) + elapsed_ns
+                observed_ns = max(_timestamp_ns(wall_now), anchored_wall_ns)
+            except ContractError as error:
+                self._reject_locked(state, error)
+                raise
+            if state.high_water_ns is None or observed_ns > state.high_water_ns:
+                state.high_water_ns = observed_ns
+            return state.high_water_ns
 
     def effective_now(self, anchor: ReceivedAnchor) -> datetime:
         return _datetime_from_ns(self.effective_now_ns(anchor))
@@ -129,19 +162,36 @@ class AnchoredClock:
         valid_until: datetime,
         max_stale_ms: int,
     ) -> datetime:
-        if isinstance(max_stale_ms, bool) or not isinstance(max_stale_ms, int) or max_stale_ms < 0:
-            raise _invalid("max_stale_ms must be a non-negative integer")
-        effective_ns = self.effective_now_ns(anchor)
-        issued_ns = _timestamp_ns(issued_at)
-        valid_ns = _timestamp_ns(valid_until)
-        if issued_ns - effective_ns > _FUTURE_SKEW_MS * 1_000_000:
-            raise _invalid("issued_at is too far in the future", "snapshot_stale")
-        age_ms = max(0, (effective_ns - issued_ns) // 1_000_000)
-        if age_ms >= max_stale_ms:
-            raise _invalid("material age reached max_stale at effective_now", "snapshot_stale")
-        if effective_ns >= valid_ns:
-            raise _invalid("effective_now reached valid_until", "snapshot_stale")
-        return _datetime_from_ns(effective_ns)
+        with self._lock:
+            state = self._registered(anchor)
+            if state.rejected_code is not None:
+                raise _invalid(
+                    state.rejected_message or "anchor was rejected and cannot be reused",
+                    state.rejected_code,
+                )
+            try:
+                if (
+                    isinstance(max_stale_ms, bool)
+                    or not isinstance(max_stale_ms, int)
+                    or max_stale_ms < 0
+                ):
+                    raise _invalid("max_stale_ms must be a non-negative integer")
+                effective_ns = self.effective_now_ns(anchor)
+                issued_ns = _timestamp_ns(issued_at)
+                valid_ns = _timestamp_ns(valid_until)
+                if issued_ns - effective_ns > _FUTURE_SKEW_MS * 1_000_000:
+                    raise _invalid("issued_at is too far in the future", "snapshot_stale")
+                age_ms = max(0, (effective_ns - issued_ns) // 1_000_000)
+                if age_ms >= max_stale_ms:
+                    raise _invalid(
+                        "material age reached max_stale at effective_now", "snapshot_stale"
+                    )
+                if effective_ns >= valid_ns:
+                    raise _invalid("effective_now reached valid_until", "snapshot_stale")
+                return _datetime_from_ns(effective_ns)
+            except ContractError as error:
+                self._reject_locked(state, error)
+                raise
 
     def clear(self) -> None:
         """Discard every process-local anchor when a Runtime is closed."""
@@ -155,7 +205,8 @@ class AnchoredClock:
         if not isinstance(anchor, ReceivedAnchor):
             return
         with self._lock:
-            if self._anchors.get(anchor.token) is anchor:
+            state = self._anchors.get(anchor.token)
+            if state is not None and state.anchor is anchor:
                 self._anchors.pop(anchor.token, None)
 
 

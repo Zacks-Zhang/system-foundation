@@ -36,6 +36,42 @@ def test_wall_forward_jump_advances_effective_now_and_can_expire() -> None:
     assert stale.value.error_code == "snapshot_stale"
 
 
+def test_observed_effective_now_high_water_survives_wall_rollback() -> None:
+    clock = ManualClock()
+    anchored = AnchoredClock(clock)
+    received = clock.wall_time()
+    anchor = anchored.capture()
+    clock.wall += timedelta(seconds=5)
+    assert anchored.effective_now(anchor) == received + timedelta(seconds=5)
+    clock.wall -= timedelta(seconds=5)
+    assert anchored.effective_now(anchor) == received + timedelta(seconds=5)
+
+
+def test_rejected_anchor_cannot_be_revived_by_wall_rollback() -> None:
+    clock = ManualClock()
+    anchored = AnchoredClock(clock)
+    issued = clock.wall_time()
+    anchor = anchored.capture()
+    clock.wall += timedelta(seconds=10)
+    with pytest.raises(ContractError) as first:
+        anchored.ensure_fresh(
+            anchor,
+            issued_at=issued,
+            valid_until=issued + timedelta(hours=1),
+            max_stale_ms=10_000,
+        )
+    assert first.value.error_code == "snapshot_stale"
+    clock.wall -= timedelta(seconds=10)
+    with pytest.raises(ContractError) as replay:
+        anchored.ensure_fresh(
+            anchor,
+            issued_at=issued,
+            valid_until=issued + timedelta(hours=1),
+            max_stale_ms=10_000,
+        )
+    assert replay.value.error_code == "snapshot_stale"
+
+
 def test_monotonic_regression_fails_closed_instead_of_clamping_to_zero() -> None:
     clock = ManualClock()
     anchored = AnchoredClock(clock)
@@ -44,6 +80,20 @@ def test_monotonic_regression_fails_closed_instead_of_clamping_to_zero() -> None
     with pytest.raises(ContractError) as regression:
         anchored.effective_now(anchor)
     assert regression.value.error_code == "clock_regression"
+
+
+def test_monotonic_regression_permanently_rejects_the_anchor() -> None:
+    clock = ManualClock()
+    anchored = AnchoredClock(clock)
+    anchor = anchored.capture()
+    clock.monotonic_back(1)
+    with pytest.raises(ContractError) as first:
+        anchored.effective_now(anchor)
+    assert first.value.error_code == "clock_regression"
+    clock.mono += 1
+    with pytest.raises(ContractError) as retry:
+        anchored.effective_now(anchor)
+    assert retry.value.error_code == "clock_regression"
 
 
 def test_max_stale_and_valid_until_equality_boundaries_are_rejected() -> None:

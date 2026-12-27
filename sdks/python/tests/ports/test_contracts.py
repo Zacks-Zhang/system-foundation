@@ -5,6 +5,7 @@ import functools
 import sys
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -17,6 +18,7 @@ from foundation_sdk import (
     HttpRequest,
     HttpResponse,
     HttpStageTimings,
+    KeyMetadata,
     KeyPurpose,
     PortBinding,
     ReplayDisposition,
@@ -30,7 +32,7 @@ from foundation_sdk import (
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from runtime.support import FakeHttpTransport, FakeKeyProvider, FakeReplayStore, ManualClock
+from runtime.support import FakeHttpTransport, FakeKeyProvider, FakeReplayStore, ManualClock, ROOT_PIN
 
 
 def async_test(function):
@@ -266,6 +268,237 @@ async def test_http_stage_budget_deadline_and_cancellation_have_no_retry() -> No
         )
     assert deadline_error.value.error_code == "timeout"
     assert expired.calls == 0
+
+
+@async_test
+async def test_http_deadline_uses_raw_nanoseconds_and_rejects_monotonic_rollback() -> None:
+    request = HttpRequest(EndpointPurpose.SNAPSHOT, "GET", "https://core.example.test/snapshot", (), b"")
+    limits = HttpLimits(1, 1, 1, 1, 300, 100, 100)
+    response = HttpResponse(200, (), b"{}", HttpStageTimings(0, 0, 0, 0, 0))
+
+    class Transport:
+        purposes = frozenset(EndpointPurpose)
+        production_backed = False
+
+        def __init__(self, clock: ManualClock, delta_ns: int) -> None:
+            self.clock = clock
+            self.delta_ns = delta_ns
+
+        async def send(self, request, limits, *, deadline, cancellation):
+            self.clock.mono += self.delta_ns
+            return response
+
+    slow_clock = ManualClock()
+    slow_deadline = Deadline.from_timeout_ms(1_000, monotonic_now_ns=slow_clock.monotonic())
+    with pytest.raises(ContractError) as submillisecond:
+        await call_http_transport(
+            Transport(slow_clock, 300_999_000),
+            request,
+            limits,
+            clock=slow_clock,
+            deadline=slow_deadline,
+            cancellation=Cancellation(),
+        )
+    assert submillisecond.value.error_code == "timeout"
+
+    exact_clock = ManualClock()
+    exact_deadline = Deadline.from_timeout_ms(1_000, monotonic_now_ns=exact_clock.monotonic())
+    assert (
+        await call_http_transport(
+            Transport(exact_clock, 300_000_000),
+            request,
+            limits,
+            clock=exact_clock,
+            deadline=exact_deadline,
+            cancellation=Cancellation(),
+        )
+        is response
+    )
+
+    regressing_clock = ManualClock()
+    regressing_deadline = Deadline.from_timeout_ms(
+        1_000, monotonic_now_ns=regressing_clock.monotonic()
+    )
+    with pytest.raises(ContractError) as regression:
+        await call_http_transport(
+            Transport(regressing_clock, -1_000_000_000),
+            request,
+            limits,
+            clock=regressing_clock,
+            deadline=regressing_deadline,
+            cancellation=Cancellation(),
+        )
+    assert regression.value.error_code == "clock_regression"
+
+
+@async_test
+async def test_replay_and_key_provider_reject_raw_monotonic_rollback() -> None:
+    clock = ManualClock()
+    deadline = Deadline.from_timeout_ms(1_000, monotonic_now_ns=clock.monotonic())
+
+    class ReplayStore:
+        binding = BINDING
+
+        async def consume(self, namespace, key, binding_digest, ttl, *, deadline, cancellation):
+            clock.monotonic_back(1)
+            return ReplayDisposition.NEW
+
+    with pytest.raises(ContractError) as replay:
+        await consume_replay_once(
+            ReplayStore(),
+            expected_binding=BINDING,
+            namespace="business_jti",
+            key="owner",
+            binding_digest="sha256:" + "c" * 64,
+            ttl=timedelta(seconds=30),
+            clock=clock,
+            deadline=deadline,
+            cancellation=Cancellation(),
+        )
+    assert replay.value.error_code == "clock_regression"
+
+    key_clock = ManualClock()
+    key_deadline = Deadline.from_timeout_ms(1_000, monotonic_now_ns=key_clock.monotonic())
+
+    class KeyProvider:
+        purposes = frozenset({KeyPurpose.CONTEXT_ENVELOPE})
+
+        async def sign(self, key_ref, payload, purpose, *, deadline, cancellation):
+            key_clock.monotonic_back(1)
+            return Signature(key_ref, purpose, "EdDSA", b"x" * 64)
+
+    with pytest.raises(ContractError) as signing:
+        await sign_with_key_provider(
+            KeyProvider(),
+            "workload-key",
+            b"payload",
+            KeyPurpose.CONTEXT_ENVELOPE,
+            clock=key_clock,
+            deadline=key_deadline,
+            cancellation=Cancellation(),
+        )
+    assert signing.value.error_code == "clock_regression"
+
+
+@async_test
+async def test_port_wrappers_normalize_ordinary_adapter_exceptions() -> None:
+    clock = ManualClock()
+    deadline = Deadline.from_timeout_ms(1_000, monotonic_now_ns=clock.monotonic())
+    request = HttpRequest(EndpointPurpose.SNAPSHOT, "GET", "https://core.example.test/snapshot", (), b"")
+    limits = HttpLimits(1, 1, 1, 1, 300, 100, 100)
+
+    class FailingTransport:
+        purposes = frozenset(EndpointPurpose)
+
+        async def send(self, request, limits, *, deadline, cancellation):
+            raise OSError("socket unavailable")
+
+    with pytest.raises(ContractError) as http_error:
+        await call_http_transport(
+            FailingTransport(),
+            request,
+            limits,
+            clock=clock,
+            deadline=deadline,
+            cancellation=Cancellation(),
+        )
+    assert http_error.value.error_code == "unavailable"
+
+    class FailingReplayStore:
+        binding = BINDING
+
+        async def consume(self, namespace, key, binding_digest, ttl, *, deadline, cancellation):
+            raise RuntimeError("adapter failed")
+
+    with pytest.raises(ContractError) as replay_error:
+        await consume_replay_once(
+            FailingReplayStore(),
+            expected_binding=BINDING,
+            namespace="business_jti",
+            key="owner",
+            binding_digest="sha256:" + "d" * 64,
+            ttl=timedelta(seconds=30),
+            clock=clock,
+            deadline=deadline,
+            cancellation=Cancellation(),
+        )
+    assert replay_error.value.error_code == "unavailable"
+
+    class FailingKeyProvider:
+        purposes = frozenset({KeyPurpose.CONTEXT_ENVELOPE})
+
+        async def sign(self, key_ref, payload, purpose, *, deadline, cancellation):
+            raise OSError("KMS unavailable")
+
+    with pytest.raises(ContractError) as key_error:
+        await sign_with_key_provider(
+            FailingKeyProvider(),
+            "workload-key",
+            b"payload",
+            KeyPurpose.CONTEXT_ENVELOPE,
+            clock=clock,
+            deadline=deadline,
+            cancellation=Cancellation(),
+        )
+    assert key_error.value.error_code == "unavailable"
+
+
+@async_test
+async def test_key_and_http_port_results_have_closed_strict_shapes() -> None:
+    with pytest.raises(ContractError):
+        KeyMetadata(
+            key_ref="workload-key",
+            public_jwk={"kty": "RSA"},
+            thumbprint="A" * 43,
+            purposes=frozenset({KeyPurpose.CONTEXT_ENVELOPE}),
+        )
+    with pytest.raises(ContractError) as mismatch:
+        KeyMetadata(
+            key_ref="workload-key",
+            public_jwk=dict(ROOT_PIN.public_key_jwk),
+            thumbprint="A" * 43,
+            purposes=frozenset({KeyPurpose.CONTEXT_ENVELOPE}),
+        )
+    assert mismatch.value.error_code == "integrity_error"
+    metadata = KeyMetadata(
+        key_ref="workload-key",
+        public_jwk=dict(ROOT_PIN.public_key_jwk),
+        thumbprint=ROOT_PIN.public_key_thumbprint,
+        purposes=frozenset({KeyPurpose.CONTEXT_ENVELOPE}),
+    )
+    assert metadata.thumbprint == ROOT_PIN.public_key_thumbprint
+    for bad_length in (b"x" * 63, b"x" * 65):
+        with pytest.raises(ContractError) as signature_error:
+            Signature("workload-key", KeyPurpose.CONTEXT_ENVELOPE, "EdDSA", bad_length)
+        assert signature_error.value.error_code == "integrity_error"
+    Signature("workload-key", KeyPurpose.CONTEXT_ENVELOPE, "EdDSA", b"x" * 64)
+
+    clock = ManualClock()
+    deadline = Deadline.from_timeout_ms(1_000, monotonic_now_ns=clock.monotonic())
+    request = HttpRequest(EndpointPurpose.SNAPSHOT, "GET", "https://core.example.test/snapshot", (), b"")
+    limits = HttpLimits(1, 1, 1, 1, 300, 100, 100)
+
+    class MalformedTransport:
+        purposes = frozenset(EndpointPurpose)
+
+        async def send(self, request, limits, *, deadline, cancellation):
+            return SimpleNamespace(
+                status=200,
+                headers=(),
+                body=b"{}",
+                timings=HttpStageTimings(0, 0, 0, 0, 0),
+            )
+
+    with pytest.raises(ContractError) as malformed:
+        await call_http_transport(
+            MalformedTransport(),
+            request,
+            limits,
+            clock=clock,
+            deadline=deadline,
+            cancellation=Cancellation(),
+        )
+    assert malformed.value.error_code == "integrity_error"
 
 
 @async_test

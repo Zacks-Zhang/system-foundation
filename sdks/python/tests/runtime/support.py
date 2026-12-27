@@ -124,7 +124,7 @@ class FakeKeyProvider:
     ) -> Signature:
         deadline.ensure_open(1, cancellation)
         self.calls += 1
-        return Signature(key_ref, purpose, "EdDSA", b"signature")
+        return Signature(key_ref, purpose, "EdDSA", b"x" * 64)
 
     async def public_metadata(
         self,

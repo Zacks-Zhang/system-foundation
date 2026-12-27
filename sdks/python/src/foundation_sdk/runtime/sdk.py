@@ -27,6 +27,36 @@ from .state import CapabilitySet, HealthSnapshot, RuntimeState, require_transiti
 
 T = TypeVar("T")
 _TRANSIENT_CODES = frozenset({"timeout", "unavailable", "snapshot_stale", "cancelled"})
+_DEGRADABLE_REFRESH_CODES = frozenset(
+    {"timeout", "unavailable", "snapshot_stale", "cancelled", "limit_exceeded"}
+)
+_SDK_SUPPORTED_CAPABILITIES = frozenset(
+    {"urn:omni:capability:foundation:approval.grant"}
+)
+_CONTRACT_SUPPORTED_CAPABILITIES = frozenset(
+    {"urn:omni:capability:foundation:approval.grant"}
+)
+_FORCE_CLOSE_TIMEOUT_SECONDS = 0.25
+
+
+class _CandidateRejected(ContractError):
+    """A candidate was rejected without invalidating the served material."""
+
+
+def _monotonic_now(clock: object, label: str) -> int:
+    value = clock.monotonic()
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ContractError(
+            "clock_regression", f"{label} monotonic clock must return non-negative integer nanoseconds"
+        )
+    return value
+
+
+def _normalize_port_error(port_name: str, error: Exception) -> ContractError:
+    if isinstance(error, ContractError):
+        return error
+    code = "timeout" if isinstance(error, TimeoutError) else "unavailable"
+    return ContractError(code, f"{port_name} port raised {type(error).__name__}")
 
 
 class RuntimeBootstrapError(ContractError):
@@ -95,11 +125,13 @@ class Runtime:
                 material = self._material
                 anchor = self._material_anchor
                 if material is None or anchor is None:
-                    self._transition_locked(
-                        RuntimeState.BLOCKED,
-                        "anchor_missing",
-                        "Published material has no process-local anchor",
-                        capabilities=CapabilitySet.empty(),
+                    self._settle_failure_locked(
+                        ContractError(
+                            "anchor_missing",
+                            "Published material has no process-local anchor",
+                        ),
+                        expected_generation=self._generation,
+                        phase="health",
                     )
                 else:
                     try:
@@ -110,16 +142,10 @@ class Runtime:
                             max_stale_ms=material.max_stale_ms,
                         )
                     except ContractError as error:
-                        target = (
-                            RuntimeState.BLOCKED
-                            if error.error_code in {"clock_regression", "anchor_missing"}
-                            else RuntimeState.STALE
-                        )
-                        self._transition_locked(
-                            target,
-                            error.error_code,
-                            str(error),
-                            capabilities=CapabilitySet.empty(),
+                        self._settle_failure_locked(
+                            error,
+                            expected_generation=self._generation,
+                            phase="health",
                         )
             return self._health_locked()
 
@@ -201,18 +227,27 @@ class Runtime:
             raise ContractError("invalid_request", "cancellation must be Cancellation")
         current = asyncio.current_task()
         with self._lock:
-            if self._close_task is not None:
+            if self._close_task is not None and not self._close_task.done():
                 task = self._close_task
             else:
-                self._closed = True
-                self._generation += 1
-                require_transition(self._state, RuntimeState.EMPTY)
-                self._state = RuntimeState.EMPTY
+                if (
+                    self._closed
+                    and self._state is RuntimeState.EMPTY
+                    and self._reason_code == "closed"
+                    and not self._tasks
+                ):
+                    return
+                if not self._closed:
+                    self._closed = True
+                    self._generation += 1
+                    require_transition(self._state, RuntimeState.EMPTY)
+                    self._state = RuntimeState.EMPTY
                 self._reason_code = "closing"
                 self._reason_message = "Runtime is cancelling scoped work"
                 self._material = None
                 self._material_anchor = None
                 self._capabilities = CapabilitySet.empty()
+                self._anchored_clock.clear()
                 self._slot_event.set()
                 pending = {
                     item
@@ -249,16 +284,93 @@ class Runtime:
         *,
         capabilities: CapabilitySet,
     ) -> int:
-        require_transition(self._state, target)
+        if self._state is not target:
+            require_transition(self._state, target)
         self._state = target
         self._generation += 1
         self._reason_code = reason_code
         self._reason_message = reason_message
+        if target in {RuntimeState.STALE, RuntimeState.BLOCKED, RuntimeState.EMPTY}:
+            capabilities = CapabilitySet.empty()
         self._capabilities = capabilities
-        if target in {RuntimeState.STALE, RuntimeState.BLOCKED} and self._material_anchor is not None:
-            self._anchored_clock.discard(self._material_anchor)
+        if target in {RuntimeState.STALE, RuntimeState.BLOCKED, RuntimeState.EMPTY}:
+            if self._material_anchor is not None:
+                self._anchored_clock.discard(self._material_anchor)
             self._material_anchor = None
         return self._generation
+
+    def _settle_failure_locked(
+        self,
+        error: ContractError,
+        *,
+        expected_generation: int,
+        phase: str,
+        candidate_isolated: bool = False,
+    ) -> int | None:
+        """Converge every runtime failure through one serialized state-machine gate."""
+
+        if self._closed or self._generation != expected_generation:
+            return None
+        reason = error
+        if phase == "bootstrap":
+            if self._state is not RuntimeState.BOOTSTRAPPING:
+                return None
+            target = (
+                RuntimeState.STALE
+                if error.error_code in _TRANSIENT_CODES
+                else RuntimeState.BLOCKED
+            )
+        elif phase == "refresh":
+            if self._state not in {RuntimeState.READY, RuntimeState.DEGRADED}:
+                return None
+            target = RuntimeState.BLOCKED
+            if candidate_isolated or error.error_code in _DEGRADABLE_REFRESH_CODES:
+                material = self._material
+                anchor = self._material_anchor
+                if material is None or anchor is None:
+                    target = RuntimeState.BLOCKED
+                    reason = ContractError(
+                        "anchor_missing", "refresh failed without a current process-local anchor"
+                    )
+                else:
+                    try:
+                        self._anchored_clock.ensure_fresh(
+                            anchor,
+                            issued_at=material.issued_at,
+                            valid_until=material.valid_until,
+                            max_stale_ms=material.max_stale_ms,
+                        )
+                    except ContractError as current_error:
+                        target = (
+                            RuntimeState.BLOCKED
+                            if current_error.error_code in {"clock_regression", "anchor_missing"}
+                            else RuntimeState.STALE
+                        )
+                        reason = current_error
+                    else:
+                        target = RuntimeState.DEGRADED
+        elif phase == "health":
+            if self._state not in {RuntimeState.READY, RuntimeState.DEGRADED}:
+                return None
+            target = (
+                RuntimeState.BLOCKED
+                if error.error_code in {"clock_regression", "anchor_missing"}
+                else RuntimeState.STALE
+            )
+        else:
+            raise ContractError("invalid_request", f"unknown failure phase {phase!r}")
+
+        capabilities = (
+            self._capabilities
+            if target is RuntimeState.DEGRADED
+            else CapabilitySet.empty()
+        )
+        return self._transition_locked(
+            target,
+            reason.error_code,
+            str(reason),
+            capabilities=capabilities,
+        )
 
     def _publish_ready_locked(
         self,
@@ -269,7 +381,10 @@ class Runtime:
         reason_code: str,
         reason_message: str,
     ) -> int:
-        if self._closed or self._generation != expected_generation:
+        if self._closed:
+            self._anchored_clock.discard(anchor)
+            raise _closed_error()
+        if self._generation != expected_generation:
             self._anchored_clock.discard(anchor)
             raise ContractError("superseded_refresh", "an older runtime generation cannot publish material")
         if self._state is not RuntimeState.READY:
@@ -325,6 +440,7 @@ class Runtime:
                                 request, deadline=deadline, cancellation=token
                             ),
                             timeout_ms=self.config.limits.bootstrap_timeout_ms,
+                            port_name="BootstrapAuthority",
                         )
                         bundle, anchor = self._validate_verified(
                             evidence, request, previous=persisted, active=False
@@ -339,6 +455,19 @@ class Runtime:
                                     "SnapshotStore returned a watermark other than the compare-and-save candidate",
                                 )
                             with self._lock:
+                                if self._closed:
+                                    raise _closed_error()
+                                if self._generation != expected_generation:
+                                    raise ContractError(
+                                        "superseded_refresh",
+                                        "bootstrap result was superseded before publication",
+                                    )
+                                self._anchored_clock.ensure_fresh(
+                                    anchor,
+                                    issued_at=bundle.issued_at,
+                                    valid_until=bundle.valid_until,
+                                    max_stale_ms=bundle.max_stale_ms,
+                                )
                                 self._publish_ready_locked(
                                     expected_generation=expected_generation,
                                     bundle=bundle,
@@ -381,6 +510,10 @@ class Runtime:
                 raise
             self._fail_bootstrap(expected_generation, error)
             raise RuntimeBootstrapError(error, self.health()) from None
+        except Exception as error:
+            normalized = _normalize_port_error("bootstrap", error)
+            self._fail_bootstrap(expected_generation, normalized)
+            raise RuntimeBootstrapError(normalized, self.health()) from error
         finally:
             self._unregister_cancellation(cancellation)
             with self._lock:
@@ -394,20 +527,11 @@ class Runtime:
         error: ContractError,
     ) -> None:
         with self._lock:
-            if self._closed or self._generation != expected_generation:
-                return
-            target = (
-                RuntimeState.STALE
-                if error.error_code in _TRANSIENT_CODES
-                else RuntimeState.BLOCKED
+            self._settle_failure_locked(
+                error,
+                expected_generation=expected_generation,
+                phase="bootstrap",
             )
-            if self._state is RuntimeState.BOOTSTRAPPING:
-                self._transition_locked(
-                    target,
-                    error.error_code,
-                    str(error),
-                    capabilities=CapabilitySet.empty(),
-                )
 
     async def _load_persisted(self, cancellation: Cancellation) -> VerifiedMaterialBundle | None:
         try:
@@ -416,9 +540,17 @@ class Runtime:
                     deadline=deadline, cancellation=token
                 ),
                 timeout_ms=self.config.limits.bootstrap_timeout_ms,
+                port_name="SnapshotStore",
             )
         except ContractError as error:
-            if error.error_code in {"timeout", "unavailable"}:
+            if error.error_code in {
+                "timeout",
+                "unavailable",
+                "cancelled",
+                "runtime_closed",
+                "clock_regression",
+                "close_timeout",
+            }:
                 raise
             raise ContractError(
                 "persistent_state_conflict",
@@ -455,9 +587,17 @@ class Runtime:
                     cancellation=token,
                 ),
                 timeout_ms=self.config.limits.bootstrap_timeout_ms,
+                port_name="SnapshotStore",
             )
         except ContractError as error:
-            if error.error_code in {"timeout", "unavailable", "cancelled"}:
+            if error.error_code in {
+                "timeout",
+                "unavailable",
+                "cancelled",
+                "runtime_closed",
+                "clock_regression",
+                "close_timeout",
+            }:
                 raise
             raise ContractError(
                 "persistent_state_conflict",
@@ -544,8 +684,27 @@ class Runtime:
             raise ContractError("revision_conflict", "trust_revision is below min_trust_revision")
         if evidence.manifest_digest != self.config.manifest_digest:
             raise ContractError("integrity_error", "bootstrap proof manifest digest differs from config bytes")
+        if not self.config.required_capabilities.issubset(
+            _SDK_SUPPORTED_CAPABILITIES & _CONTRACT_SUPPORTED_CAPABILITIES
+        ):
+            raise ContractError(
+                "capability_unavailable",
+                "SDK or Contract 1.0 does not implement a configured required capability",
+            )
         if not self.config.required_capabilities.issubset(evidence.capabilities):
             raise ContractError("capability_unavailable", "bootstrap proof omits a required capability")
+        admitted_capabilities = (
+            evidence.capabilities
+            & self.config.required_capabilities
+            & self.config._manifest_capabilities
+            & _SDK_SUPPORTED_CAPABILITIES
+            & _CONTRACT_SUPPORTED_CAPABILITIES
+        )
+        if not self.config.required_capabilities.issubset(admitted_capabilities):
+            raise ContractError(
+                "capability_unavailable",
+                "configured required capabilities are not all allowed by the accepted Manifest",
+            )
         self._anchored_clock.ensure_fresh(
             anchor,
             issued_at=evidence.issued_at,
@@ -553,7 +712,12 @@ class Runtime:
             max_stale_ms=evidence.max_stale_ms,
         )
         previous_watermark = previous.watermark if previous is not None else None
-        ensure_watermark_not_lower(previous_watermark, evidence.watermark)
+        try:
+            ensure_watermark_not_lower(previous_watermark, evidence.watermark)
+        except ContractError as error:
+            if active:
+                raise _CandidateRejected(error.error_code, str(error)) from error
+            raise
         if previous is not None and (
             evidence.attestation_id == previous.attestation_id
             or evidence.issued_at <= previous.issued_at
@@ -584,7 +748,7 @@ class Runtime:
             issued_at=evidence.issued_at,
             valid_until=evidence.valid_until,
             max_stale_ms=evidence.max_stale_ms,
-            capabilities=evidence.capabilities,
+            capabilities=admitted_capabilities,
         )
         return bundle
 
@@ -631,6 +795,7 @@ class Runtime:
                         request, deadline=deadline, cancellation=token
                     ),
                     timeout_ms=self.config.limits.refresh_timeout_ms,
+                    port_name="BootstrapAuthority",
                 )
                 bundle, anchor = self._validate_verified(
                     evidence, request, previous=current, active=True
@@ -645,6 +810,19 @@ class Runtime:
                             "SnapshotStore returned a watermark other than the refresh candidate",
                         )
                     with self._lock:
+                        if self._closed:
+                            raise _closed_error()
+                        if self._generation != expected_generation:
+                            raise ContractError(
+                                "superseded_refresh",
+                                "refresh result was superseded before publication",
+                            )
+                        self._anchored_clock.ensure_fresh(
+                            anchor,
+                            issued_at=bundle.issued_at,
+                            valid_until=bundle.valid_until,
+                            max_stale_ms=bundle.max_stale_ms,
+                        )
                         self._publish_ready_locked(
                             expected_generation=expected_generation,
                             bundle=bundle,
@@ -666,35 +844,34 @@ class Runtime:
             raise
         except ContractError as error:
             with self._lock:
-                if self._closed or self._generation != expected_generation:
+                if self._closed:
+                    raise _closed_error() from None
+                if self._generation != expected_generation:
                     raise ContractError(
                         "superseded_refresh", "expired refresh generation was rejected"
                     ) from None
-                if error.error_code in {"clock_regression", "anchor_missing", "persistent_state_conflict"}:
-                    target = RuntimeState.BLOCKED
-                else:
-                    try:
-                        assert self._material is not None and self._material_anchor is not None
-                        self._anchored_clock.ensure_fresh(
-                            self._material_anchor,
-                            issued_at=self._material.issued_at,
-                            valid_until=self._material.valid_until,
-                            max_stale_ms=self._material.max_stale_ms,
-                        )
-                        target = RuntimeState.DEGRADED
-                    except ContractError:
-                        target = RuntimeState.STALE
-                self._transition_locked(
-                    target,
-                    error.error_code,
-                    str(error),
-                    capabilities=(
-                        self._capabilities
-                        if target is RuntimeState.DEGRADED
-                        else CapabilitySet.empty()
-                    ),
+                self._settle_failure_locked(
+                    error,
+                    expected_generation=expected_generation,
+                    phase="refresh",
+                    candidate_isolated=isinstance(error, _CandidateRejected),
                 )
             raise
+        except Exception as error:
+            normalized = _normalize_port_error("refresh", error)
+            with self._lock:
+                if self._closed:
+                    raise _closed_error() from None
+                if self._generation != expected_generation:
+                    raise ContractError(
+                        "superseded_refresh", "expired refresh generation was rejected"
+                    ) from None
+                self._settle_failure_locked(
+                    normalized,
+                    expected_generation=expected_generation,
+                    phase="refresh",
+                )
+            raise normalized from error
         finally:
             self._unregister_cancellation(cancellation)
             with self._lock:
@@ -771,48 +948,113 @@ class Runtime:
         call: Callable[[Deadline, Cancellation], Awaitable[T]],
         *,
         timeout_ms: int,
+        port_name: str,
     ) -> T:
-        monotonic_now = self.config.clock.monotonic()
-        if isinstance(monotonic_now, bool) or not isinstance(monotonic_now, int) or monotonic_now < 0:
-            raise ContractError("clock_regression", "clock monotonic value is invalid")
+        monotonic_now = _monotonic_now(self.config.clock, port_name)
         deadline = Deadline.from_timeout_ms(timeout_ms, monotonic_now_ns=monotonic_now)
         cancellation = Cancellation()
         with self._lock:
             if self._closed:
                 raise _closed_error()
             self._cancellations.add(cancellation)
-        port_task = asyncio.create_task(
-            call(deadline, cancellation), name="foundation-sdk-port-call"
-        )
+
+        async def invoke() -> T:
+            return await call(deadline, cancellation)
+
+        port_task = asyncio.create_task(invoke(), name="foundation-sdk-port-call")
         with self._lock:
             if self._closed:
                 cancellation.cancel("runtime-close")
                 port_task.cancel()
             self._tasks.add(port_task)
+        keep_tracking = False
+
+        def mark_tracking(task: asyncio.Task[object], token: Cancellation) -> None:
+            if not task.cancelled():
+                task.exception()
+            with self._lock:
+                self._tasks.discard(task)
+                self._cancellations.discard(token)
+
         try:
-            try:
-                async with asyncio.timeout(
-                    max(0, deadline.remaining_ns(monotonic_now)) / 1_000_000_000
-                ):
-                    result = await port_task
-            except TimeoutError:
+            remaining_ns = deadline.remaining_ns(monotonic_now)
+            done, _ = await asyncio.wait(
+                {port_task}, timeout=max(0, remaining_ns) / 1_000_000_000
+            )
+            if not done:
                 cancellation.cancel("deadline")
-                if not port_task.done():
-                    port_task.cancel()
-                await asyncio.gather(port_task, return_exceptions=True)
+                port_task.cancel()
+                done, pending = await asyncio.wait(
+                    {port_task}, timeout=_FORCE_CLOSE_TIMEOUT_SECONDS
+                )
+                if pending:
+                    keep_tracking = True
+                    port_task.add_done_callback(
+                        lambda finished: mark_tracking(finished, cancellation)
+                    )
+                    raise ContractError(
+                        "close_timeout",
+                        f"{port_name} port task did not converge after deadline cancellation",
+                    )
+                if not port_task.cancelled():
+                    port_task.exception()
                 raise ContractError("timeout", "port call exceeded its total deadline") from None
+            try:
+                result = await port_task
+            except ContractError as error:
+                finished = _monotonic_now(self.config.clock, port_name)
+                if finished < monotonic_now:
+                    raise ContractError("clock_regression", f"{port_name} monotonic clock moved backwards") from None
+                if self._closed and error.error_code != "runtime_closed":
+                    raise _closed_error() from None
+                if error.error_code not in {"runtime_closed", "cancelled"}:
+                    cancellation.raise_if_cancelled()
+                    deadline.ensure_open(finished, cancellation)
+                raise
+            except asyncio.CancelledError:
+                current = asyncio.current_task()
+                if port_task.cancelled() and (current is None or current.cancelling() == 0):
+                    raise ContractError("cancelled", f"{port_name} port was cancelled") from None
+                raise
+            except Exception as error:
+                finished = _monotonic_now(self.config.clock, port_name)
+                if finished < monotonic_now:
+                    raise ContractError("clock_regression", f"{port_name} monotonic clock moved backwards") from None
+                if self._closed:
+                    raise _closed_error() from None
+                cancellation.raise_if_cancelled()
+                deadline.ensure_open(finished, cancellation)
+                raise _normalize_port_error(port_name, error) from error
+            finished = _monotonic_now(self.config.clock, port_name)
+            if finished < monotonic_now:
+                raise ContractError("clock_regression", f"{port_name} monotonic clock moved backwards")
+            if self._closed:
+                raise _closed_error()
             cancellation.raise_if_cancelled()
-            deadline.ensure_open(self.config.clock.monotonic(), cancellation)
+            deadline.ensure_open(finished, cancellation)
             return result
         except asyncio.CancelledError:
             cancellation.cancel("runtime-close" if self._closed else "operation-cancelled")
+            if not port_task.done():
+                port_task.cancel()
+                done, pending = await asyncio.wait(
+                    {port_task}, timeout=_FORCE_CLOSE_TIMEOUT_SECONDS
+                )
+                if pending:
+                    keep_tracking = True
+                    port_task.add_done_callback(
+                        lambda finished: mark_tracking(finished, cancellation)
+                    )
+                elif port_task in done and not port_task.cancelled():
+                    port_task.exception()
             if self._closed:
                 raise _closed_error() from None
             raise
         finally:
-            with self._lock:
-                self._cancellations.discard(cancellation)
-                self._tasks.discard(port_task)
+            if not keep_tracking:
+                with self._lock:
+                    self._cancellations.discard(cancellation)
+                    self._tasks.discard(port_task)
 
     async def _acquire_slot(self, cancellation: Cancellation) -> None:
         while True:
@@ -871,16 +1113,26 @@ class Runtime:
             if remaining:
                 for item in tuple(remaining):
                     item.cancel()
-                await asyncio.gather(*remaining, return_exceptions=True)
-        finally:
-            timer.cancel()
-            if cancel_wait is not None:
-                cancel_wait.cancel()
-            await asyncio.gather(
-                timer,
-                *(tuple([cancel_wait]) if cancel_wait is not None else ()),
-                return_exceptions=True,
-            )
+                done, pending_after_force = await asyncio.wait(
+                    remaining, timeout=_FORCE_CLOSE_TIMEOUT_SECONDS
+                )
+                for item in done:
+                    if not item.cancelled():
+                        item.exception()
+                remaining = {item for item in pending_after_force if not item.done()}
+            if remaining:
+                message = (
+                    f"{len(remaining)} runtime task(s) did not converge after forced cancellation"
+                )
+                with self._lock:
+                    self._tasks.clear()
+                    self._tasks.update(remaining)
+                    self._state = RuntimeState.EMPTY
+                    self._generation += 1
+                    self._reason_code = "close_timeout"
+                    self._reason_message = message
+                    self._capabilities = CapabilitySet.empty()
+                raise ContractError("close_timeout", message)
             with self._lock:
                 self._tasks.clear()
                 self._cancellations.clear()
@@ -893,6 +1145,13 @@ class Runtime:
                 self._reason_code = "closed"
                 self._reason_message = "Runtime was closed and all process-local resources were discarded"
                 self._capabilities = CapabilitySet.empty()
+        finally:
+            timer.cancel()
+            helpers: list[asyncio.Task[object]] = [timer]
+            if cancel_wait is not None:
+                cancel_wait.cancel()
+                helpers.append(cancel_wait)
+            await asyncio.wait(helpers, timeout=_FORCE_CLOSE_TIMEOUT_SECONDS)
 
 
 class FoundationSdk:

@@ -70,6 +70,31 @@ def main() -> None:
     assert effective == received + timedelta(seconds=5)
     print(f"WALL_ROLLBACK_EFFECTIVE_NOW={effective.isoformat()}")
 
+    rejected_clock = OfflineClock()
+    rejected_anchored = AnchoredClock(rejected_clock)
+    rejected_issued = rejected_clock.wall_time()
+    rejected_anchor = rejected_anchored.capture()
+    rejected_clock.wall += timedelta(seconds=10)
+    first_rejection = _error_code(
+        lambda: rejected_anchored.ensure_fresh(
+            rejected_anchor,
+            issued_at=rejected_issued,
+            valid_until=rejected_issued + timedelta(hours=1),
+            max_stale_ms=10_000,
+        )
+    )
+    rejected_clock.wall -= timedelta(seconds=10)
+    retry_rejection = _error_code(
+        lambda: rejected_anchored.ensure_fresh(
+            rejected_anchor,
+            issued_at=rejected_issued,
+            valid_until=rejected_issued + timedelta(hours=1),
+            max_stale_ms=10_000,
+        )
+    )
+    assert first_rejection == retry_rejection == "snapshot_stale"
+    print(f"REJECTED_ANCHOR_REPLAY=BLOCKED:{retry_rejection}")
+
     equality_clock = OfflineClock()
     equality_anchored = AnchoredClock(equality_clock)
     issued = equality_clock.wall_time()

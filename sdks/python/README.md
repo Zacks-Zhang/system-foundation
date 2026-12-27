@@ -314,6 +314,8 @@ JWK 的实际 `crv` 必须是 `Ed25519`；上面的示例代码只标记字段�
 
 `BootstrapAuthority` 是留给 FS-02/FS-03 的窄在线边界：它必须访问在线 Core、验证 root pin/rotation、当前 Manifest、完整快照与本次新签 attestation，并回显每次新的 request ID/nonce。Runtime 再核对 response 不选择 root、trust domain、revision/epoch、Manifest digest、required capabilities、时间窗口、水位和 attestation 唯一性。没有注入实现、实现超时或仅有持久材料时不会进入 READY；重启后即使 `SnapshotStore` 有文件，也仍必须重新在线 bootstrap。
 
+`Runtime.capabilities()` 只发布 SDK 实际实现、Contract 1.0 接受、当前 Manifest required、配置 required 与 Core 返回能力的交集。Core 多报的未知、未实现或未被 Manifest 要求的能力不得进入 `CapabilitySet`；任一必需能力未实现或缺失时 bootstrap/刷新进入 `BLOCKED` 并清空 capabilities。
+
 状态迁移由 Runtime 单一控制点串行提交：
 
 | 当前状态 | 合法后续状态 |
@@ -333,11 +335,11 @@ JWK 的实际 `crv` 必须是 `Ed25519`；上面的示例代码只标记字段�
 
 ```text
 monotonic_elapsed = monotonic_now - received_mono
-effective_now = max(now_wall, received_wall + monotonic_elapsed)
+effective_now = max(observed_effective_now, now_wall, received_wall + monotonic_elapsed)
 age_ms = max(0, effective_now - issued_at)
 ```
 
-monotonic 整数回拨不钳成 0，而是以 `clock_regression` fail-closed；wall 回拨不能续命，wall 前跳会提前失效。`age_ms >= max_stale_ms` 与 `effective_now >= valid_until` 的等号边界均拒绝。锚点属于当前进程对象，`clear()`、关闭和新进程都不能复用旧锚点。
+monotonic 整数回拨不钳成 0，而是以 `clock_regression` fail-closed；wall 回拨不能续命，wall 前跳会提前失效。每个 anchor 保存已观察的 `effective_now` 高水位；`ensure_fresh` 一旦拒绝该 anchor，后续 wall 回拨与重试都保持拒绝，不能重新放行同一材料。`age_ms >= max_stale_ms` 与 `effective_now >= valid_until` 的等号边界均拒绝。锚点属于当前进程对象，`clear()`、关闭和新进程都不能复用旧锚点。
 
 ### Ports 与截止时间
 
@@ -350,13 +352,13 @@ monotonic 整数回拨不钳成 0，而是以 `clock_regression` fail-closed；w
 | `HttpTransport` | `send(request, limits)` 支持 pool/connect/write/read/total 预算、显式 deadline/cancel、请求与响应大小上限；SDK 不自动鉴权或重试 |
 | `BootstrapAuthority` | FS-02/FS-03 在线 bootstrap/refresh 验证边界；无内置成功 fallback |
 
-所有异步 port 都显式接收 `Deadline` 与 `Cancellation`。`KeyPurpose` 是封闭枚举，不能通过任意字符串请求 root/token 用途。`call_http_transport` 校验阶段耗时、总 deadline、响应上限和取消；`sign_with_key_provider` 在调用前拒绝未授权 purpose；`consume_replay_once` 只放行 `NEW`，对 `REPLAY`、`CONFLICT`、绑定/TTL 错误与存储不可用 fail-closed。`PortBinding(trust_domain, service_id, workload_id)` 必须与配置一致。生产配置要求 `KeyProvider`、`SnapshotStore`、`ReplayStore`、`HttpTransport` 与 `BootstrapAuthority` 声明 `production_backed=true`，SnapshotStore 声明持久与原子 CAS，ReplayStore 声明持久跨实例与原子性；`SdkConfig.for_tests_only(...)` 仅供 tests/conformance。SDK 不提供内存 ReplayStore 默认，也不把环境变量或配置回落解释为生产装配。
+所有异步 port 都显式接收 `Deadline` 与 `Cancellation`。`KeyPurpose` 是封闭枚举，不能通过任意字符串请求 root/token 用途。port 边界用原始纳秒 monotonic 起止样本校验 deadline：后样本小于前样本立即 `clock_regression`，禁止钳制或毫秒 floor；300ms 预算下的 300.999ms 也拒绝。普通 `RuntimeError`、`OSError` 等适配器异常归一化为稳定的 `timeout`/`unavailable`，不会越过状态机让刷新任务静默死亡。`call_http_transport` 校验 `HttpResponse` 类型、阶段耗时、总 deadline、响应上限和取消；`KeyMetadata`/`Signature` 严格校验闭合 Ed25519 JWK、RFC 7638 thumbprint 与 64 字节签名；`sign_with_key_provider` 在调用前拒绝未授权 purpose；`consume_replay_once` 只放行 `NEW`，对 `REPLAY`、`CONFLICT`、绑定/TTL 错误与存储不可用 fail-closed。`PortBinding(trust_domain, service_id, workload_id)` 必须与配置一致。生产配置要求 `KeyProvider`、`SnapshotStore`、`ReplayStore`、`HttpTransport` 与 `BootstrapAuthority` 声明 `production_backed=true`，SnapshotStore 声明持久与原子 CAS，ReplayStore 声明持久跨实例与原子性；`SdkConfig.for_tests_only(...)` 仅供 tests/conformance。SDK 不提供内存 ReplayStore 默认，也不把环境变量或配置回落解释为生产装配。
 
 ### bootstrap、刷新、取消与 close
 
-`FoundationSdk.bootstrap`、`Runtime.bootstrap` 与 `Runtime.refresh_now` 都是 async。bootstrap 对瞬时 Core 不可用、超时或新鲜 attestation 失败做有限次数重试，每次重试生成新 request ID/nonce；安全绑定、root pin、水位或持久状态错误立即 BLOCKED。在线刷新使用 singleflight，成功后发布不可变 bundle，失败时仅在当前材料仍有有效窗口时 DEGRADED。
+`FoundationSdk.bootstrap`、`Runtime.bootstrap` 与 `Runtime.refresh_now` 都是 async。bootstrap 对瞬时 Core 不可用、超时或新鲜 attestation 失败做有限次数重试，每次重试生成新 request ID/nonce；安全绑定、root pin、trust domain/revision/epoch、Manifest digest、签名结构、水位或持久状态错误立即 BLOCKED。在线刷新使用 singleflight；只有可隔离且不覆盖旧材料的非法候选才能在当前材料仍新鲜时 DEGRADED，安全失败进入 BLOCKED 并清空 capabilities。`DEGRADED -> DEGRADED` 的再次失败原位更新 generation 与原因，保留当次错误码。发布 READY 前在 Runtime 锁内对同一 ReceivedAnchor 再做一次最终 freshness 检查。
 
-`await runtime.close(grace, cancellation=...)` 幂等。它先标记关闭并禁止新工作，再传播取消到 bootstrap、refresh、timer、等待者和传输/KMS，最多等待 grace 后强制取消剩余任务；关闭后状态为 EMPTY、capabilities 为空，不能再次 bootstrap 或执行授权，必须创建新 Runtime。取消 bootstrap 不会发布 READY。
+`await runtime.close(grace, cancellation=...)` 幂等。它先标记关闭并禁止新工作，再传播取消到 bootstrap、refresh、timer、等待者和传输/KMS；grace 到期后进行第二次强制取消，并以固定上界等待任务收敛。仍不收敛时返回稳定 `close_timeout`，保留未收敛任务 owner 供再次 `close` 回收；不会无超时 gather。全部收敛后的 Runtime 为 EMPTY、capabilities 为空，不能再次 bootstrap 或执行授权，必须创建新 Runtime。取消 bootstrap 不会发布 READY。
 
 ### 离线示例与 UNCOVERED
 

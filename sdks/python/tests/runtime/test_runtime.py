@@ -4,10 +4,11 @@ import asyncio
 import functools
 import time
 from dataclasses import replace
+from datetime import timedelta
 
 import pytest
 
-from foundation_sdk import ContractError, FoundationSdk, Runtime, RuntimeState
+from foundation_sdk import Cancellation, ContractError, FoundationSdk, Runtime, RuntimeState
 
 from .support import STALE_MS, make_harness
 
@@ -343,4 +344,379 @@ async def test_close_cancellation_shortens_the_remaining_grace_wait() -> None:
     elapsed = time.monotonic() - started
     await asyncio.gather(bootstrap, return_exceptions=True)
     assert elapsed < 0.5
+    assert _task_names() == set()
+
+
+@async_test
+async def test_runtime_capabilities_are_the_sdk_contract_manifest_core_intersection() -> None:
+    harness = make_harness(max_bootstrap_attempts=1)
+    extra = "urn:omni:capability:foundation:not-implemented"
+
+    def with_extra():
+        request = harness.authority.bootstrap_calls[-1]
+        evidence = harness.authority.make_verified(request)
+        return replace(
+            evidence,
+            capabilities=evidence.capabilities | frozenset({extra}),
+        )
+
+    harness.authority.bootstrap_outcomes.append(with_extra)
+    runtime = await FoundationSdk.bootstrap(harness.config)
+    assert runtime.capabilities().values == harness.config.required_capabilities
+    assert extra not in runtime.capabilities().values
+    await runtime.close(0)
+
+    unsupported = make_harness(max_bootstrap_attempts=1)
+    unsupported.config = replace(
+        unsupported.config,
+        required_capabilities=unsupported.config.required_capabilities | frozenset({extra}),
+    )
+    blocked_runtime = Runtime(unsupported.config)
+    with pytest.raises(Exception) as blocked:
+        await blocked_runtime.bootstrap()
+    assert getattr(blocked.value, "error_code", None) == "capability_unavailable"
+    assert blocked_runtime.health().state is RuntimeState.BLOCKED
+    assert blocked_runtime.capabilities().values == frozenset()
+    await blocked_runtime.close(0)
+
+
+@async_test
+async def test_ordinary_port_exceptions_converge_and_refresh_recovers() -> None:
+    harness = make_harness(max_bootstrap_attempts=1)
+    harness.authority.bootstrap_outcomes.append(RuntimeError("adapter failed"))
+    runtime = Runtime(harness.config)
+    with pytest.raises(Exception) as bootstrap_error:
+        await runtime.bootstrap()
+    assert getattr(bootstrap_error.value, "error_code", None) == "unavailable"
+    assert runtime.health().state is RuntimeState.STALE
+    assert runtime.capabilities().values == frozenset()
+    await runtime.bootstrap()
+    assert runtime.health().state is RuntimeState.READY
+    await runtime.close(0)
+
+    snapshot = make_harness(max_bootstrap_attempts=1)
+    snapshot.snapshot_store.load_error = OSError("store unavailable")
+    snapshot_runtime = Runtime(snapshot.config)
+    with pytest.raises(Exception) as store_error:
+        await snapshot_runtime.bootstrap()
+    assert getattr(store_error.value, "error_code", None) == "unavailable"
+    assert snapshot_runtime.health().state is RuntimeState.STALE
+    await snapshot_runtime.close(0)
+
+    refresh = make_harness(max_bootstrap_attempts=1)
+    refresh_runtime = await FoundationSdk.bootstrap(refresh.config)
+    refresh.authority.refresh_outcomes.append(OSError("refresh adapter failed"))
+    with pytest.raises(ContractError) as refresh_error:
+        await refresh_runtime.refresh_now()
+    assert refresh_error.value.error_code == "unavailable"
+    assert refresh_runtime.health().state is RuntimeState.DEGRADED
+    assert refresh_runtime.capabilities().values == refresh.config.required_capabilities
+    refresh.clock.advance(100)
+    await refresh_runtime.refresh_now()
+    assert refresh_runtime.health().state is RuntimeState.READY
+    await refresh_runtime.close(0)
+
+
+@async_test
+async def test_ready_publication_rechecks_freshness_after_snapshot_save() -> None:
+    harness = make_harness(max_bootstrap_attempts=1)
+
+    async def expiring_save(expected, bundle, *, deadline, cancellation):
+        cancellation.raise_if_cancelled()
+        harness.clock.wall += timedelta(milliseconds=STALE_MS)
+        harness.snapshot_store.bundle = bundle
+        return bundle.watermark
+
+    harness.snapshot_store.compare_and_save = expiring_save
+    runtime = Runtime(harness.config)
+    with pytest.raises(Exception) as stale:
+        await runtime.bootstrap()
+    assert getattr(stale.value, "error_code", None) == "snapshot_stale"
+    assert runtime.health().state is RuntimeState.STALE
+    assert runtime.capabilities().values == frozenset()
+    await runtime.close(0)
+
+
+@async_test
+async def test_refresh_final_commit_rechecks_candidate_and_keeps_fresh_old_material_degraded() -> None:
+    harness = make_harness(max_bootstrap_attempts=1)
+    runtime = await FoundationSdk.bootstrap(harness.config)
+    previous = runtime._material
+    assert previous is not None
+
+    async def slow_save(expected, bundle, *, deadline, cancellation):
+        cancellation.raise_if_cancelled()
+        harness.clock.wall += timedelta(milliseconds=200)
+        return bundle.watermark
+
+    harness.snapshot_store.compare_and_save = slow_save
+
+    def short_lived_candidate():
+        request = harness.authority.refresh_calls[-1]
+        return replace(
+            harness.authority.make_verified(request),
+            max_stale_ms=100,
+        )
+
+    harness.authority.refresh_outcomes.append(short_lived_candidate)
+    with pytest.raises(ContractError) as stale:
+        await runtime.refresh_now()
+    assert stale.value.error_code == "snapshot_stale"
+    health = runtime.health()
+    assert health.state is RuntimeState.DEGRADED
+    assert health.capabilities.values == harness.config.required_capabilities
+    assert runtime._material is previous
+    await runtime.close(0)
+
+
+@async_test
+async def test_refresh_trust_and_structure_failures_block_and_clear_capabilities() -> None:
+    mutations = (
+        ("trust_domain", lambda evidence: replace(evidence, trust_domain="other_trust"), "unauthenticated"),
+        ("root_pin", lambda evidence: replace(evidence, pinned_root_id="other_root"), "unauthenticated"),
+        ("root_revision", lambda evidence: replace(evidence, pinned_root_revision=0), "revision_conflict"),
+        (
+            "trust_revision",
+            lambda evidence: replace(
+                evidence,
+                trust_revision=0,
+                watermark=replace(evidence.watermark, trust_revision=0),
+            ),
+            "revision_conflict",
+        ),
+        (
+            "trust_epoch",
+            lambda evidence: replace(
+                evidence,
+                trust_epoch=99,
+                watermark=replace(evidence.watermark, trust_epoch=99),
+            ),
+            "revision_conflict",
+        ),
+        (
+            "manifest_digest",
+            lambda evidence: replace(evidence, manifest_digest="sha256:" + "0" * 64),
+            "integrity_error",
+        ),
+        ("capabilities", lambda evidence: replace(evidence, capabilities=frozenset()), "capability_unavailable"),
+    )
+    for label, mutation, expected_code in mutations:
+        harness = make_harness(max_bootstrap_attempts=1)
+        runtime = await FoundationSdk.bootstrap(harness.config)
+
+        def invalid_refresh(mutation=mutation, harness=harness):
+            request = harness.authority.refresh_calls[-1]
+            return mutation(harness.authority.make_verified(request))
+
+        harness.authority.refresh_outcomes.append(invalid_refresh)
+        with pytest.raises(ContractError) as blocked:
+            await runtime.refresh_now()
+        assert blocked.value.error_code == expected_code, label
+        health = runtime.health()
+        assert health.state is RuntimeState.BLOCKED, label
+        assert health.capabilities.values == frozenset(), label
+        assert len(runtime._anchored_clock._anchors) == 0, label
+        await runtime.close(0)
+
+    harness = make_harness(max_bootstrap_attempts=1)
+    runtime = await FoundationSdk.bootstrap(harness.config)
+    harness.authority.refresh_outcomes.append(
+        ContractError("integrity_error", "malformed signature structure")
+    )
+    with pytest.raises(ContractError) as malformed:
+        await runtime.refresh_now()
+    assert malformed.value.error_code == "integrity_error"
+    assert runtime.health().state is RuntimeState.BLOCKED
+    assert runtime.capabilities().values == frozenset()
+    await runtime.close(0)
+
+
+@async_test
+async def test_isolatable_older_refresh_candidate_degrades_without_replacing_material() -> None:
+    harness = make_harness(max_bootstrap_attempts=1)
+    runtime = await FoundationSdk.bootstrap(harness.config)
+    persisted = harness.snapshot_store.bundle
+    assert persisted is not None
+
+    def older_candidate():
+        request = harness.authority.refresh_calls[-1]
+        evidence = harness.authority.make_verified(request)
+        return replace(
+            evidence,
+            watermark=replace(
+                evidence.watermark,
+                policy_revision=max(0, evidence.watermark.policy_revision - 2),
+            ),
+        )
+
+    harness.authority.refresh_outcomes.append(older_candidate)
+    with pytest.raises(ContractError) as conflict:
+        await runtime.refresh_now()
+    assert conflict.value.error_code == "revision_conflict"
+    health = runtime.health()
+    assert health.state is RuntimeState.DEGRADED
+    assert health.capabilities.values == harness.config.required_capabilities
+    assert harness.snapshot_store.bundle is persisted
+    await runtime.close(0)
+
+
+@async_test
+async def test_repeated_degraded_failure_updates_in_place_and_preserves_original_error() -> None:
+    harness = make_harness(max_bootstrap_attempts=1)
+    runtime = await FoundationSdk.bootstrap(harness.config)
+    harness.authority.refresh_outcomes.append(ContractError("unavailable", "first failure"))
+    with pytest.raises(ContractError) as first:
+        await runtime.refresh_now()
+    assert first.value.error_code == "unavailable"
+    first_health = runtime.health()
+    assert first_health.state is RuntimeState.DEGRADED
+    harness.clock.advance(100)
+    harness.authority.refresh_outcomes.append(ContractError("unavailable", "second failure"))
+    with pytest.raises(ContractError) as second:
+        await runtime.refresh_now()
+    assert second.value.error_code == "unavailable"
+    second_health = runtime.health()
+    assert second_health.state is RuntimeState.DEGRADED
+    assert second_health.generation > first_health.generation
+    assert second_health.reason_code == "unavailable"
+    assert second_health.reason_message == "second failure"
+    assert second_health.capabilities.values == harness.config.required_capabilities
+    await runtime.close(0)
+
+
+@async_test
+async def test_snapshot_load_close_and_cancel_errors_keep_their_control_classification() -> None:
+    harness = make_harness(max_bootstrap_attempts=1)
+    load_started = asyncio.Event()
+
+    async def slow_load(*, deadline, cancellation):
+        load_started.set()
+        await cancellation.wait()
+        cancellation.raise_if_cancelled()
+
+    harness.snapshot_store.load = slow_load
+    runtime = Runtime(harness.config)
+    bootstrap = asyncio.create_task(runtime.bootstrap())
+    await load_started.wait()
+    await runtime.close(timedelta(milliseconds=20))
+    with pytest.raises(ContractError) as closed:
+        await bootstrap
+    assert closed.value.error_code == "runtime_closed"
+    assert runtime.health().state is RuntimeState.EMPTY
+
+    cancelled_harness = make_harness(max_bootstrap_attempts=1)
+    cancel_load_started = asyncio.Event()
+
+    async def slow_cancelled_load(*, deadline, cancellation):
+        cancel_load_started.set()
+        await cancellation.wait()
+        cancellation.raise_if_cancelled()
+
+    cancelled_harness.snapshot_store.load = slow_cancelled_load
+    cancelled_runtime = Runtime(cancelled_harness.config)
+    token = Cancellation()
+    cancelled_bootstrap = asyncio.create_task(cancelled_runtime.bootstrap(cancellation=token))
+    await cancel_load_started.wait()
+    token.cancel("caller-cancelled")
+    with pytest.raises(Exception) as cancelled:
+        await cancelled_bootstrap
+    assert getattr(cancelled.value, "error_code", None) == "cancelled"
+    assert cancelled_runtime.health().state is RuntimeState.STALE
+    await cancelled_runtime.close(0)
+
+
+@async_test
+async def test_port_deadline_cancellation_is_bounded_and_retains_unconverged_owner() -> None:
+    harness = make_harness(max_bootstrap_attempts=1)
+    harness.config = replace(
+        harness.config,
+        limits=replace(harness.config.limits, bootstrap_timeout_ms=20),
+    )
+    released = asyncio.Event()
+    started = asyncio.Event()
+
+    async def stubborn(*args, **kwargs):
+        started.set()
+        while not released.is_set():
+            try:
+                await released.wait()
+            except asyncio.CancelledError:
+                continue
+
+    harness.authority.bootstrap = stubborn
+    runtime = Runtime(harness.config)
+    bootstrap = asyncio.create_task(runtime.bootstrap())
+    await started.wait()
+    measured = time.monotonic()
+    with pytest.raises(Exception) as timeout:
+        await asyncio.wait_for(bootstrap, timeout=0.7)
+    assert time.monotonic() - measured < 0.6
+    assert getattr(timeout.value, "error_code", None) == "close_timeout"
+    assert runtime.health().state is RuntimeState.BLOCKED
+    assert len(runtime._tasks) == 1
+    released.set()
+    await asyncio.sleep(0.05)
+    await runtime.close(0)
+    assert _task_names() == set()
+
+
+@async_test
+async def test_close_second_cancellation_is_bounded_and_retry_cleans_owned_tasks() -> None:
+    harness = make_harness(max_bootstrap_attempts=1)
+    released = asyncio.Event()
+    started = asyncio.Event()
+
+    async def stubborn(*args, **kwargs):
+        started.set()
+        while not released.is_set():
+            try:
+                await released.wait()
+            except asyncio.CancelledError:
+                continue
+
+    harness.authority.bootstrap = stubborn
+    runtime = Runtime(harness.config)
+    bootstrap = asyncio.create_task(runtime.bootstrap())
+    await started.wait()
+    measured = time.monotonic()
+    with pytest.raises(ContractError) as timeout:
+        await asyncio.wait_for(runtime.close(timedelta(milliseconds=20)), timeout=0.7)
+    assert time.monotonic() - measured < 0.6
+    assert timeout.value.error_code == "close_timeout"
+    health = runtime.health()
+    assert health.state is RuntimeState.EMPTY
+    assert health.reason_code == "close_timeout"
+    assert len(runtime._tasks) == 1
+    released.set()
+    await asyncio.sleep(0.05)
+    await asyncio.wait_for(runtime.close(0), timeout=0.5)
+    await asyncio.gather(bootstrap, return_exceptions=True)
+    assert runtime.health().reason_code == "closed"
+    assert _task_names() == set()
+
+
+@async_test
+async def test_close_racing_final_snapshot_save_cannot_publish_ready() -> None:
+    harness = make_harness(max_bootstrap_attempts=1)
+    save_started = asyncio.Event()
+    runtime = Runtime(harness.config)
+
+    async def racing_save(expected, bundle, *, deadline, cancellation):
+        save_started.set()
+        while not runtime._closed:
+            try:
+                await asyncio.sleep(0.001)
+            except asyncio.CancelledError:
+                continue
+        return bundle.watermark
+
+    harness.snapshot_store.compare_and_save = racing_save
+    bootstrap = asyncio.create_task(runtime.bootstrap())
+    await save_started.wait()
+    await asyncio.wait_for(runtime.close(500), timeout=0.8)
+    with pytest.raises(ContractError) as closed:
+        await bootstrap
+    assert closed.value.error_code == "runtime_closed"
+    assert runtime.health().state is RuntimeState.EMPTY
+    assert runtime.capabilities().values == frozenset()
     assert _task_names() == set()

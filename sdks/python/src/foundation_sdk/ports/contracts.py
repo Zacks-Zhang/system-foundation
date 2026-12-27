@@ -6,7 +6,8 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import Enum
-from typing import Mapping, Protocol, runtime_checkable
+from types import MappingProxyType
+from typing import Awaitable, Callable, Mapping, Protocol, TypeVar, runtime_checkable
 
 from foundation_sdk.contract import ContractError
 
@@ -15,6 +16,7 @@ _ID = re.compile(r"[a-z][a-z0-9_-]{0,127}", re.ASCII)
 _CAPABILITY = re.compile(r"urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\.[a-z][a-z0-9-]{0,62})*", re.ASCII)
 _DIGEST = re.compile(r"sha256:[0-9a-f]{64}", re.ASCII)
 MAX_REVISION = (1 << 64) - 1
+T = TypeVar("T")
 
 
 def _invalid(message: str, code: str = "invalid_request") -> ContractError:
@@ -148,8 +150,8 @@ class Signature:
             raise _invalid("signature purpose must be a restricted KeyPurpose")
         if self.algorithm != "EdDSA":
             raise _invalid("KeyProvider may only return EdDSA signatures")
-        if not isinstance(self.value, bytes) or not self.value or len(self.value) > 16_384:
-            raise _invalid("signature bytes must be non-empty and bounded")
+        if not isinstance(self.value, bytes) or len(self.value) != 64:
+            raise _invalid("Ed25519 signature bytes must be exactly 64 bytes", "integrity_error")
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,12 +166,22 @@ class KeyMetadata:
             raise _invalid("key_ref must be a non-empty bounded string")
         if not isinstance(self.public_jwk, Mapping) or not self.public_jwk:
             raise _invalid("public_jwk must be a non-empty mapping")
-        if not isinstance(self.thumbprint, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", self.thumbprint, re.ASCII):
+        jwk = dict(self.public_jwk)
+        if set(jwk) != {"kty", "crv", "x"} or any(not isinstance(value, str) for value in jwk.values()):
+            raise _invalid("public_jwk must be a closed Ed25519 JWK")
+        if not isinstance(self.thumbprint, str) or not re.fullmatch(
+            r"[A-Za-z0-9_-]{43}", self.thumbprint, re.ASCII
+        ):
             raise _invalid("thumbprint must be a canonical RFC 7638 thumbprint")
+        from foundation_sdk.trust import public_key_thumbprint
+
+        if public_key_thumbprint(jwk) != self.thumbprint:
+            raise _invalid("thumbprint does not match public_jwk", "integrity_error")
         if not isinstance(self.purposes, frozenset) or not self.purposes or not all(
             isinstance(item, KeyPurpose) for item in self.purposes
         ):
             raise _invalid("KeyMetadata purposes must be a non-empty restricted set")
+        object.__setattr__(self, "public_jwk", MappingProxyType(jwk))
 
 
 @dataclass(frozen=True, slots=True)
@@ -467,6 +479,60 @@ def _digest_bytes(value: bytes) -> str:
     return "sha256:" + hashlib.sha256(value).hexdigest()
 
 
+def _monotonic_sample(clock: Clock, label: str) -> int:
+    value = clock.monotonic()
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise _invalid(
+            f"{label} monotonic clock must return a non-negative integer nanosecond value",
+            "clock_regression",
+        )
+    return value
+
+
+def _ensure_monotonic_progress(started: int, finished: int, label: str) -> None:
+    for value in (started, finished):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise _invalid(f"{label} monotonic samples must be non-negative integers")
+    if finished < started:
+        raise _invalid(f"{label} monotonic clock moved backwards", "clock_regression")
+
+
+async def _await_port(
+    port_name: str,
+    operation: Callable[[], Awaitable[T]],
+    *,
+    clock: Clock,
+    deadline: Deadline,
+    cancellation: Cancellation,
+) -> tuple[T, int, int]:
+    started = _monotonic_sample(clock, port_name)
+    deadline.ensure_open(started, cancellation)
+    try:
+        result = await operation()
+    except ContractError:
+        finished = _monotonic_sample(clock, port_name)
+        _ensure_monotonic_progress(started, finished, port_name)
+        cancellation.raise_if_cancelled()
+        deadline.ensure_open(finished, cancellation)
+        raise
+    except asyncio.CancelledError:
+        raise
+    except Exception as error:
+        finished = _monotonic_sample(clock, port_name)
+        _ensure_monotonic_progress(started, finished, port_name)
+        cancellation.raise_if_cancelled()
+        deadline.ensure_open(finished, cancellation)
+        code = "timeout" if isinstance(error, TimeoutError) else "unavailable"
+        raise ContractError(
+            code, f"{port_name} port raised {type(error).__name__}"
+        ) from error
+    finished = _monotonic_sample(clock, port_name)
+    _ensure_monotonic_progress(started, finished, port_name)
+    cancellation.raise_if_cancelled()
+    deadline.ensure_open(finished, cancellation)
+    return result, started, finished
+
+
 def validate_replay_arguments(
     namespace: str,
     key: str,
@@ -500,22 +566,20 @@ async def consume_replay_once(
     validate_replay_arguments(namespace, key, binding_digest, ttl)
     if store.binding != expected_binding:
         raise _invalid("ReplayStore binding differs from the configured resource binding")
-    deadline.ensure_open(clock.monotonic(), cancellation)
-    try:
-        disposition = await store.consume(
+    disposition, _, _ = await _await_port(
+        "ReplayStore",
+        lambda: store.consume(
             namespace,
             key,
             binding_digest,
             ttl,
             deadline=deadline,
             cancellation=cancellation,
-        )
-    except ContractError:
-        raise
-    except Exception as error:
-        raise _invalid("ReplayStore failure is treated as unavailable", "unavailable") from error
-    cancellation.raise_if_cancelled()
-    deadline.ensure_open(clock.monotonic(), cancellation)
+        ),
+        clock=clock,
+        deadline=deadline,
+        cancellation=cancellation,
+    )
     if disposition is ReplayDisposition.NEW:
         return disposition
     if disposition is ReplayDisposition.REPLAY:
@@ -533,6 +597,13 @@ def validate_http_exchange(
     started_monotonic_ns: int,
     finished_monotonic_ns: int,
 ) -> None:
+    if not isinstance(request, HttpRequest):
+        raise _invalid("request must be HttpRequest")
+    if not isinstance(limits, HttpLimits):
+        raise _invalid("limits must be HttpLimits")
+    if not isinstance(response, HttpResponse):
+        raise _invalid("HttpTransport must return HttpResponse", "integrity_error")
+    _ensure_monotonic_progress(started_monotonic_ns, finished_monotonic_ns, "HTTP")
     if len(request.body) > limits.max_request_bytes:
         raise _invalid("request body exceeds configured limit", "limit_exceeded")
     if len(response.body) > limits.max_response_bytes:
@@ -549,8 +620,8 @@ def validate_http_exchange(
         timings.read_ms,
     ):
         raise _invalid("HTTP total timing is inconsistent with stage timings", "integrity_error")
-    elapsed_ms = max(0, finished_monotonic_ns - started_monotonic_ns) // 1_000_000
-    if elapsed_ms > limits.total_ms:
+    elapsed_ns = finished_monotonic_ns - started_monotonic_ns
+    if elapsed_ns > limits.total_ms * 1_000_000:
         raise _invalid("HTTP call exceeded total deadline", "timeout")
 
 
@@ -563,14 +634,17 @@ async def call_http_transport(
     deadline: Deadline,
     cancellation: Cancellation,
 ) -> HttpResponse:
-    started = clock.monotonic()
-    deadline.ensure_open(started, cancellation)
+    if not isinstance(request, HttpRequest) or not isinstance(limits, HttpLimits):
+        raise _invalid("HttpTransport call requires HttpRequest and HttpLimits")
     if request.purpose not in transport.purposes:
         raise _invalid("HTTP transport purpose is not allowed")
-    response = await transport.send(request, limits, deadline=deadline, cancellation=cancellation)
-    finished = clock.monotonic()
-    cancellation.raise_if_cancelled()
-    deadline.ensure_open(finished, cancellation)
+    response, started, finished = await _await_port(
+        "HttpTransport",
+        lambda: transport.send(request, limits, deadline=deadline, cancellation=cancellation),
+        clock=clock,
+        deadline=deadline,
+        cancellation=cancellation,
+    )
     validate_http_exchange(
         request,
         limits,
@@ -591,16 +665,21 @@ async def sign_with_key_provider(
     deadline: Deadline,
     cancellation: Cancellation,
 ) -> Signature:
+    if not isinstance(key_ref, str) or not key_ref or len(key_ref) > 512:
+        raise _invalid("key_ref must be a non-empty bounded string")
     if not isinstance(payload, bytes) or not payload or len(payload) > 16 * 1024 * 1024:
         raise _invalid("payload must be non-empty bounded bytes")
     if not isinstance(purpose, KeyPurpose) or purpose not in provider.purposes:
         raise _invalid("key purpose is not authorized for this provider", "forbidden")
-    deadline.ensure_open(clock.monotonic(), cancellation)
-    signature = await provider.sign(
-        key_ref, payload, purpose, deadline=deadline, cancellation=cancellation
+    signature, _, _ = await _await_port(
+        "KeyProvider",
+        lambda: provider.sign(
+            key_ref, payload, purpose, deadline=deadline, cancellation=cancellation
+        ),
+        clock=clock,
+        deadline=deadline,
+        cancellation=cancellation,
     )
-    cancellation.raise_if_cancelled()
-    deadline.ensure_open(clock.monotonic(), cancellation)
     if not isinstance(signature, Signature) or signature.key_ref != key_ref or signature.purpose is not purpose:
         raise _invalid("KeyProvider result does not match the request", "integrity_error")
     return signature
