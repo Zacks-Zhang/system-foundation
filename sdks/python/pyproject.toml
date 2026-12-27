@@ -46,6 +46,10 @@ include = [
   "/src/foundation_sdk/fence_approval.py",
   "/src/foundation_sdk/http_events.py",
   "/src/foundation_sdk/workload_jws.py",
+  "/src/foundation_sdk/clock.py",
+  "/src/foundation_sdk/ports",
+  "/src/foundation_sdk/runtime",
+  "/src/foundation_sdk/trust",
   "/src/foundation_sdk/py.typed",
   "/src/foundation_sdk/_generated",
 ]

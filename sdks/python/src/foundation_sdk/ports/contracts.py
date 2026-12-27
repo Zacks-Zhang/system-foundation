@@ -1,0 +1,606 @@
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import re
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from enum import Enum
+from typing import Mapping, Protocol, runtime_checkable
+
+from foundation_sdk.contract import ContractError
+
+
+_ID = re.compile(r"[a-z][a-z0-9_-]{0,127}", re.ASCII)
+_CAPABILITY = re.compile(r"urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\.[a-z][a-z0-9-]{0,62})*", re.ASCII)
+_DIGEST = re.compile(r"sha256:[0-9a-f]{64}", re.ASCII)
+MAX_REVISION = (1 << 64) - 1
+
+
+def _invalid(message: str, code: str = "invalid_request") -> ContractError:
+    return ContractError(code, message)
+
+
+def _revision(value: object, label: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_REVISION:
+        raise _invalid(f"{label} must be an unsigned 64-bit integer")
+    return value
+
+
+def _positive_int(value: object, label: str, *, allow_zero: bool = False) -> int:
+    minimum = 0 if allow_zero else 1
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        raise _invalid(f"{label} must be an integer >= {minimum}")
+    return value
+
+
+def _aware_time(value: object, label: str) -> datetime:
+    if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+        raise _invalid(f"{label} must be a timezone-aware datetime")
+    return value.astimezone(timezone.utc)
+
+
+class KeyPurpose(str, Enum):
+    CONTEXT_ENVELOPE = "context_envelope"
+    ASYNC_CONTEXT_RECORD = "async_context_record"
+    DELEGATION_GRANT = "delegation_grant"
+
+
+class EndpointPurpose(str, Enum):
+    BOOTSTRAP = "bootstrap"
+    ATTESTATION = "attestation"
+    SNAPSHOT = "snapshot"
+
+
+class ReplayDisposition(str, Enum):
+    NEW = "new"
+    REPLAY = "replay"
+    CONFLICT = "conflict"
+
+
+@dataclass(frozen=True, slots=True)
+class PortBinding:
+    trust_domain: str
+    service_id: str
+    workload_id: str
+
+    def __post_init__(self) -> None:
+        for label in ("trust_domain", "service_id", "workload_id"):
+            value = getattr(self, label)
+            if not isinstance(value, str) or not _ID.fullmatch(value):
+                raise _invalid(f"{label} must be a canonical id")
+
+
+class Cancellation:
+    """Cooperative cancellation passed explicitly to every asynchronous port."""
+
+    __slots__ = ("_event", "_reason")
+
+    def __init__(self) -> None:
+        self._event = asyncio.Event()
+        self._reason = "cancelled"
+
+    @property
+    def cancelled(self) -> bool:
+        return self._event.is_set()
+
+    @property
+    def reason(self) -> str:
+        return self._reason
+
+    def cancel(self, reason: str = "cancelled") -> None:
+        if self._event.is_set():
+            return
+        if not isinstance(reason, str) or not reason or len(reason) > 256:
+            raise _invalid("cancellation reason must be a non-empty bounded string")
+        self._reason = reason
+        self._event.set()
+
+    def raise_if_cancelled(self) -> None:
+        if self.cancelled:
+            raise _invalid(f"operation cancelled: {self.reason}", "cancelled")
+
+    async def wait(self) -> None:
+        await self._event.wait()
+
+
+@dataclass(frozen=True, slots=True)
+class Deadline:
+    """Absolute deadline in the clock's monotonic nanosecond domain."""
+
+    monotonic_deadline_ns: int
+
+    def __post_init__(self) -> None:
+        if isinstance(self.monotonic_deadline_ns, bool) or not isinstance(self.monotonic_deadline_ns, int):
+            raise _invalid("monotonic deadline must be an integer")
+        if self.monotonic_deadline_ns < 0:
+            raise _invalid("monotonic deadline must be non-negative")
+
+    @classmethod
+    def from_timeout_ms(cls, timeout_ms: int, *, monotonic_now_ns: int) -> "Deadline":
+        timeout_ns = _positive_int(timeout_ms, "timeout_ms") * 1_000_000
+        if isinstance(monotonic_now_ns, bool) or not isinstance(monotonic_now_ns, int) or monotonic_now_ns < 0:
+            raise _invalid("monotonic_now_ns must be a non-negative integer")
+        return cls(monotonic_now_ns + timeout_ns)
+
+    def remaining_ns(self, monotonic_now_ns: int) -> int:
+        if isinstance(monotonic_now_ns, bool) or not isinstance(monotonic_now_ns, int):
+            raise _invalid("monotonic_now_ns must be an integer")
+        return self.monotonic_deadline_ns - monotonic_now_ns
+
+    def ensure_open(self, monotonic_now_ns: int, cancellation: Cancellation) -> None:
+        cancellation.raise_if_cancelled()
+        if self.remaining_ns(monotonic_now_ns) <= 0:
+            raise _invalid("operation deadline exceeded", "timeout")
+
+
+@dataclass(frozen=True, slots=True)
+class Signature:
+    key_ref: str
+    purpose: KeyPurpose
+    algorithm: str
+    value: bytes
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.key_ref, str) or not self.key_ref or len(self.key_ref) > 512:
+            raise _invalid("key_ref must be a non-empty bounded string")
+        if not isinstance(self.purpose, KeyPurpose):
+            raise _invalid("signature purpose must be a restricted KeyPurpose")
+        if self.algorithm != "EdDSA":
+            raise _invalid("KeyProvider may only return EdDSA signatures")
+        if not isinstance(self.value, bytes) or not self.value or len(self.value) > 16_384:
+            raise _invalid("signature bytes must be non-empty and bounded")
+
+
+@dataclass(frozen=True, slots=True)
+class KeyMetadata:
+    key_ref: str
+    public_jwk: Mapping[str, str]
+    thumbprint: str
+    purposes: frozenset[KeyPurpose]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.key_ref, str) or not self.key_ref or len(self.key_ref) > 512:
+            raise _invalid("key_ref must be a non-empty bounded string")
+        if not isinstance(self.public_jwk, Mapping) or not self.public_jwk:
+            raise _invalid("public_jwk must be a non-empty mapping")
+        if not isinstance(self.thumbprint, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", self.thumbprint, re.ASCII):
+            raise _invalid("thumbprint must be a canonical RFC 7638 thumbprint")
+        if not isinstance(self.purposes, frozenset) or not self.purposes or not all(
+            isinstance(item, KeyPurpose) for item in self.purposes
+        ):
+            raise _invalid("KeyMetadata purposes must be a non-empty restricted set")
+
+
+@dataclass(frozen=True, slots=True)
+class SnapshotWatermark:
+    policy_revision: int
+    policy_head_revision: int
+    identity_revision: int
+    identity_epoch: int
+    trust_revision: int
+    trust_epoch: int
+    registration_revision: int
+    revocation_ordinal: int
+    digest: str
+
+    def __post_init__(self) -> None:
+        for label in (
+            "policy_revision",
+            "policy_head_revision",
+            "identity_revision",
+            "identity_epoch",
+            "trust_revision",
+            "trust_epoch",
+            "registration_revision",
+            "revocation_ordinal",
+        ):
+            _revision(getattr(self, label), label)
+        if not isinstance(self.digest, str) or not _DIGEST.fullmatch(self.digest):
+            raise _invalid("watermark digest must be a canonical sha256 digest")
+
+    def ordered_values(self) -> tuple[int, ...]:
+        return (
+            self.policy_revision,
+            self.policy_head_revision,
+            self.identity_revision,
+            self.identity_epoch,
+            self.trust_revision,
+            self.trust_epoch,
+            self.registration_revision,
+            self.revocation_ordinal,
+        )
+
+
+def ensure_watermark_not_lower(previous: SnapshotWatermark | None, candidate: SnapshotWatermark) -> None:
+    if not isinstance(candidate, SnapshotWatermark):
+        raise _invalid("candidate watermark must be SnapshotWatermark")
+    if previous is None:
+        return
+    if not isinstance(previous, SnapshotWatermark):
+        raise _invalid("previous watermark must be SnapshotWatermark")
+    old = previous.ordered_values()
+    new = candidate.ordered_values()
+    if any(left > right for left, right in zip(old, new, strict=True)):
+        raise _invalid("snapshot watermark regressed", "revision_conflict")
+    if old == new and previous.digest != candidate.digest:
+        raise _invalid("same snapshot watermark cannot change digest", "integrity_error")
+
+
+@dataclass(frozen=True, slots=True)
+class VerifiedMaterialBundle:
+    """Material constructed by Runtime only after the injected authority verified it."""
+
+    snapshot_bytes: bytes
+    snapshot_digest: str
+    watermark: SnapshotWatermark
+    trust_domain: str
+    service_id: str
+    workload_id: str
+    attestation_id: str
+    issued_at: datetime
+    valid_until: datetime
+    max_stale_ms: int
+    capabilities: frozenset[str]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.snapshot_bytes, bytes) or not self.snapshot_bytes:
+            raise _invalid("snapshot_bytes must be non-empty bytes")
+        if not isinstance(self.snapshot_digest, str) or not _DIGEST.fullmatch(self.snapshot_digest):
+            raise _invalid("snapshot_digest must be a canonical sha256 digest")
+        if "sha256:" + hashlib.sha256(self.snapshot_bytes).hexdigest() != self.snapshot_digest:
+            raise _invalid("snapshot_digest does not match snapshot_bytes", "integrity_error")
+        if not isinstance(self.watermark, SnapshotWatermark):
+            raise _invalid("watermark must be SnapshotWatermark")
+        if self.snapshot_digest != self.watermark.digest:
+            raise _invalid("snapshot digest differs from watermark digest", "integrity_error")
+        PortBinding(self.trust_domain, self.service_id, self.workload_id)
+        if not isinstance(self.attestation_id, str) or not self.attestation_id or len(self.attestation_id) > 128:
+            raise _invalid("attestation_id must be a bounded non-empty string")
+        issued = _aware_time(self.issued_at, "issued_at")
+        valid = _aware_time(self.valid_until, "valid_until")
+        if issued >= valid:
+            raise _invalid("material validity window is empty", "integrity_error")
+        object.__setattr__(self, "issued_at", issued)
+        object.__setattr__(self, "valid_until", valid)
+        _positive_int(self.max_stale_ms, "max_stale_ms", allow_zero=True)
+        if not isinstance(self.capabilities, frozenset) or any(
+            not isinstance(item, str)
+            or len(item) > 512
+            or not _CAPABILITY.fullmatch(item)
+            for item in self.capabilities
+        ):
+            raise _invalid("capabilities must be a frozenset of canonical capability ids")
+
+
+@dataclass(frozen=True, slots=True)
+class CoreEndpoint:
+    purpose: EndpointPurpose
+    uri: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.purpose, EndpointPurpose):
+            raise _invalid("endpoint purpose must be EndpointPurpose")
+        if not isinstance(self.uri, str) or not self.uri or len(self.uri) > 2048:
+            raise _invalid("endpoint uri must be a bounded non-empty string")
+
+
+@dataclass(frozen=True, slots=True)
+class HttpRequest:
+    purpose: EndpointPurpose
+    method: str
+    uri: str
+    headers: tuple[tuple[str, str], ...]
+    body: bytes
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.purpose, EndpointPurpose):
+            raise _invalid("request purpose must be EndpointPurpose")
+        if self.method not in {"GET", "POST"}:
+            raise _invalid("HttpTransport supports only GET and POST")
+        if not isinstance(self.uri, str) or not self.uri or len(self.uri) > 2048:
+            raise _invalid("request uri must be a bounded non-empty string")
+        if not isinstance(self.headers, tuple) or any(
+            not isinstance(item, tuple)
+            or len(item) != 2
+            or not all(isinstance(part, str) and part and "\r" not in part and "\n" not in part for part in item)
+            for item in self.headers
+        ):
+            raise _invalid("headers must be safe string pairs")
+        if not isinstance(self.body, bytes):
+            raise _invalid("request body must be bytes")
+
+
+@dataclass(frozen=True, slots=True)
+class HttpLimits:
+    pool_ms: int
+    connect_ms: int
+    write_ms: int
+    read_ms: int
+    total_ms: int
+    max_request_bytes: int
+    max_response_bytes: int
+
+    def __post_init__(self) -> None:
+        stages = (self.pool_ms, self.connect_ms, self.write_ms, self.read_ms, self.total_ms)
+        if any(isinstance(value, bool) or not isinstance(value, int) or value <= 0 for value in stages):
+            raise _invalid("HTTP stage budgets must be finite positive integer milliseconds")
+        for label in ("pool_ms", "connect_ms", "write_ms", "read_ms"):
+            if getattr(self, label) > self.total_ms:
+                raise _invalid(f"{label} exceeds total_ms")
+        _positive_int(self.max_request_bytes, "max_request_bytes")
+        _positive_int(self.max_response_bytes, "max_response_bytes")
+
+
+@dataclass(frozen=True, slots=True)
+class HttpStageTimings:
+    pool_ms: int
+    connect_ms: int
+    write_ms: int
+    read_ms: int
+    total_ms: int
+
+    def __post_init__(self) -> None:
+        for label in ("pool_ms", "connect_ms", "write_ms", "read_ms", "total_ms"):
+            value = getattr(self, label)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise _invalid(f"HTTP {label} timing must be a non-negative integer")
+
+
+@dataclass(frozen=True, slots=True)
+class HttpResponse:
+    status: int
+    headers: tuple[tuple[str, str], ...]
+    body: bytes
+    timings: HttpStageTimings
+
+    def __post_init__(self) -> None:
+        if isinstance(self.status, bool) or not isinstance(self.status, int) or not 100 <= self.status <= 599:
+            raise _invalid("HTTP status must be in 100..599")
+        if not isinstance(self.headers, tuple) or any(
+            not isinstance(item, tuple)
+            or len(item) != 2
+            or not all(isinstance(part, str) and part and "\r" not in part and "\n" not in part for part in item)
+            for item in self.headers
+        ):
+            raise _invalid("response headers must be safe string pairs")
+        if not isinstance(self.body, bytes):
+            raise _invalid("response body must be bytes")
+        if not isinstance(self.timings, HttpStageTimings):
+            raise _invalid("response timings must be HttpStageTimings")
+
+
+@runtime_checkable
+class Clock(Protocol):
+    def wall_time(self) -> datetime: ...
+
+    def monotonic(self) -> int: ...
+
+
+@runtime_checkable
+class KeyProvider(Protocol):
+    binding: PortBinding
+    purposes: frozenset[KeyPurpose]
+    production_backed: bool
+
+    async def sign(
+        self,
+        key_ref: str,
+        payload: bytes,
+        purpose: KeyPurpose,
+        *,
+        deadline: Deadline,
+        cancellation: Cancellation,
+    ) -> Signature: ...
+
+    async def public_metadata(
+        self,
+        key_ref: str,
+        *,
+        deadline: Deadline,
+        cancellation: Cancellation,
+    ) -> KeyMetadata: ...
+
+
+@runtime_checkable
+class SnapshotStore(Protocol):
+    binding: PortBinding
+    production_backed: bool
+    persistent: bool
+    atomic_compare_and_save: bool
+
+    async def load(
+        self,
+        *,
+        deadline: Deadline,
+        cancellation: Cancellation,
+    ) -> VerifiedMaterialBundle | None: ...
+
+    async def compare_and_save(
+        self,
+        expected_watermark: SnapshotWatermark | None,
+        bundle: VerifiedMaterialBundle,
+        *,
+        deadline: Deadline,
+        cancellation: Cancellation,
+    ) -> SnapshotWatermark: ...
+
+
+@runtime_checkable
+class ReplayStore(Protocol):
+    binding: PortBinding
+    production_backed: bool
+    persistent_cross_instance: bool
+    atomic: bool
+
+    async def consume(
+        self,
+        namespace: str,
+        key: str,
+        binding_digest: str,
+        ttl: timedelta,
+        *,
+        deadline: Deadline,
+        cancellation: Cancellation,
+    ) -> ReplayDisposition: ...
+
+
+@runtime_checkable
+class HttpTransport(Protocol):
+    binding: PortBinding
+    purposes: frozenset[EndpointPurpose]
+    production_backed: bool
+
+    async def send(
+        self,
+        request: HttpRequest,
+        limits: HttpLimits,
+        *,
+        deadline: Deadline,
+        cancellation: Cancellation,
+    ) -> HttpResponse: ...
+
+
+def _digest_bytes(value: bytes) -> str:
+    import hashlib
+
+    return "sha256:" + hashlib.sha256(value).hexdigest()
+
+
+def validate_replay_arguments(
+    namespace: str,
+    key: str,
+    binding_digest: str,
+    ttl: timedelta,
+) -> None:
+    if not isinstance(namespace, str) or not _ID.fullmatch(namespace):
+        raise _invalid("replay namespace must be a canonical id")
+    if not isinstance(key, str) or not 1 <= len(key) <= 512 or "\x00" in key:
+        raise _invalid("replay key must be a bounded non-empty string")
+    if not isinstance(binding_digest, str) or not _DIGEST.fullmatch(binding_digest):
+        raise _invalid("binding_digest must be a canonical sha256 digest")
+    if not isinstance(ttl, timedelta) or ttl <= timedelta(0) or ttl > timedelta(days=1):
+        raise _invalid("replay ttl must be positive and at most one day")
+
+
+async def consume_replay_once(
+    store: ReplayStore,
+    *,
+    expected_binding: PortBinding,
+    namespace: str,
+    key: str,
+    binding_digest: str,
+    ttl: timedelta,
+    clock: Clock,
+    deadline: Deadline,
+    cancellation: Cancellation,
+) -> ReplayDisposition:
+    """Admit only NEW; unavailable, REPLAY, CONFLICT and unknown results fail closed."""
+
+    validate_replay_arguments(namespace, key, binding_digest, ttl)
+    if store.binding != expected_binding:
+        raise _invalid("ReplayStore binding differs from the configured resource binding")
+    deadline.ensure_open(clock.monotonic(), cancellation)
+    try:
+        disposition = await store.consume(
+            namespace,
+            key,
+            binding_digest,
+            ttl,
+            deadline=deadline,
+            cancellation=cancellation,
+        )
+    except ContractError:
+        raise
+    except Exception as error:
+        raise _invalid("ReplayStore failure is treated as unavailable", "unavailable") from error
+    cancellation.raise_if_cancelled()
+    deadline.ensure_open(clock.monotonic(), cancellation)
+    if disposition is ReplayDisposition.NEW:
+        return disposition
+    if disposition is ReplayDisposition.REPLAY:
+        raise _invalid("replay was already consumed", "replay_detected")
+    if disposition is ReplayDisposition.CONFLICT:
+        raise _invalid("replay binding conflicts with an existing consumption", "replay_conflict")
+    raise _invalid("ReplayStore returned an unknown disposition", "integrity_error")
+
+
+def validate_http_exchange(
+    request: HttpRequest,
+    limits: HttpLimits,
+    response: HttpResponse,
+    *,
+    started_monotonic_ns: int,
+    finished_monotonic_ns: int,
+) -> None:
+    if len(request.body) > limits.max_request_bytes:
+        raise _invalid("request body exceeds configured limit", "limit_exceeded")
+    if len(response.body) > limits.max_response_bytes:
+        raise _invalid("response body exceeds configured limit", "limit_exceeded")
+    timings = response.timings
+    for label in ("pool_ms", "connect_ms", "write_ms", "read_ms", "total_ms"):
+        if getattr(timings, label) > getattr(limits, label):
+            raise _invalid(f"HTTP {label} budget exceeded", "timeout")
+    if timings.total_ms < max(
+        timings.pool_ms + timings.connect_ms + timings.write_ms + timings.read_ms,
+        timings.pool_ms,
+        timings.connect_ms,
+        timings.write_ms,
+        timings.read_ms,
+    ):
+        raise _invalid("HTTP total timing is inconsistent with stage timings", "integrity_error")
+    elapsed_ms = max(0, finished_monotonic_ns - started_monotonic_ns) // 1_000_000
+    if elapsed_ms > limits.total_ms:
+        raise _invalid("HTTP call exceeded total deadline", "timeout")
+
+
+async def call_http_transport(
+    transport: HttpTransport,
+    request: HttpRequest,
+    limits: HttpLimits,
+    *,
+    clock: Clock,
+    deadline: Deadline,
+    cancellation: Cancellation,
+) -> HttpResponse:
+    started = clock.monotonic()
+    deadline.ensure_open(started, cancellation)
+    if request.purpose not in transport.purposes:
+        raise _invalid("HTTP transport purpose is not allowed")
+    response = await transport.send(request, limits, deadline=deadline, cancellation=cancellation)
+    finished = clock.monotonic()
+    cancellation.raise_if_cancelled()
+    deadline.ensure_open(finished, cancellation)
+    validate_http_exchange(
+        request,
+        limits,
+        response,
+        started_monotonic_ns=started,
+        finished_monotonic_ns=finished,
+    )
+    return response
+
+
+async def sign_with_key_provider(
+    provider: KeyProvider,
+    key_ref: str,
+    payload: bytes,
+    purpose: KeyPurpose,
+    *,
+    clock: Clock,
+    deadline: Deadline,
+    cancellation: Cancellation,
+) -> Signature:
+    if not isinstance(payload, bytes) or not payload or len(payload) > 16 * 1024 * 1024:
+        raise _invalid("payload must be non-empty bounded bytes")
+    if not isinstance(purpose, KeyPurpose) or purpose not in provider.purposes:
+        raise _invalid("key purpose is not authorized for this provider", "forbidden")
+    deadline.ensure_open(clock.monotonic(), cancellation)
+    signature = await provider.sign(
+        key_ref, payload, purpose, deadline=deadline, cancellation=cancellation
+    )
+    cancellation.raise_if_cancelled()
+    deadline.ensure_open(clock.monotonic(), cancellation)
+    if not isinstance(signature, Signature) or signature.key_ref != key_ref or signature.purpose is not purpose:
+        raise _invalid("KeyProvider result does not match the request", "integrity_error")
+    return signature

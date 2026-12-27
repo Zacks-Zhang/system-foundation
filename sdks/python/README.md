@@ -266,6 +266,106 @@ uv run --project sdks/python --frozen python sdks/python/examples/snapshot.py --
 
 示例用运行时生成的 test-only 临时 Ed25519 密钥构造完整快照并驱动全部验签入口；探针输出闭合投影（8 个签名类 operation 含 `verified_kid`，`revocation_page_apply` 含 `next_cursor`）。真实 bootstrap、fresh 在线 attestation、生产 KMS、Fence（S07）、HTTP/Event/Audit/Usage（S08）与完整 L2/L3 仍为 **UNCOVERED**。
 
+## Runtime、root pin 与 ports（FS-01 / T11）
+
+`foundation_sdk` 包根导出 `SdkConfig`、`BootstrapTrustPin`、`FoundationSdk`、`Runtime`、`RuntimeState`、`HealthSnapshot`、`CapabilitySet`、`AnchoredClock` 以及 T11 ports。该层只负责进程内配置交叉校验、完整 pin 的本地结构校验、effective time、六状态机、在线材料边界与关闭生命周期；它不提供真实 Core、IdP、持久数据库、KMS 或 HTTP 客户端的生产默认实现。
+
+### 安装与显式配置
+
+冻结环境与运行依赖：
+
+```bash
+uv sync --project sdks/python --frozen
+```
+
+`SdkConfig` 必须由调用方显式提供 service/workload 身份、Manifest 原始字节与来源 revision、三个 Core endpoint、Contract 1.0、required capabilities、受限 signing purposes、`trust_domain`、六字段 root pin、`min_trust_revision`、`trust_epoch`、Clock、`KeyProvider`、`SnapshotStore`、`ReplayStore`、`HttpTransport`、FS-02/FS-03 在线 `BootstrapAuthority`、HTTP 限额和有界运行限额。构造函数不补端口、不回落测试根、自签根、insecure HTTP 或内存 ReplayStore。
+
+`min_root_revision` 使用冻结 Wire Contract 的 canonical 无符号十进制字符串；`min_trust_revision` 与 `trust_epoch` 是 SDK 配置中的非负整数，两者属于不同层级，不能互相替代。Manifest 在构造配置时经既有 `validate_manifest` 校验，`workload_id`、`service_id`、revision、Contract 版本与 required capabilities 必须和配置一致。
+
+完整 `BootstrapTrustPin` 必须且只能包含六个字段：`trust_domain`、`root_id`、`min_root_revision`、`root_digest`、`public_key_jwk`、`public_key_thumbprint`。本地构造时立即校验 Ed25519 JWK、RFC 7638 thumbprint、ID、revision 与 digest 形状；digest-only、缺 JWK/thumbprint 或 thumbprint 不一致均 fail-closed。在线 TrustBundle 和 root rotation 的完整验证由 `verify_bootstrap_pin(...)` 复用既有 snapshot 验签助手，或由注入的 `BootstrapAuthority` 完成后返回可核对的 pin 绑定事实。
+
+```python
+from datetime import timedelta
+from foundation_sdk import BootstrapTrustPin, FoundationSdk, SdkConfig
+
+pin = BootstrapTrustPin.from_mapping({
+    "trust_domain": "trust_prod",
+    "root_id": "root_prod",
+    "min_root_revision": "3",
+    "root_digest": "sha256:<64 lowercase hex>",
+    "public_key_jwk": {"kty": "OKP", "crv": "Ed25519", "x": "<43-char public x>"},
+    "public_key_thumbprint": "<43-char RFC 7638 thumbprint>",
+})
+
+config = SdkConfig(...)  # 全部必填端口与限额由生产装配显式注入
+runtime = await FoundationSdk.bootstrap(config)
+try:
+    health = runtime.health()
+    capabilities = runtime.capabilities()
+finally:
+    await runtime.close(timedelta(seconds=5))
+```
+
+JWK 的实际 `crv` 必须是 `Ed25519`；上面的示例代码只标记字段形状，生产代码必须传入真实公钥。示例不会生成或保存私钥。
+
+### 六状态与在线启动
+
+公开状态为 `EMPTY`、`BOOTSTRAPPING`、`READY`、`DEGRADED`、`STALE`、`BLOCKED`。`Runtime(config)` 从不发 I/O 的 `EMPTY` 开始；`FoundationSdk.bootstrap(config)` 只有在完整在线 bootstrap 通过后才返回 Runtime，失败会抛出带不可执行健康快照的 `RuntimeBootstrapError`。
+
+`BootstrapAuthority` 是留给 FS-02/FS-03 的窄在线边界：它必须访问在线 Core、验证 root pin/rotation、当前 Manifest、完整快照与本次新签 attestation，并回显每次新的 request ID/nonce。Runtime 再核对 response 不选择 root、trust domain、revision/epoch、Manifest digest、required capabilities、时间窗口、水位和 attestation 唯一性。没有注入实现、实现超时或仅有持久材料时不会进入 READY；重启后即使 `SnapshotStore` 有文件，也仍必须重新在线 bootstrap。
+
+状态迁移由 Runtime 单一控制点串行提交：
+
+| 当前状态 | 合法后续状态 |
+|---|---|
+| `EMPTY` | `BOOTSTRAPPING`、`EMPTY` |
+| `BOOTSTRAPPING` | `READY`、`STALE`、`BLOCKED`、`EMPTY` |
+| `READY` | `DEGRADED`、`STALE`、`BLOCKED`、`EMPTY` |
+| `DEGRADED` | `READY`、`STALE`、`BLOCKED`、`EMPTY` |
+| `STALE` | `BOOTSTRAPPING`、`BLOCKED`、`EMPTY` |
+| `BLOCKED` | `BOOTSTRAPPING`、`EMPTY` |
+
+`READY` 是唯一 readiness=true 状态；`DEGRADED` 保留读诊断但不 aggregate-ready；`STALE`/`BLOCKED` 清空可执行 capabilities。旧 generation 的刷新结果不能覆盖关闭、STALE 或 BLOCKED 等更新状态；非法迁移抛出 `ContractError(error_code="invalid_transition")`。`health()` 与 `capabilities()` 不启动网络、存储、KMS 或后台刷新。
+
+### effective_now 与 freshness
+
+每个接收响应在完整字节到达时由 `AnchoredClock.capture()` 建立进程内 `ReceivedAnchor`，只保存 received wall/monotonic。计算严格使用：
+
+```text
+monotonic_elapsed = monotonic_now - received_mono
+effective_now = max(now_wall, received_wall + monotonic_elapsed)
+age_ms = max(0, effective_now - issued_at)
+```
+
+monotonic 整数回拨不钳成 0，而是以 `clock_regression` fail-closed；wall 回拨不能续命，wall 前跳会提前失效。`age_ms >= max_stale_ms` 与 `effective_now >= valid_until` 的等号边界均拒绝。锚点属于当前进程对象，`clear()`、关闭和新进程都不能复用旧锚点。
+
+### Ports 与截止时间
+
+| Port | 约束 |
+|---|---|
+| `Clock` | 提供 aware `wall_time()` 与整数纳秒 `monotonic()`；时间不能来自请求或响应 |
+| `KeyProvider` | `sign`/`public_metadata` 只接受受限 `KeyPurpose`；生产实现由 KMS/HSM 或受控密钥承载，不能签发 token/root |
+| `SnapshotStore` | `load` 与原子 `compare_and_save(expected, bundle)`；拒绝水位/head/epoch/digest 回退，只接收调用方已验证的 bundle |
+| `ReplayStore` | `consume(namespace, key, binding_digest, ttl)` 返回 `NEW/REPLAY/CONFLICT`；生产实现必须持久、跨实例且原子 |
+| `HttpTransport` | `send(request, limits)` 支持 pool/connect/write/read/total 预算、显式 deadline/cancel、请求与响应大小上限；SDK 不自动鉴权或重试 |
+| `BootstrapAuthority` | FS-02/FS-03 在线 bootstrap/refresh 验证边界；无内置成功 fallback |
+
+所有异步 port 都显式接收 `Deadline` 与 `Cancellation`。`KeyPurpose` 是封闭枚举，不能通过任意字符串请求 root/token 用途。`call_http_transport` 校验阶段耗时、总 deadline、响应上限和取消；`sign_with_key_provider` 在调用前拒绝未授权 purpose；`consume_replay_once` 只放行 `NEW`，对 `REPLAY`、`CONFLICT`、绑定/TTL 错误与存储不可用 fail-closed。`PortBinding(trust_domain, service_id, workload_id)` 必须与配置一致。生产配置要求 `KeyProvider`、`SnapshotStore`、`ReplayStore`、`HttpTransport` 与 `BootstrapAuthority` 声明 `production_backed=true`，SnapshotStore 声明持久与原子 CAS，ReplayStore 声明持久跨实例与原子性；`SdkConfig.for_tests_only(...)` 仅供 tests/conformance。SDK 不提供内存 ReplayStore 默认，也不把环境变量或配置回落解释为生产装配。
+
+### bootstrap、刷新、取消与 close
+
+`FoundationSdk.bootstrap`、`Runtime.bootstrap` 与 `Runtime.refresh_now` 都是 async。bootstrap 对瞬时 Core 不可用、超时或新鲜 attestation 失败做有限次数重试，每次重试生成新 request ID/nonce；安全绑定、root pin、水位或持久状态错误立即 BLOCKED。在线刷新使用 singleflight，成功后发布不可变 bundle，失败时仅在当前材料仍有有效窗口时 DEGRADED。
+
+`await runtime.close(grace, cancellation=...)` 幂等。它先标记关闭并禁止新工作，再传播取消到 bootstrap、refresh、timer、等待者和传输/KMS，最多等待 grace 后强制取消剩余任务；关闭后状态为 EMPTY、capabilities 为空，不能再次 bootstrap 或执行授权，必须创建新 Runtime。取消 bootstrap 不会发布 READY。
+
+### 离线示例与 UNCOVERED
+
+```bash
+uv run --project sdks/python --frozen python sdks/python/examples/runtime-bootstrap.py
+```
+
+示例不注入假 Core 成功、不携带私钥或 Secret；它演示六字段 pin 的本地拒绝、wall 回拨不续命、monotonic 回拨 fail-closed 与等号边界。真实 IdP/Keycloak、Core、完整正向生产 bootstrap/readiness、FS-02/FS-03 材料与策略验证、真实 KMS/HSM、持久跨实例 ReplayStore、HTTP 重试/幂等集成、本地 PEP、L2/L3、生产部署和 SDK GA 均为 **UNCOVERED**，不得用 tests/conformance 替身声称为生产覆盖。
+
 ## Fence / Approval / Permit（S07）
 
 `foundation_sdk.execute_fence_approval_operation` 与 Contract 共用 14 个参考 operation：Application scope 派生、ApprovalOperation/Case/Grant/decision/callback、Permit 逻辑摘要与签发恢复、只读 discover、消费登记、发送 owner CAS、outcome 与 fence state digest。发出 Case/Grant/Permit 或回调 mutation 时必须注入 signer；SDK 不含生产私钥，也不以布尔值声称真实服务已通过。S07 的 46 条语言中立向量由 Python/TypeScript 对同一输入输出 digest 与稳定错误码比对。每次 `record_permit_outcome(..., attempt=True)` 都按 `effective_now` 重验 Permit、Grant、fence 与撤销状态；恢复及发送在同 epoch 必须保持原 `fence_state_digest`。`record_permit_outcome` 的输入必须显式提供稳定 `owner_id`；同一 owner 仅可在幂等 provider 上最多三次发送尝试，非幂等重试、第二 owner、过期或撤销 Permit 以及终态后调用均零副作用拒绝。
