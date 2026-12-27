@@ -268,7 +268,7 @@ uv run --project sdks/python --frozen python sdks/python/examples/snapshot.py --
 
 ## Runtime、root pin 与 ports（FS-01 / T11）
 
-`foundation_sdk` 包根导出 `SdkConfig`、`BootstrapTrustPin`、`FoundationSdk`、`Runtime`、`RuntimeState`、`HealthSnapshot`、`CapabilitySet`、`AnchoredClock` 以及 T11 ports。该层只负责进程内配置交叉校验、完整 pin 的本地结构校验、effective time、六状态机、在线材料边界与关闭生命周期；它不提供真实 Core、IdP、持久数据库、KMS 或 HTTP 客户端的生产默认实现。
+`foundation_sdk` 包根可按名导入 `SdkConfig`、`BootstrapTrustPin`、`FoundationSdk`、`Runtime`、`RuntimeState`、`HealthSnapshot`、`CapabilitySet`、`AnchoredClock` 以及 T11 ports。该层只负责进程内配置交叉校验、完整 pin 的本地结构校验、effective time、六状态机、在线材料边界与关闭生命周期；它不提供真实 Core、IdP、持久数据库、KMS 或 HTTP 客户端的生产默认实现。
 
 ### 安装与显式配置
 

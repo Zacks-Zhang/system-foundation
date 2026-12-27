@@ -246,7 +246,7 @@ async def test_background_refresh_is_bounded_and_removed_by_close() -> None:
     harness = make_harness(max_bootstrap_attempts=1, refresh_interval_ms=20)
     runtime = await FoundationSdk.bootstrap(harness.config)
     for _ in range(100):
-        if harness.authority.refresh_calls:
+        if harness.authority.refresh_calls and len(runtime._anchored_clock._anchors) == 1:
             break
         await asyncio.sleep(0.01)
     assert len(harness.authority.refresh_calls) >= 1

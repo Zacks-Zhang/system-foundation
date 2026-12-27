@@ -268,7 +268,7 @@ class SdkConfig:
             if not isinstance(value, bool):
                 raise _invalid(f"{label} must be boolean")
             if production and not value:
-                raise _invalid(f"{label} rejects a test-only port in production configuration")
+                raise _invalid(f"{label} rejects a non-production port in production configuration")
 
         store_flags = (
             ("snapshot_store.persistent", getattr(self.snapshot_store, "persistent", None)),
