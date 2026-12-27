@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import hashlib
 import time
 from dataclasses import replace
 from datetime import timedelta
@@ -10,7 +11,7 @@ import pytest
 
 from foundation_sdk import Cancellation, ContractError, FoundationSdk, Runtime, RuntimeState
 
-from .support import STALE_MS, make_harness
+from .support import FaultingClock, STALE_MS, make_harness
 
 
 def async_test(function):
@@ -720,3 +721,123 @@ async def test_close_racing_final_snapshot_save_cannot_publish_ready() -> None:
     assert runtime.health().state is RuntimeState.EMPTY
     assert runtime.capabilities().values == frozenset()
     assert _task_names() == set()
+
+
+@pytest.mark.parametrize(
+    ("method", "error_type", "expected_code"),
+    (
+        ("wall_time", OSError, "unavailable"),
+        ("wall_time", RuntimeError, "unavailable"),
+        ("wall_time", TimeoutError, "timeout"),
+        ("monotonic", OSError, "unavailable"),
+        ("monotonic", RuntimeError, "unavailable"),
+        ("monotonic", TimeoutError, "timeout"),
+    ),
+)
+@async_test
+async def test_clock_adapter_failures_during_health_converge_without_auto_recovery(
+    method: str,
+    error_type: type[Exception],
+    expected_code: str,
+) -> None:
+    harness = make_harness(max_bootstrap_attempts=1)
+    clock = FaultingClock(harness.clock)
+    config = replace(harness.config, clock=clock)
+    runtime = await FoundationSdk.bootstrap(config)
+    before = runtime.health()
+    clock.fail(method, error_type("adapter secret must not leak"))
+
+    observed = runtime.health()
+    assert observed.state is RuntimeState.STALE
+    assert observed.reason_code == expected_code
+    assert "adapter secret" not in observed.reason_message
+    assert observed.capabilities.values == frozenset()
+    assert observed.generation == before.generation + 1
+
+    clock.recover()
+    after = runtime.health()
+    assert after.state is RuntimeState.STALE
+    assert after.generation == observed.generation
+    assert after.capabilities.values == frozenset()
+    await runtime.close(0)
+
+
+@pytest.mark.parametrize("observation", ("health", "state", "capabilities"))
+@async_test
+async def test_each_runtime_health_entry_point_commits_clock_failure_once(
+    observation: str,
+) -> None:
+    harness = make_harness(max_bootstrap_attempts=1)
+    clock = FaultingClock(harness.clock)
+    config = replace(harness.config, clock=clock)
+    runtime = await FoundationSdk.bootstrap(config)
+    before = runtime.health()
+    clock.fail("wall_time", OSError("adapter secret must not leak"))
+
+    if observation == "health":
+        runtime.health()
+    elif observation == "state":
+        assert runtime.state is RuntimeState.STALE
+    else:
+        assert runtime.capabilities().values == frozenset()
+
+    after = runtime.health()
+    assert after.state is RuntimeState.STALE
+    assert after.reason_code == "unavailable"
+    assert after.generation == before.generation + 1
+    assert after.capabilities.values == frozenset()
+    await runtime.close(0)
+
+
+@async_test
+async def test_clock_failure_from_degraded_state_converges_to_stale() -> None:
+    harness = make_harness(max_bootstrap_attempts=1)
+    clock = FaultingClock(harness.clock)
+    config = replace(harness.config, clock=clock)
+    runtime = await FoundationSdk.bootstrap(config)
+    harness.authority.refresh_outcomes.append(ContractError("unavailable", "refresh unavailable"))
+    with pytest.raises(ContractError):
+        await runtime.refresh_now()
+    degraded = runtime.health()
+    assert degraded.state is RuntimeState.DEGRADED
+    clock.fail("monotonic", RuntimeError("adapter secret must not leak"))
+
+    stale = runtime.health()
+    assert stale.state is RuntimeState.STALE
+    assert stale.reason_code == "unavailable"
+    assert stale.generation == degraded.generation + 1
+    assert stale.capabilities.values == frozenset()
+    await runtime.close(0)
+
+
+@async_test
+async def test_same_watermark_different_digest_blocks_without_replacing_material() -> None:
+    harness = make_harness(max_bootstrap_attempts=1)
+    runtime = await FoundationSdk.bootstrap(harness.config)
+    persisted = harness.snapshot_store.bundle
+    assert persisted is not None
+
+    def conflicting_candidate():
+        request = harness.authority.refresh_calls[-1]
+        evidence = harness.authority.make_verified(request, increment=False)
+        snapshot_bytes = b"same-watermark-different-digest"
+        digest = "sha256:" + hashlib.sha256(snapshot_bytes).hexdigest()
+        return replace(
+            evidence,
+            snapshot_bytes=snapshot_bytes,
+            snapshot_digest=digest,
+            watermark=replace(persisted.watermark, digest=digest),
+        )
+
+    harness.authority.refresh_outcomes.append(conflicting_candidate)
+    with pytest.raises(ContractError) as conflict:
+        await runtime.refresh_now()
+
+    assert conflict.value.error_code == "integrity_error"
+    health = runtime.health()
+    assert health.state is RuntimeState.BLOCKED
+    assert health.reason_code == "integrity_error"
+    assert health.capabilities.values == frozenset()
+    assert harness.snapshot_store.bundle is persisted
+    assert len(runtime._anchored_clock._anchors) == 0
+    await runtime.close(0)

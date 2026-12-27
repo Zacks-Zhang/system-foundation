@@ -6,7 +6,7 @@ import pytest
 
 from foundation_sdk import AnchoredClock, ContractError
 
-from .support import ManualClock
+from .support import FaultingClock, ManualClock
 
 
 def test_effective_now_keeps_monotonic_elapsed_when_wall_moves_back() -> None:
@@ -164,3 +164,71 @@ def test_runtime_owned_anchor_can_be_discarded_after_use() -> None:
         anchored.effective_now(anchor)
     assert discarded.value.error_code == "anchor_missing"
     anchored.discard(anchor)
+
+
+@pytest.mark.parametrize(
+    ("method", "error_type", "expected_code"),
+    (
+        ("wall_time", OSError, "unavailable"),
+        ("wall_time", RuntimeError, "unavailable"),
+        ("wall_time", TimeoutError, "timeout"),
+        ("monotonic", OSError, "unavailable"),
+        ("monotonic", RuntimeError, "unavailable"),
+        ("monotonic", TimeoutError, "timeout"),
+    ),
+)
+def test_effective_now_normalizes_clock_adapter_failures(
+    method: str,
+    error_type: type[Exception],
+    expected_code: str,
+) -> None:
+    clock = FaultingClock(ManualClock())
+    anchored = AnchoredClock(clock)
+    anchor = anchored.capture()
+    clock.fail(method, error_type("adapter secret must not leak"))
+
+    with pytest.raises(ContractError) as failure:
+        anchored.effective_now(anchor)
+
+    assert failure.value.error_code == expected_code
+    assert "adapter secret" not in str(failure.value)
+
+
+@pytest.mark.parametrize(
+    ("method", "error_type", "expected_code"),
+    (
+        ("wall_time", OSError, "unavailable"),
+        ("wall_time", RuntimeError, "unavailable"),
+        ("wall_time", TimeoutError, "timeout"),
+        ("monotonic", OSError, "unavailable"),
+        ("monotonic", RuntimeError, "unavailable"),
+        ("monotonic", TimeoutError, "timeout"),
+    ),
+)
+def test_capture_normalizes_clock_adapter_failures(
+    method: str,
+    error_type: type[Exception],
+    expected_code: str,
+) -> None:
+    clock = FaultingClock(ManualClock())
+    anchored = AnchoredClock(clock)
+    clock.fail(method, error_type("adapter secret must not leak"))
+
+    with pytest.raises(ContractError) as failure:
+        anchored.capture()
+
+    assert failure.value.error_code == expected_code
+    assert "adapter secret" not in str(failure.value)
+
+
+@pytest.mark.parametrize("method", ("wall_time", "monotonic"))
+def test_clock_adapter_contract_errors_keep_their_codes(method: str) -> None:
+    clock = FaultingClock(ManualClock())
+    anchored = AnchoredClock(clock)
+    anchor = anchored.capture()
+    clock.fail(method, ContractError("adapter_contract_fault", "domain failure"))
+
+    with pytest.raises(ContractError) as failure:
+        anchored.effective_now(anchor)
+
+    assert failure.value.error_code == "adapter_contract_fault"

@@ -44,7 +44,12 @@ class _CandidateRejected(ContractError):
 
 
 def _monotonic_now(clock: object, label: str) -> int:
-    value = clock.monotonic()
+    try:
+        value = clock.monotonic()
+    except ContractError:
+        raise
+    except Exception as error:
+        raise _normalize_port_error("Clock", error) from None
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ContractError(
             "clock_regression", f"{label} monotonic clock must return non-negative integer nanoseconds"
@@ -715,7 +720,7 @@ class Runtime:
         try:
             ensure_watermark_not_lower(previous_watermark, evidence.watermark)
         except ContractError as error:
-            if active:
+            if active and error.error_code == "revision_conflict":
                 raise _CandidateRejected(error.error_code, str(error)) from error
             raise
         if previous is not None and (

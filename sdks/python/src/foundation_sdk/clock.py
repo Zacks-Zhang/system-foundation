@@ -6,16 +6,31 @@ import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from typing import Callable, TypeVar
 
 from .contract import ContractError
 
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 _FUTURE_SKEW_MS = 5_000
+_T = TypeVar("_T")
 
 
 def _invalid(message: str, code: str = "invalid_request") -> ContractError:
     return ContractError(code, message)
+
+
+def _read_clock(method: str, read: Callable[[], _T]) -> _T:
+    try:
+        return read()
+    except ContractError:
+        raise
+    except TimeoutError:
+        raise _invalid(f"Clock.{method} port raised TimeoutError", "timeout") from None
+    except Exception as error:
+        raise _invalid(
+            f"Clock.{method} port raised {type(error).__name__}", "unavailable"
+        ) from None
 
 
 def _aware(value: object, label: str) -> datetime:
@@ -77,9 +92,13 @@ class AnchoredClock:
     def capture(self, *, received_wall: datetime | None = None) -> ReceivedAnchor:
         """Capture one arrived response/material before validation or scheduling."""
 
-        wall = self._clock.wall_time() if received_wall is None else received_wall
+        wall = (
+            _read_clock("wall_time", self._clock.wall_time)
+            if received_wall is None
+            else received_wall
+        )
         wall = _aware(wall, "received_wall")
-        monotonic_now = self._clock.monotonic()
+        monotonic_now = _read_clock("monotonic", self._clock.monotonic)
         if isinstance(monotonic_now, bool) or not isinstance(monotonic_now, int) or monotonic_now < 0:
             raise _invalid("clock.monotonic() must return a non-negative integer nanosecond value")
         with self._lock:
@@ -116,8 +135,10 @@ class AnchoredClock:
                     state.rejected_code,
                 )
             try:
-                wall_now = _aware(self._clock.wall_time(), "wall_time")
-                monotonic_now = self._clock.monotonic()
+                wall_now = _aware(
+                    _read_clock("wall_time", self._clock.wall_time), "wall_time"
+                )
+                monotonic_now = _read_clock("monotonic", self._clock.monotonic)
                 if (
                     isinstance(monotonic_now, bool)
                     or not isinstance(monotonic_now, int)

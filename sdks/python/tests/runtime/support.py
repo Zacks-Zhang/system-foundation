@@ -106,6 +106,32 @@ class ManualClock:
         self.mono -= milliseconds * 1_000_000
 
 
+class FaultingClock:
+    def __init__(self, delegate: ManualClock) -> None:
+        self._delegate = delegate
+        self._failures: dict[str, Exception] = {}
+
+    def fail(self, method: str, error: Exception) -> None:
+        if method not in {"wall_time", "monotonic"}:
+            raise ValueError(f"unsupported clock method: {method}")
+        self._failures[method] = error
+
+    def recover(self) -> None:
+        self._failures.clear()
+
+    def wall_time(self) -> datetime:
+        error = self._failures.get("wall_time")
+        if error is not None:
+            raise error
+        return self._delegate.wall_time()
+
+    def monotonic(self) -> int:
+        error = self._failures.get("monotonic")
+        if error is not None:
+            raise error
+        return self._delegate.monotonic()
+
+
 @dataclass
 class FakeKeyProvider:
     binding: PortBinding
