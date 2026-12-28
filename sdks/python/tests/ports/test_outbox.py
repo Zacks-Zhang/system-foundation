@@ -164,18 +164,32 @@ class RecordingProvider:
 
 
 class FakeSender:
-    def __init__(self, *outcomes: DeliveryResult | Exception) -> None:
+    def __init__(self, *outcomes: DeliveryResult | Exception, on_send: Any = None) -> None:
         self.outcomes = deque(outcomes)
         self.events: list[dict[str, Any]] = []
         self.contexts: list[tuple[Deadline, Cancellation]] = []
+        self.on_send = on_send
 
     async def send(self, event, *, deadline, cancellation):
         self.events.append(copy.deepcopy(dict(event)))
         self.contexts.append((deadline, cancellation))
+        if self.on_send is not None:
+            self.on_send()
         outcome = self.outcomes.popleft()
         if isinstance(outcome, Exception):
             raise outcome
         return outcome
+
+
+class _ScriptedMonotonicClock(ManualClock):
+    def __init__(self, values: list[int]) -> None:
+        super().__init__()
+        self._values = iter(values)
+        self._last = values[-1]
+
+    def monotonic(self) -> int:
+        self._last = next(self._values, self._last)
+        return self._last
 
 
 class FakeOutbox:
@@ -600,6 +614,107 @@ async def test_batch_owner_schema_fence_ttl_and_type_checks_fail_closed() -> Non
 
 
 @async_test
+async def test_dispatch_batch_rejects_cross_port_wall_clock_rollback_before_ack() -> None:
+    clock = ManualClock()
+    deadline = Deadline.from_timeout_ms(600_000, monotonic_now_ns=clock.monotonic())
+    events = [_event(_audit_record(f"audit-{number}"), f"audit-{number}") for number in range(1, 3)]
+
+    def rollback() -> None:
+        clock.mono += 31_000_000_000
+        clock.wall -= timedelta(seconds=60)
+
+    sender = FakeSender(DeliveryResult.ACCEPTED, on_send=rollback)
+    outbox = FakeOutbox("audit", AuditOutboxBatch, _batch_factory(clock, events))
+    with pytest.raises(ContractError) as regression:
+        await AuditDispatcher(
+            outbox=outbox,
+            sender=sender,
+            key_provider=RecordingProvider(KeyPurpose.AUDIT_RECORD, KeyPurpose.CLOUD_EVENT),
+            key_ref="audit-key",
+            clock=clock,
+        ).dispatch_batch(
+            DispatchRequest("worker-1", 2, timedelta(seconds=30)),
+            deadline=deadline,
+            cancellation=Cancellation(),
+        )
+    assert regression.value.error_code == "clock_regression"
+    assert [event["id"] for event in sender.events] == ["audit-1"]
+    assert outbox.acked == []
+    assert outbox.nacked == []
+
+
+@async_test
+async def test_dispatch_batch_rejects_cross_port_monotonic_rollback_before_send() -> None:
+    clock = _ScriptedMonotonicClock([100, 100, 90])
+    deadline = Deadline.from_timeout_ms(600_000, monotonic_now_ns=100)
+    event = _event(_audit_record(), "audit-1")
+    sender = FakeSender(DeliveryResult.ACCEPTED)
+    outbox = FakeOutbox("audit", AuditOutboxBatch, _batch_factory(clock, [event]))
+    with pytest.raises(ContractError) as regression:
+        await AuditDispatcher(
+            outbox=outbox,
+            sender=sender,
+            key_provider=RecordingProvider(KeyPurpose.AUDIT_RECORD, KeyPurpose.CLOUD_EVENT),
+            key_ref="audit-key",
+            clock=clock,
+        ).dispatch_batch(
+            DispatchRequest("worker-1", 1, timedelta(seconds=30)),
+            deadline=deadline,
+            cancellation=Cancellation(),
+        )
+    assert regression.value.error_code == "clock_regression"
+    assert sender.events == []
+    assert outbox.acked == []
+    assert outbox.nacked == []
+
+
+@async_test
+async def test_dispatch_batch_rejects_monotonic_rollback_before_deadline_boundary() -> None:
+    clock = _ScriptedMonotonicClock([100, 100, 109, 90])
+    deadline = Deadline(110)
+    event = _event(_audit_record(), "audit-1")
+    sender = FakeSender(DeliveryResult.ACCEPTED)
+    outbox = FakeOutbox("audit", AuditOutboxBatch, _batch_factory(clock, [event]))
+    with pytest.raises(ContractError) as regression:
+        await AuditDispatcher(
+            outbox=outbox,
+            sender=sender,
+            key_provider=RecordingProvider(KeyPurpose.AUDIT_RECORD, KeyPurpose.CLOUD_EVENT),
+            key_ref="audit-key",
+            clock=clock,
+        ).dispatch_batch(
+            DispatchRequest("worker-1", 1, timedelta(seconds=30)),
+            deadline=deadline,
+            cancellation=Cancellation(),
+        )
+    assert regression.value.error_code == "clock_regression"
+    assert sender.events == []
+    assert outbox.acked == []
+
+
+@async_test
+async def test_dispatch_batch_lease_ttl_boundary_counts_lease_lost_without_rollback() -> None:
+    clock = ManualClock()
+    deadline = Deadline.from_timeout_ms(600_000, monotonic_now_ns=clock.monotonic())
+    events = [_event(_audit_record(f"audit-{number}"), f"audit-{number}") for number in range(1, 3)]
+    sender = FakeSender(DeliveryResult.ACCEPTED, on_send=lambda: clock.advance(31_000))
+    outbox = FakeOutbox("audit", AuditOutboxBatch, _batch_factory(clock, events))
+    report = await AuditDispatcher(
+        outbox=outbox,
+        sender=sender,
+        key_provider=RecordingProvider(KeyPurpose.AUDIT_RECORD, KeyPurpose.CLOUD_EVENT),
+        key_ref="audit-key",
+        clock=clock,
+    ).dispatch_batch(
+        DispatchRequest("worker-1", 2, timedelta(seconds=30)),
+        deadline=deadline,
+        cancellation=Cancellation(),
+    )
+    assert report == DispatchReport(2, 1, 1, 0, 0, 1, 0)
+    assert [event["id"] for event in sender.events] == ["audit-1"]
+
+
+@async_test
 async def test_usage_dispatcher_uses_usage_and_cloud_event_purposes_only() -> None:
     clock = ManualClock()
     deadline, cancellation = _context(clock)
@@ -629,3 +744,20 @@ def test_dispatch_request_and_report_enforce_bounds_and_partition_invariant() ->
         DispatchReport(3, 2, 1, 0, 0, 0, 1)
     with pytest.raises(ContractError):
         DispatchReport(1, 2, 1, 0, 0, 0, 0)
+
+
+def test_dispatch_report_rejects_sent_below_acked_and_keeps_legal_overlap() -> None:
+    for args in (
+        (1, 0, 1, 0, 0, 0, 0),
+        (2, 1, 2, 0, 0, 0, 0),
+        (3, 2, 3, 0, 0, 0, 0),
+        (3, 0, 1, 0, 0, 1, 1),
+        (4, 1, 2, 0, 0, 1, 1),
+        (5, 0, 1, 1, 1, 1, 1),
+    ):
+        with pytest.raises(ContractError):
+            DispatchReport(*args)
+    assert DispatchReport(3, 3, 1, 0, 0, 1, 1)
+    assert DispatchReport(2, 2, 1, 0, 0, 0, 1)
+    assert DispatchReport(2, 2, 1, 0, 0, 1, 0)
+    assert DispatchReport(1, 0, 0, 0, 0, 0, 1)

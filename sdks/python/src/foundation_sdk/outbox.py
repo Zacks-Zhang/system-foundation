@@ -98,6 +98,8 @@ class DispatchReport:
             raise _invalid("dispatch report dispositions must sum to leased")
         if self.sent > self.leased:
             raise _invalid("dispatch report sent count cannot exceed leased")
+        if self.sent < self.acked:
+            raise _invalid("dispatch report sent count cannot be less than acked")
 
 
 def _plain(value: Any) -> Any:
@@ -391,6 +393,33 @@ async def sign_cloud_event(
     return checked
 
 
+class _DispatchClock:
+    """Per-dispatch clock view that keeps wall and monotonic high-water marks."""
+
+    def __init__(self, clock: Clock) -> None:
+        self._clock = clock
+        self._monotonic_high_water: int | None = None
+        self._wall_high_water: datetime | None = None
+
+    def monotonic(self) -> int:
+        value = self._clock.monotonic()
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise _invalid("monotonic clock returned an invalid value", "clock_regression")
+        if self._monotonic_high_water is not None and value < self._monotonic_high_water:
+            raise _invalid("monotonic clock moved backwards during dispatch", "clock_regression")
+        self._monotonic_high_water = value
+        return value
+
+    def wall_time(self) -> datetime:
+        value = self._clock.wall_time()
+        if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+            raise _invalid("wall clock must return a timezone-aware datetime", "clock_regression")
+        if self._wall_high_water is not None and value < self._wall_high_water:
+            raise _invalid("wall clock moved backwards during dispatch", "clock_regression")
+        self._wall_high_water = value
+        return value
+
+
 class _OutboxDispatcher:
     _kind = ""
     _batch_type: type[Any] = object
@@ -447,12 +476,13 @@ class _OutboxDispatcher:
         *,
         deadline: Deadline,
         cancellation: Cancellation,
+        clock: Clock,
     ) -> dict[str, Any]:
         record = await self._sign_record(
             _plain(event)["data"],
             key_provider=self._key_provider,
             key_ref=self._key_ref,
-            clock=self._clock,
+            clock=clock,
             deadline=deadline,
             cancellation=cancellation,
         )
@@ -460,7 +490,7 @@ class _OutboxDispatcher:
             {**_plain(event), "data": record},
             key_provider=self._key_provider,
             key_ref=self._key_ref,
-            clock=self._clock,
+            clock=clock,
             deadline=deadline,
             cancellation=cancellation,
         )
@@ -472,14 +502,17 @@ class _OutboxDispatcher:
         *,
         deadline: Deadline,
         cancellation: Cancellation,
+        clock: Clock,
     ) -> Any:
+        self._wall_time(clock)
         result, _, _ = await _await_port(
             port_name,
             operation,
-            clock=self._clock,
+            clock=clock,
             deadline=deadline,
             cancellation=cancellation,
         )
+        self._wall_time(clock)
         return result
 
     async def _confirm(
@@ -492,6 +525,7 @@ class _OutboxDispatcher:
         retryable: bool | None = None,
         deadline: Deadline,
         cancellation: Cancellation,
+        clock: Clock,
     ) -> OutboxLeaseResult:
         if method == "ack":
             operation = lambda: self._outbox.ack(
@@ -515,16 +549,17 @@ class _OutboxDispatcher:
             operation,
             deadline=deadline,
             cancellation=cancellation,
+            clock=clock,
         )
         if not isinstance(result, OutboxLeaseResult):
             raise _invalid(f"{method} returned an unknown lease result", "integrity_error")
         return result
 
-    def _context_closed(self, deadline: Deadline, cancellation: Cancellation) -> bool:
+    def _context_closed(self, deadline: Deadline, cancellation: Cancellation, clock: Clock) -> bool:
         if cancellation.cancelled:
             return True
         try:
-            now = self._clock.monotonic()
+            now = clock.monotonic()
         except ContractError:
             raise
         except Exception as error:
@@ -533,9 +568,9 @@ class _OutboxDispatcher:
             raise _invalid("monotonic clock returned an invalid value", "clock_regression")
         return now >= deadline.monotonic_deadline_ns
 
-    def _wall_time(self) -> datetime:
+    def _wall_time(self, clock: Clock) -> datetime:
         try:
-            value = self._clock.wall_time()
+            value = clock.wall_time()
         except ContractError:
             raise
         except Exception as error:
@@ -569,6 +604,7 @@ class _OutboxDispatcher:
             raise _invalid("dispatch_batch requires DispatchRequest")
         if not isinstance(deadline, Deadline) or not isinstance(cancellation, Cancellation):
             raise _invalid("dispatch_batch requires Deadline and Cancellation")
+        dispatch_clock = _DispatchClock(self._clock)
         operation = lambda: self._outbox.lease_batch(
             request.owner_id,
             request.limit,
@@ -581,6 +617,7 @@ class _OutboxDispatcher:
             operation,
             deadline=deadline,
             cancellation=cancellation,
+            clock=dispatch_clock,
         )
         counts = {
             "acked": 0,
@@ -601,7 +638,7 @@ class _OutboxDispatcher:
         leased = len(batch.events)
         if leased == 0 or leased > request.limit:
             raise _invalid("outbox returned an empty or oversized lease batch", "integrity_error")
-        now = self._wall_time()
+        now = self._wall_time(dispatch_clock)
         if batch.lease.expires_at > now + request.lease_ttl:
             raise _invalid("outbox returned a lease beyond the requested ttl", "integrity_error")
 
@@ -609,10 +646,10 @@ class _OutboxDispatcher:
         index = 0
         while index < leased:
             remaining = leased - index
-            if self._context_closed(deadline, cancellation):
+            if self._context_closed(deadline, cancellation, dispatch_clock):
                 counts["deferred"] += remaining
                 break
-            now = self._wall_time()
+            now = self._wall_time(dispatch_clock)
             if now >= batch.lease.expires_at:
                 counts["lease_lost"] += 1
                 counts["deferred"] += remaining - 1
@@ -636,6 +673,7 @@ class _OutboxDispatcher:
                         retryable=False,
                         deadline=deadline,
                         cancellation=cancellation,
+                        clock=dispatch_clock,
                     )
                 except ContractError as confirm_error:
                     if confirm_error.error_code == "cancelled":
@@ -655,9 +693,10 @@ class _OutboxDispatcher:
                     event,
                     deadline=deadline,
                     cancellation=cancellation,
+                    clock=dispatch_clock,
                 )
             except ContractError as error:
-                if self._context_closed(deadline, cancellation):
+                if self._context_closed(deadline, cancellation, dispatch_clock):
                     counts["deferred"] += remaining
                     break
                 if error.error_code not in {"unavailable", "timeout"}:
@@ -671,6 +710,7 @@ class _OutboxDispatcher:
                         retryable=True,
                         deadline=deadline,
                         cancellation=cancellation,
+                        clock=dispatch_clock,
                     )
                 except ContractError as confirm_error:
                     if confirm_error.error_code == "cancelled":
@@ -698,11 +738,12 @@ class _OutboxDispatcher:
                     sender_operation,
                     deadline=deadline,
                     cancellation=cancellation,
+                    clock=dispatch_clock,
                 )
                 if not isinstance(delivery, DeliveryResult):
                     raise _invalid("sender returned an unknown DeliveryResult", "integrity_error")
             except ContractError as error:
-                if self._context_closed(deadline, cancellation):
+                if self._context_closed(deadline, cancellation, dispatch_clock):
                     counts["deferred"] += remaining
                     break
                 if error.error_code not in {"unavailable", "timeout"}:
@@ -718,6 +759,7 @@ class _OutboxDispatcher:
                         event_id,
                         deadline=deadline,
                         cancellation=cancellation,
+                        clock=dispatch_clock,
                     )
                 except ContractError as error:
                     if error.error_code == "cancelled":
@@ -749,6 +791,7 @@ class _OutboxDispatcher:
                     retryable=retryable,
                     deadline=deadline,
                     cancellation=cancellation,
+                    clock=dispatch_clock,
                 )
             except ContractError as error:
                 if error.error_code == "cancelled":
