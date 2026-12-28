@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 from types import MappingProxyType
-from typing import Awaitable, Callable, Mapping, Protocol, TypeVar, runtime_checkable
+from typing import Any, Awaitable, Callable, ClassVar, Mapping, Protocol, Sequence, TypeVar, runtime_checkable
 
 from foundation_sdk.contract import ContractError
 
@@ -46,6 +46,9 @@ class KeyPurpose(str, Enum):
     CONTEXT_ENVELOPE = "context_envelope"
     ASYNC_CONTEXT_RECORD = "async_context_record"
     DELEGATION_GRANT = "delegation_grant"
+    AUDIT_RECORD = "audit_record"
+    USAGE_RECORD = "usage_record"
+    CLOUD_EVENT = "cloud_event"
 
 
 class EndpointPurpose(str, Enum):
@@ -58,6 +61,74 @@ class ReplayDisposition(str, Enum):
     NEW = "new"
     REPLAY = "replay"
     CONFLICT = "conflict"
+
+
+class OutboxLeaseResult(str, Enum):
+    APPLIED = "applied"
+    LEASE_LOST = "lease_lost"
+
+
+class DeliveryResult(str, Enum):
+    ACCEPTED = "accepted"
+    REJECTED = "rejected"
+    RETRYABLE = "retryable"
+    UNKNOWN = "unknown"
+
+
+class TransactionContext(Protocol):
+    """Opaque business unit-of-work handle copied by reference to an outbox."""
+
+
+@dataclass(frozen=True, slots=True)
+class OutboxLease:
+    lease_id: str
+    owner_id: str
+    fence: int
+    expires_at: datetime
+
+    def __post_init__(self) -> None:
+        for label in ("lease_id", "owner_id"):
+            value = getattr(self, label)
+            if not isinstance(value, str) or not _ID.fullmatch(value):
+                raise _invalid(f"{label} must be a canonical id")
+        if isinstance(self.fence, bool) or not isinstance(self.fence, int) or not 0 <= self.fence <= MAX_REVISION:
+            raise _invalid("outbox lease fence must be an unsigned 64-bit integer")
+        expires_at = _aware_time(self.expires_at, "expires_at")
+        object.__setattr__(self, "expires_at", expires_at)
+
+
+def _freeze_outbox_value(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return MappingProxyType({key: _freeze_outbox_value(item) for key, item in value.items()})
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze_outbox_value(item) for item in value)
+    return value
+
+
+class _OutboxBatch:
+    lease: OutboxLease
+    events: Sequence[Mapping[str, Any]]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.lease, OutboxLease):
+            raise _invalid("outbox batch lease must be OutboxLease")
+        if isinstance(self.events, (str, bytes, bytearray)) or not isinstance(self.events, Sequence):
+            raise _invalid("outbox batch events must be a sequence of mappings")
+        if any(not isinstance(event, Mapping) for event in self.events):
+            raise _invalid("outbox batch events must be mappings")
+        object.__setattr__(self, "events", tuple(_freeze_outbox_value(event) for event in self.events))
+
+
+@dataclass(frozen=True, slots=True)
+class AuditOutboxBatch(_OutboxBatch):
+    lease: OutboxLease
+    events: Sequence[Mapping[str, Any]]
+
+
+@dataclass(frozen=True, slots=True)
+class UsageOutboxBatch(_OutboxBatch):
+    lease: OutboxLease
+    events: Sequence[Mapping[str, Any]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -471,6 +542,105 @@ class HttpTransport(Protocol):
         deadline: Deadline,
         cancellation: Cancellation,
     ) -> HttpResponse: ...
+
+
+@runtime_checkable
+class AuditOutboxPort(Protocol):
+    kind: ClassVar[str] = "audit"
+
+    async def append(
+        self,
+        tx: TransactionContext,
+        event: Mapping[str, Any],
+        *,
+        deadline: Deadline,
+        cancellation: Cancellation,
+    ) -> None: ...
+
+    async def lease_batch(
+        self,
+        owner_id: str,
+        limit: int,
+        lease_ttl: timedelta,
+        *,
+        deadline: Deadline,
+        cancellation: Cancellation,
+    ) -> AuditOutboxBatch | None: ...
+
+    async def ack(
+        self,
+        lease: OutboxLease,
+        event_ids: Sequence[str],
+        *,
+        deadline: Deadline,
+        cancellation: Cancellation,
+    ) -> OutboxLeaseResult: ...
+
+    async def nack(
+        self,
+        lease: OutboxLease,
+        event_ids: Sequence[str],
+        *,
+        reason_code: str,
+        retryable: bool,
+        deadline: Deadline,
+        cancellation: Cancellation,
+    ) -> OutboxLeaseResult: ...
+
+
+@runtime_checkable
+class UsageOutboxPort(Protocol):
+    kind: ClassVar[str] = "usage"
+
+    async def append(
+        self,
+        tx: TransactionContext,
+        event: Mapping[str, Any],
+        *,
+        deadline: Deadline,
+        cancellation: Cancellation,
+    ) -> None: ...
+
+    async def lease_batch(
+        self,
+        owner_id: str,
+        limit: int,
+        lease_ttl: timedelta,
+        *,
+        deadline: Deadline,
+        cancellation: Cancellation,
+    ) -> UsageOutboxBatch | None: ...
+
+    async def ack(
+        self,
+        lease: OutboxLease,
+        event_ids: Sequence[str],
+        *,
+        deadline: Deadline,
+        cancellation: Cancellation,
+    ) -> OutboxLeaseResult: ...
+
+    async def nack(
+        self,
+        lease: OutboxLease,
+        event_ids: Sequence[str],
+        *,
+        reason_code: str,
+        retryable: bool,
+        deadline: Deadline,
+        cancellation: Cancellation,
+    ) -> OutboxLeaseResult: ...
+
+
+@runtime_checkable
+class OutboxSender(Protocol):
+    async def send(
+        self,
+        event: Mapping[str, Any],
+        *,
+        deadline: Deadline,
+        cancellation: Cancellation,
+    ) -> DeliveryResult: ...
 
 
 def _digest_bytes(value: bytes) -> str:

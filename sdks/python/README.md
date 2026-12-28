@@ -385,3 +385,45 @@ uv run --project sdks/python --frozen pytest sdks/python/tests
 ## S08 HTTP/event helpers
 
 foundation_sdk.http_events consumes the generated S08 schemas and vectors. It exposes HTTP_EVENT_OPERATIONS and execute_http_event_operation for language-neutral conformance, plus idempotency, cursor, CloudEvent, audit and Usage helpers. Run python sdks/python/examples/http-events.py to verify all accepted and rejected vectors with no transport or side effects.
+
+## 事务性 Audit/Usage Outbox（FS-05 / OP635）
+
+安装后的 `foundation_sdk` 包根导出 `TransactionContext`、`OutboxLease`、`AuditOutboxBatch`、`UsageOutboxBatch`、`OutboxLeaseResult`、`DeliveryResult`、`AuditOutboxPort`、`UsageOutboxPort`、`OutboxSender`、`DispatchRequest`、`DispatchReport`、`AuditDispatcher`、`UsageDispatcher`、`sign_audit_record`、`sign_usage_record` 与 `sign_cloud_event`；wheel 与从 sdist 构建的安装包必须提供同一入口。`KeyPurpose` 只增加 `audit_record`、`usage_record` 与 `cloud_event`，请求签名时分别精确传入对应用途，不放宽既有 context/async/delegation 用途。
+
+`AuditOutboxPort` 与 `UsageOutboxPort` 是业务适配器边界，`kind` 分别为 `audit` 和 `usage`。业务在自身 Unit of Work 中创建不透明的 `TransactionContext`，并把原对象传给同库的 `append(tx, event, ...)`；SDK 不构造业务事务、不保存连接，也不调用 begin/commit/rollback。批次中的 CloudEvent 和嵌套 AuditRecord/UsageRecord 都处于未签名状态：记录用空 `signatures` 数组，CloudEvent 省略 `omnisignature`。SDK 返回不可变深拷贝，adapter 后续修改原字典不会改写批次。
+
+派发器只接收调用方注入的业务 sender，不提供默认网络实现：
+
+```python
+from datetime import timedelta
+from foundation_sdk import (
+    AuditDispatcher,
+    Cancellation,
+    Deadline,
+    DispatchRequest,
+)
+
+dispatcher = AuditDispatcher(
+    outbox=business_audit_outbox,  # 业务拥有事务与持久存储
+    sender=business_sender,
+    key_provider=injected_key_provider,
+    key_ref="prod_audit_2026_01",
+    clock=injected_clock,
+)
+report = await dispatcher.dispatch_batch(
+    DispatchRequest(owner_id="outbox_worker_1", limit=100, lease_ttl=timedelta(seconds=30)),
+    deadline=deadline,
+    cancellation=cancellation,
+)
+assert report.acked + report.nacked_retryable + report.nacked_terminal + report.lease_lost + report.deferred == report.leased
+```
+
+`limit` 为 `1..1000`，`lease_ttl` 为正且不超过一天；owner、lease 与事件 ID 使用 Wire 的规范 ID。端口返回的租约必须属于请求 owner、fence 不得回退、TTL 不得长于请求值、批次不得为空或超过 limit。存储层必须用单调递增 fence 与条件写实现接管；旧 owner 的 ack/nack 返回 `LEASE_LOST` 且不得推进持久状态。派发器发现租约到期或收到 `LEASE_LOST` 后立即停止，未处理条目记入 `deferred`；取消后无法确认的当前条目和余下条目也记入 `deferred`。`sent` 只统计 sender 返回 `ACCEPTED` 的次数，可在随后 ack 丢失时与 `lease_lost` 或 `deferred` 重叠。
+
+每条事件在调用 sender 前重新校验闭合 schema、digest、CloudEvent 与记录的身份/序列/scope 绑定以及 Usage 符号、更正引用、范围和单调位置。校验失败不发网络请求，并以 `retryable=false` nack 隔离。`ACCEPTED` 才 ack；`REJECTED` 以 terminal nack；`RETRYABLE`、`UNKNOWN` 或 sender 普通异常以 retryable nack。ack/nack 结果不确定、存储不可用、未知枚举或时钟损坏使用稳定的 `ContractError` 向上抛出，不伪造成功报告。ack/nack 每次只提交当前事件 ID 的单元素子集，由业务存储原子应用；重复投递仍可能发生，接收方必须按 Wire 契约的 `(source,id)` 与 aggregate sequence 去重。
+
+三个签名函数生成单签名 Compact JWS。AuditRecord 和 UsageRecord 的签名为 `omni-audit-record+jws` 或 `omni-usage-record+jws`，覆盖去 `record_digest`、`signatures` 后的 canonical body；CloudEvent 的 `omni-cloud-event+jws` 覆盖去 `omnisignature` 后的完整事件，其中嵌套记录已有签名。protected header 闭合为 `alg=EdDSA`、`kid`、对应 `typ`、`contract_version=1.0` 与精确 `digest_domain`，调用方不能传入任意 purpose、domain 或 header。`sign_cloud_event` 不修改输入并拒绝重复或结构不符的嵌套 JWS；密钥端点仍必须由业务装配提供生产 KMS/HSM 实现。
+
+Audit 与 Usage 使用不同的 batch 名义类型、端口 kind、dispatcher、sender 调用和 key purpose；把 Usage batch 交给 Audit dispatcher 会在签名或发送前失败。`sign_usage_record` 复用既有 `validate_usage_record`，因此负 `CHARGE`、非正 `REVERSAL`、零 `ADJUSTMENT` 仍拒绝。更正必须对照可信的追加式来源账本；该独立签名入口没有可信 ledger 参数，所以会对缺少原记录上下文的 `REVERSAL`/`ADJUSTMENT` fail-closed，不得用空映射或假历史放行。业务仍用 `UsageLedger`/`validate_usage_record(records=...)` 维护原 CHARGE、更正方向、ring、scope 和严格递增位置语义；本切片不新增生产数据库或中央 Usage 账本。
+
+真实业务 SQL/PostgreSQL outbox、跨实例原子 ack/nack、KMS/HSM key provider、Collector、OTel 到 Usage 的边界、后台调度器、生产网络 sender 与长期清理策略均为 **UNCOVERED**。测试 fake 只证明端口与故障路径，不是生产默认实现。

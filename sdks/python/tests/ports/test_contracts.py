@@ -3,16 +3,20 @@ from __future__ import annotations
 import asyncio
 import functools
 import sys
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
+from types import MappingProxyType
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from foundation_sdk import (
+    AuditOutboxBatch,
+    AuditOutboxPort,
     Cancellation,
     ContractError,
     Deadline,
+    DeliveryResult,
     EndpointPurpose,
     HttpLimits,
     HttpRequest,
@@ -20,10 +24,15 @@ from foundation_sdk import (
     HttpStageTimings,
     KeyMetadata,
     KeyPurpose,
+    OutboxLease,
+    OutboxLeaseResult,
     PortBinding,
     ReplayDisposition,
     Signature,
     SnapshotWatermark,
+    TransactionContext,
+    UsageOutboxBatch,
+    UsageOutboxPort,
     call_http_transport,
     consume_replay_once,
     ensure_watermark_not_lower,
@@ -77,6 +86,36 @@ def test_snapshot_watermark_regression_and_same_position_conflict_fail_closed() 
     with pytest.raises(ContractError) as swapped:
         ensure_watermark_not_lower(current, _watermark(2, "2"))
     assert swapped.value.error_code == "integrity_error"
+
+
+def test_outbox_contract_types_are_bounded_frozen_and_purpose_isolated() -> None:
+    assert {item.value for item in KeyPurpose} >= {
+        "audit_record",
+        "usage_record",
+        "cloud_event",
+    }
+    assert {item.value for item in OutboxLeaseResult} == {"applied", "lease_lost"}
+    assert {item.value for item in DeliveryResult} == {"accepted", "rejected", "retryable", "unknown"}
+    assert AuditOutboxPort.kind == "audit"
+    assert UsageOutboxPort.kind == "usage"
+    lease = OutboxLease("lease-1", "worker-1", 2, datetime(2026, 12, 28, tzinfo=timezone.utc))
+    source = {"nested": {"values": [1]}}
+    batch = AuditOutboxBatch(lease, (source,))
+    source["nested"]["values"].append(2)
+    assert batch.events[0]["nested"]["values"] == (1,)
+    assert isinstance(batch.events[0], MappingProxyType)
+    with pytest.raises(TypeError):
+        batch.events[0]["nested"]["values"][0] = 9  # type: ignore[index]
+    assert isinstance(UsageOutboxBatch(lease, ()), UsageOutboxBatch)
+    for args in (
+        ("lease-1", "Worker", 2, datetime(2026, 12, 28, tzinfo=timezone.utc)),
+        ("lease-1", "worker-1", -1, datetime(2026, 12, 28, tzinfo=timezone.utc)),
+        ("lease-1", "worker-1", 2, datetime(2026, 12, 28)),
+    ):
+        with pytest.raises(ContractError):
+            OutboxLease(*args)
+    with pytest.raises(TypeError):
+        TransactionContext()  # type: ignore[abstract]
 
 
 def test_replay_contract_requires_bounded_ttl_and_binding_digest() -> None:

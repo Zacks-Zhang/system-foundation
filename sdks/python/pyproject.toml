@@ -45,6 +45,7 @@ include = [
   "/src/foundation_sdk/snapshot.py",
   "/src/foundation_sdk/fence_approval.py",
   "/src/foundation_sdk/http_events.py",
+  "/src/foundation_sdk/outbox.py",
   "/src/foundation_sdk/workload_jws.py",
   "/src/foundation_sdk/clock.py",
   "/src/foundation_sdk/ports",
