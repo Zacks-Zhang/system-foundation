@@ -11,7 +11,7 @@
 | 合并方式 | 仅允许 squash merge：`allow_squash_merge=true`；`allow_merge_commit=false`、`allow_rebase_merge=false` |
 | 合并后删除来源分支 | `delete_branch_on_merge=true`：合并后自动删除来源分支 |
 | `main` 分支保护 | 目标配置见下文“`main` 分支保护”；启用后以 `GET /branches/main/protection` 读回且逐字段一致为准 |
-| Actions | `ci`（`.github/workflows/ci.yml`）与 `docs`（`.github/workflows/docs.yml`）状态为 `active` |
+| Actions | `ci`（`.github/workflows/ci.yml`）与 `docs`（`.github/workflows/docs.yml`）状态为 `active`；本任务新增独立 `sdk-node`（`.github/workflows/sdk-node.yml`）工作流文件 |
 | CI runner | 各 job 固定 `runs-on: ubuntu-24.04`；2026-12-05 的成功运行读验为 GitHub-hosted runner（runner group `GitHub Actions`，镜像 `ubuntu-24.04`） |
 | Issues 与 Pull Requests | `has_issues=true`、`has_pull_requests=true` |
 | 仓库可见性 | 公开（`private=false`、`visibility=public`）、未归档；可见性由仓库所有者决定，调整后需复核 [SECURITY.md](../SECURITY.md) 中的报告路径 |
@@ -21,6 +21,8 @@
 `scripts/check_docs.py` 只对仓库相对路径应用排除集合，并在待检查 Markdown 数为 0 时 fail-closed。`tests/scripts/test_check_docs.py` 在临时仓库中运行真实脚本，覆盖仓库位于 `.local-run`、`build`、`dist`、`coverage` 或 `node_modules` 父路径下仍检查真实 Markdown、仓库内相对排除目录与 `conformance/reports` 仍被跳过，以及既有尾随空格、代码围栏、损坏或越界链接和设计占位符仍会失败；它直接调用正式扫描 helper 验证 0 个候选文件抛出明确错误，并确认位置参数仍以退出码 2 拒绝。
 
 `scripts/check_workflow.py` 的回归测试位于 `tests/scripts/test_check_workflow.py`，它在临时目录布局中运行该脚本，覆盖布尔型 `timeout-minutes`、`checkout with: null`、Node.js 20 的 Action 固定被拒绝，以及工作流中固定 SHA 与版本注释的一致性。docs job 在编译校验脚本之后执行 `python3 -m pytest tests/scripts/test_check_docs.py tests/scripts/test_check_workflow.py -q`；同一命令登记在 `DOCS_COMMANDS` 中，本地文档命令也运行两份回归。
+
+`scripts/check_workflow.py` 已登记 `sdk-node.yml` 的期望 job、精确命令序列与同一组完整 Action SHA，并要求 Node 22.22.0、只读 `contents`、`ubuntu-24.04`、超时上限与禁止 secrets/path filtering；`tests/scripts/test_check_workflow.py` 的夹具包含该文件，并保留原有 ci/docs 全部测试。`sdk-node` 工作流不是 `main` 的必需检查：`required_status_checks.contexts` 仍为 `contract`、`python`、`typescript`、`conformance`、`docs` 五项，本任务未修改任何平台保护设置。
 
 ## `main` 分支保护
 
@@ -56,7 +58,7 @@
 
 ## CI 与合并门禁
 
-本地和 CI 均覆盖 docs、contract、Python、TypeScript、conformance 五类真实检查，包括依赖安装、生成漂移、静态检查、测试、构建、跨语言向量和隔离制品验证。工具链固定为 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8；Python 使用 frozen lockfile，TypeScript 使用 `npm ci`。各 job 的 `timeout-minutes` 依据 GitHub Actions 实测 job 耗时逐 job 推导：`新上限 = max(2 × 该 job 最慢成功耗时, 2 × 仓库已观测工具下载步骤最慢耗时)`，向上取整到 5 分钟且不超过 60 分钟；计算值不高于现值时保持现值。job 耗时取 GitHub Actions job 记录的 `completed_at − started_at`，只统计 success；步骤耗时取 job 日志中相邻 `##[group]Run` 行的时间戳之差（最后一个步骤取其后的 Post/清理行，被取消的步骤取日志末行）。工具下载步骤指 Set up Python、Set up uv、Set up Node.js，统计全部已观测 job（含失败与取消的 job），因为冷启动慢样本出现在这类 job 中；被 job 上限取消且仍在运行的工具下载步骤是唯一例外：它不提供耗时样本，也不触发上限上调，因为它的耗时被上限本身截断，只是真实耗时的下界，用它推导会形成“上限取消 job → 截断样本 → 再上调上限”的循环。统一上限常量 `MAX_TIMEOUT_MINUTES` 等于 `.github/workflows/` 中各 job 上限的最大值（当前 20 分钟），调整时必须同步该常量。
+本地和 CI 均覆盖 docs、contract、Python、TypeScript、conformance 五类真实检查，包括依赖安装、生成漂移、静态检查、测试、构建、跨语言向量和隔离制品验证。 `sdk-node` 是新增的独立 Node SDK Runtime 工作流（触发与 `ci` 相同，只读 `contents`，Node 22.22.0，15 分钟超时）：先只读安装并构建 `@foundation/sdk-core`，再以 `npm ci --prefix sdks/node` 安装锁文件依赖，顺序执行 typecheck、test、build、`node sdks/node/examples/runtime-bootstrap.mjs` 与 `npm pack --prefix sdks/node --dry-run`；它不属于 `main` 的五项必需检查。工具链固定为 Python 3.12.12、Node.js 22.22.0 和 uv 0.9.8；Python 使用 frozen lockfile，TypeScript 使用 `npm ci`。各 job 的 `timeout-minutes` 依据 GitHub Actions 实测 job 耗时逐 job 推导：`新上限 = max(2 × 该 job 最慢成功耗时, 2 × 仓库已观测工具下载步骤最慢耗时)`，向上取整到 5 分钟且不超过 60 分钟；计算值不高于现值时保持现值。job 耗时取 GitHub Actions job 记录的 `completed_at − started_at`，只统计 success；步骤耗时取 job 日志中相邻 `##[group]Run` 行的时间戳之差（最后一个步骤取其后的 Post/清理行，被取消的步骤取日志末行）。工具下载步骤指 Set up Python、Set up uv、Set up Node.js，统计全部已观测 job（含失败与取消的 job），因为冷启动慢样本出现在这类 job 中；被 job 上限取消且仍在运行的工具下载步骤是唯一例外：它不提供耗时样本，也不触发上限上调，因为它的耗时被上限本身截断，只是真实耗时的下界，用它推导会形成“上限取消 job → 截断样本 → 再上调上限”的循环。统一上限常量 `MAX_TIMEOUT_MINUTES` 等于 `.github/workflows/` 中各 job 上限的最大值（当前 20 分钟），调整时必须同步该常量。
 
 T05 的最终 conformance 门禁还固定验证 112 个对象/语义 ID、12 类 619 条运行向量和 S05-06 的 314 条 stage-owned Policy case。conformance job 必须安装固定版本 `bubblewrap=0.9.0-1build1` 与 `liburing-dev=2.5-1build1`，将 `/usr/bin/bwrap` 设为 root-owned 4755，并验证所在挂载不是 `nosuid`；若这些属性、setuid 模式或 io_uring 测试编译依赖不可用，门禁必须失败，不能降级为非沙箱运行。setuid bwrap 只负责 setup，`run-policy-oracle.sh` 的 preflight 必须证明进入 dispatcher 时四项 UID 均非 0 且五组 capability 全 0；普通 0755 + 可用 unprivileged userns 路径仍受支持。`run-policy-oracle.sh` 还必须在 case 运行前验证只读文件系统、seccomp 网络边界和禁止进程派生/userns 重入，工具、权限模式、内核能力或 seccomp 不满足时非零且不得 fallback。seccomp 必须拒绝经典外部 socket/connect/bind/listen/收发 syscall、保留仅同进程 `socketpair`，并在 x86_64/aarch64 拒绝 `io_uring_setup`/`io_uring_enter`/`io_uring_register`（425/426/427），防止 io_uring worker 绕过共享 network namespace 下的 syscall 门禁。`conformance/tests/test_policy_os_isolation.py` 必须以正负控证明 mutation 有效且被沙箱阻止，包括真实 `liburing` 正控发送 `ESCAPED`、runner sandbox 负控 setup 失败且 listener 零连接/数据；oracle 成功报告必须给出 `execution_isolation.status=ENFORCED`、`network_boundary=seccomp` 和 Linux `namespace_privilege`。conformance job 与 `scripts/check_workflow.py` 必须显式执行 `bash conformance/check-isolation.sh --policy-stage S05-06`；wheel、sdist、npm tarball 三个隔离制品必须逐领域匹配全部运行向量，并在冻结/推进时钟控制下执行 296 条公共 Policy case、保留 18 条 harness 控制排除清单。删除领域、弱化报告 schema、改写旧 S04/OP305 身份、改变阶段默认值、隐藏控制项、固定 workflow 安装/权限检查/依赖漂移或削弱 OS isolation mutation 均属于门禁失败；只有这些证据和五项 required checks 成立，才能声明 FC/FS-00 的 L0 门禁通过。真实 Keycloak/PostgreSQL/API/worker/BFF、Collector、持久并发、完整 L2/L3、生产部署、发布与 GA 仍不得由该门禁声明通过。
 

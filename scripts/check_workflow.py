@@ -58,6 +58,16 @@ TYPESCRIPT_COMMANDS = [
     "npm run build --prefix sdks/typescript",
     "node sdks/typescript/scripts/check-package.mjs",
 ]
+SDK_NODE_COMMANDS = [
+    "npm ci --prefix sdks/typescript",
+    "npm run build --prefix sdks/typescript",
+    "npm ci --prefix sdks/node",
+    "npm run typecheck --prefix sdks/node",
+    "npm test --prefix sdks/node",
+    "npm run build --prefix sdks/node",
+    "node sdks/node/examples/runtime-bootstrap.mjs",
+    "npm pack ./sdks/node --dry-run",
+]
 CONFORMANCE_COMMANDS = [
     "uv sync --project conformance --frozen",
     LINUX_SANDBOX_COMMAND,
@@ -67,6 +77,7 @@ CONFORMANCE_COMMANDS = [
 ]
 WORKFLOWS = {
     "docs.yml": {"docs": DOCS_COMMANDS},
+    "sdk-node.yml": {"sdk-node": SDK_NODE_COMMANDS},
     "ci.yml": {
         "contract": CONTRACT_COMMANDS,
         "python": PYTHON_COMMANDS,

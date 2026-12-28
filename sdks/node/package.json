@@ -1,0 +1,42 @@
+{
+  "name": "@foundation/sdk-node",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Foundation Node.js runtime, BootstrapTrustPin, effective-now clock and injected ports",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist/index.js",
+    "dist/index.d.ts",
+    "dist/runtime/*.js",
+    "dist/runtime/*.d.ts",
+    "dist/trust/*.js",
+    "dist/trust/*.d.ts",
+    "dist/ports/*.js",
+    "dist/ports/*.d.ts",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "test": "npm run build && node --test test/runtime/*.test.mjs test/trust/*.test.mjs test/ports/*.test.mjs",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@foundation/sdk-core": "file:../typescript"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "typescript": "5.9.3"
+  }
+}

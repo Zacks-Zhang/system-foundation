@@ -15,6 +15,7 @@ T05 最终门禁在固定制品上核对 112 个对象/语义 ID、123/109/13/1 
 - [契约工具](contract/README.md)：从 Wire 机器块生成 catalog、109 份 closed schema、13 份向量、完整第 10 章 OpenAPI 与 123 个 artifacts，并提供 S02–S08 参考语义。
 - [Python SDK](sdks/python/README.md)：Python 3.12 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力。
 - [TypeScript SDK](sdks/typescript/README.md)：Node.js 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力；当前不包含 Web 运行时。
+- [Node SDK Runtime](sdks/node/README.md)：`@foundation/sdk-node` 的六状态 Runtime、完整 BootstrapTrustPin、effective_now、注入式 ports 与 Node CI；只读复用 `@foundation/sdk-core`，真实 Core/IdP 与 GA 仍为 UNCOVERED。
 - [L0 conformance](conformance/README.md)：按 catalog source/operation 路由，比较 Python、TypeScript 与 source expected 三方结果，验证 FC/FS-00 的 112 对象覆盖、全部 12 类运行向量和 wheel/sdist/npm tarball 隔离安装。
 - [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts、S02–S04 与 S05 机器契约、S05-06 的无机器契约变更说明、无数据迁移的前提和未覆盖边界。
 
@@ -113,6 +114,23 @@ node sdks/typescript/scripts/check-package.mjs
 
 最后一个命令构建 npm tarball，在空目录安装并执行签名/验签，检查生产文件、依赖和导出边界。
 
+## Node SDK Runtime 验证与构建
+
+先只读安装并构建 `@foundation/sdk-core`，再验证 `@foundation/sdk-node` 的锁文件依赖、类型、测试、构建、离线示例与包清单：
+
+```bash
+npm ci --prefix sdks/typescript
+npm run build --prefix sdks/typescript
+npm ci --prefix sdks/node
+npm run typecheck --prefix sdks/node
+npm test --prefix sdks/node
+npm run build --prefix sdks/node
+node sdks/node/examples/runtime-bootstrap.mjs
+npm pack ./sdks/node --dry-run
+```
+
+独立 `.github/workflows/sdk-node.yml` 在 Node 22.22.0 上执行同一序列；它不改变 `main` 的 contract、python、typescript、conformance、docs 五项必需检查与平台保护。真实 IdP/Core、生产 KMS、完整正向 bootstrap、Collector、完整 L2/L3、部署与 GA 仍为 UNCOVERED。
+
 ## 跨语言 conformance
 
 ```bash
@@ -124,7 +142,7 @@ bash conformance/check-isolation.sh --policy-stage S05-06
 
 两个入口默认在操作系统临时目录重新构建三种制品。L0 执行 619 条运行向量（166/453），独立校验 112 个对象/语义 ID 的完整覆盖，并以最终 S05-06 运行 Policy。源码树 Policy oracle 将实际 Contract、Python 和 TypeScript public dispatcher 子进程全部置于只读文件系统、无网络且禁止进程派生的 OS sandbox 中，成功报告以 `execution_isolation.status=ENFORCED` 记录机制、工具/内核版本和限制。三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并逐领域执行全部 12 类运行向量及 296 条公共 Policy case；18 条控制项排除清单、双跑确定性、推进时钟拒绝和三制品逐领域结果都写入隔离报告。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；报告 schema、对象覆盖、隔离机制和三制品矩阵见 [conformance/README.md](conformance/README.md)。该门禁只约束测试 dispatcher，不代表真实 Policy 服务、业务写入、生产网络或完整 L2/L3 已通过。
 
-CI（GitHub Actions）对上述 docs、contract、Python、TypeScript 和 conformance 五类检查分别提供真实信号。GitHub 的 `main` 由分支保护约束：变更只能通过 Pull Request 合并，`contract`、`python`、`typescript`、`conformance`、`docs` 五项检查为必需检查，PR 分支必须与 `main` 保持最新（strict），管理员同样受约束（`enforce_admins`）；禁止 force push 和删除 `main`，并要求线性历史。平台仅允许 squash merge。GitHub 的必需批准数为 0（仓库当前只有一个可操作的 GitHub 账号），非作者独立审查仍是项目合并门禁，不由平台批准数代替。平台配置、合并门禁与边界见 [docs/governance.md](docs/governance.md)。
+CI（GitHub Actions）对上述 docs、contract、Python、TypeScript 和 conformance 五类检查分别提供真实信号，另有独立 `sdk-node` 工作流执行 Node SDK Runtime 验证（`.github/workflows/sdk-node.yml`，不属于 `main` 的五项必需检查）。GitHub 的 `main` 由分支保护约束：变更只能通过 Pull Request 合并，`contract`、`python`、`typescript`、`conformance`、`docs` 五项检查为必需检查，PR 分支必须与 `main` 保持最新（strict），管理员同样受约束（`enforce_admins`）；禁止 force push 和删除 `main`，并要求线性历史。平台仅允许 squash merge。GitHub 的必需批准数为 0（仓库当前只有一个可操作的 GitHub 账号），非作者独立审查仍是项目合并门禁，不由平台批准数代替。平台配置、合并门禁与边界见 [docs/governance.md](docs/governance.md)。
 
 ## 后续生产实施顺序
 
