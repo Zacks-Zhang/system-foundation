@@ -28,6 +28,8 @@ class CandidateRejected extends ContractError {
   constructor(code: string, message: string) { super(code as never, message); this.name = "CandidateRejected"; }
 }
 
+interface SlotWaiter { grant(): boolean; }
+
 function closedError(): ContractError { return contractError("runtime_closed", "Runtime is closed and must be replaced with a new instance"); }
 function watermarkEqual(a: SnapshotWatermark, b: SnapshotWatermark): boolean {
   const x = a.orderedValues(); const y = b.orderedValues();
@@ -64,8 +66,8 @@ export class Runtime {
   private _refreshLoopTask: Promise<void> | null = null;
   private _closeTask: Promise<void> | null = null;
   private _activeSequences = 0;
-  private _waiters = 0;
-  private _slotWaiters: Array<() => void> = [];
+  private _slotWaiters: SlotWaiter[] = [];
+  private get _waiters(): number { return this._slotWaiters.length; }
 
   constructor(config: SdkConfig) {
     if (!(config instanceof SdkConfig)) throw contractError("invalid_configuration", "Runtime requires an SdkConfig");
@@ -148,9 +150,8 @@ export class Runtime {
     this._reasonCode = "closing"; this._reasonMessage = "Runtime is cancelling scoped work";
     this._material = null; this._materialAnchor = null; this._capabilities = CapabilitySet.empty(); this._anchoredClock.clear();
     for (const token of [...this._cancellations]) token.cancel("runtime-close");
-    const pending = new Set<Promise<unknown>>([...this._tasks].filter((t) => t !== this._closeTask));
-    const task = this._finishClose(pending, graceMs, options?.cancellation ?? null);
-    this._closeTask = task; this._tasks.add(task);
+    const task = this._finishClose(graceMs, options?.cancellation ?? null);
+    this._closeTask = task;
     await task;
   }
 
@@ -301,7 +302,7 @@ export class Runtime {
   private async _saveBundle(expected: SnapshotWatermark | null, bundle: VerifiedMaterialBundle, cancellation: Cancellation): Promise<SnapshotWatermark> {
     ensureWatermarkNotLower(expected, bundle.watermark);
     let stored: unknown;
-    try { stored = await this._runPort((deadline, token) => this.config.snapshotStore.compareAndSave(expected, bundle, { deadline, cancellation: token }), this.config.limits.bootstrapTimeoutMs, "SnapshotStore"); }
+    try { stored = await this._runPort((deadline, token) => this.config.snapshotStore.compareAndSave(expected, bundle, { deadline, cancellation: token }), this.config.limits.bootstrapTimeoutMs, "SnapshotStore", cancellation); }
     catch (error) {
       if (isContractError(error) && ["timeout", "unavailable", "cancelled", "runtime_closed", "clock_regression", "close_timeout"].includes(errorCodeOf(error))) throw error;
       throw contractError("persistent_state_conflict", "SnapshotStore rejected compare-and-save: " + (isContractError(error) ? error.message : String(error)));
@@ -452,17 +453,48 @@ export class Runtime {
   }
 
   private async _runPort<T>(call: (deadline: Deadline, cancellation: Cancellation) => Promise<T>, timeoutMs: number, portName: string, external?: Cancellation): Promise<T> {
+    if (this._closed) throw closedError();
+    if (external?.cancelled) external.throwIfCancelled();
     const started = this._monotonicNow(portName);
+    if (this._closed) throw closedError();
+    if (external?.cancelled) external.throwIfCancelled();
     const deadline = Deadline.fromTimeoutMs(timeoutMs, { monotonicNowNs: started });
-    const token = external ?? new Cancellation();
+    const token = new Cancellation();
+    let offExternal: (() => void) | null = null;
+    if (external !== undefined) {
+      offExternal = external.onCancel(() => token.cancel(external.reason));
+    }
+    if (this._closed || token.cancelled) {
+      offExternal?.();
+      if (this._closed) throw closedError();
+      token.throwIfCancelled();
+    }
     this._cancellations.add(token);
     let timer: ReturnType<typeof setTimeout> | undefined;
     let timedOut = false;
+    let dispatch!: () => void;
+    const dispatchReady = new Promise<void>((resolve) => { dispatch = resolve; });
+    const op = dispatchReady.then(() => {
+      if (this._closed) throw closedError();
+      token.throwIfCancelled();
+      return call(deadline, token);
+    });
+    const cleanup = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      offExternal?.(); offExternal = null;
+      this._cancellations.delete(token);
+      this._tasks.delete(op);
+    };
+    op.then(cleanup, cleanup);
+    this._tasks.add(op);
+    dispatch();
     try {
-      const op = Promise.resolve().then(() => call(deadline, token));
-      op.catch(() => {});
       const timeoutPromise = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => { timedOut = true; token.cancel("deadline"); reject(contractError("timeout", "port call exceeded its total deadline")); }, timeoutMs);
+        timer = setTimeout(() => {
+          timedOut = true;
+          token.cancel("deadline");
+          reject(contractError("timeout", "port call exceeded its total deadline"));
+        }, timeoutMs);
       });
       const cancelPromise = token.wait().then(() => { throw contractError(timedOut ? "timeout" : "cancelled", timedOut ? "port call exceeded its total deadline" : `operation cancelled: ${token.reason}`); });
       let result: T;
@@ -482,7 +514,6 @@ export class Runtime {
       return result;
     } finally {
       if (timer !== undefined) clearTimeout(timer);
-      this._cancellations.delete(token);
     }
   }
 
@@ -497,51 +528,95 @@ export class Runtime {
   }
 
   private async _acquireSlot(cancellation: Cancellation): Promise<void> {
-    while (true) {
-      cancellation.throwIfCancelled();
-      if (this._closed) throw closedError();
-      if (this._activeSequences < this.config.limits.maxInFlight) { this._activeSequences += 1; return; }
-      if (this._waiters >= this.config.limits.maxWaiters) throw contractError("limit_exceeded", "runtime waiter limit reached");
-      this._waiters += 1;
-      try { await new Promise<void>((resolve, reject) => { const off = cancellation.onCancel(() => reject(contractError("cancelled", "operation cancelled"))); this._slotWaiters.push(() => { off(); resolve(); }); }); }
-      finally { this._waiters -= 1; }
+    cancellation.throwIfCancelled();
+    if (this._closed) throw closedError();
+    if (this._activeSequences < this.config.limits.maxInFlight) { this._activeSequences += 1; return; }
+    if (this._slotWaiters.length >= this.config.limits.maxWaiters) throw contractError("limit_exceeded", "runtime waiter limit reached");
+    let off: (() => void) | null = null;
+    await new Promise<void>((resolve, reject) => {
+      let queued = true;
+      const waiter: SlotWaiter = {
+        grant: () => {
+          if (!queued) return false;
+          queued = false;
+          off?.();
+          resolve();
+          return true;
+        },
+      };
+      const remove = () => {
+        if (!queued) return;
+        queued = false;
+        off?.();
+        const index = this._slotWaiters.indexOf(waiter);
+        if (index !== -1) this._slotWaiters.splice(index, 1);
+        reject(contractError("cancelled", `operation cancelled: ${cancellation.reason}`));
+      };
+      off = cancellation.onCancel(remove);
+      if (queued) this._slotWaiters.push(waiter);
+    });
+    if (this._closed || cancellation.cancelled) {
+      this._releaseSlot();
+      if (cancellation.cancelled) cancellation.throwIfCancelled();
+      throw closedError();
     }
   }
 
   private _releaseSlot(): void {
-    if (this._activeSequences > 0) this._activeSequences -= 1;
-    const wake = this._slotWaiters.shift();
-    if (wake !== undefined) wake();
+    if (this._activeSequences <= 0) return;
+    while (this._slotWaiters.length > 0) {
+      const waiter = this._slotWaiters.shift()!;
+      if (waiter.grant()) return;
+    }
+    this._activeSequences -= 1;
   }
 
-  private async _finishClose(pending: Set<Promise<unknown>>, graceMs: number, cancellation: Cancellation | null): Promise<void> {
-    const settled = new Set<Promise<unknown>>();
-    for (const p of pending) { p.then(() => settled.add(p), () => settled.add(p)); }
-    const allSettled = Promise.allSettled([...pending]).then(() => true as const);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const grace = new Promise<false>((resolve) => { timer = setTimeout(() => resolve(false), graceMs); });
-    const cancelWait = cancellation === null ? new Promise<never>(() => {}) : cancellation.wait().then(() => false as const);
-    let finished = await Promise.race([allSettled, grace, cancelWait]);
-    if (timer !== undefined) clearTimeout(timer);
-    let remaining = pending.size - settled.size;
-    if (!finished && remaining > 0) {
-      for (const token of [...this._cancellations]) token.cancel("runtime-close");
-      let forceTimer: ReturnType<typeof setTimeout> | undefined;
-      const forced = await Promise.race([allSettled, new Promise<false>((resolve) => { forceTimer = setTimeout(() => resolve(false), FORCE_CLOSE_TIMEOUT_MS); })]);
-      if (forceTimer !== undefined) clearTimeout(forceTimer);
-      finished = forced;
-      remaining = pending.size - settled.size;
-    }
-    if (!finished && remaining > 0) {
-      const left = [...pending].filter((p) => !settled.has(p));
-      this._tasks = new Set(left);
-      this._state = RuntimeState.EMPTY; this._generation += 1; this._reasonCode = "close_timeout";
-      this._reasonMessage = `${left.length} runtime task(s) did not converge after forced cancellation`; this._capabilities = CapabilitySet.empty();
-      throw contractError("close_timeout", this._reasonMessage);
-    }
-    this._tasks.clear(); this._cancellations.clear(); this._bootstrapTask = null; this._refreshTask = null; this._refreshLoopTask = null;
+  private _completeClose(): void {
+    this._cancellations.clear(); this._bootstrapTask = null; this._refreshTask = null; this._refreshLoopTask = null;
     this._anchoredClock.clear(); this._state = RuntimeState.EMPTY; this._generation += 1; this._reasonCode = "closed";
     this._reasonMessage = "Runtime was closed and all process-local resources were discarded"; this._capabilities = CapabilitySet.empty();
+  }
+
+  private async _finishClose(graceMs: number, cancellation: Cancellation | null): Promise<void> {
+    if (this._tasks.size === 0) { this._completeClose(); return; }
+    let graceTimer: ReturnType<typeof setTimeout> | undefined;
+    let forceTimer: ReturnType<typeof setTimeout> | undefined;
+    let forced = false;
+    let forceWait: Promise<"stop"> | null = null;
+    const graceWait = new Promise<"stop">((resolve) => { graceTimer = setTimeout(() => resolve("stop"), graceMs); });
+    const cancelWait = cancellation === null ? new Promise<"stop">(() => {}) : cancellation.wait().then(() => "stop" as const);
+    try {
+      while (true) {
+        if (this._tasks.size === 0) { this._completeClose(); return; }
+        const snapshot = [...this._tasks];
+        const settled = new Set<Promise<unknown>>();
+        const observed = Promise.all(snapshot.map((task) => Promise.resolve(task).then(
+          () => { settled.add(task); },
+          () => { settled.add(task); },
+        )));
+        const tasksSettled = observed.then(() => "tasks" as const);
+        const outcome = forced
+          ? await Promise.race([tasksSettled, forceWait!])
+          : await Promise.race([tasksSettled, graceWait, cancelWait]);
+        for (const task of settled) this._tasks.delete(task);
+        if (outcome === "tasks") continue;
+        if (this._tasks.size === 0) { this._completeClose(); return; }
+        if (!forced) {
+          for (const token of [...this._cancellations]) token.cancel("runtime-close");
+          forced = true;
+          forceWait = new Promise<"stop">((resolve) => { forceTimer = setTimeout(() => resolve("stop"), FORCE_CLOSE_TIMEOUT_MS); });
+          continue;
+        }
+        break;
+      }
+      const remaining = this._tasks.size;
+      this._state = RuntimeState.EMPTY; this._generation += 1; this._reasonCode = "close_timeout";
+      this._reasonMessage = `${remaining} runtime task(s) did not converge after forced cancellation`; this._capabilities = CapabilitySet.empty();
+      throw contractError("close_timeout", this._reasonMessage);
+    } finally {
+      if (graceTimer !== undefined) clearTimeout(graceTimer);
+      if (forceTimer !== undefined) clearTimeout(forceTimer);
+    }
   }
 }
 

@@ -129,7 +129,14 @@ export class FakeAuthority {
   }
 }
 
-export function makeHarness({ production = false, refreshIntervalMs = 60_000, maxBootstrapAttempts = 2 } = {}) {
+export function makeHarness({
+  production = false,
+  refreshIntervalMs = 60_000,
+  maxBootstrapAttempts = 2,
+  bootstrapTimeoutMs = 1_000,
+  maxInFlight = 2,
+  maxWaiters = 4,
+} = {}) {
   const clock = new ManualClock();
   const pin = ROOT_PIN;
   const binding = new PortBinding(TRUST_DOMAIN, SERVICE_ID, WORKLOAD_ID);
@@ -150,7 +157,7 @@ export function makeHarness({ production = false, refreshIntervalMs = 60_000, ma
     requiredKeyPurposes: new Set([KeyPurpose.CONTEXT_ENVELOPE]), trustDomain: TRUST_DOMAIN, rootPin: pin,
     minTrustRevision: 1, trustEpoch: 4, clock, keyProvider, snapshotStore, replayStore, httpTransport,
     bootstrapAuthority: authority, httpLimits: new HttpLimits(50, 100, 100, 100, 300, 1_000_000, 1_000_000),
-    limits: new RuntimeLimits({ bootstrapTimeoutMs: 1_000, refreshTimeoutMs: 1_000, refreshIntervalMs, maxBootstrapAttempts, retryBackoffMs: 1, maxManifestBytes: 1_000_000, maxInFlight: 2, maxWaiters: 4 }),
+    limits: new RuntimeLimits({ bootstrapTimeoutMs, refreshTimeoutMs: 1_000, refreshIntervalMs, maxBootstrapAttempts, retryBackoffMs: 1, maxManifestBytes: 1_000_000, maxInFlight, maxWaiters }),
   };
   const config = production ? new SdkConfig(init) : SdkConfig.forTestsOnly(init);
   return { clock, pin, binding, keyProvider, snapshotStore, replayStore, httpTransport, authority, config };

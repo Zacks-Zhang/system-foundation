@@ -13,6 +13,7 @@ import type { BootstrapAuthority } from "./core.js";
 const ID = /^[a-z][a-z0-9_-]{0,127}$/;
 const CAPABILITY = /^urn:omni:capability:(?:[a-z][a-z0-9-]{0,62}(?:\.[a-z][a-z0-9-]{0,62})*|tenant-[a-z][a-z0-9-]{0,55}:[a-z][a-z0-9-]{0,62}(?:\.[a-z][a-z0-9-]{0,62})*):[a-z][a-z0-9-]{0,62}(?:\.[a-z][a-z0-9-]{0,62})*$/;
 const MAX_REVISION = (1n << 64n) - 1n;
+const TEST_ADAPTERS_TOKEN = Symbol("SdkConfig.forTestsOnly");
 
 function invalid(message: string, code = "invalid_configuration"): never { throw contractError(code, message); }
 function positiveInt(value: unknown, label: string, maximum?: number): number {
@@ -57,17 +58,21 @@ export interface SdkConfigInit {
 
 export class SdkConfig {
   readonly serviceId: string; readonly workloadId: string; readonly manifestBytes: Uint8Array; readonly manifestSourceVersion: string;
-  readonly coreEndpoints: readonly CoreEndpoint[]; readonly requiredCapabilities: ReadonlySet<string>; readonly requiredKeyPurposes: ReadonlySet<KeyPurpose>;
+  readonly coreEndpoints: readonly CoreEndpoint[];
+  declare readonly requiredCapabilities: ReadonlySet<string>;
+  declare readonly manifestCapabilities: ReadonlySet<string>;
+  readonly requiredKeyPurposes: ReadonlySet<KeyPurpose>;
   readonly trustDomain: string; readonly rootPin: BootstrapTrustPin; readonly minTrustRevision: number | bigint; readonly trustEpoch: number | bigint;
   readonly clock: Clock; readonly keyProvider: KeyProvider; readonly snapshotStore: SnapshotStore; readonly replayStore: ReplayStore;
   readonly httpTransport: HttpTransport; readonly bootstrapAuthority: BootstrapAuthority; readonly httpLimits: HttpLimits; readonly limits: RuntimeLimits;
   private readonly _manifestDigest: string;
-  private readonly _manifestCapabilities: ReadonlySet<string>;
-  private readonly _allowTestAdapters: boolean;
 
-  constructor(init: SdkConfigInit, allowTestAdapters = false) {
-    const testMode = allowTestAdapters === true;
-    if (typeof allowTestAdapters !== "boolean") invalid("allowTestAdapters must be boolean");
+  constructor(init: SdkConfigInit) {
+    const internalToken = arguments.length > 1 ? arguments[1] : undefined;
+    if (arguments.length > 2 || (arguments.length > 1 && internalToken !== TEST_ADAPTERS_TOKEN)) {
+      invalid("SdkConfig constructor accepts exactly one public argument");
+    }
+    const testMode = internalToken === TEST_ADAPTERS_TOKEN;
     for (const [label, value] of [["service_id", init.serviceId], ["workload_id", init.workloadId], ["trust_domain", init.trustDomain]] as const) {
       if (typeof value !== "string" || !ID.test(value)) invalid(`${label} must be a canonical id`);
     }
@@ -87,7 +92,8 @@ export class SdkConfig {
     if (manifest.value.workload.workload_id !== init.workloadId) invalid("SdkConfig.workload_id differs from the Manifest workload_id");
     if (!(init.requiredCapabilities instanceof Set) || [...init.requiredCapabilities].some((item) => !CAPABILITY.test(item))) invalid("required_capabilities must be a frozenset of canonical capability ids");
     const manifestCapabilities = new Set(manifest.value.required_capabilities);
-    if ([...manifestCapabilities].some((cap) => !init.requiredCapabilities.has(cap))) invalid("SdkConfig.required_capabilities omits capabilities required by the Manifest");
+    const requiredCapabilities = new Set(init.requiredCapabilities);
+    if ([...manifestCapabilities].some((cap) => !requiredCapabilities.has(cap))) invalid("SdkConfig.required_capabilities omits capabilities required by the Manifest");
     if (!(init.requiredKeyPurposes instanceof Set) || init.requiredKeyPurposes.size === 0) invalid("required_key_purposes must be a non-empty frozenset");
     if ([...init.requiredKeyPurposes].some((item) => !isKeyPurpose(item))) invalid("required_key_purposes must contain only restricted KeyPurpose values");
 
@@ -105,24 +111,25 @@ export class SdkConfig {
 
     this.serviceId = init.serviceId; this.workloadId = init.workloadId; this.manifestBytes = init.manifestBytes;
     this.manifestSourceVersion = init.manifestSourceVersion; this.coreEndpoints = init.coreEndpoints;
-    this.requiredCapabilities = new Set(init.requiredCapabilities); this.requiredKeyPurposes = new Set(init.requiredKeyPurposes);
+    this.requiredKeyPurposes = new Set(init.requiredKeyPurposes);
     this.trustDomain = init.trustDomain; this.rootPin = init.rootPin; this.minTrustRevision = nonnegativeRevision(init.minTrustRevision, "min_trust_revision");
     this.trustEpoch = nonnegativeRevision(init.trustEpoch, "trust_epoch"); this.clock = init.clock; this.keyProvider = init.keyProvider;
     this.snapshotStore = init.snapshotStore; this.replayStore = init.replayStore; this.httpTransport = init.httpTransport;
     this.bootstrapAuthority = init.bootstrapAuthority; this.httpLimits = init.httpLimits; this.limits = init.limits;
-    this._allowTestAdapters = testMode; this._manifestDigest = manifest.digest; this._manifestCapabilities = new Set(manifestCapabilities);
+    this._manifestDigest = manifest.digest;
+    Object.defineProperty(this, "requiredCapabilities", { enumerable: true, get: () => new Set(requiredCapabilities) });
+    Object.defineProperty(this, "manifestCapabilities", { enumerable: false, get: () => new Set(manifestCapabilities) });
     this._validatePorts(new PortBinding(this.trustDomain, this.serviceId, this.workloadId), seenPurposes, !testMode);
     Object.freeze(this);
   }
 
   static forTestsOnly(init: SdkConfigInit): SdkConfig {
     if (Object.prototype.hasOwnProperty.call(init as object, "allowTestAdapters") || Object.prototype.hasOwnProperty.call(init as object, "_allowTestAdapters")) invalid("for_tests_only owns its adapter-mode marker");
-    return new SdkConfig(init, true);
+    return Reflect.construct(SdkConfig, [init, TEST_ADAPTERS_TOKEN]) as SdkConfig;
   }
 
   get manifestDigest(): string { return this._manifestDigest; }
   get manifestRawDigest(): string { return "sha256:" + createHash("sha256").update(this.manifestBytes).digest("hex"); }
-  get manifestCapabilities(): ReadonlySet<string> { return this._manifestCapabilities; }
 
   binding(): PortBinding { return new PortBinding(this.trustDomain, this.serviceId, this.workloadId); }
 

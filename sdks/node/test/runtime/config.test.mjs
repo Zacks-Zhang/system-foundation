@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 
-import { ContractError, EndpointPurpose, KeyPurpose, RuntimeLimits, SdkConfig, HttpLimits, CoreEndpoint } from "../../dist/index.js";
+import { ContractError, EndpointPurpose, FoundationSdk, KeyPurpose, RuntimeLimits, RuntimeState, SdkConfig, HttpLimits, CoreEndpoint } from "../../dist/index.js";
 import { FakeHttpTransport, FakeKeyProvider, FakeReplayStore, FakeSnapshotStore, makeHarness, REQUIRED_CAPABILITIES } from "../support.mjs";
 
 function assertCode(fn, code = "invalid_configuration") {
@@ -76,4 +77,39 @@ test("production rejects test-only and memory default adapters; forTestsOnly own
   const transport = new FakeHttpTransport(p.binding, new Set(Object.values(EndpointPurpose)), false);
   assertCode(() => rebuild(p, { httpTransport: transport }));
   assertCode(() => SdkConfig.forTestsOnly({ ...h.config, allowTestAdapters: false }));
+});
+
+test("public SdkConfig constructor rejects a second test-mode argument while forTestsOnly remains available", () => {
+  const h = makeHarness();
+  const init = { ...h.config };
+  delete init._allowTestAdapters; delete init._manifestDigest; delete init._manifestCapabilities;
+  assertCode(() => new SdkConfig(init, true));
+  assertCode(() => new SdkConfig(init, false));
+  assert.equal(SdkConfig.forTestsOnly(init) instanceof SdkConfig, true);
+  const declaration = readFileSync(new URL("../../dist/runtime/config.d.ts", import.meta.url), "utf8");
+  assert.match(declaration, /constructor\(init: SdkConfigInit\);/);
+  assert.doesNotMatch(declaration, /constructor\([^\n]*,/);
+  assert.equal(declaration.includes("allowTestAdapters"), false);
+});
+
+test("exposed capability collections are detached snapshots and cannot alter READY admission", async () => {
+  const h = makeHarness({ production: true, maxBootstrapAttempts: 1 });
+  const required = [...h.config.requiredCapabilities];
+  const manifest = [...h.config.manifestCapabilities];
+  const forged = "urn:omni:capability:foundation:forged";
+  const exposedRequired = h.config.requiredCapabilities;
+  exposedRequired.clear(); exposedRequired.add(forged);
+  const exposedManifest = h.config.manifestCapabilities;
+  exposedManifest.clear(); exposedManifest.add(forged);
+  assert.deepEqual([...h.config.requiredCapabilities], required);
+  assert.deepEqual([...h.config.manifestCapabilities], manifest);
+  const runtime = await FoundationSdk.bootstrap(h.config);
+  assert.equal(runtime.health().state, RuntimeState.READY);
+  assert.deepEqual([...runtime.capabilities()], required);
+  const exposedValues = runtime.capabilities().values;
+  exposedValues.clear(); exposedValues.add(forged);
+  assert.equal(runtime.health().capabilities.has(forged), false);
+  assert.deepEqual([...runtime.health().capabilities], required);
+  assert.equal(runtime.health().readiness, true);
+  await runtime.close(0);
 });

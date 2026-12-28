@@ -21,3 +21,12 @@ test("health view is immutable and rejects forged readiness", () => {
   assert.equal(Object.isFrozen(h), true);
   assert.equal(h.readiness, false);
 });
+
+test("CapabilitySet values expose a detached snapshot", () => {
+  const capabilities = new sdk.CapabilitySet(["a", "b"]);
+  const values = capabilities.values;
+  values.delete("a"); values.add("forged");
+  assert.deepEqual([...capabilities], ["a", "b"]);
+  assert.equal(capabilities.has("forged"), false);
+  assert.equal(capabilities.size, 2);
+});

@@ -10,13 +10,13 @@ export enum RuntimeState {
 }
 
 export class CapabilitySet {
-  readonly values: ReadonlySet<string>;
+  readonly #values: Set<string>;
 
   constructor(values: Iterable<string>) {
     if (values instanceof Set || Array.isArray(values) || typeof (values as Iterable<string>)[Symbol.iterator] === "function") {
       const set = new Set(values);
       for (const value of set) if (typeof value !== "string") throw contractError("invalid_request", "capability values must be strings");
-      this.values = set;
+      this.#values = set;
     } else {
       throw contractError("invalid_request", "capability values must be a set of strings");
     }
@@ -24,9 +24,10 @@ export class CapabilitySet {
   }
 
   static empty(): CapabilitySet { return new CapabilitySet([]); }
-  has(value: string): boolean { return this.values.has(value); }
-  get size(): number { return this.values.size; }
-  [Symbol.iterator](): Iterator<string> { return this.values[Symbol.iterator](); }
+  get values(): ReadonlySet<string> { return new Set(this.#values); }
+  has(value: string): boolean { return this.#values.has(value); }
+  get size(): number { return this.#values.size; }
+  [Symbol.iterator](): Iterator<string> { return this.#values[Symbol.iterator](); }
 }
 
 export class HealthSnapshot {
