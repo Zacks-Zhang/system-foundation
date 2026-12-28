@@ -1,0 +1,45 @@
+name: sdk-node
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sdk-node:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.22.0'
+          check-latest: false
+      - name: Install read-only sdk-core dependencies
+        run: npm ci --prefix sdks/typescript
+      - name: Build read-only sdk-core
+        run: npm run build --prefix sdks/typescript
+      - name: Install sdk-node locked dependencies
+        run: npm ci --prefix sdks/node
+      - name: Typecheck sdk-node
+        run: npm run typecheck --prefix sdks/node
+      - name: Test sdk-node
+        run: npm test --prefix sdks/node
+      - name: Build sdk-node
+        run: npm run build --prefix sdks/node
+      - name: Run runtime bootstrap example
+        run: node sdks/node/examples/runtime-bootstrap.mjs
+      - name: Check sdk-node package manifest
+        run: npm pack ./sdks/node --dry-run
