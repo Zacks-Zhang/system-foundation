@@ -23,6 +23,7 @@ _PLACEHOLDER = re.compile(r"(?i)(?:change[_-]?me|replace[_-]?me|placeholder|^<.*
 _HOST = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:%-]{0,252}$")
 _IDENTIFIER = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 _SSL_MODES = frozenset({"disable", "allow", "prefer", "require", "verify-ca", "verify-full"})
+_DB_USERS = frozenset({"foundation_migrator", "foundation_core_app"})
 
 
 class ConfigError(ValueError):
@@ -124,6 +125,8 @@ def load_config(env: Mapping[str, str] | None = None) -> CoreConfig:
     for name, value in (("FOUNDATION_DB_NAME", db_name), ("FOUNDATION_DB_USER", db_user)):
         if not _IDENTIFIER.fullmatch(value):
             raise ConfigError(f"{name} is not a valid PostgreSQL identifier")
+    if db_user not in _DB_USERS:
+        raise ConfigError("FOUNDATION_DB_USER must be foundation_migrator or foundation_core_app")
     sslmode = _required(values, "FOUNDATION_DB_SSLMODE")
     if sslmode not in _SSL_MODES:
         raise ConfigError("FOUNDATION_DB_SSLMODE is not in the explicit libpq allowlist")

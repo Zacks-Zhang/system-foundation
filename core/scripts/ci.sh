@@ -17,27 +17,17 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 COMPOSE_FILE="$ROOT/core/deploy/compose.yaml"
-RUN_TMP="$(mktemp -d "${TMPDIR:-/tmp}/foundation-core-ci.XXXXXX")"
-chmod 700 "$RUN_TMP"
-mkdir -p "$RUN_TMP/secrets" "$RUN_TMP/tmp" "$RUN_TMP/uv-cache"
-export TMPDIR="$RUN_TMP/tmp"
-export UV_CACHE_DIR="$RUN_TMP/uv-cache"
-export UV_PYTHON_INSTALL_DIR="$RUN_TMP/uv-python"
-umask 077
-
-COMPOSE_PROJECT="foundation-core-ci-$(python3 - <<'PY'
-import secrets
-print(secrets.token_hex(6))
-PY
-)"
+RUN_TMP=""
+COMPOSE_PROJECT=""
 COMPOSE_STARTED=0
 cleanup_rc=0
 
 cleanup() {
   local original_rc=$?
   trap - EXIT
+  trap - INT TERM HUP
   set +e
-  if [[ "$COMPOSE_STARTED" -eq 1 ]]; then
+  if [[ "$COMPOSE_STARTED" -eq 1 && -n "$COMPOSE_PROJECT" ]]; then
     if ! docker compose \
       --project-name "$COMPOSE_PROJECT" \
       --file "$COMPOSE_FILE" \
@@ -46,26 +36,79 @@ cleanup() {
       printf 'Core CI cleanup failed: docker compose down\n' >&2
       cleanup_rc=1
     fi
-    local residual
-    residual="$({ docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT"; \
-      docker volume ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT"; \
-      docker network ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT"; } 2>/dev/null)"
-    if [[ -n "$residual" ]]; then
-      printf 'Core CI cleanup failed: scoped containers, volumes, or networks remain\n' >&2
+    local containers
+    local volumes
+    local networks
+    local containers_rc
+    local volumes_rc
+    local networks_rc
+    containers="$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT" 2>/dev/null)"
+    containers_rc=$?
+    volumes="$(docker volume ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT" 2>/dev/null)"
+    volumes_rc=$?
+    networks="$(docker network ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT" 2>/dev/null)"
+    networks_rc=$?
+    if [[ -n "$containers" ]]; then
+      printf 'Core CI cleanup failed: scoped containers remain: %s\n' "$containers" >&2
+      cleanup_rc=1
+    fi
+    if [[ "$containers_rc" -ne 0 ]]; then
+      printf 'Core CI cleanup failed: container residual probe exited %d\n' "$containers_rc" >&2
+      cleanup_rc=1
+    fi
+    if [[ -n "$volumes" ]]; then
+      printf 'Core CI cleanup failed: scoped volumes remain: %s\n' "$volumes" >&2
+      cleanup_rc=1
+    fi
+    if [[ "$volumes_rc" -ne 0 ]]; then
+      printf 'Core CI cleanup failed: volume residual probe exited %d\n' "$volumes_rc" >&2
+      cleanup_rc=1
+    fi
+    if [[ -n "$networks" ]]; then
+      printf 'Core CI cleanup failed: scoped networks remain: %s\n' "$networks" >&2
+      cleanup_rc=1
+    fi
+    if [[ "$networks_rc" -ne 0 ]]; then
+      printf 'Core CI cleanup failed: network residual probe exited %d\n' "$networks_rc" >&2
       cleanup_rc=1
     fi
   fi
-  if ! rm -rf "$RUN_TMP"; then
-    printf 'Core CI cleanup failed: temporary credentials or cache remain\n' >&2
-    cleanup_rc=1
+  if [[ -n "$RUN_TMP" ]]; then
+    if ! rm -rf "$RUN_TMP"; then
+      printf 'Core CI cleanup failed: temporary credentials or cache remain\n' >&2
+      cleanup_rc=1
+    fi
   fi
   if [[ "$cleanup_rc" -ne 0 ]]; then
     exit 1
   fi
   exit "$original_rc"
 }
-trap cleanup EXIT
 
+handle_signal() {
+  local exit_code="$1"
+  trap - INT TERM HUP
+  exit "$exit_code"
+}
+
+trap cleanup EXIT
+trap 'handle_signal 130' INT
+trap 'handle_signal 143' TERM
+trap 'handle_signal 129' HUP
+
+umask 077
+RUN_TMP="$(mktemp -d "${TMPDIR:-/tmp}/foundation-core-ci.XXXXXX")"
+chmod 700 "$RUN_TMP"
+mkdir -p "$RUN_TMP/secrets" "$RUN_TMP/tmp" "$RUN_TMP/uv-cache"
+export TMPDIR="$RUN_TMP/tmp"
+export UV_CACHE_DIR="$RUN_TMP/uv-cache"
+export UV_PYTHON_INSTALL_DIR="$RUN_TMP/uv-python"
+
+COMPOSE_PROJECT="foundation-core-ci-$(python3 - <<'PY'
+import secrets
+print(secrets.token_hex(6))
+PY
+)"
 if [[ "$SKIP_SYNC" -eq 0 ]]; then
   uv sync --project "$ROOT/core" --frozen
 fi

@@ -25,7 +25,55 @@ IMMUTABLE
 PARALLEL SAFE
 AS $fn$
   SELECT items IS NOT NULL
+     AND array_position(items, NULL::text) IS NULL
      AND cardinality(items) = cardinality(ARRAY(SELECT DISTINCT item FROM unnest(items) AS item))
+$fn$;
+
+CREATE FUNCTION foundation_trust.is_uri_array(items text[])
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+PARALLEL SAFE
+AS $fn$
+  SELECT items IS NOT NULL
+     AND cardinality(items) > 0
+     AND COALESCE(array_ndims(items), 0) = 1
+     AND array_position(items, NULL::text) IS NULL
+     AND NOT EXISTS (
+       SELECT 1
+       FROM unnest(items) AS element
+       WHERE element IS NULL
+          OR length(element) > 2048
+          OR element !~ '^[A-Za-z][A-Za-z0-9+.-]*:[^[:space:][:cntrl:]]+$'
+     )
+$fn$;
+
+CREATE FUNCTION foundation_trust.root_usage_lock_key(trust_domain text, root_id text)
+RETURNS bigint
+LANGUAGE sql
+IMMUTABLE
+PARALLEL SAFE
+AS $fn$
+  SELECT hashtextextended(
+    'foundation_trust.root_usages:' || trust_domain || chr(31) || root_id,
+    0::bigint
+  )
+$fn$;
+
+CREATE FUNCTION foundation_trust.trust_scope_lock_key(
+  trust_domain text,
+  trust_scope text,
+  tenant_id text
+)
+RETURNS bigint
+LANGUAGE sql
+IMMUTABLE
+PARALLEL SAFE
+AS $fn$
+  SELECT hashtextextended(
+    'foundation_trust.scope:' || trust_domain || chr(31) || trust_scope || chr(31) || COALESCE(tenant_id, ''),
+    0::bigint
+  )
 $fn$;
 
 CREATE FUNCTION foundation_trust.is_ed25519_public_jwk(value jsonb)
@@ -44,7 +92,10 @@ BEGIN
      OR NOT (value ?& ARRAY['kty', 'crv', 'x']) THEN
     RETURN false;
   END IF;
-  IF value->>'kty' <> 'OKP' OR value->>'crv' <> 'Ed25519' THEN
+  IF jsonb_typeof(value->'kty') IS DISTINCT FROM 'string'
+     OR jsonb_typeof(value->'crv') IS DISTINCT FROM 'string'
+     OR value->>'kty' IS DISTINCT FROM 'OKP'
+     OR value->>'crv' IS DISTINCT FROM 'Ed25519' THEN
     RETURN false;
   END IF;
   IF jsonb_typeof(value->'x') <> 'string'
@@ -198,29 +249,112 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $fn$
 DECLARE
-  target_tenant text;
-  target_membership text;
+  target_tenants text[];
+  target_memberships text[];
+  previous_tenant text;
+  violation boolean := false;
+  index integer;
 BEGIN
-  IF TG_OP = 'DELETE' THEN
-    target_tenant := OLD.tenant_id;
-    target_membership := OLD.membership_id;
+  IF TG_TABLE_NAME = 'memberships' THEN
+    IF TG_OP = 'DELETE' THEN
+      target_tenants := ARRAY[OLD.tenant_id];
+      target_memberships := ARRAY[OLD.membership_id];
+    ELSE
+      target_tenants := ARRAY[NEW.tenant_id];
+      target_memberships := ARRAY[NEW.membership_id];
+    END IF;
+  ELSIF TG_OP = 'DELETE' THEN
+    target_tenants := ARRAY[OLD.tenant_id];
+    target_memberships := ARRAY[OLD.membership_id];
+  ELSIF TG_OP = 'UPDATE'
+    AND (OLD.tenant_id IS DISTINCT FROM NEW.tenant_id
+      OR OLD.membership_id IS DISTINCT FROM NEW.membership_id) THEN
+    target_tenants := ARRAY[OLD.tenant_id, NEW.tenant_id];
+    target_memberships := ARRAY[OLD.membership_id, NEW.membership_id];
   ELSE
-    target_tenant := NEW.tenant_id;
-    target_membership := NEW.membership_id;
+    target_tenants := ARRAY[NEW.tenant_id];
+    target_memberships := ARRAY[NEW.membership_id];
   END IF;
-  IF EXISTS (
-    SELECT 1 FROM foundation_identity.memberships
-    WHERE tenant_id = target_tenant AND membership_id = target_membership
-  ) AND NOT EXISTS (
-    SELECT 1 FROM foundation_identity.membership_org_units
-    WHERE tenant_id = target_tenant AND membership_id = target_membership
-  ) THEN
+
+  previous_tenant := current_setting('foundation.tenant_id', true);
+  FOR index IN 1..cardinality(target_tenants) LOOP
+    PERFORM set_config('foundation.tenant_id', target_tenants[index], true);
+    IF EXISTS (
+      SELECT 1 FROM foundation_identity.memberships
+      WHERE tenant_id = target_tenants[index]
+        AND membership_id = target_memberships[index]
+    ) AND NOT EXISTS (
+      SELECT 1 FROM foundation_identity.membership_org_units
+      WHERE tenant_id = target_tenants[index]
+        AND membership_id = target_memberships[index]
+    ) THEN
+      violation := true;
+      EXIT;
+    END IF;
+  END LOOP;
+  PERFORM set_config(
+    'foundation.tenant_id',
+    COALESCE(previous_tenant, ''),
+    true
+  );
+
+  IF violation THEN
     RAISE EXCEPTION 'membership must reference at least one org unit'
       USING ERRCODE = '23514';
   END IF;
   RETURN NULL;
 END
 $fn$;
+
+CREATE FUNCTION foundation_identity.serialize_membership_child_changes()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $fn$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    UPDATE foundation_identity.memberships
+       SET state = state
+     WHERE tenant_id = NEW.tenant_id
+       AND membership_id = NEW.membership_id;
+  ELSIF TG_OP = 'DELETE' THEN
+    UPDATE foundation_identity.memberships
+       SET state = state
+     WHERE tenant_id = OLD.tenant_id
+       AND membership_id = OLD.membership_id;
+  ELSIF OLD.tenant_id = NEW.tenant_id
+    AND OLD.membership_id = NEW.membership_id THEN
+    UPDATE foundation_identity.memberships
+       SET state = state
+     WHERE tenant_id = NEW.tenant_id
+       AND membership_id = NEW.membership_id;
+  ELSIF OLD.tenant_id < NEW.tenant_id
+    OR (OLD.tenant_id = NEW.tenant_id
+      AND OLD.membership_id < NEW.membership_id) THEN
+    UPDATE foundation_identity.memberships
+       SET state = state
+     WHERE tenant_id = OLD.tenant_id
+       AND membership_id = OLD.membership_id;
+    UPDATE foundation_identity.memberships
+       SET state = state
+     WHERE tenant_id = NEW.tenant_id
+       AND membership_id = NEW.membership_id;
+  ELSE
+    UPDATE foundation_identity.memberships
+       SET state = state
+     WHERE tenant_id = NEW.tenant_id
+       AND membership_id = NEW.membership_id;
+    UPDATE foundation_identity.memberships
+       SET state = state
+     WHERE tenant_id = OLD.tenant_id
+       AND membership_id = OLD.membership_id;
+  END IF;
+  RETURN NULL;
+END
+$fn$;
+
+CREATE TRIGGER membership_org_units_serialize_changes
+  AFTER INSERT OR UPDATE OR DELETE ON foundation_identity.membership_org_units
+  FOR EACH ROW EXECUTE FUNCTION foundation_identity.serialize_membership_child_changes();
 
 CREATE CONSTRAINT TRIGGER memberships_require_org_unit
   AFTER INSERT OR UPDATE ON foundation_identity.memberships
@@ -286,7 +420,8 @@ CREATE TABLE foundation_trust.issuer_trusts (
     AND allowed_actor_kinds <@ ARRAY['CALLER_ONLY','END_USER']::text[]
   ),
   audiences text[] NOT NULL CHECK (
-    cardinality(audiences) > 0 AND foundation_trust.text_array_unique(audiences)
+    foundation_trust.is_uri_array(audiences)
+    AND foundation_trust.text_array_unique(audiences)
   ),
   state text NOT NULL CHECK (state IN ('ACTIVE', 'DISABLED', 'REVOKED')),
   not_before timestamptz NOT NULL,
@@ -333,7 +468,7 @@ CREATE TABLE foundation_trust.trust_bundles (
     (trust_scope = 'GLOBAL' AND tenant_id IS NULL)
     OR (trust_scope = 'TENANT' AND tenant_id IS NOT NULL)
   ),
-  CHECK (not_before <= issued_at AND issued_at < valid_until)
+  CHECK (not_before < valid_until)
 );
 
 CREATE TABLE foundation_trust.trust_heads (
@@ -360,6 +495,13 @@ AS $fn$
 DECLARE
   root_usages text[];
 BEGIN
+  IF current_setting('transaction_isolation') IS DISTINCT FROM 'read committed' THEN
+    RAISE EXCEPTION 'signing key mutations require READ COMMITTED isolation'
+      USING ERRCODE = '40001';
+  END IF;
+  PERFORM pg_advisory_xact_lock(
+    foundation_trust.root_usage_lock_key(NEW.trust_domain, NEW.root_id)
+  );
   SELECT usages INTO root_usages
   FROM foundation_trust.trust_roots
   WHERE trust_domain = NEW.trust_domain AND root_id = NEW.root_id;
@@ -374,6 +516,130 @@ $fn$;
 CREATE TRIGGER signing_keys_root_usages
   BEFORE INSERT OR UPDATE ON foundation_trust.signing_keys
   FOR EACH ROW EXECUTE FUNCTION foundation_trust.enforce_signing_key_root_usages();
+
+CREATE FUNCTION foundation_trust.enforce_trust_root_usage_update()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $fn$
+BEGIN
+  IF current_setting('transaction_isolation') IS DISTINCT FROM 'read committed' THEN
+    RAISE EXCEPTION 'trust root usage mutations require READ COMMITTED isolation'
+      USING ERRCODE = '40001';
+  END IF;
+  IF NEW.usages IS NOT DISTINCT FROM OLD.usages THEN
+    RETURN NEW;
+  END IF;
+  PERFORM pg_advisory_xact_lock(
+    foundation_trust.root_usage_lock_key(NEW.trust_domain, NEW.root_id)
+  );
+  IF EXISTS (
+    SELECT 1
+    FROM foundation_trust.signing_keys AS signing_key
+    WHERE signing_key.trust_domain = NEW.trust_domain
+      AND signing_key.root_id = NEW.root_id
+      AND NOT (signing_key.usages <@ NEW.usages)
+  ) THEN
+    RAISE EXCEPTION 'trust root usages cannot exclude existing signing keys'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END
+$fn$;
+
+CREATE TRIGGER trust_roots_usages_cover_keys
+  BEFORE UPDATE OF usages ON foundation_trust.trust_roots
+  FOR EACH ROW EXECUTE FUNCTION foundation_trust.enforce_trust_root_usage_update();
+
+CREATE FUNCTION foundation_trust.enforce_trust_bundle_revision()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $fn$
+DECLARE
+  latest_revision numeric(20,0);
+BEGIN
+  IF current_setting('transaction_isolation') IS DISTINCT FROM 'read committed' THEN
+    RAISE EXCEPTION 'trust bundle mutations require READ COMMITTED isolation'
+      USING ERRCODE = '40001';
+  END IF;
+  PERFORM pg_advisory_xact_lock(
+    foundation_trust.trust_scope_lock_key(
+      NEW.trust_domain,
+      NEW.trust_scope,
+      NEW.tenant_id
+    )
+  );
+  SELECT max(trust_revision)
+    INTO latest_revision
+  FROM foundation_trust.trust_bundles
+  WHERE trust_domain = NEW.trust_domain
+    AND trust_scope = NEW.trust_scope
+    AND scope_key = COALESCE(NEW.tenant_id, '');
+  IF latest_revision IS NOT NULL AND NEW.trust_revision < latest_revision THEN
+    RAISE EXCEPTION 'trust bundle revision must exceed existing scope revisions'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END
+$fn$;
+
+CREATE TRIGGER trust_bundles_revision_order
+  BEFORE INSERT ON foundation_trust.trust_bundles
+  FOR EACH ROW EXECUTE FUNCTION foundation_trust.enforce_trust_bundle_revision();
+
+CREATE FUNCTION foundation_trust.enforce_trust_head_revision()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $fn$
+DECLARE
+  latest_revision numeric(20,0);
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'trust_heads rows are append-only and cannot be removed'
+      USING ERRCODE = '55000';
+  END IF;
+  IF current_setting('transaction_isolation') IS DISTINCT FROM 'read committed' THEN
+    RAISE EXCEPTION 'trust head mutations require READ COMMITTED isolation'
+      USING ERRCODE = '40001';
+  END IF;
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.trust_domain IS DISTINCT FROM OLD.trust_domain
+       OR NEW.trust_scope IS DISTINCT FROM OLD.trust_scope
+       OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id THEN
+      RAISE EXCEPTION 'trust_heads scope columns are immutable'
+        USING ERRCODE = '55000';
+    END IF;
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(
+    foundation_trust.trust_scope_lock_key(
+      NEW.trust_domain,
+      NEW.trust_scope,
+      NEW.tenant_id
+    )
+  );
+
+  IF TG_OP = 'UPDATE' AND NEW.trust_revision <= OLD.trust_revision THEN
+    RAISE EXCEPTION 'trust head revision must strictly increase'
+      USING ERRCODE = '23514';
+  END IF;
+
+  SELECT max(trust_revision)
+    INTO latest_revision
+  FROM foundation_trust.trust_bundles
+  WHERE trust_domain = NEW.trust_domain
+    AND trust_scope = NEW.trust_scope
+    AND scope_key = COALESCE(NEW.tenant_id, '');
+  IF latest_revision IS NOT NULL AND NEW.trust_revision < latest_revision THEN
+    RAISE EXCEPTION 'trust head must reference the latest scope revision'
+      USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END
+$fn$;
+
+CREATE TRIGGER trust_heads_revision_order
+  BEFORE INSERT OR UPDATE OR DELETE ON foundation_trust.trust_heads
+  FOR EACH ROW EXECUTE FUNCTION foundation_trust.enforce_trust_head_revision();
 
 CREATE FUNCTION foundation_trust.forbid_bundle_update()
 RETURNS trigger
@@ -475,5 +741,6 @@ GRANT SELECT ON foundation_trust.root_rotation_proofs TO foundation_core_app;
 GRANT SELECT ON foundation_trust.trust_bundles TO foundation_core_app;
 GRANT SELECT ON foundation_trust.trust_heads TO foundation_core_app;
 
+REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA foundation_identity, foundation_trust FROM PUBLIC;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA foundation_identity TO foundation_core_app;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA foundation_trust TO foundation_core_app;

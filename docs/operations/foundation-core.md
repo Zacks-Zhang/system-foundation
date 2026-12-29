@@ -21,7 +21,7 @@ Core 与 Keycloak 跨库操作没有分布式事务。T06 不假定原子回滚�
 
 ## 变量与秘密
 
-`core/deploy/.env.example` 只包含变量名和 `CHANGE_ME_...` 占位符，不含可用口令。Compose 要求以下值在运行进程中显式存在：
+`core/deploy/.env.example` 只包含变量名和 `CHANGE_ME_...` 占位符，不含可用口令。Compose 的 `${VAR:?}` 只检查以下变量在运行进程中显式存在且非空，不识别或拒绝 `CHANGE_ME_*`；启动前必须替换全部占位口令和端口：
 
 - `FOUNDATION_BOOTSTRAP_PASSWORD`
 - `FOUNDATION_CORE_MIGRATOR_PASSWORD`
@@ -30,7 +30,7 @@ Core 与 Keycloak 跨库操作没有分布式事务。T06 不假定原子回滚�
 - `KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME`、`KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD`
 - `FOUNDATION_POSTGRES_PORT`、`FOUNDATION_KEYCLOAK_HTTP_PORT`、`FOUNDATION_KEYCLOAK_MANAGEMENT_PORT`
 
-这些是 Compose 测试栈输入。Core CLI 使用单独的 `FOUNDATION_DB_*` 与 `FOUNDATION_DB_PASSWORD_FILE` 契约，拒绝明文 `FOUNDATION_DB_PASSWORD`。`core/scripts/ci.sh` 每次运行用安全随机源生成临时值，仅写入权限为 `0700` 的临时目录并在 EXIT trap 中删除；不会把值写入仓库、命令参数或证据。
+这些是 Compose 测试栈输入，不会被 `foundation-core` 读取。Core CLI 使用单独的 `FOUNDATION_DB_*` 与 `FOUNDATION_DB_PASSWORD_FILE` 契约，配置入口只允许 `foundation_migrator`/`foundation_core_app`，拒绝明文 `FOUNDATION_DB_PASSWORD` 与自身配置值/密码文件中的占位符。`core/scripts/ci.sh` 在创建临时目录前注册 EXIT/INT/TERM/HUP trap（兼容 macOS Bash 3.2），每次运行用安全随机源生成临时值，仅写入权限为 `0700` 的临时目录并在退出时删除；信号退出保留 130/143/129，不会把值写入仓库、命令参数或证据。
 
 ## 启动、健康与停止
 
@@ -41,7 +41,7 @@ uv sync --project core --frozen
 bash core/scripts/ci.sh --skip-sync
 ```
 
-脚本依次校验 `docker compose config --quiet` 与 JSON 输出中的镜像 digest、test profile、loopback 发布、internal 网络、命名卷、健康检查和分库角色；随后执行固定组件 `pull`、`up --detach --wait --wait-timeout 180`、migrate、健康检查、真实 PostgreSQL 负例测试和 Keycloak health/OIDC discovery/JWKS 冒烟。
+第一阶段，脚本校验 `docker compose config --quiet` 与 JSON 输出中的镜像 digest、test profile、loopback 发布、internal 网络、命名卷和健康检查；这些拓扑断言不包含数据库角色/隔离测试。第二阶段，脚本执行固定组件 `pull`、`up --detach --wait --wait-timeout 180` 与 migrate，随后运行的 pytest 在真实 PostgreSQL 中验证分库角色、精确 owner/ACL、RLS、迁移负例，并对真实 Keycloak 做 health/OIDC discovery/JWKS 冒烟。
 
 PostgreSQL 健康检查使用 `pg_isready`。Keycloak 镜像不依赖 curl/wget；健康检查使用镜像已有 `/usr/bin/bash` 的 `/dev/tcp` 请求 management 端口 `9000` 的 `/health/ready`，并要求返回 `200 OK`。OIDC 检查访问 HTTP 端口 `8080` 的 `/realms/master/.well-known/openid-configuration`，再读取其 `jwks_uri`；断言只返回公开 RSA key，不含私钥参数。
 
@@ -52,14 +52,14 @@ docker compose -p <unique-project> -f core/deploy/compose.yaml --profile test \
   down --volumes --remove-orphans
 ```
 
-禁止 `docker system prune`、全局 volume prune 或按宽泛名称删除容器/卷。`ci.sh` 的清理同时检查该 Compose project 标签下的容器、卷和网络；即使测试成功，只要清理命令失败或仍有残留，整个 job 也失败。
+禁止 `docker system prune`、全局 volume prune 或按宽泛名称删除容器/卷。`ci.sh` 的清理分别检查该 Compose project 标签下的容器、卷和网络，并分别收集每个探针的退出码；即使测试成功，只要 down、任一探针命令或临时目录删除失败，或者仍有残留资源，整个 job 也失败并保留已输出的资源 ID。
 
 ## 角色与网络隔离验证
 
 真实测试确认：
 
-- `foundation_core_app` 在合法 tenant 上下文下可读写 identity 表、只读 trust 表；空上下文和伪造 tenant 看不到行；跨 tenant 复合外键失败。
-- app 角色的 DELETE、TRUNCATE、DDL 与 `SET ROLE foundation_migrator` 均被拒绝。
+- `foundation_core_app` 在合法 tenant 上下文下可读写 identity 表、只读 trust 表；空上下文和伪造 tenant 看不到行；跨 tenant 复合外键失败；`workloads` 与 `external_identity_mappings` 也有真实往返和 RLS 覆盖。
+- app 角色的 DELETE、TRUNCATE、DDL 与 `SET ROLE foundation_migrator` 均被拒绝；health 还会拒绝错误 owner、PUBLIC/其它角色或额外权限、grant option、列级授权和 default ACL。
 - `foundation_keycloak` 不能连接 `foundation_core`，`foundation_core_app` 不能连接 `foundation_keycloak`。
 - 测试结束删除本次临时测试数据库；栈退出删除本次 Compose project 的容器与卷。
 

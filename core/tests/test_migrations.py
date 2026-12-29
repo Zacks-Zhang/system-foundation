@@ -7,17 +7,21 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import psycopg
 import pytest
+from psycopg import sql
 from psycopg.types.json import Jsonb
 
 from foundation_contract.jsonio import canonicalize, parse_json
 from foundation_contract.snapshot import (
+    _check_age as contract_check_age,
+    _window as contract_window,
     parse_snapshot_time,
     trust_root_digest,
     validate_identity_snapshot,
@@ -25,6 +29,7 @@ from foundation_contract.snapshot import (
 )
 from foundation_core import migrations
 from foundation_core.cli import main as cli_main
+from foundation_core.config import CoreConfig
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -35,6 +40,30 @@ ZERO_DIGEST = "sha256:" + "0" * 64
 ONE_DIGEST = "sha256:" + "1" * 64
 TWO_DIGEST = "sha256:" + "2" * 64
 VALID_JWK = {"kty": "OKP", "crv": "Ed25519", "x": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}
+FROZEN_IDENTITY_TABLES = frozenset(
+    {
+        "tenants",
+        "identity_heads",
+        "org_units",
+        "user_principals",
+        "external_identity_mappings",
+        "memberships",
+        "membership_org_units",
+        "callers",
+        "client_mappings",
+        "workloads",
+    }
+)
+FROZEN_TRUST_TABLES = frozenset(
+    {
+        "trust_roots",
+        "signing_keys",
+        "issuer_trusts",
+        "root_rotation_proofs",
+        "trust_bundles",
+        "trust_heads",
+    }
+)
 FORBIDDEN_TABLES = {
     "sessions",
     "delegations",
@@ -47,6 +76,31 @@ FORBIDDEN_TABLES = {
     "approval_grants",
     "bootstrap_trust_pins",
 }
+
+
+@pytest.fixture(autouse=True)
+def _align_test_database_acl(request: pytest.FixtureRequest) -> None:
+    if "real_database" not in request.fixturenames:
+        return
+    harness = request.getfixturevalue("real_database")
+    admin = harness.admin_connection()
+    try:
+        database = sql.Identifier(harness.db_name)
+        admin.execute(
+            sql.SQL("ALTER DATABASE {} OWNER TO foundation_migrator").format(database)
+        )
+        admin.execute(sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(database))
+        for role in ("foundation_core_app", "foundation_keycloak"):
+            admin.execute(
+                sql.SQL("REVOKE ALL ON DATABASE {} FROM {}").format(
+                    database, sql.Identifier(role)
+                )
+            )
+        admin.execute(
+            sql.SQL("GRANT CONNECT ON DATABASE {} TO foundation_core_app").format(database)
+        )
+    finally:
+        admin.close()
 
 
 def _vector(vector_id: str) -> dict[str, Any]:
@@ -69,6 +123,133 @@ def _set_tenant(connection: psycopg.Connection, tenant_id: str) -> None:
 
 def _record_bytes(value: dict[str, Any]) -> bytes:
     return canonicalize(value)
+
+
+def _bootstrap_config(real_database: Any) -> CoreConfig:
+    return CoreConfig(
+        db_host=real_database.admin_host,
+        db_port=real_database.admin_port,
+        db_name=real_database.db_name,
+        db_user=real_database.admin_user,
+        db_password=real_database.admin_password,
+        db_password_file=Path("/dev/null"),
+        db_sslmode="disable",
+        connect_timeout_seconds=10,
+        statement_timeout_ms=60_000,
+        migrations_dir=MIGRATIONS_DIR,
+    )
+
+
+def _insert_trust_bundle(
+    connection: psycopg.Connection,
+    *,
+    trust_domain: str,
+    trust_revision: int,
+    content_digest: str,
+    issued_at: datetime,
+    not_before: datetime,
+    valid_until: datetime,
+    trust_scope: str = "GLOBAL",
+    tenant_id: str | None = None,
+    max_stale_ms: int = 300_000,
+    canonical_bytes: bytes = b"{}",
+) -> None:
+    connection.execute(
+        """
+        INSERT INTO foundation_trust.trust_bundles
+          (trust_domain, trust_scope, tenant_id, trust_revision, issued_at, not_before,
+           valid_until, max_stale_ms, content_digest, canonical_bytes)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """,
+        (
+            trust_domain,
+            trust_scope,
+            tenant_id,
+            trust_revision,
+            issued_at,
+            not_before,
+            valid_until,
+            max_stale_ms,
+            content_digest,
+            canonical_bytes,
+        ),
+    )
+
+
+def _wait_for_blocked_future(real_database: Any, future: Any, *, timeout: float = 10.0) -> bool:
+    admin = real_database.admin_connection(real_database.db_name)
+    deadline = time.monotonic() + timeout
+    try:
+        while time.monotonic() < deadline:
+            if future.done():
+                return False
+            waiting = admin.execute(
+                """
+                SELECT count(*)
+                FROM pg_locks AS pg_lock
+                JOIN pg_stat_activity AS activity ON activity.pid = pg_lock.pid
+                WHERE activity.datname = current_database()
+                  AND activity.pid <> pg_backend_pid()
+                  AND NOT pg_lock.granted
+                """
+            ).fetchone()[0]
+            if waiting:
+                return True
+            time.sleep(0.02)
+        return False
+    finally:
+        admin.close()
+
+
+def _assert_health_rejected(real_database: Any, code: str) -> None:
+    for config in (real_database.app, real_database.migrator):
+        with pytest.raises(migrations.MigrationError) as error:
+            migrations.health(config, MIGRATIONS_DIR)
+        assert error.value.code == code
+
+
+def _run_rr_probes_against_rc_holder(
+    real_database: Any,
+    *,
+    holder: Callable[[psycopg.Connection], None],
+    probes: list[tuple[str, tuple[Any, ...]]],
+) -> list[dict[str, Any]]:
+    ready = threading.Event()
+    release = threading.Event()
+
+    def hold_rc() -> None:
+        with real_database.connect_migrator() as connection:
+            with connection.transaction():
+                holder(connection)
+                ready.set()
+                assert release.wait(15)
+
+    def run_rr_probe(statement: str, params: tuple[Any, ...]) -> dict[str, Any]:
+        try:
+            with real_database.connect_migrator() as connection:
+                with connection.transaction():
+                    connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+                    connection.execute(statement, params)
+            return {"accepted": True}
+        except psycopg.Error as error:
+            return {
+                "accepted": False,
+                "error": type(error).__name__,
+                "sqlstate": error.sqlstate,
+            }
+
+    outcomes: list[dict[str, Any]] = []
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        holder_future = executor.submit(hold_rc)
+        try:
+            assert ready.wait(10)
+            for statement, params in probes:
+                outcome = executor.submit(run_rr_probe, statement, params).result(timeout=5)
+                outcomes.append(outcome)
+        finally:
+            release.set()
+        holder_future.result(timeout=10)
+    return outcomes
 
 
 def _table_names(connection: psycopg.Connection) -> set[tuple[str, str]]:
@@ -196,8 +377,8 @@ def test_empty_database_migrate_reentry_and_health(real_database: Any) -> None:
         admin.close()
 
     expected = {("foundation_meta", "schema_migrations")}
-    expected |= {("foundation_identity", name) for name in migrations.EXPECTED_IDENTITY_TABLES}
-    expected |= {("foundation_trust", name) for name in migrations.EXPECTED_TRUST_TABLES}
+    expected |= {("foundation_identity", name) for name in FROZEN_IDENTITY_TABLES}
+    expected |= {("foundation_trust", name) for name in FROZEN_TRUST_TABLES}
     assert tables == expected
     assert not ({name for _, name in tables} & FORBIDDEN_TABLES)
 
@@ -837,6 +1018,8 @@ def test_trust_constraints_immutable_bundle_and_scoped_rls(real_database: Any) -
         {**VALID_JWK, "x5u": "https://example.test/cert.pem"},
         {"kty": "OKP", "crv": "X25519", "x": VALID_JWK["x"]},
         {"kty": "RSA", "n": "AQ", "e": "AQAB"},
+        {**VALID_JWK, "kty": None},
+        {**VALID_JWK, "crv": None},
     ]
     for index, jwk in enumerate(bad_jwks):
         with real_database.connect_migrator() as migrator:
@@ -970,3 +1153,2129 @@ def test_trust_constraints_immutable_bundle_and_scoped_rls(real_database: Any) -
     assert visible(None) == [("GLOBAL", None)]
     assert visible("t-acme") == [("GLOBAL", None), ("TENANT", "t-acme")]
     assert visible("t-globex") == [("GLOBAL", None), ("TENANT", "t-globex")]
+
+
+def test_workloads_and_external_identity_mappings_round_trip_and_rls(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    with real_database.connect_app() as app:
+        _seed_tenant_graph(app, "acme", "user-a", "ou-a", "caller-a", "client-a", "member-a")
+        _seed_tenant_graph(app, "globex", "user-b", "ou-b", "caller-b", "client-b", "member-b")
+
+    not_before, valid_until = _window()
+    expected: dict[str, tuple[bytes, bytes]] = {}
+    for tenant_id, user_id in (("acme", "user-a"), ("globex", "user-b")):
+        mapping = {
+            "tenant_id": tenant_id,
+            "mapping_id": f"ext-{tenant_id}",
+            "user_id": user_id,
+            "subject": f"subject-{tenant_id}",
+        }
+        workload = {
+            "tenant_id": tenant_id,
+            "workload_id": f"wl-{tenant_id}",
+            "issuer": f"https://workload-{tenant_id}.example.test",
+        }
+        mapping_bytes = _record_bytes(mapping)
+        workload_bytes = _record_bytes(workload)
+        expected[tenant_id] = (mapping_bytes, workload_bytes)
+        with real_database.connect_app() as app:
+            with app.transaction():
+                _set_tenant(app, tenant_id)
+                app.execute(
+                    """
+                    INSERT INTO foundation_identity.external_identity_mappings
+                      (tenant_id, mapping_id, user_id, issuer, subject, state, revision, not_before,
+                       valid_until, canonical_bytes)
+                    VALUES (%s, %s, %s, %s, %s, 'ACTIVE', 1, %s, %s, %s)
+                    """,
+                    (
+                        tenant_id,
+                        mapping["mapping_id"],
+                        user_id,
+                        f"https://idp-{tenant_id}.example.test",
+                        mapping["subject"],
+                        not_before,
+                        valid_until,
+                        mapping_bytes,
+                    ),
+                )
+                app.execute(
+                    """
+                    INSERT INTO foundation_identity.workloads
+                      (tenant_id, workload_id, issuer, state, revision, not_before, valid_until, canonical_bytes)
+                    VALUES (%s, %s, %s, 'ACTIVE', 1, %s, %s, %s)
+                    """,
+                    (
+                        tenant_id,
+                        workload["workload_id"],
+                        workload["issuer"],
+                        not_before,
+                        valid_until,
+                        workload_bytes,
+                    ),
+                )
+
+    def visible(setting: str | None) -> tuple[list[tuple[Any, ...]], list[tuple[Any, ...]]]:
+        with real_database.connect_app() as app:
+            with app.transaction():
+                if setting is not None:
+                    _set_tenant(app, setting)
+                mappings = app.execute(
+                    """
+                    SELECT mapping_id, subject, canonical_bytes
+                    FROM foundation_identity.external_identity_mappings
+                    ORDER BY mapping_id
+                    """
+                ).fetchall()
+                workloads = app.execute(
+                    """
+                    SELECT workload_id, canonical_bytes
+                    FROM foundation_identity.workloads
+                    ORDER BY workload_id
+                    """
+                ).fetchall()
+                return mappings, workloads
+
+    for setting in (None, "", "ghost"):
+        assert visible(setting) == ([], [])
+    acme_mappings, acme_workloads = visible("acme")
+    assert [(row[0], row[1], bytes(row[2])) for row in acme_mappings] == [
+        ("ext-acme", "subject-acme", expected["acme"][0])
+    ]
+    assert [(row[0], bytes(row[1])) for row in acme_workloads] == [("wl-acme", expected["acme"][1])]
+    globex_mappings, globex_workloads = visible("globex")
+    assert [(row[0], row[1], bytes(row[2])) for row in globex_mappings] == [
+        ("ext-globex", "subject-globex", expected["globex"][0])
+    ]
+    assert [(row[0], bytes(row[1])) for row in globex_workloads] == [("wl-globex", expected["globex"][1])]
+
+    with real_database.connect_app() as app:
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            with app.transaction():
+                _set_tenant(app, "acme")
+                app.execute(
+                    """
+                    INSERT INTO foundation_identity.external_identity_mappings
+                      (tenant_id, mapping_id, user_id, issuer, subject, state, revision, not_before,
+                       valid_until, canonical_bytes)
+                    VALUES ('globex', 'ext-cross', 'user-b', 'https://idp-cross.example.test',
+                            'subject-cross', 'ACTIVE', 1, %s, %s, %s)
+                    """,
+                    (not_before, valid_until, b"{}"),
+                )
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            with app.transaction():
+                _set_tenant(app, "acme")
+                app.execute(
+                    """
+                    INSERT INTO foundation_identity.workloads
+                      (tenant_id, workload_id, issuer, state, revision, not_before, valid_until, canonical_bytes)
+                    VALUES ('globex', 'wl-cross', 'https://workload-cross.example.test',
+                            'ACTIVE', 1, %s, %s, %s)
+                    """,
+                    (not_before, valid_until, b"{}"),
+                )
+
+
+@pytest.mark.parametrize(
+    "post_insert_tenant",
+    [pytest.param("globex", id="switch-tenant"), pytest.param("", id="clear-tenant")],
+)
+def test_membership_invariant_survives_tenant_context_change(
+    real_database: Any,
+    post_insert_tenant: str,
+) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    with real_database.connect_app() as app:
+        _seed_tenant_graph(app, "acme", "user-a", "ou-a", "caller-a", "client-a", "member-a")
+        _seed_tenant_graph(app, "globex", "user-b", "ou-b", "caller-b", "client-b", "member-b")
+
+    not_before, valid_until = _window()
+    with real_database.connect_app() as app:
+        with pytest.raises(psycopg.errors.CheckViolation) as error:
+            with app.transaction():
+                _set_tenant(app, "acme")
+                app.execute(
+                    """
+                    INSERT INTO foundation_identity.memberships
+                      (tenant_id, membership_id, user_id, state, revision, not_before, valid_until, canonical_bytes)
+                    VALUES ('acme', 'member-orphan', 'user-a', 'ACTIVE', 1, %s, %s, %s)
+                    """,
+                    (not_before, valid_until, b"{}"),
+                )
+                _set_tenant(app, post_insert_tenant)
+        assert error.value.sqlstate == "23514"
+
+    with real_database.connect_app() as app:
+        with app.transaction():
+            _set_tenant(app, "acme")
+            assert app.execute(
+                "SELECT count(*) FROM foundation_identity.memberships WHERE membership_id='member-orphan'"
+            ).fetchone() == (0,)
+
+    with real_database.connect_migrator() as migrator:
+        with pytest.raises(psycopg.errors.CheckViolation) as error:
+            with migrator.transaction():
+                _set_tenant(migrator, "acme")
+                migrator.execute(
+                    "DELETE FROM foundation_identity.membership_org_units WHERE membership_id='member-a'"
+                )
+                _set_tenant(migrator, post_insert_tenant)
+        assert error.value.sqlstate == "23514"
+        with migrator.transaction():
+            _set_tenant(migrator, "acme")
+            assert migrator.execute(
+                "SELECT count(*) FROM foundation_identity.membership_org_units WHERE membership_id='member-a'"
+            ).fetchone() == (1,)
+
+    with real_database.connect_app() as app:
+        with app.transaction():
+            _set_tenant(app, "acme")
+            app.execute(
+                """
+                INSERT INTO foundation_identity.memberships
+                  (tenant_id, membership_id, user_id, state, revision, not_before, valid_until, canonical_bytes)
+                VALUES ('acme', 'member-valid', 'user-a', 'ACTIVE', 1, %s, %s, %s)
+                """,
+                (not_before, valid_until, b"{}"),
+            )
+            app.execute(
+                """
+                INSERT INTO foundation_identity.membership_org_units (tenant_id, membership_id, org_unit_id)
+                VALUES ('acme', 'member-valid', 'ou-a')
+                """
+            )
+            _set_tenant(app, post_insert_tenant)
+
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            _set_tenant(migrator, "acme")
+            assert migrator.execute(
+                "SELECT count(*) FROM foundation_identity.memberships WHERE membership_id='member-valid'"
+            ).fetchone() == (1,)
+            migrator.execute(
+                "DELETE FROM foundation_identity.membership_org_units WHERE membership_id='member-valid'"
+            )
+            migrator.execute("DELETE FROM foundation_identity.memberships WHERE membership_id='member-valid'")
+            _set_tenant(migrator, post_insert_tenant)
+            assert migrator.execute(
+                "SELECT count(*) FROM foundation_identity.memberships WHERE membership_id='member-valid'"
+            ).fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    "statement_kind",
+    ["FUNCTION probe() RETURNS void", "PROCEDURE probe()"],
+)
+@pytest.mark.parametrize("prefix", ["", "E", "U&"])
+@pytest.mark.parametrize(
+    "body",
+    [
+        "BEGIN DELETE FROM foundation_identity.tenants; END",
+        "BEGIN DROP TABLE foundation_identity.tenants; END",
+        "BEGIN EXECUTE 'DROP TABLE x'; END",
+        "BEGIN COMMIT; END",
+    ],
+)
+def test_non_dollar_quoted_routine_bodies_are_rejected(
+    statement_kind: str,
+    prefix: str,
+    body: str,
+) -> None:
+    escaped = body.replace("'", "''")
+    sql = f"CREATE {statement_kind} LANGUAGE plpgsql AS {prefix}'{escaped}';"
+    with pytest.raises(migrations.MigrationError) as error:
+        migrations.validate_migration_sql(sql, "0001_routine.sql")
+    assert error.value.code == "unsafe_sql"
+    assert "non-dollar-quoted routine bodies" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT 'DELETE DROP EXECUTE COMMIT';",
+        "CREATE FUNCTION probe() RETURNS text LANGUAGE sql AS $$ SELECT 'DELETE DROP EXECUTE'; $$;",
+        "CREATE PROCEDURE probe() LANGUAGE plpgsql AS $fn$ BEGIN NULL; END $fn$;",
+    ],
+)
+def test_string_constants_and_dollar_quoted_routine_bodies_are_allowed(sql: str) -> None:
+    migrations.validate_migration_sql(sql, "0001_safe.sql")
+
+
+def test_non_migrator_migrate_is_rejected_before_any_ddl(real_database: Any) -> None:
+    def managed_schema_names() -> list[str]:
+        admin = real_database.admin_connection(real_database.db_name)
+        try:
+            return [
+                row[0]
+                for row in admin.execute(
+                    """
+                    SELECT nspname
+                    FROM pg_namespace
+                    WHERE nspname IN ('foundation_meta', 'foundation_identity', 'foundation_trust')
+                    ORDER BY nspname
+                    """
+                ).fetchall()
+            ]
+        finally:
+            admin.close()
+
+    assert managed_schema_names() == []
+    for config in (_bootstrap_config(real_database), real_database.app):
+        with pytest.raises(migrations.MigrationError) as error:
+            migrations.migrate(config, MIGRATIONS_DIR)
+        assert error.value.code == "role_mismatch"
+        assert managed_schema_names() == []
+
+    admin = real_database.admin_connection(real_database.db_name)
+    try:
+        assert admin.execute("SELECT to_regclass('foundation_meta.schema_migrations') IS NULL").fetchone() == (True,)
+    finally:
+        admin.close()
+    with pytest.raises(migrations.MigrationError) as error:
+        migrations.health(real_database.app, MIGRATIONS_DIR)
+    assert error.value.code == "migration_missing"
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "GRANT DELETE ON foundation_identity.tenants TO foundation_core_app",
+        "GRANT SELECT ON foundation_trust.trust_roots TO PUBLIC",
+        "GRANT SELECT ON foundation_trust.trust_roots TO foundation_keycloak",
+        "GRANT SELECT (canonical_bytes) ON foundation_identity.tenants TO foundation_keycloak",
+        "ALTER DEFAULT PRIVILEGES FOR ROLE foundation_migrator IN SCHEMA foundation_identity "
+        "GRANT SELECT ON TABLES TO PUBLIC",
+    ],
+)
+def test_health_rejects_unexpected_acl_and_default_acl(real_database: Any, mutation: str) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    assert migrations.health(real_database.app, MIGRATIONS_DIR).status == "ok"
+    admin = real_database.admin_connection(real_database.db_name)
+    try:
+        admin.execute(mutation)
+    finally:
+        admin.close()
+    _assert_health_rejected(real_database, "role_privilege_mismatch")
+
+
+def test_health_rejects_wrong_managed_owner(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    admin = real_database.admin_connection(real_database.db_name)
+    try:
+        admin.execute("ALTER TABLE foundation_identity.tenants OWNER TO foundation_bootstrap")
+    finally:
+        admin.close()
+    _assert_health_rejected(real_database, "role_owner_mismatch")
+
+
+def test_health_rejects_unsafe_role_attributes_and_memberships(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    admin = real_database.admin_connection()
+    try:
+        cases = (
+            ("ALTER ROLE foundation_core_app CREATEROLE", "ALTER ROLE foundation_core_app NOCREATEROLE"),
+            ("ALTER ROLE foundation_migrator BYPASSRLS", "ALTER ROLE foundation_migrator NOBYPASSRLS"),
+            (
+                "GRANT foundation_migrator TO foundation_core_app",
+                "REVOKE foundation_migrator FROM foundation_core_app",
+            ),
+        )
+        for mutation, restore in cases:
+            try:
+                admin.execute(mutation)
+                _assert_health_rejected(real_database, "unsafe_role")
+            finally:
+                admin.execute(restore)
+    finally:
+        admin.close()
+    assert migrations.health(real_database.app, MIGRATIONS_DIR).status == "ok"
+    assert migrations.health(real_database.migrator, MIGRATIONS_DIR).status == "ok"
+
+
+def test_trust_revision_and_head_are_monotonic_and_non_rollback(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    not_before, valid_until = _window()
+    issued_at = not_before + timedelta(minutes=1)
+
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            _insert_trust_bundle(
+                migrator,
+                trust_domain="domain-rev",
+                trust_revision=1,
+                content_digest=ZERO_DIGEST,
+                issued_at=issued_at,
+                not_before=not_before,
+                valid_until=valid_until,
+            )
+            migrator.execute(
+                """
+                INSERT INTO foundation_trust.trust_heads
+                  (trust_domain, trust_scope, tenant_id, trust_revision, content_digest)
+                VALUES ('domain-rev', 'GLOBAL', NULL, 1, %s)
+                """,
+                (ZERO_DIGEST,),
+            )
+        with migrator.transaction():
+            _insert_trust_bundle(
+                migrator,
+                trust_domain="domain-rev",
+                trust_revision=5,
+                content_digest=ONE_DIGEST,
+                issued_at=issued_at,
+                not_before=not_before,
+                valid_until=valid_until,
+            )
+            migrator.execute(
+                """
+                UPDATE foundation_trust.trust_heads
+                SET trust_revision=5, content_digest=%s
+                WHERE trust_domain='domain-rev'
+                """,
+                (ONE_DIGEST,),
+            )
+
+        with pytest.raises(psycopg.errors.CheckViolation):
+            with migrator.transaction():
+                _insert_trust_bundle(
+                    migrator,
+                    trust_domain="domain-rev",
+                    trust_revision=4,
+                    content_digest=TWO_DIGEST,
+                    issued_at=issued_at,
+                    not_before=not_before,
+                    valid_until=valid_until,
+                )
+        with pytest.raises(psycopg.errors.UniqueViolation):
+            with migrator.transaction():
+                _insert_trust_bundle(
+                    migrator,
+                    trust_domain="domain-rev",
+                    trust_revision=5,
+                    content_digest=TWO_DIGEST,
+                    issued_at=issued_at,
+                    not_before=not_before,
+                    valid_until=valid_until,
+                )
+        with pytest.raises(psycopg.errors.CheckViolation):
+            with migrator.transaction():
+                migrator.execute(
+                    """
+                    UPDATE foundation_trust.trust_heads
+                    SET trust_revision=1, content_digest=%s
+                    WHERE trust_domain='domain-rev'
+                    """,
+                    (ZERO_DIGEST,),
+                )
+        with pytest.raises(psycopg.errors.ObjectNotInPrerequisiteState):
+            with migrator.transaction():
+                migrator.execute(
+                    """
+                    UPDATE foundation_trust.trust_heads
+                    SET trust_domain='domain-rev-other'
+                    WHERE trust_domain='domain-rev'
+                    """
+                )
+        with pytest.raises(psycopg.errors.ObjectNotInPrerequisiteState):
+            with migrator.transaction():
+                migrator.execute(
+                    "DELETE FROM foundation_trust.trust_heads WHERE trust_domain='domain-rev'"
+                )
+        assert migrator.execute(
+            """
+            SELECT trust_revision::text, content_digest
+            FROM foundation_trust.trust_heads
+            WHERE trust_domain='domain-rev'
+            """
+        ).fetchone() == ("5", ONE_DIGEST)
+
+
+def test_trust_bundle_revision_serializes_concurrent_low_insert(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    not_before, valid_until = _window()
+    issued_at = not_before + timedelta(minutes=1)
+    high_ready = threading.Event()
+    release_high = threading.Event()
+    outcome: dict[str, Any] = {}
+
+    def insert_high() -> None:
+        with real_database.connect_migrator() as connection:
+            with connection.transaction():
+                _insert_trust_bundle(
+                    connection,
+                    trust_domain="domain-rev-concurrent",
+                    trust_revision=5,
+                    content_digest=ZERO_DIGEST,
+                    issued_at=issued_at,
+                    not_before=not_before,
+                    valid_until=valid_until,
+                )
+                high_ready.set()
+                assert release_high.wait(15)
+
+    def insert_low() -> None:
+        assert high_ready.wait(15)
+        try:
+            with real_database.connect_migrator() as connection:
+                with connection.transaction():
+                    _insert_trust_bundle(
+                        connection,
+                        trust_domain="domain-rev-concurrent",
+                        trust_revision=4,
+                        content_digest=ONE_DIGEST,
+                        issued_at=issued_at,
+                        not_before=not_before,
+                        valid_until=valid_until,
+                    )
+            outcome["accepted"] = True
+        except psycopg.Error as error:
+            outcome.update(accepted=False, error=type(error).__name__, sqlstate=error.sqlstate)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        high_future = executor.submit(insert_high)
+        try:
+            assert high_ready.wait(10)
+            low_future = executor.submit(insert_low)
+            blocked = _wait_for_blocked_future(real_database, low_future)
+            release_high.set()
+            high_future.result(timeout=10)
+            low_future.result(timeout=10)
+        finally:
+            release_high.set()
+    assert blocked is True
+    assert outcome == {"accepted": False, "error": "CheckViolation", "sqlstate": "23514"}
+
+
+def test_trust_head_update_serializes_concurrent_stale_writer(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    not_before, valid_until = _window()
+    issued_at = not_before + timedelta(minutes=1)
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            _insert_trust_bundle(
+                migrator,
+                trust_domain="domain-head-concurrent",
+                trust_revision=1,
+                content_digest=ZERO_DIGEST,
+                issued_at=issued_at,
+                not_before=not_before,
+                valid_until=valid_until,
+            )
+            migrator.execute(
+                """
+                INSERT INTO foundation_trust.trust_heads
+                  (trust_domain, trust_scope, tenant_id, trust_revision, content_digest)
+                VALUES ('domain-head-concurrent', 'GLOBAL', NULL, 1, %s)
+                """,
+                (ZERO_DIGEST,),
+            )
+            _insert_trust_bundle(
+                migrator,
+                trust_domain="domain-head-concurrent",
+                trust_revision=2,
+                content_digest=ONE_DIGEST,
+                issued_at=issued_at,
+                not_before=not_before,
+                valid_until=valid_until,
+            )
+
+    first_ready = threading.Event()
+    release_first = threading.Event()
+    outcome: dict[str, Any] = {}
+
+    def upgrade_head() -> None:
+        with real_database.connect_migrator() as connection:
+            with connection.transaction():
+                connection.execute(
+                    """
+                    UPDATE foundation_trust.trust_heads
+                    SET trust_revision=2, content_digest=%s
+                    WHERE trust_domain='domain-head-concurrent'
+                    """,
+                    (ONE_DIGEST,),
+                )
+                first_ready.set()
+                assert release_first.wait(15)
+
+    def stale_upgrade() -> None:
+        assert first_ready.wait(15)
+        try:
+            with real_database.connect_migrator() as connection:
+                with connection.transaction():
+                    connection.execute(
+                        """
+                        UPDATE foundation_trust.trust_heads
+                        SET trust_revision=2, content_digest=%s
+                        WHERE trust_domain='domain-head-concurrent'
+                        """,
+                        (ONE_DIGEST,),
+                    )
+            outcome["accepted"] = True
+        except psycopg.Error as error:
+            outcome.update(accepted=False, error=type(error).__name__, sqlstate=error.sqlstate)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first_future = executor.submit(upgrade_head)
+        try:
+            assert first_ready.wait(10)
+            stale_future = executor.submit(stale_upgrade)
+            blocked = _wait_for_blocked_future(real_database, stale_future)
+            release_first.set()
+            first_future.result(timeout=10)
+            stale_future.result(timeout=10)
+        finally:
+            release_first.set()
+    assert blocked is True
+    assert outcome == {"accepted": False, "error": "CheckViolation", "sqlstate": "23514"}
+
+
+def test_trust_root_usage_shrink_cannot_orphan_signing_keys(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    not_before, valid_until = _window()
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            migrator.execute(
+                """
+                INSERT INTO foundation_trust.trust_roots
+                  (trust_domain, root_id, root_revision, root_digest, usages, public_key_jwk,
+                   not_before, valid_until, state, canonical_bytes)
+                VALUES ('domain-usage', 'root-a', 1, %s, ARRAY['CONTENT','ATTESTATION'], %s,
+                        %s, %s, 'ACTIVE', %s)
+                """,
+                (ZERO_DIGEST, Jsonb(VALID_JWK), not_before, valid_until, b"{}"),
+            )
+            migrator.execute(
+                """
+                INSERT INTO foundation_trust.signing_keys
+                  (trust_domain, kid, root_id, issuer, usages, public_key_jwk, not_before, valid_until,
+                   state, key_revision, canonical_bytes)
+                VALUES ('domain-usage', 'key-a', 'root-a', 'https://issuer.example.test', ARRAY['ATTESTATION'],
+                        %s, %s, %s, 'ACTIVE', 1, %s)
+                """,
+                (Jsonb(VALID_JWK), not_before, valid_until, b"{}"),
+            )
+        with pytest.raises(psycopg.errors.CheckViolation):
+            with migrator.transaction():
+                migrator.execute(
+                    "UPDATE foundation_trust.trust_roots SET usages=ARRAY['CONTENT'] WHERE trust_domain='domain-usage'"
+                )
+        assert migrator.execute(
+            "SELECT usages FROM foundation_trust.trust_roots WHERE trust_domain='domain-usage'"
+        ).fetchone() == (["CONTENT", "ATTESTATION"],)
+        assert migrator.execute(
+            "SELECT usages FROM foundation_trust.signing_keys WHERE trust_domain='domain-usage'"
+        ).fetchone() == (["ATTESTATION"],)
+        with migrator.transaction():
+            migrator.execute(
+                """
+                UPDATE foundation_trust.trust_roots
+                SET usages=ARRAY['CONTENT','ATTESTATION','WORKLOAD']
+                WHERE trust_domain='domain-usage'
+                """
+            )
+        assert migrator.execute(
+            "SELECT usages FROM foundation_trust.trust_roots WHERE trust_domain='domain-usage'"
+        ).fetchone() == (["CONTENT", "ATTESTATION", "WORKLOAD"],)
+
+
+def test_trust_root_usage_shrink_serializes_concurrent_key_insert(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    not_before, valid_until = _window()
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            migrator.execute(
+                """
+                INSERT INTO foundation_trust.trust_roots
+                  (trust_domain, root_id, root_revision, root_digest, usages, public_key_jwk,
+                   not_before, valid_until, state, canonical_bytes)
+                VALUES ('domain-usage-concurrent', 'root-a', 1, %s, ARRAY['CONTENT','ATTESTATION'], %s,
+                        %s, %s, 'ACTIVE', %s)
+                """,
+                (ZERO_DIGEST, Jsonb(VALID_JWK), not_before, valid_until, b"{}"),
+            )
+
+    shrink_ready = threading.Event()
+    release_shrink = threading.Event()
+    outcome: dict[str, Any] = {}
+
+    def shrink_root() -> None:
+        with real_database.connect_migrator() as connection:
+            with connection.transaction():
+                connection.execute(
+                    """
+                    UPDATE foundation_trust.trust_roots
+                    SET usages=ARRAY['CONTENT']
+                    WHERE trust_domain='domain-usage-concurrent'
+                    """
+                )
+                shrink_ready.set()
+                assert release_shrink.wait(15)
+
+    def insert_key() -> None:
+        assert shrink_ready.wait(15)
+        try:
+            with real_database.connect_migrator() as connection:
+                with connection.transaction():
+                    connection.execute(
+                        """
+                        INSERT INTO foundation_trust.signing_keys
+                          (trust_domain, kid, root_id, issuer, usages, public_key_jwk, not_before,
+                           valid_until, state, key_revision, canonical_bytes)
+                        VALUES ('domain-usage-concurrent', 'key-late', 'root-a',
+                                'https://issuer.example.test', ARRAY['ATTESTATION'], %s, %s, %s,
+                                'ACTIVE', 1, %s)
+                        """,
+                        (Jsonb(VALID_JWK), not_before, valid_until, b"{}"),
+                    )
+            outcome["accepted"] = True
+        except psycopg.Error as error:
+            outcome.update(accepted=False, error=type(error).__name__, sqlstate=error.sqlstate)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        shrink_future = executor.submit(shrink_root)
+        try:
+            assert shrink_ready.wait(10)
+            key_future = executor.submit(insert_key)
+            blocked = _wait_for_blocked_future(real_database, key_future)
+            release_shrink.set()
+            shrink_future.result(timeout=10)
+            key_future.result(timeout=10)
+        finally:
+            release_shrink.set()
+    assert blocked is True
+    assert outcome == {"accepted": False, "error": "CheckViolation", "sqlstate": "23514"}
+    with real_database.connect_migrator() as migrator:
+        assert migrator.execute(
+            "SELECT count(*) FROM foundation_trust.signing_keys WHERE trust_domain='domain-usage-concurrent'"
+        ).fetchone() == (0,)
+
+
+def test_preissued_trust_bundle_matches_frozen_contract_window(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    issued_at = datetime(2026, 12, 29, 10, 0, tzinfo=timezone.utc)
+    not_before = datetime(2026, 12, 29, 10, 1, tzinfo=timezone.utc)
+    valid_until = datetime(2026, 12, 29, 11, 0, tzinfo=timezone.utc)
+    effective_now = datetime(2026, 12, 29, 10, 2, tzinfo=timezone.utc)
+
+    contract_window(
+        effective_now,
+        "2026-12-29T10:01:00.000Z",
+        "2026-12-29T11:00:00.000Z",
+        "trust bundle",
+    )
+    contract_check_age(
+        effective_now,
+        "2026-12-29T10:00:00.000Z",
+        300_000,
+        "trust bundle",
+    )
+
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            _insert_trust_bundle(
+                migrator,
+                trust_domain="domain-preissued",
+                trust_revision=1,
+                content_digest=ZERO_DIGEST,
+                issued_at=issued_at,
+                not_before=not_before,
+                valid_until=valid_until,
+            )
+        assert migrator.execute(
+            """
+            SELECT issued_at, not_before, valid_until
+            FROM foundation_trust.trust_bundles
+            WHERE trust_domain='domain-preissued'
+            """
+        ).fetchone() == (issued_at, not_before, valid_until)
+        with pytest.raises(psycopg.errors.CheckViolation):
+            with migrator.transaction():
+                _insert_trust_bundle(
+                    migrator,
+                    trust_domain="domain-empty-window",
+                    trust_revision=1,
+                    content_digest=ONE_DIGEST,
+                    issued_at=issued_at,
+                    not_before=valid_until,
+                    valid_until=valid_until,
+                )
+
+
+def test_issuer_trust_audiences_require_non_null_unique_uris(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    not_before, valid_until = _window()
+
+    def insert_issuer(
+        migrator: psycopg.Connection,
+        *,
+        trust_domain: str,
+        issuer: str,
+        audiences: list[str] | None = None,
+        audiences_sql: str | None = None,
+    ) -> None:
+        if audiences_sql is not None:
+            migrator.execute(
+                f"""
+                INSERT INTO foundation_trust.issuer_trusts
+                  (trust_domain, issuer, allowed_usages, allowed_actor_kinds, audiences, state,
+                   not_before, valid_until, canonical_bytes)
+                VALUES (%s, %s, ARRAY['ACTOR_ASSERTION'], ARRAY['CALLER_ONLY'], {audiences_sql},
+                        'ACTIVE', %s, %s, %s)
+                """,
+                (trust_domain, issuer, not_before, valid_until, b"{}"),
+            )
+            return
+        migrator.execute(
+            """
+            INSERT INTO foundation_trust.issuer_trusts
+              (trust_domain, issuer, allowed_usages, allowed_actor_kinds, audiences, state,
+               not_before, valid_until, canonical_bytes)
+            VALUES (%s, %s, ARRAY['ACTOR_ASSERTION'], ARRAY['CALLER_ONLY'], %s,
+                    'ACTIVE', %s, %s, %s)
+            """,
+            (trust_domain, issuer, audiences, not_before, valid_until, b"{}"),
+        )
+
+    valid_audiences = ["https://audience.example.test/a"]
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            insert_issuer(
+                migrator,
+                trust_domain="aud-valid",
+                issuer="https://issuer-valid.example.test",
+                audiences=valid_audiences,
+            )
+        assert migrator.execute(
+            "SELECT audiences FROM foundation_trust.issuer_trusts WHERE trust_domain='aud-valid'"
+        ).fetchone() == (valid_audiences,)
+
+        invalid_cases = (
+            ("aud-null", "ARRAY[NULL]::text[]", None),
+            ("aud-non-uri", None, ["not-a-uri"]),
+            ("aud-numeric-cast", "ARRAY[123]::text[]", None),
+            ("aud-two-dimensional", "ARRAY[ARRAY['https://audience.example.test/a']]::text[]", None),
+            ("aud-duplicate", None, ["https://audience.example.test/dup", "https://audience.example.test/dup"]),
+            ("aud-empty", "ARRAY[]::text[]", None),
+            ("aud-too-long", None, ["https://audience.example.test/" + "a" * 2030]),
+            ("aud-control-01", None, ["https://audience.example.test/\x01"]),
+            ("aud-control-tab", None, ["https://audience.example.test/\t"]),
+            ("aud-control-del", None, ["https://audience.example.test/\x7f"]),
+        )
+        for trust_domain, audiences_sql, audiences in invalid_cases:
+            with pytest.raises(psycopg.errors.CheckViolation):
+                with migrator.transaction():
+                    insert_issuer(
+                        migrator,
+                        trust_domain=trust_domain,
+                        issuer=f"https://{trust_domain}.example.test",
+                        audiences=audiences,
+                        audiences_sql=audiences_sql,
+                    )
+
+
+def test_migration_app_has_exact_function_acl_and_no_public_execute(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    admin = real_database.admin_connection(real_database.db_name)
+    try:
+        function_count = admin.execute(
+            """
+            SELECT count(*)
+            FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname IN ('foundation_identity', 'foundation_trust')
+            """
+        ).fetchone()[0]
+        assert function_count > 0
+        grants = admin.execute(
+            """
+            SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END,
+                   a.privilege_type,
+                   count(*)
+            FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f'::"char", p.proowner))) AS a
+            WHERE n.nspname IN ('foundation_identity', 'foundation_trust')
+              AND a.grantee <> p.proowner
+            GROUP BY 1, 2
+            ORDER BY 1, 2
+            """
+        ).fetchall()
+        assert grants == [("foundation_core_app", "EXECUTE", function_count)]
+        assert admin.execute(
+            """
+            SELECT count(*)
+            FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname IN ('foundation_identity', 'foundation_trust')
+              AND NOT has_function_privilege('foundation_core_app', p.oid, 'EXECUTE')
+            """
+        ).fetchone() == (0,)
+    finally:
+        admin.close()
+
+
+@pytest.mark.parametrize(
+    "unsafe",
+    [
+        "START TRANSACTION;",
+        "END;",
+        "END WORK;",
+        "END TRANSACTION;",
+        "ABORT;",
+        "ABORT WORK;",
+        "PREPARE TRANSACTION 'x';",
+        "COMMIT PREPARED 'x';",
+    ],
+)
+def test_top_level_transaction_control_variants_are_rejected(unsafe: str) -> None:
+    with pytest.raises(migrations.MigrationError) as error:
+        migrations.validate_migration_sql(unsafe, "0001_transaction.sql")
+    assert error.value.code == "unsafe_sql"
+    assert "may not control transactions" in str(error.value)
+
+
+def test_case_end_expression_is_not_mistaken_for_transaction_control() -> None:
+    migrations.validate_migration_sql(
+        "SELECT CASE WHEN 1 = 1 THEN 2 ELSE 3 END;",
+        "0001_case.sql",
+    )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "DECLARE function text := 'DELETE FROM foundation_identity.tenants'; BEGIN EXECUTE function; END",
+        "BEGIN EXECUTE FUNCTION foundation_identity.current_tenant_id(); END",
+        "BEGIN EXECUTE PROCEDURE foundation_identity.current_tenant_id(); END",
+    ],
+)
+def test_dollar_bodies_cannot_hide_dynamic_or_function_execute(body: str) -> None:
+    sql = f"CREATE FUNCTION probe() RETURNS void LANGUAGE plpgsql AS $fn$ {body} $fn$;"
+    with pytest.raises(migrations.MigrationError) as error:
+        migrations.validate_migration_sql(sql, "0001_execute.sql")
+    assert error.value.code == "unsafe_sql"
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "CREATE TRIGGER probe AFTER INSERT ON foundation_identity.tenants FOR EACH ROW "
+        "EXECUTE FUNCTION foundation_identity.assert_membership_has_org_units();",
+        "CREATE OR REPLACE CONSTRAINT TRIGGER probe AFTER INSERT ON foundation_identity.tenants "
+        "DEFERRABLE INITIALLY DEFERRED FOR EACH ROW "
+        "EXECUTE FUNCTION foundation_identity.assert_membership_has_org_units();",
+        "GRANT EXECUTE ON FUNCTION foundation_identity.current_tenant_id() TO foundation_core_app;",
+        "GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA foundation_identity TO foundation_core_app;",
+        "REVOKE EXECUTE ON FUNCTION foundation_identity.current_tenant_id() FROM PUBLIC;",
+        "REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA foundation_identity FROM PUBLIC;",
+    ],
+)
+def test_trigger_and_function_privilege_execute_statements_are_allowed(statement: str) -> None:
+    migrations.validate_migration_sql(statement, "0001_safe_execute.sql")
+
+
+def test_standard_conforming_strings_dual_interpretation_bypass_is_rejected() -> None:
+    sql = (
+        r"SET standard_conforming_strings=off; SELECT 'a\'; --'; "
+        r"CREATE FUNCTION probe() RETURNS void LANGUAGE plpgsql AS "
+        r"'BEGIN DELETE FROM foundation_identity.tenants; END';"
+    )
+    with pytest.raises(migrations.MigrationError) as error:
+        migrations.validate_migration_sql(sql, "0001_scs_bypass.sql")
+    assert error.value.code == "unsafe_sql"
+
+
+def test_unicode_dollar_tag_safe_body_is_allowed() -> None:
+    migrations.validate_migration_sql(
+        "CREATE FUNCTION probe() RETURNS void LANGUAGE plpgsql AS $é$ BEGIN NULL; END $é$;",
+        "0001_unicode_dollar.sql",
+    )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "BEGIN DELETE FROM foundation_identity.tenants; END",
+        "BEGIN EXECUTE format('SELECT 1'); END",
+        "BEGIN NULL; END WORK",
+    ],
+)
+def test_unicode_dollar_tag_body_is_checked(body: str) -> None:
+    sql = f"CREATE FUNCTION probe() RETURNS void LANGUAGE plpgsql AS $é$ {body} $é$;"
+    with pytest.raises(migrations.MigrationError) as error:
+        migrations.validate_migration_sql(sql, "0001_unicode_dollar_unsafe.sql")
+    assert error.value.code == "unsafe_sql"
+
+
+def test_health_rejects_wrong_current_database_owner(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    admin = real_database.admin_connection()
+    try:
+        admin.execute(
+            sql.SQL("ALTER DATABASE {} OWNER TO foundation_bootstrap").format(
+                sql.Identifier(real_database.db_name)
+            )
+        )
+    finally:
+        admin.close()
+    with pytest.raises(migrations.MigrationError) as error:
+        migrations.health(real_database.app, MIGRATIONS_DIR)
+    assert error.value.code == "role_owner_mismatch"
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "GRANT CREATE ON DATABASE {} TO foundation_core_app",
+        "GRANT TEMP ON DATABASE {} TO foundation_core_app",
+        "GRANT CONNECT ON DATABASE {} TO PUBLIC",
+        "GRANT CONNECT ON DATABASE {} TO foundation_keycloak",
+        "GRANT CONNECT ON DATABASE {} TO foundation_core_app WITH GRANT OPTION",
+    ],
+)
+def test_health_rejects_unexpected_current_database_acl(real_database: Any, statement: str) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    assert migrations.health(real_database.app, MIGRATIONS_DIR).status == "ok"
+    admin = real_database.admin_connection()
+    try:
+        admin.execute(sql.SQL(statement).format(sql.Identifier(real_database.db_name)))
+    finally:
+        admin.close()
+    _assert_health_rejected(real_database, "role_privilege_mismatch")
+
+
+def test_health_accepts_exact_current_database_connect_acl(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    assert migrations.health(real_database.app, MIGRATIONS_DIR).status == "ok"
+    assert migrations.health(real_database.migrator, MIGRATIONS_DIR).status == "ok"
+
+
+@pytest.mark.parametrize(
+    ("isolation", "mode"),
+    [
+        pytest.param("READ COMMITTED", "commit", id="read-committed-commit"),
+        pytest.param("READ COMMITTED", "immediate", id="read-committed-immediate"),
+        pytest.param("REPEATABLE READ", "commit", id="repeatable-read-commit"),
+        pytest.param("REPEATABLE READ", "immediate", id="repeatable-read-immediate"),
+    ],
+)
+def test_concurrent_child_deletes_serialize_and_preserve_invariant(
+    real_database: Any,
+    isolation: str,
+    mode: str,
+) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    not_before, valid_until = _window()
+    with real_database.connect_app() as app:
+        _seed_tenant_graph(app, "acme", "user-a", "ou-a", "caller-a", "client-a", "member-a")
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            _set_tenant(migrator, "acme")
+            migrator.execute(
+                """
+                INSERT INTO foundation_identity.org_units
+                  (tenant_id, org_unit_id, state, revision, not_before, valid_until, canonical_bytes)
+                VALUES ('acme', 'ou-b', 'ACTIVE', 1, %s, %s, %s)
+                """,
+                (not_before, valid_until, b"{}"),
+            )
+            migrator.execute(
+                """
+                INSERT INTO foundation_identity.membership_org_units (tenant_id, membership_id, org_unit_id)
+                VALUES ('acme', 'member-a', 'ou-b')
+                """
+            )
+
+    first_deleted = threading.Event()
+    second_prepared = threading.Event()
+    release_first = threading.Event()
+    first_outcome: dict[str, Any] = {}
+    second_outcome: dict[str, Any] = {}
+
+    def begin_transaction(connection: psycopg.Connection) -> None:
+        connection.execute(f"SET TRANSACTION ISOLATION LEVEL {isolation}")
+        if mode == "immediate":
+            connection.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        _set_tenant(connection, "acme")
+
+    def delete_first() -> None:
+        try:
+            with real_database.connect_migrator() as connection:
+                with connection.transaction():
+                    begin_transaction(connection)
+                    connection.execute(
+                        """
+                        DELETE FROM foundation_identity.membership_org_units
+                        WHERE tenant_id='acme' AND membership_id='member-a' AND org_unit_id='ou-a'
+                        """
+                    )
+                    first_deleted.set()
+                    assert release_first.wait(15)
+            first_outcome["accepted"] = True
+        except psycopg.Error as error:
+            first_outcome.update(accepted=False, error=type(error).__name__, sqlstate=error.sqlstate)
+
+    def delete_second() -> None:
+        try:
+            assert first_deleted.wait(15)
+            with real_database.connect_migrator() as connection:
+                with connection.transaction():
+                    begin_transaction(connection)
+                    second_prepared.set()
+                    connection.execute(
+                        """
+                        DELETE FROM foundation_identity.membership_org_units
+                        WHERE tenant_id='acme' AND membership_id='member-a' AND org_unit_id='ou-b'
+                        """
+                    )
+            second_outcome["accepted"] = True
+        except psycopg.Error as error:
+            second_outcome.update(accepted=False, error=type(error).__name__, sqlstate=error.sqlstate)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first_future = executor.submit(delete_first)
+        try:
+            assert first_deleted.wait(10)
+            second_future = executor.submit(delete_second)
+            assert second_prepared.wait(10)
+            blocked = _wait_for_blocked_future(real_database, second_future)
+            release_first.set()
+            first_future.result(timeout=10)
+            second_future.result(timeout=10)
+        finally:
+            release_first.set()
+    assert blocked is True
+    assert first_outcome == {"accepted": True}
+    assert second_outcome["accepted"] is False
+    if isolation == "READ COMMITTED":
+        assert second_outcome == {
+            "accepted": False,
+            "error": "CheckViolation",
+            "sqlstate": "23514",
+        }
+    else:
+        assert second_outcome == {
+            "accepted": False,
+            "error": "SerializationFailure",
+            "sqlstate": "40001",
+        }
+
+    admin = real_database.admin_connection(real_database.db_name)
+    try:
+        orphan_count = admin.execute(
+            """
+            SELECT count(*)
+            FROM foundation_identity.memberships AS membership
+            WHERE NOT EXISTS (
+              SELECT 1
+              FROM foundation_identity.membership_org_units AS child
+              WHERE child.tenant_id = membership.tenant_id
+                AND child.membership_id = membership.membership_id
+            )
+            """
+        ).fetchone()[0]
+        remaining_children = admin.execute(
+            """
+            SELECT count(*)
+            FROM foundation_identity.membership_org_units
+            WHERE tenant_id='acme' AND membership_id='member-a'
+            """
+        ).fetchone()[0]
+    finally:
+        admin.close()
+    assert orphan_count == 0
+    assert remaining_children == 1
+
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            _set_tenant(migrator, "acme")
+            migrator.execute(
+                """
+                INSERT INTO foundation_identity.memberships
+                  (tenant_id, membership_id, user_id, state, revision, not_before, valid_until, canonical_bytes)
+                VALUES ('acme', 'member-legal', 'user-a', 'ACTIVE', 1, %s, %s, %s)
+                """,
+                (not_before, valid_until, b"{}"),
+            )
+            migrator.execute(
+                """
+                INSERT INTO foundation_identity.membership_org_units (tenant_id, membership_id, org_unit_id)
+                VALUES ('acme', 'member-legal', 'ou-a')
+                """
+            )
+        with migrator.transaction():
+            _set_tenant(migrator, "acme")
+            migrator.execute(
+                """
+                DELETE FROM foundation_identity.membership_org_units
+                WHERE tenant_id='acme' AND membership_id='member-legal'
+                """
+            )
+            migrator.execute(
+                """
+                DELETE FROM foundation_identity.memberships
+                WHERE tenant_id='acme' AND membership_id='member-legal'
+                """
+            )
+        assert migrator.execute(
+            "SELECT count(*) FROM foundation_identity.memberships WHERE tenant_id='acme' AND membership_id='member-legal'"
+        ).fetchone() == (0,)
+
+
+def test_trust_head_must_reference_current_maximum_revision(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    not_before, valid_until = _window()
+    issued_at = not_before + timedelta(minutes=1)
+
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            for revision, digest in ((1, ZERO_DIGEST), (3, ONE_DIGEST), (5, TWO_DIGEST)):
+                _insert_trust_bundle(
+                    migrator,
+                    trust_domain="domain-head-latest",
+                    trust_revision=revision,
+                    content_digest=digest,
+                    issued_at=issued_at,
+                    not_before=not_before,
+                    valid_until=valid_until,
+                )
+        with pytest.raises(psycopg.errors.CheckViolation):
+            with migrator.transaction():
+                migrator.execute(
+                    """
+                    INSERT INTO foundation_trust.trust_heads
+                      (trust_domain, trust_scope, tenant_id, trust_revision, content_digest)
+                    VALUES ('domain-head-latest', 'GLOBAL', NULL, 1, %s)
+                    """,
+                    (ZERO_DIGEST,),
+                )
+        assert migrator.execute(
+            "SELECT count(*) FROM foundation_trust.trust_heads WHERE trust_domain='domain-head-latest'"
+        ).fetchone() == (0,)
+
+        with migrator.transaction():
+            _insert_trust_bundle(
+                migrator,
+                trust_domain="domain-head-upgrade",
+                trust_revision=1,
+                content_digest=ZERO_DIGEST,
+                issued_at=issued_at,
+                not_before=not_before,
+                valid_until=valid_until,
+            )
+            migrator.execute(
+                """
+                INSERT INTO foundation_trust.trust_heads
+                  (trust_domain, trust_scope, tenant_id, trust_revision, content_digest)
+                VALUES ('domain-head-upgrade', 'GLOBAL', NULL, 1, %s)
+                """,
+                (ZERO_DIGEST,),
+            )
+        with migrator.transaction():
+            _insert_trust_bundle(
+                migrator,
+                trust_domain="domain-head-upgrade",
+                trust_revision=3,
+                content_digest=ONE_DIGEST,
+                issued_at=issued_at,
+                not_before=not_before,
+                valid_until=valid_until,
+            )
+            _insert_trust_bundle(
+                migrator,
+                trust_domain="domain-head-upgrade",
+                trust_revision=5,
+                content_digest=TWO_DIGEST,
+                issued_at=issued_at,
+                not_before=not_before,
+                valid_until=valid_until,
+            )
+        with pytest.raises(psycopg.errors.CheckViolation):
+            with migrator.transaction():
+                migrator.execute(
+                    """
+                    UPDATE foundation_trust.trust_heads
+                    SET trust_revision=3, content_digest=%s
+                    WHERE trust_domain='domain-head-upgrade'
+                    """,
+                    (ONE_DIGEST,),
+                )
+        with migrator.transaction():
+            migrator.execute(
+                """
+                UPDATE foundation_trust.trust_heads
+                SET trust_revision=5, content_digest=%s
+                WHERE trust_domain='domain-head-upgrade'
+                """,
+                (TWO_DIGEST,),
+            )
+        assert migrator.execute(
+            """
+            SELECT trust_revision::text, content_digest
+            FROM foundation_trust.trust_heads
+            WHERE trust_domain='domain-head-upgrade'
+            """
+        ).fetchone() == ("5", TWO_DIGEST)
+        with pytest.raises(psycopg.errors.ForeignKeyViolation):
+            with migrator.transaction():
+                migrator.execute(
+                    """
+                    UPDATE foundation_trust.trust_heads
+                    SET trust_revision=9, content_digest=%s
+                    WHERE trust_domain='domain-head-upgrade'
+                    """,
+                    (ZERO_DIGEST,),
+                )
+        assert migrator.execute(
+            """
+            SELECT trust_revision::text, content_digest
+            FROM foundation_trust.trust_heads
+            WHERE trust_domain='domain-head-upgrade'
+            """
+        ).fetchone() == ("5", TWO_DIGEST)
+
+
+@pytest.mark.parametrize(
+    "unsafe",
+    [
+        "SELECT foo$tag$; END; SELECT bar$tag$;",
+        "SELECT foo$tag$; BEGIN; SELECT bar$tag$;",
+        "SELECT foo$tag$; BEGIN; SELECT $tag$SELECT 1$tag$; SELECT bar$tag$;",
+        "SELECT foo$tag$; END; SELECT $tag$SELECT 1$tag$; SELECT bar$tag$;",
+        "SELECT foo$tag$, $tag$DELETE FROM foundation_identity.tenants$tag$;",
+        "SELECT $$DELETE FROM foundation_identity.tenants$$;",
+        "SELECT $tag$END WORK$tag$;",
+    ],
+)
+def test_identifier_and_dollar_quote_boundaries_are_scanned(unsafe: str) -> None:
+    with pytest.raises(migrations.MigrationError) as error:
+        migrations.validate_migration_sql(unsafe, "0001_identifier_boundary.sql")
+    assert error.value.code == "unsafe_sql"
+
+
+@pytest.mark.parametrize(
+    "safe",
+    [
+        "SELECT foo$tag$, bar$tag$;",
+        "SELECT _foo$tag$2, baz$tag$;",
+        "SELECT foo$tag$, $tag$SELECT 1$tag$;",
+        "SELECT $$$$;",
+        "SELECT $tag$$tag$;",
+        "SELECT $tag$safe body$tag$;",
+    ],
+)
+def test_identifier_and_dollar_quote_boundaries_safe_cases_are_allowed(safe: str) -> None:
+    migrations.validate_migration_sql(safe, "0001_identifier_boundary_safe.sql")
+
+
+@pytest.mark.parametrize("isolation", ["REPEATABLE READ", "SERIALIZABLE"])
+def test_trust_mutations_fail_closed_outside_read_committed(
+    real_database: Any,
+    isolation: str,
+) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    not_before, valid_until = _window()
+    issued_at = not_before + timedelta(minutes=1)
+
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            _insert_trust_bundle(
+                migrator,
+                trust_domain="isolation-head-insert",
+                trust_revision=1,
+                content_digest=ZERO_DIGEST,
+                issued_at=issued_at,
+                not_before=not_before,
+                valid_until=valid_until,
+            )
+            _insert_trust_bundle(
+                migrator,
+                trust_domain="isolation-head-update",
+                trust_revision=1,
+                content_digest=ZERO_DIGEST,
+                issued_at=issued_at,
+                not_before=not_before,
+                valid_until=valid_until,
+            )
+            migrator.execute(
+                """
+                INSERT INTO foundation_trust.trust_heads
+                  (trust_domain, trust_scope, tenant_id, trust_revision, content_digest)
+                VALUES ('isolation-head-update', 'GLOBAL', NULL, 1, %s)
+                """,
+                (ZERO_DIGEST,),
+            )
+            _insert_trust_bundle(
+                migrator,
+                trust_domain="isolation-head-update",
+                trust_revision=2,
+                content_digest=ONE_DIGEST,
+                issued_at=issued_at,
+                not_before=not_before,
+                valid_until=valid_until,
+            )
+            migrator.execute(
+                """
+                INSERT INTO foundation_trust.trust_roots
+                  (trust_domain, root_id, root_revision, root_digest, usages, public_key_jwk,
+                   not_before, valid_until, state, canonical_bytes)
+                VALUES ('isolation-root', 'root-a', 1, %s, ARRAY['CONTENT','ATTESTATION'], %s,
+                        %s, %s, 'ACTIVE', %s)
+                """,
+                (ZERO_DIGEST, Jsonb(VALID_JWK), not_before, valid_until, b"{}"),
+            )
+            migrator.execute(
+                """
+                INSERT INTO foundation_trust.signing_keys
+                  (trust_domain, kid, root_id, issuer, usages, public_key_jwk, not_before, valid_until,
+                   state, key_revision, canonical_bytes)
+                VALUES ('isolation-root', 'key-existing', 'root-a', 'https://issuer.example.test',
+                        ARRAY['ATTESTATION'], %s, %s, %s, 'ACTIVE', 1, %s)
+                """,
+                (Jsonb(VALID_JWK), not_before, valid_until, b"{}"),
+            )
+
+    def expect_error(
+        statement: str,
+        params: tuple[Any, ...],
+        error_type: type[Exception],
+        sqlstate: str,
+    ) -> None:
+        with real_database.connect_migrator() as connection:
+            with pytest.raises(error_type) as error:
+                with connection.transaction():
+                    connection.execute(f"SET TRANSACTION ISOLATION LEVEL {isolation}")
+                    connection.execute(statement, params)
+            assert error.value.sqlstate == sqlstate
+
+    with real_database.connect_migrator() as connection:
+        with pytest.raises(psycopg.errors.SerializationFailure) as error:
+            with connection.transaction():
+                connection.execute(f"SET TRANSACTION ISOLATION LEVEL {isolation}")
+                _insert_trust_bundle(
+                    connection,
+                    trust_domain="isolation-bundle",
+                    trust_revision=1,
+                    content_digest=ZERO_DIGEST,
+                    issued_at=issued_at,
+                    not_before=not_before,
+                    valid_until=valid_until,
+                )
+        assert error.value.sqlstate == "40001"
+
+    expect_error(
+        """
+        INSERT INTO foundation_trust.trust_heads
+          (trust_domain, trust_scope, tenant_id, trust_revision, content_digest)
+        VALUES ('isolation-head-insert', 'GLOBAL', NULL, 1, %s)
+        """,
+        (ZERO_DIGEST,),
+        psycopg.errors.SerializationFailure,
+        "40001",
+    )
+    expect_error(
+        """
+        UPDATE foundation_trust.trust_heads
+        SET trust_revision=2, content_digest=%s
+        WHERE trust_domain='isolation-head-update'
+        """,
+        (ONE_DIGEST,),
+        psycopg.errors.SerializationFailure,
+        "40001",
+    )
+    expect_error(
+        """
+        INSERT INTO foundation_trust.signing_keys
+          (trust_domain, kid, root_id, issuer, usages, public_key_jwk, not_before, valid_until,
+           state, key_revision, canonical_bytes)
+        VALUES ('isolation-root', 'key-new', 'root-a', 'https://issuer.example.test',
+                ARRAY['ATTESTATION'], %s, %s, %s, 'ACTIVE', 1, %s)
+        """,
+        (Jsonb(VALID_JWK), not_before, valid_until, b"{}"),
+        psycopg.errors.SerializationFailure,
+        "40001",
+    )
+    expect_error(
+        """
+        UPDATE foundation_trust.signing_keys
+        SET key_revision=2
+        WHERE trust_domain='isolation-root' AND kid='key-existing'
+        """,
+        (),
+        psycopg.errors.SerializationFailure,
+        "40001",
+    )
+    expect_error(
+        """
+        UPDATE foundation_trust.trust_roots
+        SET usages=ARRAY['CONTENT','ATTESTATION','WORKLOAD']
+        WHERE trust_domain='isolation-root'
+        """,
+        (),
+        psycopg.errors.SerializationFailure,
+        "40001",
+    )
+    expect_error(
+        "DELETE FROM foundation_trust.trust_heads WHERE trust_domain='isolation-head-update'",
+        (),
+        psycopg.errors.ObjectNotInPrerequisiteState,
+        "55000",
+    )
+
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            assert migrator.execute(
+                "SELECT count(*) FROM foundation_trust.trust_bundles WHERE trust_domain='isolation-bundle'"
+            ).fetchone() == (0,)
+            assert migrator.execute(
+                "SELECT count(*) FROM foundation_trust.trust_heads WHERE trust_domain='isolation-head-insert'"
+            ).fetchone() == (0,)
+            assert migrator.execute(
+                """
+                SELECT trust_revision::text, content_digest
+                FROM foundation_trust.trust_heads
+                WHERE trust_domain='isolation-head-update'
+                """
+            ).fetchone() == ("1", ZERO_DIGEST)
+            assert migrator.execute(
+                "SELECT kid, usages FROM foundation_trust.signing_keys WHERE trust_domain='isolation-root'"
+            ).fetchall() == [("key-existing", ["ATTESTATION"])]
+            assert migrator.execute(
+                "SELECT usages FROM foundation_trust.trust_roots WHERE trust_domain='isolation-root'"
+            ).fetchone() == (["CONTENT", "ATTESTATION"],)
+
+
+def test_rc_bundle_insert_uncommitted_rr_head_upgrade_fails_closed(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    not_before, valid_until = _window()
+    issued_at = not_before + timedelta(minutes=1)
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            _insert_trust_bundle(
+                migrator,
+                trust_domain="race-head-bundle",
+                trust_revision=1,
+                content_digest=ZERO_DIGEST,
+                issued_at=issued_at,
+                not_before=not_before,
+                valid_until=valid_until,
+            )
+            migrator.execute(
+                """
+                INSERT INTO foundation_trust.trust_heads
+                  (trust_domain, trust_scope, tenant_id, trust_revision, content_digest)
+                VALUES ('race-head-bundle', 'GLOBAL', NULL, 1, %s)
+                """,
+                (ZERO_DIGEST,),
+            )
+            _insert_trust_bundle(
+                migrator,
+                trust_domain="race-head-bundle",
+                trust_revision=2,
+                content_digest=ONE_DIGEST,
+                issued_at=issued_at,
+                not_before=not_before,
+                valid_until=valid_until,
+            )
+
+    def hold_bundle3(connection: psycopg.Connection) -> None:
+        _insert_trust_bundle(
+            connection,
+            trust_domain="race-head-bundle",
+            trust_revision=3,
+            content_digest=TWO_DIGEST,
+            issued_at=issued_at,
+            not_before=not_before,
+            valid_until=valid_until,
+        )
+
+    outcomes = _run_rr_probes_against_rc_holder(
+        real_database,
+        holder=hold_bundle3,
+        probes=[
+            (
+                """
+                UPDATE foundation_trust.trust_heads
+                SET trust_revision=2, content_digest=%s
+                WHERE trust_domain='race-head-bundle'
+                """,
+                (ONE_DIGEST,),
+            )
+        ],
+    )
+    assert outcomes == [
+        {"accepted": False, "error": "SerializationFailure", "sqlstate": "40001"}
+    ]
+
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            assert migrator.execute(
+                """
+                SELECT trust_revision::text, content_digest
+                FROM foundation_trust.trust_heads
+                WHERE trust_domain='race-head-bundle'
+                """
+            ).fetchone() == ("1", ZERO_DIGEST)
+            assert migrator.execute(
+                "SELECT content_digest FROM foundation_trust.trust_bundles WHERE trust_domain='race-head-bundle' AND trust_revision=3"
+            ).fetchone() == (TWO_DIGEST,)
+        with migrator.transaction():
+            migrator.execute(
+                """
+                UPDATE foundation_trust.trust_heads
+                SET trust_revision=3, content_digest=%s
+                WHERE trust_domain='race-head-bundle'
+                """,
+                (TWO_DIGEST,),
+            )
+        assert migrator.execute(
+            """
+            SELECT trust_revision::text, content_digest
+            FROM foundation_trust.trust_heads
+            WHERE trust_domain='race-head-bundle'
+            """
+        ).fetchone() == ("3", TWO_DIGEST)
+
+
+def test_rc_highest_revision_uncommitted_rr_low_bundle_and_head_fail_closed(
+    real_database: Any,
+) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    not_before, valid_until = _window()
+    issued_at = not_before + timedelta(minutes=1)
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            _insert_trust_bundle(
+                migrator,
+                trust_domain="race-high-rev",
+                trust_revision=1,
+                content_digest=ZERO_DIGEST,
+                issued_at=issued_at,
+                not_before=not_before,
+                valid_until=valid_until,
+            )
+            migrator.execute(
+                """
+                INSERT INTO foundation_trust.trust_heads
+                  (trust_domain, trust_scope, tenant_id, trust_revision, content_digest)
+                VALUES ('race-high-rev', 'GLOBAL', NULL, 1, %s)
+                """,
+                (ZERO_DIGEST,),
+            )
+            _insert_trust_bundle(
+                migrator,
+                trust_domain="race-high-rev",
+                trust_revision=3,
+                content_digest=ONE_DIGEST,
+                issued_at=issued_at,
+                not_before=not_before,
+                valid_until=valid_until,
+            )
+
+    def hold_bundle5(connection: psycopg.Connection) -> None:
+        _insert_trust_bundle(
+            connection,
+            trust_domain="race-high-rev",
+            trust_revision=5,
+            content_digest=TWO_DIGEST,
+            issued_at=issued_at,
+            not_before=not_before,
+            valid_until=valid_until,
+        )
+
+    outcomes = _run_rr_probes_against_rc_holder(
+        real_database,
+        holder=hold_bundle5,
+        probes=[
+            (
+                """
+                INSERT INTO foundation_trust.trust_bundles
+                  (trust_domain, trust_scope, tenant_id, trust_revision, issued_at, not_before,
+                   valid_until, max_stale_ms, content_digest, canonical_bytes)
+                VALUES ('race-high-rev', 'GLOBAL', NULL, 4, %s, %s, %s, 300000, %s, %s)
+                """,
+                (issued_at, not_before, valid_until, ZERO_DIGEST, b"{}"),
+            ),
+            (
+                """
+                UPDATE foundation_trust.trust_heads
+                SET trust_revision=3, content_digest=%s
+                WHERE trust_domain='race-high-rev'
+                """,
+                (ONE_DIGEST,),
+            ),
+        ],
+    )
+    assert outcomes == [
+        {"accepted": False, "error": "SerializationFailure", "sqlstate": "40001"},
+        {"accepted": False, "error": "SerializationFailure", "sqlstate": "40001"},
+    ]
+
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            revisions = [
+                row[0]
+                for row in migrator.execute(
+                    """
+                    SELECT trust_revision::text
+                    FROM foundation_trust.trust_bundles
+                    WHERE trust_domain='race-high-rev'
+                    ORDER BY trust_revision
+                    """
+                ).fetchall()
+            ]
+            assert revisions == ["1", "3", "5"]
+            assert migrator.execute(
+                """
+                SELECT trust_revision::text, content_digest
+                FROM foundation_trust.trust_heads
+                WHERE trust_domain='race-high-rev'
+                """
+            ).fetchone() == ("1", ZERO_DIGEST)
+        with migrator.transaction():
+            migrator.execute(
+                """
+                UPDATE foundation_trust.trust_heads
+                SET trust_revision=5, content_digest=%s
+                WHERE trust_domain='race-high-rev'
+                """,
+                (TWO_DIGEST,),
+            )
+        assert migrator.execute(
+            """
+            SELECT trust_revision::text, content_digest
+            FROM foundation_trust.trust_heads
+            WHERE trust_domain='race-high-rev'
+            """
+        ).fetchone() == ("5", TWO_DIGEST)
+
+
+def test_rc_signing_key_insert_uncommitted_rr_root_shrink_fails_closed(
+    real_database: Any,
+) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    not_before, valid_until = _window()
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            migrator.execute(
+                """
+                INSERT INTO foundation_trust.trust_roots
+                  (trust_domain, root_id, root_revision, root_digest, usages, public_key_jwk,
+                   not_before, valid_until, state, canonical_bytes)
+                VALUES ('race-key-root', 'root-a', 1, %s, ARRAY['CONTENT','ATTESTATION'], %s,
+                        %s, %s, 'ACTIVE', %s)
+                """,
+                (ZERO_DIGEST, Jsonb(VALID_JWK), not_before, valid_until, b"{}"),
+            )
+
+    def hold_key_insert(connection: psycopg.Connection) -> None:
+        connection.execute(
+            """
+            INSERT INTO foundation_trust.signing_keys
+              (trust_domain, kid, root_id, issuer, usages, public_key_jwk, not_before, valid_until,
+               state, key_revision, canonical_bytes)
+            VALUES ('race-key-root', 'key-rc', 'root-a', 'https://issuer.example.test',
+                    ARRAY['ATTESTATION'], %s, %s, %s, 'ACTIVE', 1, %s)
+            """,
+            (Jsonb(VALID_JWK), not_before, valid_until, b"{}"),
+        )
+
+    outcomes = _run_rr_probes_against_rc_holder(
+        real_database,
+        holder=hold_key_insert,
+        probes=[
+            (
+                """
+                UPDATE foundation_trust.trust_roots
+                SET usages=ARRAY['CONTENT']
+                WHERE trust_domain='race-key-root'
+                """,
+                (),
+            )
+        ],
+    )
+    assert outcomes == [
+        {"accepted": False, "error": "SerializationFailure", "sqlstate": "40001"}
+    ]
+
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            assert migrator.execute(
+                "SELECT usages FROM foundation_trust.trust_roots WHERE trust_domain='race-key-root'"
+            ).fetchone() == (["CONTENT", "ATTESTATION"],)
+            assert migrator.execute(
+                "SELECT kid, usages FROM foundation_trust.signing_keys WHERE trust_domain='race-key-root'"
+            ).fetchall() == [("key-rc", ["ATTESTATION"])]
+        with migrator.transaction():
+            migrator.execute(
+                """
+                UPDATE foundation_trust.trust_roots
+                SET usages=ARRAY['CONTENT','ATTESTATION','WORKLOAD']
+                WHERE trust_domain='race-key-root'
+                """
+            )
+        assert migrator.execute(
+            "SELECT usages FROM foundation_trust.trust_roots WHERE trust_domain='race-key-root'"
+        ).fetchone() == (["CONTENT", "ATTESTATION", "WORKLOAD"],)
+
+
+def test_rc_root_update_uncommitted_rr_signing_key_insert_fails_closed(
+    real_database: Any,
+) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    not_before, valid_until = _window()
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            migrator.execute(
+                """
+                INSERT INTO foundation_trust.trust_roots
+                  (trust_domain, root_id, root_revision, root_digest, usages, public_key_jwk,
+                   not_before, valid_until, state, canonical_bytes)
+                VALUES ('race-root-key', 'root-a', 1, %s, ARRAY['CONTENT','ATTESTATION'], %s,
+                        %s, %s, 'ACTIVE', %s)
+                """,
+                (ZERO_DIGEST, Jsonb(VALID_JWK), not_before, valid_until, b"{}"),
+            )
+
+    def hold_root_shrink(connection: psycopg.Connection) -> None:
+        connection.execute(
+            """
+            UPDATE foundation_trust.trust_roots
+            SET usages=ARRAY['CONTENT']
+            WHERE trust_domain='race-root-key'
+            """
+        )
+
+    outcomes = _run_rr_probes_against_rc_holder(
+        real_database,
+        holder=hold_root_shrink,
+        probes=[
+            (
+                """
+                INSERT INTO foundation_trust.signing_keys
+                  (trust_domain, kid, root_id, issuer, usages, public_key_jwk, not_before, valid_until,
+                   state, key_revision, canonical_bytes)
+                VALUES ('race-root-key', 'key-late', 'root-a', 'https://issuer.example.test',
+                        ARRAY['ATTESTATION'], %s, %s, %s, 'ACTIVE', 1, %s)
+                """,
+                (Jsonb(VALID_JWK), not_before, valid_until, b"{}"),
+            )
+        ],
+    )
+    assert outcomes == [
+        {"accepted": False, "error": "SerializationFailure", "sqlstate": "40001"}
+    ]
+
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            assert migrator.execute(
+                "SELECT usages FROM foundation_trust.trust_roots WHERE trust_domain='race-root-key'"
+            ).fetchone() == (["CONTENT"],)
+            assert migrator.execute(
+                "SELECT count(*) FROM foundation_trust.signing_keys WHERE trust_domain='race-root-key'"
+            ).fetchone() == (0,)
+        with migrator.transaction():
+            migrator.execute(
+                """
+                INSERT INTO foundation_trust.signing_keys
+                  (trust_domain, kid, root_id, issuer, usages, public_key_jwk, not_before, valid_until,
+                   state, key_revision, canonical_bytes)
+                VALUES ('race-root-key', 'key-legal', 'root-a', 'https://issuer.example.test',
+                        ARRAY['CONTENT'], %s, %s, %s, 'ACTIVE', 1, %s)
+                """,
+                (Jsonb(VALID_JWK), not_before, valid_until, b"{}"),
+            )
+        assert migrator.execute(
+            "SELECT kid, usages FROM foundation_trust.signing_keys WHERE trust_domain='race-root-key'"
+        ).fetchall() == [("key-legal", ["CONTENT"])]
+
+
+_UNICODE_E_PREFIX_MARKS = (
+    pytest.param("\u0301", id="combining-acute"),
+    pytest.param("\u200d", id="zwj"),
+)
+
+
+def _malicious_unicode_e_prefix_sql(mark: str) -> str:
+    return (
+        f"CREATE DOMAIN foundation_identity.x{mark}E AS text; "
+        f"SELECT foundation_identity.x{mark}E'\\'; DELETE FROM foundation_meta.schema_migrations; "
+        "SELECT E'a\\'b';"
+    )
+
+
+@pytest.mark.parametrize("mark", _UNICODE_E_PREFIX_MARKS)
+def test_unicode_identifier_e_prefix_cannot_hide_delete(mark: str) -> None:
+    with pytest.raises(migrations.MigrationError) as error:
+        migrations.validate_migration_sql(
+            _malicious_unicode_e_prefix_sql(mark),
+            "0002_unicode_prefix.sql",
+        )
+    assert error.value.code == "unsafe_sql"
+
+
+def test_escaped_quote_e_string_with_delete_text_is_allowed() -> None:
+    migrations.validate_migration_sql(
+        "SELECT E'a\\'; DELETE FROM foundation_meta.schema_migrations; --';",
+        "0001_safe_e_string.sql",
+    )
+
+
+@pytest.mark.parametrize("mark", _UNICODE_E_PREFIX_MARKS)
+def test_unicode_identifier_e_prefix_migration_leaves_ledger_unchanged(
+    real_database: Any,
+    tmp_path: Path,
+    mark: str,
+) -> None:
+    first = migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    assert first.applied_versions == [1]
+    admin = real_database.admin_connection(real_database.db_name)
+    try:
+        ledger_before = _ledger_snapshot(admin)
+        tables_before = _table_names(admin)
+    finally:
+        admin.close()
+
+    copied = tmp_path / "migrations"
+    shutil.copytree(MIGRATIONS_DIR, copied)
+    (copied / "0002_unicode_prefix.sql").write_text(
+        _malicious_unicode_e_prefix_sql(mark),
+        encoding="utf-8",
+    )
+    with pytest.raises(migrations.MigrationError) as error:
+        migrations.migrate(real_database.migrator, copied)
+    assert error.value.code == "unsafe_sql"
+
+    admin = real_database.admin_connection(real_database.db_name)
+    try:
+        assert _ledger_snapshot(admin) == ledger_before
+        assert _table_names(admin) == tables_before
+        domain_count = admin.execute(
+            """
+            SELECT count(*)
+            FROM pg_type AS type
+            JOIN pg_namespace AS namespace ON namespace.oid = type.typnamespace
+            WHERE namespace.nspname = 'foundation_identity' AND type.typtype = 'd'
+            """
+        ).fetchone()[0]
+    finally:
+        admin.close()
+    assert domain_count == 0
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "SET SESSION ROLE foundation_migrator;",
+        "SET LOCAL SESSION AUTHORIZATION foundation_migrator;",
+        "RESET SESSION AUTHORIZATION;",
+        "SET ROLE foundation_migrator;",
+        "SET LOCAL ROLE foundation_migrator;",
+        "SET SESSION AUTHORIZATION foundation_migrator;",
+        "RESET ROLE;",
+    ],
+)
+def test_role_switching_forms_are_rejected(statement: str) -> None:
+    with pytest.raises(migrations.MigrationError) as error:
+        migrations.validate_migration_sql(statement, "0001_role_switching.sql")
+    assert error.value.code == "unsafe_sql"
+    assert "role switching is forbidden" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "SELECT set_role, reset_session_authorization;",
+        "RESET ALL;",
+        "SET search_path = foundation_identity, foundation_trust;",
+        "SET SESSION statement_timeout = 60000;",
+        "SET LOCAL work_mem = '4MB';",
+        "SELECT 'SET ROLE foundation_migrator; RESET SESSION AUTHORIZATION;';",
+        'SELECT "reset_session_authorization";',
+    ],
+)
+def test_role_names_settings_and_quoted_text_are_allowed(statement: str) -> None:
+    migrations.validate_migration_sql(statement, "0001_role_safe.sql")
+
+
+def _nested_dollar_sql(inner_body: str) -> str:
+    return f"""
+CREATE FUNCTION foundation_identity.outer_fn()
+RETURNS void
+LANGUAGE plpgsql
+AS $out$
+BEGIN
+  PERFORM $in$ {inner_body} $in$;
+END
+$out$;
+"""
+
+
+def _nested_db_migration_sql(action: str) -> str:
+    return f"""
+CREATE FUNCTION foundation_identity.outer_fn()
+RETURNS void
+LANGUAGE plpgsql
+AS $out$
+BEGIN
+  CREATE FUNCTION foundation_identity.inner_fn()
+  RETURNS void
+  LANGUAGE plpgsql
+  AS $in$
+  BEGIN
+    {action};
+  END
+  $in$;
+  PERFORM foundation_identity.inner_fn();
+END
+$out$;
+SELECT foundation_identity.outer_fn();
+"""
+
+
+@pytest.mark.parametrize(
+    "inner_body",
+    [
+        pytest.param(
+            "BEGIN DELETE FROM foundation_meta.schema_migrations; END",
+            id="delete",
+        ),
+        pytest.param(
+            "BEGIN DROP TABLE foundation_identity.tenants; END",
+            id="drop",
+        ),
+        pytest.param(
+            "BEGIN EXECUTE 'SELECT 1'; END",
+            id="execute",
+        ),
+        pytest.param(
+            "BEGIN COMMIT; END",
+            id="commit",
+        ),
+        pytest.param(
+            "BEGIN START TRANSACTION; END",
+            id="start-transaction",
+        ),
+        pytest.param(
+            "BEGIN ABORT; END",
+            id="abort",
+        ),
+        pytest.param(
+            "BEGIN SET SESSION ROLE foundation_migrator; END",
+            id="set-session-role",
+        ),
+        pytest.param(
+            "BEGIN RESET SESSION AUTHORIZATION; END",
+            id="reset-session-authorization",
+        ),
+    ],
+)
+def test_nested_dollar_bodies_are_scanned(inner_body: str) -> None:
+    with pytest.raises(migrations.MigrationError) as error:
+        migrations.validate_migration_sql(
+            _nested_dollar_sql(inner_body),
+            "0002_nested_dollar.sql",
+        )
+    assert error.value.code == "unsafe_sql"
+
+
+def test_three_layer_nested_dollar_delete_is_rejected() -> None:
+    sql = """
+CREATE FUNCTION foundation_identity.outer_fn()
+RETURNS void
+LANGUAGE plpgsql
+AS $l1$
+BEGIN
+  PERFORM $l2$BEGIN PERFORM $l3$BEGIN DELETE FROM foundation_meta.schema_migrations; END$l3$; END$l2$;
+END
+$l1$;
+"""
+    with pytest.raises(migrations.MigrationError) as error:
+        migrations.validate_migration_sql(sql, "0002_nested_dollar_three_layers.sql")
+    assert error.value.code == "unsafe_sql"
+
+
+def test_safe_nested_dollar_body_is_allowed() -> None:
+    migrations.validate_migration_sql(
+        _nested_dollar_sql("BEGIN NULL; END"),
+        "0001_safe_nested_dollar.sql",
+    )
+
+
+@pytest.mark.parametrize(
+    "safe",
+    [
+        "SELECT '$tag$DELETE FROM foundation_identity.tenants$tag$';",
+        'SELECT "$tag$DELETE FROM foundation_identity.tenants$tag$";',
+    ],
+)
+def test_dollar_tag_text_inside_quotes_is_inert(safe: str) -> None:
+    migrations.validate_migration_sql(safe, "0001_quoted_dollar_text.sql")
+
+
+def test_adjacent_dollar_strings_are_each_scanned() -> None:
+    migrations.validate_migration_sql(
+        "SELECT $tag$safe$tag$$in$safe$in$;",
+        "0001_adjacent_dollar_strings.sql",
+    )
+    with pytest.raises(migrations.MigrationError) as error:
+        migrations.validate_migration_sql(
+            "SELECT $tag$safe$tag$$in$DELETE FROM foundation_identity.tenants$in$;",
+            "0001_adjacent_dollar_strings_unsafe.sql",
+        )
+    assert error.value.code == "unsafe_sql"
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        pytest.param("DELETE FROM foundation_meta.schema_migrations", id="delete"),
+        pytest.param("DROP TABLE foundation_identity.tenants", id="drop"),
+        pytest.param(
+            "EXECUTE 'DELETE FROM foundation_meta.schema_migrations'",
+            id="execute",
+        ),
+    ],
+)
+def test_nested_dollar_migration_leaves_ledger_and_functions_unchanged(
+    real_database: Any,
+    tmp_path: Path,
+    action: str,
+) -> None:
+    first = migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    assert first.applied_versions == [1]
+    admin = real_database.admin_connection(real_database.db_name)
+    try:
+        ledger_before = _ledger_snapshot(admin)
+        tables_before = _table_names(admin)
+    finally:
+        admin.close()
+
+    copied = tmp_path / "migrations"
+    shutil.copytree(MIGRATIONS_DIR, copied)
+    (copied / "0002_nested_dollar.sql").write_text(
+        _nested_db_migration_sql(action),
+        encoding="utf-8",
+    )
+    with pytest.raises(migrations.MigrationError) as error:
+        migrations.migrate(real_database.migrator, copied)
+    assert error.value.code == "unsafe_sql"
+
+    admin = real_database.admin_connection(real_database.db_name)
+    try:
+        assert _ledger_snapshot(admin) == ledger_before
+        assert _table_names(admin) == tables_before
+        nested_functions = admin.execute(
+            """
+            SELECT procedure.proname
+            FROM pg_proc AS procedure
+            JOIN pg_namespace AS namespace ON namespace.oid = procedure.pronamespace
+            WHERE namespace.nspname = 'foundation_identity'
+              AND procedure.proname IN ('inner_fn', 'outer_fn')
+            ORDER BY procedure.proname
+            """
+        ).fetchall()
+    finally:
+        admin.close()
+    assert nested_functions == []
