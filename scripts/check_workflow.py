@@ -75,9 +75,14 @@ CONFORMANCE_COMMANDS = [
     "bash conformance/run-l0.sh",
     "bash conformance/check-isolation.sh --policy-stage S05-06",
 ]
+CORE_COMMANDS = [
+    "uv sync --project core --frozen",
+    "bash core/scripts/ci.sh --skip-sync",
+]
 WORKFLOWS = {
     "docs.yml": {"docs": DOCS_COMMANDS},
     "sdk-node.yml": {"sdk-node": SDK_NODE_COMMANDS},
+    "core.yml": {"core": CORE_COMMANDS},
     "ci.yml": {
         "contract": CONTRACT_COMMANDS,
         "python": PYTHON_COMMANDS,

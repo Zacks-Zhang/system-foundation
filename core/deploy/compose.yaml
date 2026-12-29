@@ -1,0 +1,85 @@
+services:
+  postgres:
+    image: docker.io/library/postgres:17.12@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+    profiles: ["test"]
+    restart: "no"
+    environment:
+      POSTGRES_USER: foundation_bootstrap
+      POSTGRES_PASSWORD: ${FOUNDATION_BOOTSTRAP_PASSWORD:?set FOUNDATION_BOOTSTRAP_PASSWORD}
+      POSTGRES_DB: postgres
+      PGDATA: /var/lib/postgresql/data/pgdata
+      FOUNDATION_CORE_MIGRATOR_PASSWORD: ${FOUNDATION_CORE_MIGRATOR_PASSWORD:?set FOUNDATION_CORE_MIGRATOR_PASSWORD}
+      FOUNDATION_CORE_APP_PASSWORD: ${FOUNDATION_CORE_APP_PASSWORD:?set FOUNDATION_CORE_APP_PASSWORD}
+      FOUNDATION_KEYCLOAK_DB_PASSWORD: ${FOUNDATION_KEYCLOAK_DB_PASSWORD:?set FOUNDATION_KEYCLOAK_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:${FOUNDATION_POSTGRES_PORT:?set FOUNDATION_POSTGRES_PORT}:5432"
+    volumes:
+      - foundation-postgres-data:/var/lib/postgresql/data
+      - type: bind
+        source: ./postgres-init/01-create-roles-and-databases.sh
+        target: /docker-entrypoint-initdb.d/01-create-roles-and-databases.sh
+        read_only: true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U foundation_bootstrap -d postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+    networks: [core-internal, core-postgres-edge]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
+    profiles: ["test"]
+    restart: "no"
+    command: ["start-dev", "--http-port=8080", "--hostname-strict=false"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL_HOST: postgres
+      KC_DB_URL_PORT: "5432"
+      KC_DB_URL_DATABASE: foundation_keycloak
+      KC_DB_USERNAME: foundation_keycloak
+      KC_DB_PASSWORD: ${FOUNDATION_KEYCLOAK_DB_PASSWORD:?set FOUNDATION_KEYCLOAK_DB_PASSWORD}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME:?set KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD:?set KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD}
+      KC_HEALTH_ENABLED: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_HTTP_PORT: "8080"
+      KC_HTTP_MANAGEMENT_PORT: "9000"
+      KC_HOSTNAME_STRICT: "false"
+    ports:
+      - "127.0.0.1:${FOUNDATION_KEYCLOAK_HTTP_PORT:?set FOUNDATION_KEYCLOAK_HTTP_PORT}:8080"
+      - "127.0.0.1:${FOUNDATION_KEYCLOAK_MANAGEMENT_PORT:?set FOUNDATION_KEYCLOAK_MANAGEMENT_PORT}:9000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - /usr/bin/bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000;
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3;
+          grep -q '200 OK' <&3
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+    networks: [core-internal, core-keycloak-edge]
+
+networks:
+  core-internal:
+    internal: true
+  core-postgres-edge:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+      com.docker.network.bridge.enable_icc: "false"
+  core-keycloak-edge:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+      com.docker.network.bridge.enable_icc: "false"
+
+volumes:
+  foundation-postgres-data:
