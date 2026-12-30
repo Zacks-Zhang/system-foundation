@@ -38,6 +38,7 @@ def _compose_environment() -> dict[str, str]:
             "FOUNDATION_BOOTSTRAP_PASSWORD": secrets.token_urlsafe(24),
             "FOUNDATION_CORE_MIGRATOR_PASSWORD": secrets.token_urlsafe(24),
             "FOUNDATION_CORE_APP_PASSWORD": secrets.token_urlsafe(24),
+            "FOUNDATION_CORE_TRUST_PUBLISHER_PASSWORD": secrets.token_urlsafe(24),
             "FOUNDATION_KEYCLOAK_DB_PASSWORD": secrets.token_urlsafe(24),
             "KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME": f"admin-{secrets.token_hex(4)}",
             "KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD": secrets.token_urlsafe(24),
@@ -109,6 +110,7 @@ def test_compose_nonempty_placeholder_passwords_are_accepted_and_preserved() -> 
         "FOUNDATION_BOOTSTRAP_PASSWORD": "CHANGE_ME_BOOTSTRAP_PASSWORD",
         "FOUNDATION_CORE_MIGRATOR_PASSWORD": "CHANGE_ME_MIGRATOR_PASSWORD",
         "FOUNDATION_CORE_APP_PASSWORD": "CHANGE_ME_APP_PASSWORD",
+        "FOUNDATION_CORE_TRUST_PUBLISHER_PASSWORD": "CHANGE_ME_TRUST_PUBLISHER_PASSWORD",
         "FOUNDATION_KEYCLOAK_DB_PASSWORD": "CHANGE_ME_KEYCLOAK_DB_PASSWORD",
         "KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME": "CHANGE_ME_KEYCLOAK_ADMIN",
         "KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD": "CHANGE_ME_KEYCLOAK_ADMIN_PASSWORD",
@@ -120,6 +122,10 @@ def test_compose_nonempty_placeholder_passwords_are_accepted_and_preserved() -> 
     assert postgres_env["POSTGRES_PASSWORD"] == placeholders["FOUNDATION_BOOTSTRAP_PASSWORD"]
     assert postgres_env["FOUNDATION_CORE_MIGRATOR_PASSWORD"] == placeholders["FOUNDATION_CORE_MIGRATOR_PASSWORD"]
     assert postgres_env["FOUNDATION_CORE_APP_PASSWORD"] == placeholders["FOUNDATION_CORE_APP_PASSWORD"]
+    assert (
+        postgres_env["FOUNDATION_CORE_TRUST_PUBLISHER_PASSWORD"]
+        == placeholders["FOUNDATION_CORE_TRUST_PUBLISHER_PASSWORD"]
+    )
     assert keycloak_env["KC_DB_PASSWORD"] == placeholders["FOUNDATION_KEYCLOAK_DB_PASSWORD"]
     assert keycloak_env["KC_BOOTSTRAP_ADMIN_USERNAME"] == placeholders["KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME"]
     assert keycloak_env["KC_BOOTSTRAP_ADMIN_PASSWORD"] == placeholders["KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD"]
@@ -134,6 +140,7 @@ def test_compose_contains_no_floating_image_or_embedded_secret() -> None:
         "FOUNDATION_BOOTSTRAP_PASSWORD",
         "FOUNDATION_CORE_MIGRATOR_PASSWORD",
         "FOUNDATION_CORE_APP_PASSWORD",
+        "FOUNDATION_CORE_TRUST_PUBLISHER_PASSWORD",
         "FOUNDATION_KEYCLOAK_DB_PASSWORD",
         "KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD",
     ):
@@ -151,6 +158,7 @@ def test_env_example_has_only_placeholders() -> None:
         "FOUNDATION_BOOTSTRAP_PASSWORD",
         "FOUNDATION_CORE_MIGRATOR_PASSWORD",
         "FOUNDATION_CORE_APP_PASSWORD",
+        "FOUNDATION_CORE_TRUST_PUBLISHER_PASSWORD",
         "FOUNDATION_KEYCLOAK_DB_PASSWORD",
         "KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME",
         "KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD",
@@ -164,14 +172,30 @@ def test_env_example_has_only_placeholders() -> None:
 
 def test_database_init_separates_core_and_keycloak_roles_and_databases() -> None:
     script = INIT_SCRIPT.read_text(encoding="utf-8")
-    for role in ("foundation_migrator", "foundation_core_app", "foundation_keycloak"):
+    for role in (
+        "foundation_migrator",
+        "foundation_core_app",
+        "foundation_trust_publisher",
+        "foundation_keycloak",
+    ):
         assert role in script
         assert "NOBYPASSRLS" in script
     assert "CREATE DATABASE foundation_core OWNER foundation_migrator" in script
     assert "CREATE DATABASE foundation_keycloak OWNER foundation_keycloak" in script
     assert "REVOKE ALL ON DATABASE foundation_core FROM foundation_keycloak" in script
+    assert "REVOKE ALL ON DATABASE foundation_core FROM foundation_trust_publisher" in script
+    assert "GRANT CONNECT ON DATABASE foundation_core TO foundation_trust_publisher" in script
     assert "REVOKE ALL ON DATABASE foundation_keycloak FROM foundation_core_app" in script
+    assert "REVOKE ALL ON DATABASE foundation_keycloak FROM foundation_trust_publisher" in script
     assert INIT_SCRIPT.stat().st_mode & 0o111
+
+
+def test_ci_provisions_an_isolated_trust_publisher_secret_and_exports_its_file() -> None:
+    script = CI_SCRIPT.read_text(encoding="utf-8")
+    assert 'TRUST_PUBLISHER_PASSWORD_FILE="$RUN_TMP/secrets/trust-publisher.pw"' in script
+    assert 'FOUNDATION_CORE_TRUST_PUBLISHER_PASSWORD="$(cat "$TRUST_PUBLISHER_PASSWORD_FILE")"' in script
+    assert 'export FOUNDATION_TEST_TRUST_PUBLISHER_PASSWORD_FILE="$TRUST_PUBLISHER_PASSWORD_FILE"' in script
+    assert 'chmod 600 "$RUN_TMP/secrets"/*.pw' in script
 
 
 _FAKE_DOCKER = r'''#!/bin/bash
@@ -305,6 +329,7 @@ def test_ci_cleanup_treats_failed_docker_probe_as_failure_and_keeps_ids(
     assert "volume ls -q --filter label=com.docker.compose.project=" in calls
     assert "network ls -q --filter label=com.docker.compose.project=" in calls
     assert "FOUNDATION_BOOTSTRAP_PASSWORD" not in calls
+    assert "FOUNDATION_CORE_TRUST_PUBLISHER_PASSWORD" not in calls
     assert list(run_tmp.iterdir()) == []
 
 

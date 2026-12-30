@@ -1,12 +1,12 @@
 # Foundation Core 迁移与恢复
 
-本文描述 `core/migrations/0001_identity_trust_foundation.sql` 与 `foundation_meta.schema_migrations` 的 forward-only 语义。实现入口见 [core/README.md](../../core/README.md)，测试栈见 [Foundation Core 隔离测试栈运维](../operations/foundation-core.md)。
+本文描述 `core/migrations/0001_identity_trust_foundation.sql`、`core/migrations/0002_trust_bundle_publisher.sql` 与 `foundation_meta.schema_migrations` 的 forward-only 语义。实现入口见 [core/README.md](../../core/README.md)，测试栈见 [Foundation Core 隔离测试栈运维](../operations/foundation-core.md)，TrustBundle 发布与恢复见 [Foundation Trust 迁移说明](foundation-trust.md)。
 
 ## 账本与事务
 
 迁移器只发现 `NNNN_name.sql`：四位序号从 `0001` 起连续、名称只含小写字母/数字/下划线、每个条目是 UTF-8 普通文件，禁止符号链接、空目录、空 SQL、非法文件名、重复序号和缺失序号。
 
-每次 migrate 是一个 PostgreSQL 事务：
+每次 migrate 是一个 PostgreSQL 事务；在取得业务 advisory lock、创建账本或执行任何 migration DDL 前，先用 migrator 连接核验双方角色基线：`foundation_migrator` 与已创建的 `foundation_trust_publisher` 都必须满足无 `SUPERUSER`/`CREATEDB`/`CREATEROLE`/`INHERIT`/`REPLICATION`/`BYPASSRLS` 且可登录、无异常成员关系。publisher 缺失或超权时稳定返回 `MigrationError`，不留下 managed schema 或账本：
 
 1. 取得固定键 `(0x46434F52, 1)` 的 `pg_advisory_xact_lock`，并发实例按事务串行化。
 2. 必要时创建 `foundation_meta.schema_migrations`；其列为 `version`、`filename`、`sha256`、`schema_fingerprint`、`applied_at`。
@@ -47,18 +47,39 @@ Ed25519 公钥必须精确为 `{kty:"OKP",crv:"Ed25519",x:<32-byte base64url>}` 
 
 本迁移不创建 sessions、delegations、policy、registration、approval 或业务表，不保存 `BootstrapTrustPin` 的数据库权威副本，不实现 T07–T15 行为。
 
+## 0002 Trust publisher 与数据库防线
+
+`0002_trust_bundle_publisher.sql` 只做 expand，不修改 0001，也不创建登录角色或保存口令。部署 bootstrap 必须先创建无继承、无 `BYPASSRLS`、无建库/建角色权限的 `foundation_trust_publisher` 登录角色，并只授予 `foundation_core` 的 `CONNECT`；迁移随后授予 `foundation_identity`/`foundation_trust` 的 schema `USAGE`，以及以下精确表权限：
+
+- `trust_roots`、`signing_keys`、`issuer_trusts`：`SELECT`、`INSERT`、`UPDATE`；
+- `root_rotation_proofs`、`trust_bundles`：`SELECT`、`INSERT`；
+- `trust_heads`：`SELECT`、`INSERT`、`UPDATE`。
+
+迁移不授予 publisher `DELETE`、`TRUNCATE`、schema `CREATE`、列级权限、default ACL、identity 表权限或 grant option。它只可执行 0001 的纯校验/锁函数（`text_array_unique`、`is_uri_array`、`root_usage_lock_key`、`trust_scope_lock_key`、`is_ed25519_public_jwk`、`is_compact_jws`）以及 tenant RLS 所需的 `foundation_identity.current_tenant_id()`；0002 新建的 guard trigger 函数以及在受管 schema 中新建函数的默认 `PUBLIC EXECUTE` 均被撤销，不额外授予。publisher 的数据库 ACL 只增加 `foundation_core` 的 `CONNECT`，仍不能连接 `foundation_keycloak`。
+
+数据库触发器和约束进一步加强信任事实的单调性：
+
+- root 的 `(trust_domain, root_id)`、公钥，以及 signing key 的 `(trust_domain, kid, root_id, issuer)`、公钥不可原地替换；`trust_domain` 是复合主键的一部分，一个 domain 的 upsert 不能覆盖另一个 domain 的同名 root/key。
+- `root_revision`/`key_revision` 只能保持或严格增加；同一 revision 下修改摘要、用途、状态、时间窗或 canonical bytes 会被拒绝，受控元数据变化必须使用更高 revision。
+- root、signing key 与 issuer trust 进入 `REVOKED` 后成为不可修改的终态：既不能转回其它状态，也不能以更高 revision/新 canonical bytes 原地改写；issuer trust 的 `(trust_domain, issuer)` 不可改绑。
+- root、signing key、issuer trust 不允许删除；`root_rotation_proofs` 追加后禁止 `UPDATE`/`DELETE`。0001 已有的 `trust_bundles` 不可变、`trust_heads` 只允许指向当前最高 revision 的单调前进、禁止删除规则继续生效。
+
+发布器必须在同一 READ COMMITTED 事务里以显式预期 head 使用 scope advisory lock，先验证完整 pin/轮换链与候选 bundle，再更新 root/key/issuer、追加 proof/bundle 并推进 head。任何约束失败都回滚整个事务；数据库不替代冻结 Contract 的 canonical digest、签名、时间窗和 pin 验证。
+
 ## RLS 与角色
 
 所有 identity 表启用并强制 RLS。`foundation_identity.current_tenant_id()` 只接受 `foundation.tenant_id` 事务级设置中的合法 tenant；缺失、空值和未知 tenant 返回无可见行，跨 tenant 写入被 `WITH CHECK` 拒绝。`foundation_migrator` 在 `foundation.tenant_id` 事务上下文下同样受策略约束。每个 membership 始终必须引用至少一个 org unit：提交前切换或清空 `foundation.tenant_id` 后，孤立 membership 与删除最后一条 child 仍以 SQLSTATE 23514 失败；并发删除同一 membership 的不同 child 不会留下孤儿行（READ COMMITTED 以 23514、REPEATABLE READ 的序列化冲突以 40001 拒绝）。
 
 `trust_bundles` 与 `trust_heads` 强制 scope 可见性：GLOBAL 对所有上下文可读，TENANT 只对匹配上下文可读。其余 trust 表为全局只读事实。
 
-`foundation_core_app` 无 database/schema/表/函数所有权、无 `BYPASSRLS`、无角色继承或成员关系；只获得 identity 表的 SELECT/INSERT/UPDATE、trust 表/迁移账本的 SELECT，以及 identity/trust 函数的 EXECUTE。PUBLIC 的函数 EXECUTE 被显式撤销。无 DELETE、TRUNCATE、schema CREATE 或 `SET ROLE` 权限；当前 database 由 `foundation_migrator` 拥有，database ACL 只授予 `foundation_core_app` CONNECT（无 CREATE/TEMP、PUBLIC/其它角色或 grant option）。`foundation_migrator` 是完成 DDL 的最小非 superuser/非 BYPASSRLS 所有者。
+`foundation_core_app` 无 database/schema/表/函数所有权、无 `BYPASSRLS`、无角色继承或成员关系；只获得 identity 表的 SELECT/INSERT/UPDATE、trust 表/迁移账本的 SELECT，以及 0001 已明确授予的 identity/trust 函数 EXECUTE。PUBLIC 的函数 EXECUTE 被显式撤销。无 DELETE、TRUNCATE、schema CREATE 或 `SET ROLE` 权限。`foundation_trust_publisher` 同样无对象所有权、无继承、无 `BYPASSRLS`，只拥有上节列出的 trust 写权限和精确 helper/RLS EXECUTE，不能在 identity 表、迁移账本或 schema 上写/建对象。`foundation_migrator` 是完成 DDL 的最小非 superuser/非 BYPASSRLS 所有者，但发布服务与 `foundation-trust` CLI 拒绝使用它；`foundation_trust_publisher` 也不能运行 `migrate` 或 `db health`。
+
+当前 database 由 `foundation_migrator` 拥有，database ACL 只授予 `foundation_core_app` 与 `foundation_trust_publisher` 的 `CONNECT`（均无 CREATE/TEMP、PUBLIC/其它角色或 grant option）。
 
 ## 失败与恢复
 
 迁移必须使用 expand-migrate-contract：先以更高 revision 添加兼容结构或新事实，再迁移数据，最后在兼容窗口结束后另行 contract。修复历史只能追加更高 revision；不得删除或撤销 revision、epoch、head、信任根、撤销事实、迁移账本或旧 key 状态。
 
-回滚代码只能回到仍兼容且未撤销的版本；数据库结构不得通过 downgrade 回到旧形状，恢复也不得复活旧 allow、旧 session/delegation、旧 epoch、旧信任根或已撤销材料。跨 Core/Keycloak 操作失败时保留真实已提交侧并交由后续 saga/对账，不宣称跨库原子回滚。
+回滚代码只能回到仍兼容且未撤销的版本；数据库结构不得通过 downgrade 回到旧形状，恢复也不得复活旧 allow、旧 session/delegation、旧 epoch、旧信任根或已撤销材料。应用 0002 后，只识别 T06 迁移头与双角色的旧 Core 二进制会被 `migrations.py` 的 head/schema/角色 ACL 检查 fail-closed；不得把旧二进制指向已 expand 的库。缺陷应停止发布并以前向迁移修复，或显式停用写入口但保留兼容的只读/migrate/health 代码。跨 Core/Keycloak 操作失败时保留真实已提交侧并交由后续 saga/对账，不宣称跨库原子回滚。
 
-`db health` 在只读事务中验证账本、head、schema 指纹，以及双方角色属性/成员关系、当前 database 与三个 managed schema 的所有权、全部表/索引/函数 owner、精确 database/schema/table/function ACL；database ACL 只允许 `foundation_core_app` CONNECT，拒绝 CREATE/TEMP、PUBLIC/其它角色或 grant option，其余额外授权、列级授权和 default ACL 均拒绝。`foundation_core_app` 与 `foundation_migrator` 都可运行 health，但只有配置用户与实际数据库角色一致且符合基线时才通过；只有 `foundation_migrator` 可运行 migrate。
+`db health` 在只读事务中验证账本、head、schema 指纹，以及 `foundation_core_app`、`foundation_migrator`、`foundation_trust_publisher` 三方角色属性/成员关系、当前 database 与三个 managed schema 的所有权、全部表/索引/函数 owner、精确 database/schema/table/function ACL；database ACL 只允许 app 与 publisher 的 `CONNECT`，拒绝 CREATE/TEMP、PUBLIC/其它角色或 grant option，其余额外授权、列级授权和 default ACL 均拒绝。`foundation_core_app` 与 `foundation_migrator` 都可运行 health，但只有配置用户与实际数据库角色一致且三方基线完整时才通过；`foundation_trust_publisher` 不得运行 health，只有 `foundation_migrator` 可运行 migrate。

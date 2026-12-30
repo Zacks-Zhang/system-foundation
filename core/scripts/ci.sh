@@ -122,10 +122,12 @@ PY
 
 MIGRATOR_PASSWORD_FILE="$RUN_TMP/secrets/migrator.pw"
 APP_PASSWORD_FILE="$RUN_TMP/secrets/app.pw"
+TRUST_PUBLISHER_PASSWORD_FILE="$RUN_TMP/secrets/trust-publisher.pw"
 KEYCLOAK_PASSWORD_FILE="$RUN_TMP/secrets/keycloak.pw"
 BOOTSTRAP_PASSWORD_FILE="$RUN_TMP/secrets/bootstrap.pw"
 printf '%s' "$(random_secret)" > "$MIGRATOR_PASSWORD_FILE"
 printf '%s' "$(random_secret)" > "$APP_PASSWORD_FILE"
+printf '%s' "$(random_secret)" > "$TRUST_PUBLISHER_PASSWORD_FILE"
 printf '%s' "$(random_secret)" > "$KEYCLOAK_PASSWORD_FILE"
 printf '%s' "$(random_secret)" > "$BOOTSTRAP_PASSWORD_FILE"
 chmod 600 "$RUN_TMP/secrets"/*.pw
@@ -152,6 +154,7 @@ export FOUNDATION_KEYCLOAK_MANAGEMENT_PORT="$KEYCLOAK_MANAGEMENT_PORT"
 export FOUNDATION_BOOTSTRAP_PASSWORD="$(cat "$BOOTSTRAP_PASSWORD_FILE")"
 export FOUNDATION_CORE_MIGRATOR_PASSWORD="$(cat "$MIGRATOR_PASSWORD_FILE")"
 export FOUNDATION_CORE_APP_PASSWORD="$(cat "$APP_PASSWORD_FILE")"
+export FOUNDATION_CORE_TRUST_PUBLISHER_PASSWORD="$(cat "$TRUST_PUBLISHER_PASSWORD_FILE")"
 export FOUNDATION_KEYCLOAK_DB_PASSWORD="$(cat "$KEYCLOAK_PASSWORD_FILE")"
 export KEYCLOAK_BOOTSTRAP_ADMIN_USERNAME="temporary-admin-$(python3 -c 'import secrets; print(secrets.token_hex(4))')"
 export KEYCLOAK_BOOTSTRAP_ADMIN_PASSWORD="$(random_secret)"
@@ -232,6 +235,7 @@ export FOUNDATION_TEST_BOOTSTRAP_USER=foundation_bootstrap
 export FOUNDATION_TEST_BOOTSTRAP_PASSWORD_FILE="$BOOTSTRAP_PASSWORD_FILE"
 export FOUNDATION_TEST_CORE_MIGRATOR_PASSWORD_FILE="$MIGRATOR_PASSWORD_FILE"
 export FOUNDATION_TEST_CORE_APP_PASSWORD_FILE="$APP_PASSWORD_FILE"
+export FOUNDATION_TEST_TRUST_PUBLISHER_PASSWORD_FILE="$TRUST_PUBLISHER_PASSWORD_FILE"
 export FOUNDATION_TEST_KEYCLOAK_PASSWORD_FILE="$KEYCLOAK_PASSWORD_FILE"
 export FOUNDATION_TEST_CORE_DB_NAME=foundation_core
 export FOUNDATION_TEST_KEYCLOAK_DB_NAME=foundation_keycloak
@@ -269,4 +273,4 @@ for key in jwks["keys"]:
     assert not ({"d", "p", "q", "dp", "dq", "qi"} & set(key))
 PY
 
-printf 'Core CI passed with real PostgreSQL 17.12 and Keycloak 26.8.4\n'
+printf 'Core CI passed with real PostgreSQL 17.12, Keycloak 26.8.4, and Ed25519 trust coverage\n'

@@ -16,6 +16,7 @@ MIGRATION_NAME = re.compile(r"^(\d{4})_[a-z][a-z0-9_]*\.sql$")
 LEDGER = "foundation_meta.schema_migrations"
 APP_ROLE = "foundation_core_app"
 MIGRATOR_ROLE = "foundation_migrator"
+PUBLISHER_ROLE = "foundation_trust_publisher"
 MANAGED_SCHEMAS = ("foundation_meta", "foundation_identity", "foundation_trust")
 IDENTITY_TABLES = (
     "tenants",
@@ -39,6 +40,39 @@ TRUST_TABLES = (
 )
 EXPECTED_IDENTITY_TABLES = frozenset(IDENTITY_TABLES)
 EXPECTED_TRUST_TABLES = frozenset(TRUST_TABLES)
+PUBLISHER_TRUST_PRIVILEGES = {
+    "trust_roots": frozenset({"SELECT", "INSERT", "UPDATE"}),
+    "signing_keys": frozenset({"SELECT", "INSERT", "UPDATE"}),
+    "issuer_trusts": frozenset({"SELECT", "INSERT", "UPDATE"}),
+    "root_rotation_proofs": frozenset({"SELECT", "INSERT"}),
+    "trust_bundles": frozenset({"SELECT", "INSERT"}),
+    "trust_heads": frozenset({"SELECT", "INSERT", "UPDATE"}),
+}
+APP_TRUST_EXECUTE_FUNCTIONS = frozenset(
+    {
+        "text_array_unique",
+        "is_uri_array",
+        "root_usage_lock_key",
+        "trust_scope_lock_key",
+        "is_ed25519_public_jwk",
+        "is_compact_jws",
+        "enforce_signing_key_root_usages",
+        "enforce_trust_root_usage_update",
+        "enforce_trust_bundle_revision",
+        "enforce_trust_head_revision",
+        "forbid_bundle_update",
+    }
+)
+PUBLISHER_TRUST_EXECUTE_FUNCTIONS = frozenset(
+    {
+        "text_array_unique",
+        "is_uri_array",
+        "root_usage_lock_key",
+        "trust_scope_lock_key",
+        "is_ed25519_public_jwk",
+        "is_compact_jws",
+    }
+)
 
 
 class MigrationError(RuntimeError):
@@ -666,7 +700,7 @@ def _verify_safe_role(connection: Any, role_name: str) -> None:
     if row is None:
         raise MigrationError("role_mismatch", f"required database role is missing: {role_name}")
     if tuple(bool(value) for value in row) != _ROLE_BASELINE:
-        raise MigrationError("unsafe_role", f"{role_name} attributes exceed the T06 baseline")
+        raise MigrationError("unsafe_role", f"{role_name} attributes exceed the Core baseline")
 
 
 def _verify_role_memberships(connection: Any, role_names: tuple[str, ...]) -> None:
@@ -691,7 +725,8 @@ def _verify_migrator_connection(connection: Any, configured_user: str) -> None:
     if actual_user != configured_user or actual_user != MIGRATOR_ROLE:
         raise MigrationError("role_mismatch", "migrate requires foundation_migrator")
     _verify_safe_role(connection, actual_user)
-    _verify_role_memberships(connection, (MIGRATOR_ROLE,))
+    _verify_safe_role(connection, PUBLISHER_ROLE)
+    _verify_role_memberships(connection, (MIGRATOR_ROLE, PUBLISHER_ROLE))
 
 
 def _verify_managed_ownership(connection: Any) -> None:
@@ -771,8 +806,19 @@ def _verify_managed_acl(connection: Any) -> None:
         (schemas,),
     ).fetchall():
         schema_acl[int(oid)].add((str(grantee), str(privilege), bool(grantable)))
+    expected_schema_acl = {
+        "foundation_meta": {(APP_ROLE, "USAGE", False)},
+        "foundation_identity": {
+            (APP_ROLE, "USAGE", False),
+            (PUBLISHER_ROLE, "USAGE", False),
+        },
+        "foundation_trust": {
+            (APP_ROLE, "USAGE", False),
+            (PUBLISHER_ROLE, "USAGE", False),
+        },
+    }
     for oid, name in schema_objects.items():
-        if schema_acl[oid] != {(APP_ROLE, "USAGE", False)}:
+        if schema_acl[oid] != expected_schema_acl[name]:
             raise MigrationError("role_privilege_mismatch", f"unexpected ACL on schema {name}")
 
     table_objects = {
@@ -800,15 +846,21 @@ def _verify_managed_acl(connection: Any) -> None:
     ).fetchall():
         table_acl[int(oid)].add((str(grantee), str(privilege), bool(grantable)))
     for oid, (schema, table) in table_objects.items():
+        app_privileges: set[str]
         if schema == "foundation_identity" and table in EXPECTED_IDENTITY_TABLES:
-            privileges = {"SELECT", "INSERT", "UPDATE"}
+            app_privileges = {"SELECT", "INSERT", "UPDATE"}
         elif schema == "foundation_trust" and table in EXPECTED_TRUST_TABLES:
-            privileges = {"SELECT"}
+            app_privileges = {"SELECT"}
         elif (schema, table) == ("foundation_meta", "schema_migrations"):
-            privileges = {"SELECT"}
+            app_privileges = {"SELECT"}
         else:
-            privileges = set()
-        expected = {(APP_ROLE, privilege, False) for privilege in privileges}
+            app_privileges = set()
+        expected = {(APP_ROLE, privilege, False) for privilege in app_privileges}
+        if schema == "foundation_trust" and table in PUBLISHER_TRUST_PRIVILEGES:
+            expected |= {
+                (PUBLISHER_ROLE, privilege, False)
+                for privilege in PUBLISHER_TRUST_PRIVILEGES[table]
+            }
         if table_acl[oid] != expected:
             raise MigrationError(
                 "role_privilege_mismatch",
@@ -840,11 +892,15 @@ def _verify_managed_acl(connection: Any) -> None:
     ).fetchall():
         function_acl[int(oid)].add((str(grantee), str(privilege), bool(grantable)))
     for oid, (schema, function) in function_objects.items():
-        expected = (
-            {(APP_ROLE, "EXECUTE", False)}
-            if schema in {"foundation_identity", "foundation_trust"}
-            else set()
-        )
+        expected: set[tuple[str, str, bool]] = set()
+        if schema == "foundation_identity":
+            expected.add((APP_ROLE, "EXECUTE", False))
+        if schema == "foundation_trust" and function in APP_TRUST_EXECUTE_FUNCTIONS:
+            expected.add((APP_ROLE, "EXECUTE", False))
+        if schema == "foundation_trust" and function in PUBLISHER_TRUST_EXECUTE_FUNCTIONS:
+            expected.add((PUBLISHER_ROLE, "EXECUTE", False))
+        if schema == "foundation_identity" and function == "current_tenant_id":
+            expected.add((PUBLISHER_ROLE, "EXECUTE", False))
         if function_acl[oid] != expected:
             raise MigrationError(
                 "role_privilege_mismatch",
@@ -871,7 +927,7 @@ def _verify_managed_acl(connection: Any) -> None:
             f"unexpected column-level grant on {schema}.{table}.{column}",
         )
 
-    core_roles = [APP_ROLE, MIGRATOR_ROLE]
+    core_roles = [APP_ROLE, MIGRATOR_ROLE, PUBLISHER_ROLE]
     default_acl_count = int(
         connection.execute(
             """
@@ -915,7 +971,10 @@ def _verify_current_database_acl(connection: Any) -> None:
     ).fetchall()
     for grantee, privilege, grantable in rows:
         actual.add((str(grantee), str(privilege), bool(grantable)))
-    if actual != {(APP_ROLE, "CONNECT", False)}:
+    if actual != {
+        (APP_ROLE, "CONNECT", False),
+        (PUBLISHER_ROLE, "CONNECT", False),
+    }:
         raise MigrationError("role_privilege_mismatch", f"unexpected ACL on database {database}")
 
 
@@ -926,9 +985,9 @@ def _verify_roles(connection: Any, configured_user: str) -> None:
     if actual_user not in {APP_ROLE, MIGRATOR_ROLE}:
         raise MigrationError("role_mismatch", "health must run as foundation_migrator or foundation_core_app")
 
-    for role_name in (APP_ROLE, MIGRATOR_ROLE):
+    for role_name in (APP_ROLE, MIGRATOR_ROLE, PUBLISHER_ROLE):
         _verify_safe_role(connection, role_name)
-    _verify_role_memberships(connection, (APP_ROLE, MIGRATOR_ROLE))
+    _verify_role_memberships(connection, (APP_ROLE, MIGRATOR_ROLE, PUBLISHER_ROLE))
     _verify_managed_ownership(connection)
     _verify_managed_acl(connection)
     _verify_current_database_acl(connection)
