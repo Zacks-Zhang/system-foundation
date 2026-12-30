@@ -4,7 +4,10 @@ import base64
 import json
 import os
 import secrets
+import threading
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -523,6 +526,12 @@ def _tamper_signature(token: str) -> str:
     return ".".join(parts)
 
 
+def _unsigned_token(claims: dict[str, Any]) -> str:
+    header = _b64url(b'{"alg":"RS256","typ":"JWT","kid":"never-fetched"}')
+    payload = _b64url(json.dumps(claims, separators=(",", ":")).encode("utf-8"))
+    return f"{header}.{payload}.{_b64url(b'not-a-real-signature')}"
+
+
 def _assert_rejected(
     verifier: OidcTokenVerifier,
     *,
@@ -825,6 +834,50 @@ def test_signature_algorithm_header_and_strict_json_fail_closed(keycloak_stack: 
         )
 
 
+@pytest.mark.parametrize(
+    ("claim_name", "value"),
+    [
+        (claim_name, value)
+        for claim_name in ("iat", "exp", "nbf")
+        for value in (10**308, -(10**308), 10**400, -(10**400))
+    ],
+)
+def test_huge_integer_time_claims_fail_closed_as_invalid_token_claims(
+    claim_name: str,
+    value: int,
+) -> None:
+    issuer = "https://identity.example.test/realms/foundation"
+    config = OidcConfig(
+        issuer=issuer,
+        allowed_audiences=("foundation-api",),
+        allowed_client_ids=("foundation-web",),
+    )
+    verifier = OidcTokenVerifier(config)
+    now = datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc)
+    claims: dict[str, Any] = {
+        "iss": issuer,
+        "sub": "never-signed-subject",
+        "typ": "Bearer",
+        "azp": "foundation-web",
+        "aud": ["foundation-api"],
+        "iat": int(now.timestamp()) - 10,
+        "exp": int(now.timestamp()) + 600,
+    }
+    claims[claim_name] = value
+    token = _unsigned_token(claims)
+    with pytest.raises(OidcVerificationError) as captured:
+        verifier.verify(
+            tenant_scope=TrustedTenantScope(tenant_id="tenant-a", issuer=issuer),
+            access_token=token,
+            expected_audience="foundation-api",
+            now=now,
+        )
+    if captured.value.code != "invalid_token_claims":
+        pytest.fail("huge integer time claim did not fail closed as invalid_token_claims")
+    if token in str(captured.value) or captured.value.__cause__ is not None:
+        pytest.fail("huge integer time claim exposed input or leaked a raw overflow exception")
+
+
 def test_real_time_claim_boundaries_and_id_token_are_rejected(keycloak_stack: KeycloakStack) -> None:
     primary = keycloak_stack.primary
     token, _ = _user_token(keycloak_stack, primary)
@@ -1095,6 +1148,141 @@ def test_cache_and_refresh_budget_are_isolated_by_issuer(
         protected=(primary.user_id, primary_token),
     )
     assert len(calls) == 4
+
+
+def test_slow_issuer_fetch_does_not_block_other_issuer_verification(
+    keycloak_stack: KeycloakStack,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    primary = keycloak_stack.primary
+    secondary = keycloak_stack.secondary
+    primary_token, _ = _user_token(keycloak_stack, primary)
+    secondary_token, _ = _user_token(keycloak_stack, secondary)
+    entered = threading.Event()
+    release = threading.Event()
+    calls: list[str] = []
+    real_fetch = oidc_module._fetch_json
+
+    def gated_fetch(config: OidcConfig, url: str, *, maximum: int) -> Any:
+        calls.append(url)
+        if primary.realm in url:
+            entered.set()
+            if not release.wait(15):
+                raise OidcVerificationError("oidc_endpoint_unavailable", "test gate timed out")
+        return real_fetch(config, url, maximum=maximum)
+
+    monkeypatch.setattr(oidc_module, "_fetch_json", gated_fetch)
+    verifier = OidcTokenVerifier(
+        [
+            _config(
+                primary.issuer,
+                audiences=(primary.user_client_id,),
+                clients=(primary.user_client_id,),
+            ),
+            _config(
+                secondary.issuer,
+                audiences=(secondary.user_client_id,),
+                clients=(secondary.user_client_id,),
+            ),
+        ]
+    )
+    now = _now()
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        slow = executor.submit(
+            verifier.verify,
+            tenant_scope=_scope(primary),
+            access_token=primary_token,
+            expected_audience=primary.user_client_id,
+            now=now,
+        )
+        if not entered.wait(15):
+            release.set()
+            pytest.fail("primary issuer fetch did not start")
+        try:
+            other = executor.submit(
+                verifier.verify,
+                tenant_scope=_scope(secondary),
+                access_token=secondary_token,
+                expected_audience=secondary.user_client_id,
+                now=now,
+            )
+            resolved = other.result(timeout=10)
+        finally:
+            release.set()
+        if resolved.issuer != secondary.issuer:
+            pytest.fail("secondary issuer verification returned the wrong issuer")
+        verified = slow.result(timeout=15)
+        if verified.issuer != primary.issuer:
+            pytest.fail("primary issuer verification returned the wrong issuer")
+    if sum(primary.realm in url for url in calls) != 2:
+        pytest.fail("primary issuer did not perform exactly one discovery and one JWKS fetch")
+    if sum(secondary.realm in url for url in calls) != 2:
+        pytest.fail("secondary issuer did not perform exactly one discovery and one JWKS fetch")
+
+
+def test_concurrent_same_issuer_verification_shares_one_jwks_fetch(
+    keycloak_stack: KeycloakStack,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    primary = keycloak_stack.primary
+    token, _ = _user_token(keycloak_stack, primary)
+    entered = threading.Event()
+    release = threading.Event()
+    calls: list[str] = []
+    real_fetch = oidc_module._fetch_json
+
+    def gated_fetch(config: OidcConfig, url: str, *, maximum: int) -> Any:
+        calls.append(url)
+        if url.endswith("/protocol/openid-connect/certs"):
+            entered.set()
+            if not release.wait(15):
+                raise OidcVerificationError("oidc_endpoint_unavailable", "test gate timed out")
+        return real_fetch(config, url, maximum=maximum)
+
+    monkeypatch.setattr(oidc_module, "_fetch_json", gated_fetch)
+    verifier = OidcTokenVerifier(
+        _config(
+            primary.issuer,
+            audiences=(primary.user_client_id,),
+            clients=(primary.user_client_id,),
+        )
+    )
+    now = _now()
+    cert_calls = lambda: sum(url.endswith("/protocol/openid-connect/certs") for url in calls)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(
+            verifier.verify,
+            tenant_scope=_scope(primary),
+            access_token=token,
+            expected_audience=primary.user_client_id,
+            now=now,
+        )
+        if not entered.wait(15):
+            release.set()
+            pytest.fail("JWKS fetch did not start")
+        second = None
+        try:
+            second = executor.submit(
+                verifier.verify,
+                tenant_scope=_scope(primary),
+                access_token=token,
+                expected_audience=primary.user_client_id,
+                now=now,
+            )
+            time.sleep(0.2)
+            if second.done():
+                pytest.fail("same-issuer verification did not serialize behind the issuer refresh lock")
+            if cert_calls() != 1:
+                pytest.fail("same-issuer verification performed a concurrent JWKS fetch")
+        finally:
+            release.set()
+        verified_first = first.result(timeout=15)
+        assert second is not None
+        verified_second = second.result(timeout=15)
+    if verified_first.issuer != primary.issuer or verified_second.issuer != primary.issuer:
+        pytest.fail("same-issuer concurrent verification returned the wrong issuer")
+    if cert_calls() != 1:
+        pytest.fail("same-issuer concurrent verification did not share a single JWKS fetch")
 
 
 @pytest.mark.parametrize("segment", ["header", "payload"])

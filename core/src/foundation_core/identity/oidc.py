@@ -62,6 +62,7 @@ class _IssuerState:
     fetched_at: float | None = None
     last_refresh_attempt: float | None = None
     unknown_kid_attempts: deque[float] = field(default_factory=deque)
+    lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
 
 def _origin(url: str) -> tuple[str, str, int | None]:
@@ -165,7 +166,10 @@ def _text(value: object, *, name: str, maximum: int) -> str:
 def _numeric_date(value: object, *, name: str) -> datetime:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise OidcVerificationError("invalid_token_claims", f"{name} must be a numeric date")
-    numeric = float(value)
+    try:
+        numeric = float(value)
+    except OverflowError:
+        raise OidcVerificationError("invalid_token_claims", f"{name} is out of range") from None
     if not (numeric == numeric and abs(numeric) != float("inf")) or numeric <= 0:
         raise OidcVerificationError("invalid_token_claims", f"{name} must be a finite positive date")
     try:
@@ -316,7 +320,6 @@ class OidcTokenVerifier:
                 raise ValueError("duplicate OIDC issuer configuration")
             states[config.issuer] = _IssuerState(config=config, jwks_url=config.jwks_url)
         self._states = states
-        self._lock = threading.Lock()
         self._rs256 = jwt.algorithms.RSAAlgorithm(hashes.SHA256)
 
     @classmethod
@@ -438,7 +441,7 @@ class OidcTokenVerifier:
     def _key_for(self, state: _IssuerState, kid: str, now: datetime) -> rsa.RSAPublicKey:
         config = state.config
         now_number = _number(now)
-        with self._lock:
+        with state.lock:
             fresh = (
                 state.keys is not None
                 and state.fetched_at is not None

@@ -21,7 +21,7 @@ export FOUNDATION_OIDC_ALLOWED_AUDIENCES='foundation-api'
 
 可选变量及其默认值由 `OidcConfig` 固定：`FOUNDATION_OIDC_ALLOWED_CLIENT_IDS`（可选、逗号分隔的合法 `azp` 集合，省略时仍由 Foundation client mapping 绑定限制）、`FOUNDATION_OIDC_DISCOVERY_URL`（默认 issuer 后追加 `/.well-known/openid-configuration`）、`FOUNDATION_OIDC_JWKS_URL`、`FOUNDATION_OIDC_TIMEOUT_SECONDS=5.0`、`FOUNDATION_OIDC_CACHE_TTL_SECONDS=300`、`FOUNDATION_OIDC_REFRESH_COOLDOWN_SECONDS=5`、`FOUNDATION_OIDC_MAX_UNKNOWN_KID_REFRESHES=3`、`FOUNDATION_OIDC_REFRESH_WINDOW_SECONDS=60`、`FOUNDATION_OIDC_MAX_CLOCK_SKEW_SECONDS=30`、`FOUNDATION_OIDC_MAX_TOKEN_BYTES=16384`、`FOUNDATION_OIDC_MAX_JWKS_BYTES=1048576`、`FOUNDATION_OIDC_MAX_KEYS=128`。
 
-算法白名单只允许 `RS256`。验证器必须核对 token 的 issuer、至少一个允许的 audience、`azp`/client 绑定、Bearer access token 类型、`exp`、`nbf` 与合理范围内的 `iat`。未知 `kid` 触发的 JWKS 刷新有冷却时间、窗口计数与总次数上限；网络错误、超限、空集合或解析失败均 fail-closed，不回退旧钥匙或接受未验签身份。缓存以 issuer 隔离。
+算法白名单只允许 `RS256`。验证器必须核对 token 的 issuer、至少一个允许的 audience、`azp`/client 绑定、Bearer access token 类型、`exp`、`nbf` 与合理范围内的 `iat`。超大或负超大整数、非有限或非正数的时间 claim 统一 fail-closed 为 `invalid_token_claims`，不会逃逸原始 `OverflowError`；程序化超大整数或超长十进制配置值统一为 `OidcConfigurationError`。未知 `kid` 触发的 JWKS 刷新有冷却时间、窗口计数与总次数上限；网络错误、超限、空集合或解析失败均 fail-closed，不回退旧钥匙或接受未验签身份。缓存、刷新预算与刷新锁按 issuer 隔离，慢或失败的 issuer 获取不会阻塞其他 issuer 的验证，同一 issuer 的并发验证共享单次刷新。
 
 ## 数据库启动与健康
 
@@ -38,8 +38,9 @@ uv run --project core --frozen foundation-core db health
 
 每次身份命令都必须带 `CommandContext(tenant_id, caller_id, operation_id, idempotency_key, effective_now)` 与目标 `expected_revision`。服务在 READ COMMITTED 事务中设置并核验 tenant RLS scope，以 `identity_heads` 行锁串行化同 tenant 写入，并先查找 receipt：
 
-- 同 tenant/caller/operation/idempotency key 且 request digest 相同：返回原结果并标记重放，不推进 revision、epoch 或 outbox。
-- 同键异 request digest：`idempotency_conflict`，零写入。
+- 同 tenant/caller/operation/idempotency key 且 request digest 相同：返回原结果并标记重放，不推进 revision、epoch 或 outbox。request digest 包含完整 `CommandContext`（含 `effective_now`），重试必须复用原 `CommandContext`/`effective_now`。
+- 同键异 request digest（含更换 `effective_now` 的重试）：`idempotency_conflict`，零写入。
+- 对不存在的 client mapping 执行 `activate_client_mapping`/`disable_client_mapping` 返回 `mapping_not_found`，零写入。
 - 新命令：按当前实体 revision 检查 CAS；实体、history、receipt、outbox 与 head 必须同事务提交。任一步失败都回滚，不能留下部分状态。
 - revision 与 epoch 使用 uint64 范围。OrgUnit 进入 `DISABLED`/`REVOKED`、从 `DISABLED` 恢复 `ACTIVE` 或其它明确状态变化必须原子推进 `identity_revision` 与 `identity_epoch`；`REVOKED` 是终态。只改变普通元数据时不得擅自推进 epoch。
 - membership 与各实体窗口均为 `[not_before, valid_until)`，有效期末尾等号处立即失效。每个 membership 至少引用一个同 tenant OrgUnit。既有 membership 的 OrgUnit 绑定集合不可原地替换；状态/窗口更新必须携带 expected revision，改变绑定集合须创建新的 membership ID。
@@ -51,7 +52,7 @@ uv run --project core --frozen foundation-core db health
 1. `OidcTokenVerifier.verify(...)` 在受信任 tenant scope 下验证 access token，只返回 allowlist 的 issuer、subject、client、audience 与时间事实；结果对象不把原始 subject 写入 `repr`，claims 不进入结果。
 2. `IdentityService.resolve_principal(...)` 要求 service 构造时显式绑定 `expected_issuer`，且该值同时等于受信 `TrustedTenantScope.issuer` 与 `VerifiedOidcIdentity.issuer`。缺省绑定或任一 issuer 不一致时 fail-closed，避免另一 issuer 的 token 复用 client mapping；随后以 `expected_actor_kind` 与可选 `membership_id` 查询 Foundation 事实。`CALLER_ONLY` 只解析启用的 caller/client mapping；`END_USER` 还要求启用的外部身份映射、有效用户、membership 与当前 `ACTIVE` 且在窗口内的 OrgUnit。
 
-多个有效 membership 而没有受信选择时必须 fail-closed。跨 tenant、禁用或过期用户/映射/组织、错误 actor kind、错误 client 绑定均拒绝。成功结果是未签名的 `PrincipalContext`、冻结 Contract 计算的 `principal_digest`、当前 revision/epoch 和 OrgUnit 快照；不得返回原始 token 或外部 subject。session/delegation 不改变该 principal digest。
+多个有效 membership 而没有受信选择时必须 fail-closed。跨 tenant、禁用或过期（以及用户/外部映射/成员/caller/组织为 `REVOKED`）、错误 actor kind、错误 client 绑定均拒绝。成功结果是未签名的 `PrincipalContext`、冻结 Contract 计算的 `principal_digest`、当前 revision/epoch 和 OrgUnit 快照；不得返回原始 token 或外部 subject。session/delegation 不改变该 principal digest。
 
 ## T08 prepare、evidence 与 activate
 

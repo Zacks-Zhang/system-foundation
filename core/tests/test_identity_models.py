@@ -7,8 +7,10 @@ import pytest
 from foundation_core.identity.models import (
     CLOCK_SKEW_SECONDS,
     CommandContext,
+    IdentityConflictError,
     IdentityState,
     IdentityValidationError,
+    MutationResult,
     UINT64_MAX,
     VerifiedOidcIdentity,
     canonical_time,
@@ -101,3 +103,28 @@ def test_command_context_and_uint64_validation_are_strict() -> None:
     with pytest.raises(IdentityValidationError):
         CommandContext("acme", "caller-a", "op", "key", datetime(2026, 12, 30))
     assert CLOCK_SKEW_SECONDS > 0
+
+
+def test_corrupted_persisted_receipt_raises_receipt_corrupt() -> None:
+    body = {
+        "entity_kind": "CALLER",
+        "entity_id": "caller-a",
+        "revision": 1,
+        "state": "ACTIVE",
+        "identity_revision": 2,
+        "identity_epoch": 1,
+        "canonical_digest": "sha256:" + "a" * 64,
+    }
+    result = MutationResult.from_persisted(body)
+    assert result.replayed is True
+    assert result.revision == 1
+    for field_name in ("revision", "identity_revision", "identity_epoch"):
+        for corrupted in (UINT64_MAX + 1, -1, "not-an-int", True):
+            broken = dict(body)
+            broken[field_name] = corrupted
+            with pytest.raises(IdentityConflictError) as captured:
+                MutationResult.from_persisted(broken)
+            if captured.value.code != "receipt_corrupt":
+                pytest.fail("corrupted persisted receipt did not fail as receipt_corrupt")
+            if captured.value.__cause__ is None:
+                pytest.fail("corrupted persisted receipt did not retain its root cause")

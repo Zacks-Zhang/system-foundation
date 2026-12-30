@@ -243,3 +243,38 @@ def test_origin_and_same_origin_wrap_malformed_ipv6_and_ports(malformed: str) ->
             pytest.fail("origin parser leaked a raw URL parsing exception")
         if malformed in str(captured.value) or captured.value.__cause__ is not None:
             pytest.fail("origin parser echoed malformed input or leaked a parser exception")
+
+
+def test_programmatic_huge_timeout_converges_to_configuration_error() -> None:
+    with pytest.raises(OidcConfigurationError) as captured:
+        OidcConfig(
+            issuer=ISSUER,
+            allowed_audiences=("foundation-api",),
+            timeout_seconds=10**400,
+        )
+    if type(captured.value) is not OidcConfigurationError:
+        pytest.fail("programmatic huge timeout_seconds leaked a raw overflow exception")
+    if captured.value.__cause__ is not None:
+        pytest.fail("programmatic huge timeout_seconds leaked a raw overflow cause")
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("FOUNDATION_OIDC_MAX_KEYS", "9" * 5000),
+        ("FOUNDATION_OIDC_CACHE_TTL_SECONDS", "9" * 5000),
+        ("FOUNDATION_OIDC_TIMEOUT_SECONDS", "9" * 5000),
+    ],
+)
+def test_load_oidc_config_wraps_oversized_numeric_strings(variable: str, value: str) -> None:
+    env = {
+        "FOUNDATION_OIDC_ISSUER": ISSUER,
+        "FOUNDATION_OIDC_ALLOWED_AUDIENCES": "foundation-api",
+        variable: value,
+    }
+    with pytest.raises(OidcConfigurationError) as captured:
+        load_oidc_config(env)
+    if type(captured.value) is not OidcConfigurationError:
+        pytest.fail("oversized numeric environment value leaked a raw ValueError")
+    if value in str(captured.value) or captured.value.__cause__ is not None:
+        pytest.fail("oversized numeric environment value echoed input or leaked a raw exception")

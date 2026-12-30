@@ -129,6 +129,8 @@ def _request_digest(
     expected_revision: int | None,
     payload: Mapping[str, Any],
 ) -> str:
+    # effective_now is intentionally part of the digest: retries must reuse the
+    # original CommandContext, otherwise the command is a new request.
     return canonical_digest(
         {
             "schema": "foundation-core.identity-command.v1",
@@ -220,9 +222,13 @@ class IdentityService:
         expected_revision: int | None,
         payload: Mapping[str, Any],
         apply: Callable[[Any, dict[str, Any] | None, int], _Applied],
+        *,
+        update_only: bool = False,
     ) -> MutationResult:
         try:
-            return self._execute_impl(context, kind, entity_id, expected_revision, payload, apply)
+            return self._execute_impl(
+                context, kind, entity_id, expected_revision, payload, apply, update_only=update_only
+            )
         except models.IdentityError:
             raise
         except psycopg.Error as error:
@@ -241,6 +247,8 @@ class IdentityService:
         expected_revision: int | None,
         payload: Mapping[str, Any],
         apply: Callable[[Any, dict[str, Any] | None, int], _Applied],
+        *,
+        update_only: bool = False,
     ) -> MutationResult:
         if expected_revision is not None:
             check_revision(expected_revision, "expected_revision")
@@ -274,6 +282,8 @@ class IdentityService:
                     raise IdentityStateError("tenant_inactive", "tenant is not active")
 
             if current is None:
+                if update_only:
+                    raise IdentityNotFoundError("mapping_not_found", "client mapping does not exist")
                 if expected_revision is not None:
                     raise IdentityConflictError("revision_conflict", "create requires expected_revision=null")
             else:
@@ -839,8 +849,7 @@ class IdentityService:
             raise IdentityValidationError("invalid_evidence", "structured verification evidence is required")
 
         def apply(connection: Any, current: dict[str, Any] | None, revision: int) -> _Applied:
-            if current is None:
-                raise IdentityNotFoundError("mapping_not_found", "client mapping does not exist")
+            assert current is not None
             if current["state"] != IdentityState.DISABLED.value:
                 raise IdentityStateError("invalid_transition", "only a disabled client mapping can be activated")
             if self._expected_issuer is None or self._expected_config_digest is None:
@@ -909,6 +918,7 @@ class IdentityService:
             expected_revision,
             {"evidence": evidence.as_dict(), "target_state": IdentityState.ACTIVE.value},
             apply,
+            update_only=True,
         )
 
     def disable_client_mapping(
@@ -921,8 +931,7 @@ class IdentityService:
         _check_identifier(mapping_id, "mapping_id")
 
         def apply(connection: Any, current: dict[str, Any] | None, revision: int) -> _Applied:
-            if current is None:
-                raise IdentityNotFoundError("mapping_not_found", "client mapping does not exist")
+            assert current is not None
             if current["state"] != IdentityState.ACTIVE.value:
                 raise IdentityStateError("invalid_transition", "only an active client mapping can be disabled")
             record = client_mapping_record(
@@ -963,6 +972,7 @@ class IdentityService:
             expected_revision,
             {"target_state": IdentityState.DISABLED.value},
             apply,
+            update_only=True,
         )
 
     def resolve_principal(

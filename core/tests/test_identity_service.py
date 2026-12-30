@@ -13,6 +13,7 @@ from foundation_core.identity.models import (
     CommandContext,
     IdempotencyConflictError,
     IdentityConflictError,
+    IdentityNotFoundError,
     IdentityResolutionError,
     IdentityState,
     IdentityStateError,
@@ -355,6 +356,41 @@ def test_resolver_requires_explicit_issuer_binding_and_rejects_second_issuer_sam
     assert missing_activate.value.code == "verification_not_configured"
 
 
+def test_client_mapping_updates_report_mapping_not_found_without_side_effects(
+    real_database: Any,
+) -> None:
+    fixture = seed_identity(real_database)
+    before_counts = _db_counts(real_database, fixture.tenant_id)
+    before_head = _head(real_database, fixture.tenant_id)
+    missing_id = "client-map-missing"
+    evidence = ClientVerificationEvidence(
+        issuer=ISSUER,
+        client_id=fixture.client_id,
+        caller_id=fixture.caller_id,
+        mapping_id=missing_id,
+        config_digest=CONFIG_DIGEST,
+        observed_at=NOW,
+        observer="t08-control-plane",
+    )
+    with pytest.raises(IdentityNotFoundError) as activate_missing:
+        fixture.service.activate_client_mapping(
+            fixture.context("activate_client_mapping", "activate-missing-mapping"),
+            missing_id,
+            evidence=evidence,
+            expected_revision=1,
+        )
+    assert activate_missing.value.code == "mapping_not_found"
+    with pytest.raises(IdentityNotFoundError) as disable_missing:
+        fixture.service.disable_client_mapping(
+            fixture.context("disable_client_mapping", "disable-missing-mapping"),
+            missing_id,
+            expected_revision=1,
+        )
+    assert disable_missing.value.code == "mapping_not_found"
+    assert _db_counts(real_database, fixture.tenant_id) == before_counts
+    assert _head(real_database, fixture.tenant_id) == before_head
+
+
 def test_idempotent_replay_conflict_and_stale_cas_have_no_partial_state(real_database: Any) -> None:
     fixture = seed_identity(real_database)
     context = fixture.context("put_caller", "caller-disable-once", caller_id="operator")
@@ -401,6 +437,41 @@ def test_idempotent_replay_conflict_and_stale_cas_have_no_partial_state(real_dat
             expected_revision=1,
         )
     assert stale.value.code == "revision_conflict"
+    assert _db_counts(real_database, fixture.tenant_id) == counts
+    assert _head(real_database, fixture.tenant_id) == head
+
+
+def test_idempotency_requires_reusing_original_effective_now(real_database: Any) -> None:
+    fixture = seed_identity(real_database)
+    context = fixture.context("put_caller", "caller-disable-effective-now", caller_id="operator")
+    first = fixture.service.put_caller(
+        context,
+        fixture.caller_id,
+        state=IdentityState.DISABLED,
+        not_before=NOW - timedelta(hours=1),
+        valid_until=NOW + timedelta(hours=1),
+        expected_revision=1,
+    )
+    assert first.replayed is False
+    counts = _db_counts(real_database, fixture.tenant_id)
+    head = _head(real_database, fixture.tenant_id)
+    retried = CommandContext(
+        tenant_id=context.tenant_id,
+        caller_id=context.caller_id,
+        operation_id=context.operation_id,
+        idempotency_key=context.idempotency_key,
+        effective_now=NOW + timedelta(seconds=1),
+    )
+    with pytest.raises(IdempotencyConflictError) as conflict:
+        fixture.service.put_caller(
+            retried,
+            fixture.caller_id,
+            state=IdentityState.DISABLED,
+            not_before=NOW - timedelta(hours=1),
+            valid_until=NOW + timedelta(hours=1),
+            expected_revision=1,
+        )
+    assert conflict.value.code == "idempotency_conflict"
     assert _db_counts(real_database, fixture.tenant_id) == counts
     assert _head(real_database, fixture.tenant_id) == head
 
@@ -688,6 +759,80 @@ def test_resolver_rejects_disabled_expired_cross_tenant_and_unknown_client_recor
     assert resolved_b.principal["tenant_id"] == "same-identity-b"
     assert resolved_b.principal["end_user"]["user_id"] == "user-same-b"
     assert resolved_a.principal_digest != resolved_b.principal_digest
+
+
+def test_resolver_rejects_revoked_entities_without_fallback(real_database: Any) -> None:
+    start = NOW - timedelta(hours=1)
+    end = NOW + timedelta(hours=1)
+
+    def expect(fixture: Any, code: str) -> None:
+        with pytest.raises(IdentityResolutionError) as error:
+            fixture.service.resolve_principal(
+                tenant_scope=TrustedTenantScope(fixture.tenant_id, ISSUER),
+                verified_identity=fixture.verified_user(),
+                expected_actor_kind="END_USER",
+            )
+        assert error.value.code == code
+
+    revoked_user = seed_identity(real_database, tenant_id="revoked-user")
+    revoked_user.service.put_user_principal(
+        revoked_user.context("put_user_principal", "revoke-user"),
+        revoked_user.user_id,
+        state=IdentityState.REVOKED,
+        not_before=start,
+        valid_until=end,
+        expected_revision=1,
+    )
+    expect(revoked_user, "user_unavailable")
+
+    revoked_external = seed_identity(real_database, tenant_id="revoked-external")
+    revoked_external.service.put_external_identity_mapping(
+        revoked_external.context("put_external_identity_mapping", "revoke-external"),
+        revoked_external.mapping_id,
+        user_id=revoked_external.user_id,
+        issuer=ISSUER,
+        subject="external-user-a",
+        state=IdentityState.REVOKED,
+        not_before=start,
+        valid_until=end,
+        expected_revision=1,
+    )
+    expect(revoked_external, "external_mapping_unavailable")
+
+    revoked_membership = seed_identity(real_database, tenant_id="revoked-membership")
+    revoked_membership.service.put_membership(
+        revoked_membership.context("put_membership", "revoke-membership"),
+        revoked_membership.membership_id,
+        user_id=revoked_membership.user_id,
+        org_unit_ids=(revoked_membership.org_unit_id,),
+        state=IdentityState.REVOKED,
+        not_before=start,
+        valid_until=end,
+        expected_revision=1,
+    )
+    expect(revoked_membership, "membership_unavailable")
+
+    revoked_caller = seed_identity(real_database, tenant_id="revoked-caller")
+    revoked_caller.service.put_caller(
+        revoked_caller.context("put_caller", "revoke-caller"),
+        revoked_caller.caller_id,
+        state=IdentityState.REVOKED,
+        not_before=start,
+        valid_until=end,
+        expected_revision=1,
+    )
+    expect(revoked_caller, "caller_unavailable")
+
+    revoked_org = seed_identity(real_database, tenant_id="revoked-org")
+    revoked_org.service.put_org_unit(
+        revoked_org.context("put_org_unit", "revoke-org"),
+        revoked_org.org_unit_id,
+        state=IdentityState.REVOKED,
+        not_before=start,
+        valid_until=end,
+        expected_revision=1,
+    )
+    expect(revoked_org, "org_unit_unavailable")
 
 
 def test_runtime_rejects_migrator_config_for_repository_and_service(real_database: Any) -> None:

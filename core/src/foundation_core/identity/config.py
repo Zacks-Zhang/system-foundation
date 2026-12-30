@@ -34,7 +34,10 @@ def _bounded_int(name: str, value: object, *, minimum: int, maximum: int) -> int
 def _bounded_float(name: str, value: object, *, minimum: float, maximum: float) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise OidcConfigurationError(f"{name} must be numeric")
-    parsed = float(value)
+    try:
+        parsed = float(value)
+    except OverflowError:
+        raise OidcConfigurationError(f"{name} must be between {minimum} and {maximum}") from None
     if not math.isfinite(parsed) or not minimum <= parsed <= maximum:
         raise OidcConfigurationError(f"{name} must be between {minimum} and {maximum}")
     return parsed
@@ -220,7 +223,10 @@ def _env_int(values: Mapping[str, str], name: str, default: int) -> int:
         return default
     if not re.fullmatch(r"[0-9]+", raw):
         raise OidcConfigurationError(f"{name} must be a base-10 integer")
-    return int(raw)
+    try:
+        return int(raw)
+    except ValueError:
+        raise OidcConfigurationError(f"{name} must be a bounded base-10 integer") from None
 
 
 def _env_float(values: Mapping[str, str], name: str, default: float) -> float:
@@ -229,7 +235,10 @@ def _env_float(values: Mapping[str, str], name: str, default: float) -> float:
         return default
     if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", raw):
         raise OidcConfigurationError(f"{name} must be a base-10 number")
-    return float(raw)
+    try:
+        return float(raw)
+    except (ValueError, OverflowError):
+        raise OidcConfigurationError(f"{name} must be a bounded base-10 number") from None
 
 
 def load_oidc_config(env: Mapping[str, str] | None = None) -> OidcConfig:

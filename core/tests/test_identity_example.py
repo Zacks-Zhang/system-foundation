@@ -248,6 +248,18 @@ def _token_claims(token: str) -> dict[str, Any]:
     return value
 
 
+def _mutate_payload(token: str, **changes: Any) -> str:
+    header, _, signature = token.split(".")
+    claims = _token_claims(token)
+    claims.update(changes)
+    encoded = (
+        base64.urlsafe_b64encode(json.dumps(claims, separators=(",", ":")).encode("utf-8"))
+        .rstrip(b"=")
+        .decode("ascii")
+    )
+    return f"{header}.{encoded}.{signature}"
+
+
 def _seed(
     real_database: Any,
     *,
@@ -455,6 +467,20 @@ def test_identity_example_real_stack(real_database: Any) -> None:
         combined = success.stdout + success.stderr
         assert token not in combined
         assert subject not in combined
+
+        for claim_name, value in (
+            ("iat", 10**400),
+            ("iat", -(10**400)),
+            ("exp", 10**400),
+            ("exp", -(10**400)),
+            ("nbf", 10**400),
+        ):
+            mutated = _mutate_payload(token, **{claim_name: value})
+            overflow = _run_example(env, mutated)
+            if _error_code(overflow) != "invalid_token_claims":
+                raise AssertionError(f"oversized integer {claim_name} did not fail as invalid_token_claims")
+            if mutated in overflow.stdout + overflow.stderr or subject in overflow.stdout + overflow.stderr:
+                raise AssertionError("oversized integer time claim example output leaked protected material")
 
         def context(operation: str, key: str) -> CommandContext:
             return CommandContext(ids["tenant"], "operator", operation, key, now)

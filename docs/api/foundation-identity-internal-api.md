@@ -22,7 +22,7 @@
 | `MutationResult` | `entity_kind`、`entity_id`、`revision`、`state`、`identity_revision`、`identity_epoch`、`canonical_digest`、`replayed` |
 | `ResolvedPrincipal` | 未签名 `principal`/`principal_context`、冻结 `principal_digest`、当前 `identity_revision`/`identity_epoch`、ACTIVE `org_units` 快照与可选外部 subject 摘要 |
 
-`IdentityState` 只有 `ACTIVE`、`DISABLED`、`REVOKED`；`EntityKind` 覆盖 tenant、OrgUnit、user、external mapping、membership、caller 与 client mapping。revision/epoch 都验证为 uint64。
+`IdentityState` 只有 `ACTIVE`、`DISABLED`、`REVOKED`；`EntityKind` 覆盖 tenant、OrgUnit、user、external mapping、membership、caller 与 client mapping。revision/epoch 都验证为 uint64。`MutationResult.from_persisted` 将缺失、类型错误或超出 uint64 等损坏的持久化 receipt 统一拒绝为 `IdentityConflictError("receipt_corrupt")`。
 
 ## OIDC 配置与验证
 
@@ -46,7 +46,7 @@
 | `max_jwks_bytes` | `FOUNDATION_OIDC_MAX_JWKS_BYTES` | `1024..4194304`，默认 `1048576` |
 | `max_keys` | `FOUNDATION_OIDC_MAX_KEYS` | `1..512`，默认 `128` |
 
-`OidcConfig.redacted()` 不包含 token、密钥或口令；配置拒绝控制字符、占位符、userinfo、query/fragment、非 loopback HTTP、跨源 URL 与弱算法。
+`OidcConfig.redacted()` 不包含 token、密钥或口令；配置拒绝控制字符、占位符、userinfo、query/fragment、非 loopback HTTP、跨源 URL 与弱算法；所有越界、无法表示为有限浮点或超长十进制的配置数值（包括程序化传入的超大整数）统一抛 `OidcConfigurationError`，不逃逸原始 `OverflowError`/`ValueError`。
 
 `OidcTokenVerifier(configs)` 接受一个 `OidcConfig` 或 issuer 唯一的多个配置；`OidcTokenVerifier.from_env()` 读取上面的环境。核心入口为：
 
@@ -59,7 +59,7 @@ verified = verifier.verify(
 )
 ```
 
-验证器按 issuer 隔离缓存与刷新计数，拒绝重定向、重复 JSON 键、非规范 base64url、未知 header 成员、非 `RS256`、外部 key 注入、错误 `typ`、ID token 冒用、缺/错/重复 audience、错误 issuer/`azp`/client 及无效 `iat`/`nbf`/`exp`。未知 `kid` 只能按冷却时间与窗口上限刷新 JWKS；HTTP/JSON/网络/密钥数量错误均 fail-closed。`groups`、`realm_access.roles`、`resource_access` 不进入返回值、日志或授权路径。
+验证器按 issuer 隔离缓存、刷新计数与刷新锁，拒绝重定向、重复 JSON 键、非规范 base64url、未知 header 成员、非 `RS256`、外部 key 注入、错误 `typ`、ID token 冒用、缺/错/重复 audience、错误 issuer/`azp`/client 及无效 `iat`/`nbf`/`exp`。`iat`/`nbf`/`exp` 为超大或负超大 JSON 整数（超出浮点可表示范围）、非有限或非正数时均 fail-closed 返回 `invalid_token_claims`，不逃逸原始 `OverflowError`。未知 `kid` 只能按冷却时间与窗口上限刷新 JWKS；HTTP/JSON/网络/密钥数量错误均 fail-closed。缓存与刷新锁按 issuer 独立：一个 issuer 受 `timeout_seconds` 约束的 discovery/JWKS 获取不会阻塞其他 issuer 的验证，同一 issuer 的并发验证共享单次刷新并仍受冷却与窗口预算约束。`groups`、`realm_access.roles`、`resource_access` 不进入返回值、日志或授权路径。
 
 配置或传输失败使用 `OidcConfigurationError`/`OidcVerificationError`；验证错误只带稳定内部 `code` 与安全消息，不回显 token、subject、签名或 JWKS。
 
@@ -78,11 +78,11 @@ verified = verifier.verify(
 | `put_membership(context, membership_id, *, user_id, org_unit_ids, state, not_before, valid_until, expected_revision=None)` | 唯一、非空同 tenant OrgUnit 集合 | 创建 membership 与关联行；更新必须保持同一用户/同一 OrgUnit 集合，只允许状态或窗口变化；改变集合须使用新的 membership ID，窗口 `[not_before, valid_until)` |
 | `put_caller(context, caller_id, *, state, not_before, valid_until, expected_revision=None)` | caller | 维护 caller 状态/窗口 |
 | `prepare_client_mapping(context, mapping_id, *, client_id, caller_id, not_before, valid_until)` | 新 mapping | 仅创建 `DISABLED`，不能借布尔参数直接启用 |
-| `activate_client_mapping(context, mapping_id, *, evidence, expected_revision)` | 结构化 evidence | 只允许 DISABLED→ACTIVE；要求 service 显式配置 expected issuer/config digest/受信 observer allowlist；issuer/client/caller/mapping/config_digest 必须精确匹配，observer 必须命中 allowlist，并核对未来时钟偏差、300 秒 evidence 新鲜度、caller 与窗口 |
-| `disable_client_mapping(context, mapping_id, *, expected_revision)` | ACTIVE mapping | 立即转 DISABLED；不调用、回滚或对账 Keycloak |
+| `activate_client_mapping(context, mapping_id, *, evidence, expected_revision)` | 结构化 evidence | 只允许 DISABLED→ACTIVE；要求 service 显式配置 expected issuer/config digest/受信 observer allowlist；issuer/client/caller/mapping/config_digest 必须精确匹配，observer 必须命中 allowlist，并核对未来时钟偏差、300 秒 evidence 新鲜度、caller 与窗口；mapping 不存在时返回 `IdentityNotFoundError("mapping_not_found")`，零写入 |
+| `disable_client_mapping(context, mapping_id, *, expected_revision)` | ACTIVE mapping | 立即转 DISABLED；不调用、回滚或对账 Keycloak；mapping 不存在时返回 `IdentityNotFoundError("mapping_not_found")`，零写入 |
 | `resolve_principal(*, tenant_scope, verified_identity, expected_actor_kind, membership_id=None)` | 只读事务 | 要求实例显式 expected issuer，且 tenant scope 与 VerifiedOidcIdentity issuer 均等于它；`CALLER_ONLY` 解析启用的 client/caller，`END_USER` 还要求有效 external mapping、user、唯一有效 membership 与全部 ACTIVE OrgUnit |
 
-写事务使用 READ COMMITTED、同一 tenant 的 advisory xact lock 与 `identity_heads` 行锁，先查 receipt，再按 `expected_revision` 做 CAS。同键同 request digest 返回原结果且 `replayed=True`，不推进 revision/epoch/outbox；同键异 digest 抛 `IdempotencyConflictError`。实体当前行、history、receipt、outbox 与 head 必须同事务提交，任一失败全部回滚。
+写事务使用 READ COMMITTED、同一 tenant 的 advisory xact lock 与 `identity_heads` 行锁，先查 receipt，再按 `expected_revision` 做 CAS。同键同 request digest 返回原结果且 `replayed=True`，不推进 revision/epoch/outbox；同键异 digest 抛 `IdempotencyConflictError`。request digest 包含完整 `CommandContext`（含 `effective_now`）：重试必须复用原 `CommandContext`/`effective_now`，更换 `effective_now` 按不同 request digest 得到 `idempotency_conflict` 且零写入。实体当前行、history、receipt、outbox 与 head 必须同事务提交，任一失败全部回滚。
 
 解析使用同一只读一致快照。缺失、跨 tenant、非 ACTIVE/过期、错误 actor kind、未映射、多个有效 membership 且无受信 `membership_id` 均 fail-closed；不会任选第一个。成功 `principal_digest` 仅由冻结 PrincipalContext 决定，OrgUnit 禁用/恢复会推进 revision/epoch，但不会把 session/delegation 写入 principal。
 

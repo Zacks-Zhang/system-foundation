@@ -255,7 +255,7 @@ class MutationResult:
                 canonical_digest=str(body["canonical_digest"]),
                 replayed=True,
             )
-        except (KeyError, TypeError, ValueError) as error:
+        except (KeyError, TypeError, ValueError, IdentityValidationError) as error:
             raise IdentityConflictError("receipt_corrupt", "stored command receipt is invalid") from error
 
 
