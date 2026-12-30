@@ -18,9 +18,11 @@ SQL 校验会拒绝 DROP、TRUNCATE、DELETE、匿名 `DO`、数据库/表空间
 
 ## schema 指纹与匿名 DDL
 
-`schema_fingerprint` 对 `foundation_meta`、`foundation_identity`、`foundation_trust` 的表、列、约束、索引、RLS 开关与策略、函数和触发器定义计算规范化 SHA-256。它不包含迁移账本行数据。
+`schema_fingerprint` 对 `foundation_meta`、`foundation_identity`、`foundation_trust` 的关系种类、列、约束、索引、RLS 启用/强制状态、策略、函数与非内部触发器计算规范化 SHA-256。策略同时覆盖 permissive/restrictive、命令、`USING`/`WITH CHECK` 表达式和 `pg_policy.polroles`：OID 0 的 `PUBLIC` 伪角色编码为带类型标签的 `P:PUBLIC`，非零 OID 的真实角色编码为 `R:<角色名>`；互斥前缀确保名为 `PUBLIC` 的真实角色不会与伪角色碰撞。编码后的身份去重并按稳定顺序排序，因此调换角色顺序不会改变摘要，角色 OID 不进入摘要。
 
-如果有人在账本之外直接增删改上述对象，migrate 和 `db health` 会在继续执行前报告 `anonymous_ddl`；已应用文件内容变化报告 `checksum_drift`。两种失败都不修改 schema 与账本，不能以“再跑一次迁移”或自动删除冲突来掩盖。
+函数输入包含标识、返回类型、语言、过程体、volatility、`SECURITY DEFINER` 和 `pg_proc.proconfig`；配置条目按规范字符串稳定排序，同时保留 `NULL`（未设置）与显式设置值之间的区别。非内部触发器除完整定义外还包含 `pg_trigger.tgenabled`，因此 `DISABLE TRIGGER`、`ENABLE TRIGGER` 及 `ENABLE REPLICA/ALWAYS` 均形成可检测的状态变化。
+
+如果有人在账本之外直接增删改上述对象或执行态属性，migrate 和 `db health` 会在继续执行前报告 `anonymous_ddl`；已应用文件内容变化报告 `checksum_drift`。两种失败都不修改 schema 与账本，不能以“再跑一次迁移”或自动删除冲突来掩盖。该指纹只覆盖这里显式枚举的受管 catalog 状态，不是 PostgreSQL 全部 catalog 的完整性证明：迁移账本行与业务数据行、未受管 schema、扩展共享对象，以及未枚举的 planner/optimizer 属性不在指纹范围内；角色属性、成员关系、owner 与 ACL 由 `db health` 的独立只读检查验证。
 
 ## 0001 identity/trust 结构
 

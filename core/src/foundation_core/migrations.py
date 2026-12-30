@@ -551,6 +551,17 @@ def schema_fingerprint(connection: Any) -> str:
             connection,
             """
             SELECT n.nspname, c.relname, p.polname, p.polpermissive, p.polcmd,
+                   COALESCE(
+                     ARRAY(
+                       SELECT DISTINCT CASE
+                         WHEN role_entry.role_oid = 0 THEN 'P:PUBLIC'
+                         ELSE 'R:' || pg_get_userbyid(role_entry.role_oid)
+                       END AS role_identity
+                       FROM unnest(p.polroles) AS role_entry(role_oid)
+                       ORDER BY role_identity
+                     ),
+                     ARRAY[]::text[]
+                   ),
                    pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid)
             FROM pg_policy p
             JOIN pg_class c ON c.oid = p.polrelid
@@ -564,7 +575,15 @@ def schema_fingerprint(connection: Any) -> str:
             connection,
             """
             SELECT n.nspname, p.proname, pg_get_function_identity_arguments(p.oid),
-                   pg_get_function_result(p.oid), l.lanname, p.prosrc, p.provolatile, p.prosecdef
+                   pg_get_function_result(p.oid), l.lanname, p.prosrc, p.provolatile, p.prosecdef,
+                   CASE
+                     WHEN p.proconfig IS NULL THEN NULL
+                     ELSE ARRAY(
+                       SELECT config_entry
+                       FROM unnest(p.proconfig) AS config_entry
+                       ORDER BY config_entry
+                     )
+                   END
             FROM pg_proc p
             JOIN pg_namespace n ON n.oid = p.pronamespace
             JOIN pg_language l ON l.oid = p.prolang
@@ -576,7 +595,8 @@ def schema_fingerprint(connection: Any) -> str:
         "triggers": _catalog_rows(
             connection,
             """
-            SELECT n.nspname, c.relname, t.tgname, pg_get_triggerdef(t.oid, true)
+            SELECT n.nspname, c.relname, t.tgname, pg_get_triggerdef(t.oid, true),
+                   t.tgenabled::text
             FROM pg_trigger t
             JOIN pg_class c ON c.oid = t.tgrelid
             JOIN pg_namespace n ON n.oid = c.relnamespace

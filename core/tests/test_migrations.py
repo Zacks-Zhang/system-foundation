@@ -208,6 +208,13 @@ def _assert_health_rejected(real_database: Any, code: str) -> None:
         assert error.value.code == code
 
 
+def _assert_schema_drift_rejected(real_database: Any) -> None:
+    _assert_health_rejected(real_database, "anonymous_ddl")
+    with pytest.raises(migrations.MigrationError) as error:
+        migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    assert error.value.code == "anonymous_ddl"
+
+
 def _run_rr_probes_against_rc_holder(
     real_database: Any,
     *,
@@ -432,6 +439,131 @@ def test_checksum_drift_and_anonymous_ddl_are_rejected(real_database: Any, tmp_p
     with pytest.raises(migrations.MigrationError) as migrate_error:
         migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
     assert migrate_error.value.code == "anonymous_ddl"
+
+
+@pytest.mark.parametrize(
+    ("mutation", "restore"),
+    [
+        pytest.param(
+            "ALTER TABLE foundation_identity.memberships "
+            "DISABLE TRIGGER memberships_require_org_unit",
+            "ALTER TABLE foundation_identity.memberships "
+            "ENABLE TRIGGER memberships_require_org_unit",
+            id="trigger-enabled-state",
+        ),
+        pytest.param(
+            "ALTER POLICY tenant_isolation ON foundation_identity.tenants "
+            "TO foundation_core_app, foundation_migrator",
+            "ALTER POLICY tenant_isolation ON foundation_identity.tenants TO PUBLIC",
+            id="policy-roles",
+        ),
+        pytest.param(
+            "ALTER FUNCTION foundation_identity.current_tenant_id() "
+            "SET search_path = foundation_identity, pg_catalog",
+            "ALTER FUNCTION foundation_identity.current_tenant_id() RESET search_path",
+            id="function-config",
+        ),
+    ],
+)
+def test_schema_fingerprint_tracks_execution_catalog_state(
+    real_database: Any,
+    mutation: str,
+    restore: str,
+) -> None:
+    first = migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    admin = real_database.admin_connection(real_database.db_name)
+    try:
+        baseline = migrations.schema_fingerprint(admin)
+        assert baseline == first.schema_fingerprint
+        ledger = _ledger_snapshot(admin)
+
+        admin.execute(mutation)
+        assert migrations.schema_fingerprint(admin) != baseline
+        _assert_schema_drift_rejected(real_database)
+        assert _ledger_snapshot(admin) == ledger
+
+        admin.execute(restore)
+        assert migrations.schema_fingerprint(admin) == baseline
+    finally:
+        admin.close()
+
+    assert migrations.health(real_database.app, MIGRATIONS_DIR).status == "ok"
+    assert migrations.health(real_database.migrator, MIGRATIONS_DIR).status == "ok"
+
+
+def test_schema_fingerprint_normalizes_policy_role_identity(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    admin = real_database.admin_connection(real_database.db_name)
+    try:
+        baseline = migrations.schema_fingerprint(admin)
+        admin.execute(
+            "ALTER POLICY tenant_isolation ON foundation_identity.tenants "
+            "TO foundation_core_app, foundation_migrator"
+        )
+        ordered = migrations.schema_fingerprint(admin)
+        assert ordered != baseline
+
+        admin.execute(
+            "ALTER POLICY tenant_isolation ON foundation_identity.tenants "
+            "TO foundation_migrator, foundation_core_app"
+        )
+        assert migrations.schema_fingerprint(admin) == ordered
+
+        admin.execute(
+            "ALTER POLICY tenant_isolation ON foundation_identity.tenants "
+            "TO foundation_migrator"
+        )
+        assert migrations.schema_fingerprint(admin) not in {baseline, ordered}
+
+        admin.execute("ALTER POLICY tenant_isolation ON foundation_identity.tenants TO PUBLIC")
+        assert migrations.schema_fingerprint(admin) == baseline
+    finally:
+        admin.close()
+    assert migrations.health(real_database.app, MIGRATIONS_DIR).status == "ok"
+
+
+def test_schema_fingerprint_distinguishes_public_pseudo_role(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    admin = real_database.admin_connection(real_database.db_name)
+    real_public = sql.Identifier("PUBLIC")
+    created = False
+    try:
+        assert admin.execute(
+            "SELECT 1 FROM pg_roles WHERE rolname = 'PUBLIC'"
+        ).fetchone() is None
+        baseline = migrations.schema_fingerprint(admin)
+        ledger = _ledger_snapshot(admin)
+
+        admin.execute(sql.SQL("CREATE ROLE {}").format(real_public))
+        created = True
+        assert migrations.schema_fingerprint(admin) == baseline
+        assert migrations.health(real_database.app, MIGRATIONS_DIR).status == "ok"
+        assert migrations.health(real_database.migrator, MIGRATIONS_DIR).status == "ok"
+
+        admin.execute(
+            sql.SQL(
+                "ALTER POLICY tenant_isolation ON foundation_identity.tenants TO {}"
+            ).format(real_public)
+        )
+        assert migrations.schema_fingerprint(admin) != baseline
+        _assert_schema_drift_rejected(real_database)
+        assert _ledger_snapshot(admin) == ledger
+
+        admin.execute("ALTER POLICY tenant_isolation ON foundation_identity.tenants TO PUBLIC")
+        assert migrations.schema_fingerprint(admin) == baseline
+        assert migrations.health(real_database.app, MIGRATIONS_DIR).status == "ok"
+        assert migrations.health(real_database.migrator, MIGRATIONS_DIR).status == "ok"
+
+        admin.execute(sql.SQL("DROP ROLE {}").format(real_public))
+        created = False
+        assert migrations.schema_fingerprint(admin) == baseline
+        assert migrations.health(real_database.app, MIGRATIONS_DIR).status == "ok"
+        assert migrations.health(real_database.migrator, MIGRATIONS_DIR).status == "ok"
+    finally:
+        if created:
+            admin.execute("ALTER POLICY tenant_isolation ON foundation_identity.tenants TO PUBLIC")
+            admin.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(real_public))
+        admin.close()
 
 
 def test_failing_migration_rolls_back_schema_and_ledger(real_database: Any, tmp_path: Path) -> None:
