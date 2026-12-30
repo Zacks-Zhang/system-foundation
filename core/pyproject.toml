@@ -1,11 +1,12 @@
 [project]
 name = "foundation-core"
 version = "0.1.0"
-description = "Foundation Core PostgreSQL migration and health operations"
+description = "Foundation Core PostgreSQL migrations, trust publishing, and identity mapping services"
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "cryptography==46.0.3",
   "foundation-contract",
+  "PyJWT==2.10.1",
   "psycopg[binary]==3.2.12",
 ]
 

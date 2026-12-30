@@ -29,6 +29,9 @@ IDENTITY_TABLES = (
     "callers",
     "client_mappings",
     "workloads",
+    "command_receipts",
+    "identity_record_history",
+    "identity_outbox",
 )
 TRUST_TABLES = (
     "trust_roots",
@@ -40,6 +43,17 @@ TRUST_TABLES = (
 )
 EXPECTED_IDENTITY_TABLES = frozenset(IDENTITY_TABLES)
 EXPECTED_TRUST_TABLES = frozenset(TRUST_TABLES)
+APP_IDENTITY_TABLE_PRIVILEGES = {
+    table: frozenset({"SELECT", "INSERT", "UPDATE"})
+    for table in IDENTITY_TABLES
+}
+APP_IDENTITY_TABLE_PRIVILEGES.update(
+    {
+        "command_receipts": frozenset({"SELECT", "INSERT"}),
+        "identity_record_history": frozenset({"SELECT", "INSERT"}),
+        "identity_outbox": frozenset({"SELECT", "INSERT"}),
+    }
+)
 PUBLISHER_TRUST_PRIVILEGES = {
     "trust_roots": frozenset({"SELECT", "INSERT", "UPDATE"}),
     "signing_keys": frozenset({"SELECT", "INSERT", "UPDATE"}),
@@ -848,7 +862,7 @@ def _verify_managed_acl(connection: Any) -> None:
     for oid, (schema, table) in table_objects.items():
         app_privileges: set[str]
         if schema == "foundation_identity" and table in EXPECTED_IDENTITY_TABLES:
-            app_privileges = {"SELECT", "INSERT", "UPDATE"}
+            app_privileges = set(APP_IDENTITY_TABLE_PRIVILEGES[table])
         elif schema == "foundation_trust" and table in EXPECTED_TRUST_TABLES:
             app_privileges = {"SELECT"}
         elif (schema, table) == ("foundation_meta", "schema_migrations"):
