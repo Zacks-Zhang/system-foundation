@@ -53,6 +53,9 @@ FROZEN_IDENTITY_TABLES = frozenset(
         "callers",
         "client_mappings",
         "workloads",
+        "command_receipts",
+        "identity_record_history",
+        "identity_outbox",
     }
 )
 FROZEN_TRUST_TABLES = frozenset(
@@ -423,15 +426,15 @@ def _seed_tenant_graph(
 
 def test_empty_database_migrate_reentry_and_health(real_database: Any) -> None:
     first = migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
-    assert first.applied_versions == [1, 2]
-    assert first.head == "0002_trust_bundle_publisher.sql"
+    assert first.applied_versions == [1, 2, 3]
+    assert first.head == "0003_identity_mapping_api.sql"
     assert len(first.schema_fingerprint) == 64
 
     admin = real_database.admin_connection(real_database.db_name)
     try:
         ledger = _ledger_snapshot(admin)
         migration_files = sorted(MIGRATIONS_DIR.glob("*.sql"))
-        assert len(ledger) == len(migration_files) == 2
+        assert len(ledger) == len(migration_files) == 3
         for index, (row, migration_file) in enumerate(zip(ledger, migration_files, strict=True), start=1):
             assert row[0] == index
             assert row[1] == migration_file.name
@@ -462,7 +465,7 @@ def test_empty_database_migrate_reentry_and_health(real_database: Any) -> None:
     assert app_health.status == "ok"
     assert app_health.user == "foundation_core_app"
     assert app_health.read_only_transaction is True
-    assert app_health.applied_count == 2
+    assert app_health.applied_count == 3
     assert app_health.schema_fingerprint == first.schema_fingerprint
     migrator_health = migrations.health(real_database.migrator, MIGRATIONS_DIR)
     assert migrator_health.user == "foundation_migrator"
@@ -628,7 +631,7 @@ def test_schema_fingerprint_distinguishes_public_pseudo_role(real_database: Any)
 def test_failing_migration_rolls_back_schema_and_ledger(real_database: Any, tmp_path: Path) -> None:
     copied = tmp_path / "migrations"
     shutil.copytree(MIGRATIONS_DIR, copied)
-    (copied / "0003_failure.sql").write_text(
+    (copied / "0004_failure.sql").write_text(
         "CREATE TABLE foundation_identity.partial_probe (id integer);\nSELECT 1 / 0;\n",
         encoding="utf-8",
     )
@@ -662,10 +665,10 @@ def test_concurrent_migrations_serialize_to_one_ledger_row(real_database: Any) -
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         results = [future.result(timeout=30) for future in [executor.submit(run_migration), executor.submit(run_migration)]]
-    assert sorted(result.applied_versions for result in results) == [[], [1, 2]]
+    assert sorted(result.applied_versions for result in results) == [[], [1, 2, 3]]
     admin = real_database.admin_connection(real_database.db_name)
     try:
-        assert len(_ledger_snapshot(admin)) == 2
+        assert len(_ledger_snapshot(admin)) == 3
     finally:
         admin.close()
 
@@ -756,7 +759,7 @@ def test_real_cli_migrate_and_health(real_database: Any) -> None:
     )
     assert migrate.returncode == 0, migrate.stderr
     migrate_payload = json.loads(migrate.stdout)
-    assert migrate_payload["applied_versions"] == [1, 2]
+    assert migrate_payload["applied_versions"] == [1, 2, 3]
     assert real_database.migrator_password not in migrate.stdout + migrate.stderr
 
     env["FOUNDATION_DB_USER"] = "foundation_core_app"
@@ -3811,7 +3814,7 @@ def test_unicode_identifier_e_prefix_migration_leaves_ledger_unchanged(
     mark: str,
 ) -> None:
     first = migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
-    assert first.applied_versions == [1, 2]
+    assert first.applied_versions == [1, 2, 3]
     admin = real_database.admin_connection(real_database.db_name)
     try:
         ledger_before = _ledger_snapshot(admin)
@@ -3821,7 +3824,7 @@ def test_unicode_identifier_e_prefix_migration_leaves_ledger_unchanged(
 
     copied = tmp_path / "migrations"
     shutil.copytree(MIGRATIONS_DIR, copied)
-    (copied / "0003_unicode_prefix.sql").write_text(
+    (copied / "0004_unicode_prefix.sql").write_text(
         _malicious_unicode_e_prefix_sql(mark),
         encoding="utf-8",
     )
@@ -4026,7 +4029,7 @@ def test_nested_dollar_migration_leaves_ledger_and_functions_unchanged(
     action: str,
 ) -> None:
     first = migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
-    assert first.applied_versions == [1, 2]
+    assert first.applied_versions == [1, 2, 3]
     admin = real_database.admin_connection(real_database.db_name)
     try:
         ledger_before = _ledger_snapshot(admin)
@@ -4036,7 +4039,7 @@ def test_nested_dollar_migration_leaves_ledger_and_functions_unchanged(
 
     copied = tmp_path / "migrations"
     shutil.copytree(MIGRATIONS_DIR, copied)
-    (copied / "0003_nested_dollar.sql").write_text(
+    (copied / "0004_nested_dollar.sql").write_text(
         _nested_db_migration_sql(action),
         encoding="utf-8",
     )
