@@ -16,6 +16,7 @@ T05 最终门禁在固定制品上核对 112 个对象/语义 ID、123/109/13/1 
 - [Python SDK](sdks/python/README.md)：Python 3.12 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力。
 - [TypeScript SDK](sdks/typescript/README.md)：Node.js 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力；当前不包含 Web 运行时。
 - [Node SDK Runtime](sdks/node/README.md)：`@foundation/sdk-node` 的六状态 Runtime、完整 BootstrapTrustPin、effective_now、注入式 ports 与 Node CI；只读复用 `@foundation/sdk-core`，真实 Core/IdP 与 GA 仍为 UNCOVERED。
+- [Foundation Core 基座](core/README.md)：真实 PostgreSQL 17.12 迁移/健康内部 CLI、identity/trust 首版表与 RLS、固定 digest 的真实 PostgreSQL/Keycloak 隔离测试栈和独立 `core` 工作流；不包含 Foundation API/worker 或生产部署。
 - [L0 conformance](conformance/README.md)：按 catalog source/operation 路由，比较 Python、TypeScript 与 source expected 三方结果，验证 FC/FS-00 的 112 对象覆盖、全部 12 类运行向量和 wheel/sdist/npm tarball 隔离安装。
 - [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts、S02–S04 与 S05 机器契约、S05-06 的无机器契约变更说明、无数据迁移的前提和未覆盖边界。
 
@@ -29,7 +30,7 @@ F1（OP448）使 Wire prose、机器块与 generated schema 的数组顺序标�
 
 S03 继续覆盖稳定 `principal_digest`、完整 `execution_context_digest`、ActorAssertion 验签后 reference 单向合成、ExternalSubject 与 DelegationGrant root→leaf 结构衰减；session、delegation 和角色变化不能改变 principal，issuer、实际 key thumbprint、assertion digest/reference 错绑和委托扩权、断链均拒绝。S02 继续固定 Manifest namespace/event/风险/审批边界，T01 继续固定 Manifest 四态与只有双方 ACTIVE 可执行。以上范围只证明当前契约、双语言公共消费者和三个隔离安装制品的 L0 行为，不构成真实服务、生产互操作或准入证明。
 
-当前未发布正式版本。Python 和 TypeScript 命令构建的是本地产物，TypeScript 包仍标记为 `private`。真实 ContextEnvelope/AsyncRecord JWS 验签与 S07 参考状态机已实现，但生产 TrustBundle/bootstrap、当前 workload key/registration 状态、Fence primary、Flowable、Approval/Grant/Permit 持久事务、provider exactly-once、生产 HTTP/MCP/WebSocket、真实 IdP/Foundation/Core、持久 Replay/Nonce 及其跨实例与灾备语义、`registration_revision` 首次分配值及并发/恢复分配规则、完整 L2/L3、部署、安全、性能、供应链发布、生产准入和 GA 仍为 **UNCOVERED**。有界 `PolicyExpr`/DataScope 语义已在 S05-02 实现并由 test-only oracle 覆盖，生产缩权语义与真实执行仍为 UNCOVERED；独立 `SERVER_SESSION` principal 形态也未在本片提供。
+当前未发布正式版本。Python 和 TypeScript 命令构建的是本地产物，TypeScript 包仍标记为 `private`。T06 已提供真实固定 digest PostgreSQL/Keycloak 隔离栈与内部 Core migration/health 基座，但它不是 Foundation API/worker 或生产部署。真实 ContextEnvelope/AsyncRecord JWS 验签与 S07 参考状态机已实现，生产 TrustBundle/bootstrap、当前 workload key/registration 状态、Fence primary、Flowable、Approval/Grant/Permit 持久事务、provider exactly-once、生产 HTTP/MCP/WebSocket、真实生产 IdP/Foundation API、持久 Replay/Nonce 及其跨实例与灾备语义、`registration_revision` 首次分配值及并发/恢复分配规则、完整 L2/L3、部署、安全、性能、供应链发布、生产准入和 GA 仍为 **UNCOVERED**。有界 `PolicyExpr`/DataScope 语义已在 S05-02 实现并由 test-only oracle 覆盖，生产缩权语义与真实执行仍为 UNCOVERED；独立 `SERVER_SESSION` principal 形态也未在本片提供。
 
 ## 工具链与安装
 
@@ -39,6 +40,7 @@ S03 继续覆盖稳定 `principal_digest`、完整 `execution_context_digest`、
 uv sync --project contract --frozen
 uv sync --project sdks/python --frozen
 uv sync --project conformance --frozen
+uv sync --project core --frozen
 npm ci --prefix sdks/typescript
 ```
 
@@ -131,6 +133,22 @@ npm pack ./sdks/node --dry-run
 
 独立 `.github/workflows/sdk-node.yml` 在 Node 22.22.0 上执行同一序列；它不改变 `main` 的 contract、python、typescript、conformance、docs 五项必需检查与平台保护。真实 IdP/Core、生产 KMS、完整正向 bootstrap、Collector、完整 L2/L3、部署与 GA 仍为 UNCOVERED。
 
+## Foundation Core 基座验证
+
+T06 的内部 Core CLI 只连接真实 PostgreSQL 并运行 migration/health；独立 `core` 工作流在 Ubuntu 24.04 上启动固定 digest 的 PostgreSQL 17.12 与 Keycloak 26.8.4，不替代或改写既有五项必需检查：
+
+```bash
+uv sync --project core --frozen
+bash core/scripts/ci.sh --skip-sync
+uv run --project core --frozen pytest core/tests/test_config.py
+python3 -m py_compile scripts/check_workflow.py tests/scripts/test_check_workflow.py
+python3 scripts/check_docs.py
+```
+
+`core/scripts/ci.sh` 验证 Compose digest/test profile/internal 网络/loopback 端口/命名卷、空库与重入迁移、摘要漂移、事务失败、并发 migrate、破坏性回滚拒绝、RLS 合法/空/伪造 tenant、跨 tenant 复合外键、角色与数据库隔离、canonical bytes、uint64 上限，以及 Keycloak health/OIDC discovery/公开 JWKS。它生成并清理临时凭据，精确清理本次 Compose project 的容器、卷与网络，清理失败也会使 job 失败；不执行全局 prune。
+
+迁移规则、隔离栈命令和 0001 identity/trust 结构见 [core/README.md](core/README.md)、[Core 运维](docs/operations/foundation-core.md) 与 [Core 迁移](docs/migrations/foundation-core.md)。真实 Foundation API/worker、T07–T15 服务、Keycloak tenant realm/client、生产 TLS/KMS/备份/HA 与 GA 仍为 UNCOVERED。
+
 ## 跨语言 conformance
 
 ```bash
@@ -147,7 +165,7 @@ CI（GitHub Actions）对上述 docs、contract、Python、TypeScript 和 confor
 ## 后续生产实施顺序
 
 1. 在 FC-S0 L0 之外补齐并冻结完整 Wire Contract 和语言无关 conformance 工具。
-2. 并行实现最小 Foundation Core 与生产 SDK，并完成真实组件联合验证。
+2. 在 T06 内部 Core 数据库基座之上实现最小 Foundation Core API/worker 与生产 SDK，并完成真实组件联合验证。
 3. 在兼容矩阵明确后发布 Core 和 SDK，再接入业务模块。
 
 上述均为后续工程事项；S02–S08 的 L0 与三制品结果不得外推为 FC-ALL、FS-00、FP-00、Core/SDK GA、真实 Keycloak/Postgres/API/worker/BFF/Collector、完整 L2/L3、生产部署或 GA 结论。
