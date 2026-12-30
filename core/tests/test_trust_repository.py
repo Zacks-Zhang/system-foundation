@@ -137,6 +137,142 @@ def test_publish_replay_readback_and_conflicts_use_real_postgres(trust_stack, tm
     assert int(head_revision) == 2
 
 
+def test_publish_atomically_narrows_existing_root_and_key_usages(trust_stack, tmp_path: Path) -> None:
+    trust = initial_trust(tmp_path)
+    broad_root = root_descriptor(
+        trust.root_key,
+        trust_domain=trust.trust_domain,
+        root_id=trust.root_id,
+        usages=("CONTENT", "ATTESTATION"),
+    )
+    broad_key = signing_key_descriptor(
+        trust.content_key,
+        kid=trust.kid,
+        root_id=trust.root_id,
+        usages=("CONTENT", "ATTESTATION"),
+    )
+    first_body = bundle_body(
+        trust_revision="1",
+        roots=[broad_root],
+        keys=[broad_key],
+    )
+    first_pin = pin_for_root(trust_domain=trust.trust_domain, root=broad_root)
+    trust_stack.service.publish_bundle(
+        bundle_body=first_body,
+        signers=[trust.content_signer],
+        pin=first_pin,
+        expected_head_revision=None,
+        now=TRUST_NOW,
+    )
+
+    narrow_root = root_descriptor(
+        trust.root_key,
+        trust_domain=trust.trust_domain,
+        root_id=trust.root_id,
+        root_revision="2",
+        usages=("CONTENT",),
+    )
+    narrow_key = signing_key_descriptor(
+        trust.content_key,
+        kid=trust.kid,
+        root_id=trust.root_id,
+        key_revision="2",
+        usages=("CONTENT",),
+    )
+    second_body = bundle_body(
+        trust_revision="2",
+        roots=[narrow_root],
+        keys=[narrow_key],
+        issued_at="2026-12-30T11:59:30.000Z",
+    )
+    second_pin = pin_for_root(trust_domain=trust.trust_domain, root=narrow_root)
+    result = trust_stack.service.publish_bundle(
+        bundle_body=second_body,
+        signers=[trust.content_signer],
+        pin=second_pin,
+        expected_head_revision=1,
+        now=TRUST_NOW,
+    )
+
+    assert result.trust_revision == 2
+    assert result.head_changed is True
+    stored = trust_stack.service.get_bundle(
+        trust_domain=trust.trust_domain,
+        trust_scope="GLOBAL",
+        tenant_id=None,
+        trust_revision=2,
+        effective_now=TRUST_NOW,
+    )
+    assert stored is not None
+    assert stored.document["roots"][0]["root_revision"] == "2"
+    assert stored.document["roots"][0]["usages"] == ["CONTENT"]
+    assert stored.document["keys"][0]["key_revision"] == "2"
+    assert stored.document["keys"][0]["usages"] == ["CONTENT"]
+    head = trust_stack.service.get_head(
+        trust_domain=trust.trust_domain,
+        trust_scope="GLOBAL",
+        tenant_id=None,
+    )
+    assert head is not None and head.trust_revision == 2
+
+
+def test_publish_atomically_expands_existing_root_and_key_usages(trust_stack, tmp_path: Path) -> None:
+    trust = initial_trust(tmp_path)
+    trust_stack.service.publish_bundle(
+        bundle_body=trust.body,
+        signers=[trust.content_signer],
+        pin=trust.pin,
+        expected_head_revision=None,
+        now=TRUST_NOW,
+    )
+
+    expanded_root = root_descriptor(
+        trust.root_key,
+        trust_domain=trust.trust_domain,
+        root_id=trust.root_id,
+        root_revision="2",
+        usages=("CONTENT", "ATTESTATION"),
+    )
+    expanded_key = signing_key_descriptor(
+        trust.content_key,
+        kid=trust.kid,
+        root_id=trust.root_id,
+        key_revision="2",
+        usages=("CONTENT", "ATTESTATION"),
+    )
+    expanded_body = bundle_body(
+        trust_revision="2",
+        roots=[expanded_root],
+        keys=[expanded_key],
+        issued_at="2026-12-30T11:59:30.000Z",
+    )
+    expanded_pin = pin_for_root(trust_domain=trust.trust_domain, root=expanded_root)
+    result = trust_stack.service.publish_bundle(
+        bundle_body=expanded_body,
+        signers=[trust.content_signer],
+        pin=expanded_pin,
+        expected_head_revision=1,
+        now=TRUST_NOW,
+    )
+
+    assert result.trust_revision == 2
+    stored = trust_stack.service.get_bundle(
+        trust_domain=trust.trust_domain,
+        trust_scope="GLOBAL",
+        tenant_id=None,
+        trust_revision=2,
+        effective_now=TRUST_NOW,
+    )
+    assert stored is not None
+    assert stored.document["roots"][0]["usages"] == ["CONTENT", "ATTESTATION"]
+    assert stored.document["keys"][0]["usages"] == ["CONTENT", "ATTESTATION"]
+    assert trust_stack.service.get_head(
+        trust_domain=trust.trust_domain,
+        trust_scope="GLOBAL",
+        tenant_id=None,
+    ).trust_revision == 2
+
+
 def test_tenant_scope_is_transaction_local_and_isolated(trust_stack, tmp_path: Path) -> None:
     seed_tenant(trust_stack.real_database, "tenant-a")
     seed_tenant(trust_stack.real_database, "tenant-b")

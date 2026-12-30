@@ -4,7 +4,8 @@ This example exercises the internal `foundation-trust publish` command. It is
 not a public HTTP endpoint and it does not implement production key custody.
 
 Use it only with the `isolated-local` profile and a throwaway PostgreSQL
-database created by the Core test bootstrap. The command requires:
+database created by the Core test bootstrap. Run the example from the repository
+root after syncing the frozen Core project environment. The command requires:
 
 - an explicit, regular non-symlink six-member `BootstrapTrustPin` JSON file
   with mode `0600`, passed via `--pin-file`;
@@ -17,6 +18,9 @@ database created by the Core test bootstrap. The command requires:
   present as an ACTIVE `CONTENT` key under a non-revoked root in that body.
 
 ```bash
+# From the repository root:
+uv sync --project core --frozen
+
 export FOUNDATION_TRUST_PROFILE=isolated-local
 export FOUNDATION_DB_HOST=127.0.0.1
 export FOUNDATION_DB_PORT=5432
@@ -29,7 +33,7 @@ export FOUNDATION_DB_CONNECT_TIMEOUT_SECONDS=10
 export FOUNDATION_DB_STATEMENT_TIMEOUT_MS=60000
 export FOUNDATION_MIGRATIONS_DIR="$PWD/core/migrations"
 
-python core/examples/trust/publish_bundle.py \
+uv run --project core --frozen python core/examples/trust/publish_bundle.py \
   --bundle-body-file /secure/tmp/bundle-body.json \
   --pin-file /secure/tmp/bootstrap-trust-pin.json \
   --signer-file /secure/tmp/content-signer.pem \

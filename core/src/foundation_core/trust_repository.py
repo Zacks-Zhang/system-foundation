@@ -271,10 +271,52 @@ class TrustRepository:
         proofs = bundle.get("root_rotation_proofs")
         if not all(isinstance(value, list) for value in (roots, keys, issuers, proofs)):
             raise TrustError("integrity_error", "TrustBundle collections are malformed")
+        roots_by_id: dict[str, Mapping[str, Any]] = {}
         for root in roots:
-            self._apply_root(connection, domain, root)
+            if not isinstance(root, Mapping) or not isinstance(root.get("root_id"), str):
+                raise TrustError("integrity_error", "root_id is missing")
+            root_id = str(root["root_id"])
+            if root_id in roots_by_id:
+                raise TrustError("integrity_error", "TrustBundle contains a duplicate root_id")
+            roots_by_id[root_id] = root
+        keys_by_root: dict[str, list[Mapping[str, Any]]] = {root_id: [] for root_id in roots_by_id}
         for key in keys:
-            self._apply_signing_key(connection, domain, key)
+            if not isinstance(key, Mapping) or not isinstance(key.get("root_id"), str):
+                raise TrustError("integrity_error", "signing key root_id is missing")
+            root_id = str(key["root_id"])
+            if root_id not in keys_by_root:
+                raise TrustError("integrity_error", "signing key references a missing trust root")
+            keys_by_root[root_id].append(key)
+
+        persisted_root_usages: dict[str, set[str]] = {}
+        for root_id in sorted(roots_by_id):
+            row = connection.execute(
+                """
+                SELECT usages
+                FROM foundation_trust.trust_roots
+                WHERE trust_domain = %s AND root_id = %s
+                """,
+                (domain, root_id),
+            ).fetchone()
+            if row is not None:
+                persisted_root_usages[root_id] = {str(usage) for usage in row[0]}
+        for root_id in sorted(roots_by_id):
+            root = roots_by_id[root_id]
+            usages = root.get("usages")
+            if not isinstance(usages, list) or not all(isinstance(usage, str) for usage in usages):
+                raise TrustError("integrity_error", "TrustBundle root usages are malformed")
+            candidate_usages = set(usages)
+            existing_usages = persisted_root_usages.get(root_id)
+            # 0001 checks row-time coverage. Narrowing must expose the candidate
+            # keys first; new or expanding rows require the root to exist first.
+            if existing_usages is not None and candidate_usages < existing_usages:
+                for key in keys_by_root[root_id]:
+                    self._apply_signing_key(connection, domain, key)
+                self._apply_root(connection, domain, root)
+            else:
+                self._apply_root(connection, domain, root)
+                for key in keys_by_root[root_id]:
+                    self._apply_signing_key(connection, domain, key)
         for issuer in issuers:
             self._apply_issuer_trust(connection, domain, issuer)
         for proof in proofs:

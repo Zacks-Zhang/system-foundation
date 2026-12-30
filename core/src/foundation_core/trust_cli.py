@@ -82,7 +82,12 @@ def _uint64_arg(raw: str, label: str) -> int:
 
 
 def _read_json_file(path: str | Path) -> dict[str, Any]:
-    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    flags = (
+        os.O_RDONLY
+        | getattr(os, "O_CLOEXEC", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+    )
     try:
         descriptor = os.open(Path(path), flags)
     except OSError:

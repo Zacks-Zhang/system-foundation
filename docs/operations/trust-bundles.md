@@ -26,7 +26,7 @@ uv run --project core --frozen foundation-trust validate \
 
 ## 首次发布或正常推进
 
-1. 从冻结 Contract 构造完整候选 `bundle_body`，在显式 `effective_now` 窗口内确定新的 bundle `trust_revision`、roots/keys/issuer trusts 与 rotation proofs。发布前 service 会逐个验证完整候选的每个 root/key/issuer/proof member，并确认每个所选 signer 都映射到 ACTIVE 且未撤销 root 下的 CONTENT key；随后显式 pin 的 anchor/tombstone 闭包会拒绝未锚定的额外 `ACTIVE`/`RETIRING` rogue root、`REVOKED` pin anchor，以及仍含非 `REVOKED` key 的未锚定 tombstone。未选 signer 不会因不在 `signers` 列表而跳过 member 验证。root/key 的数据库身份与公钥不可原地替换；同一 root/key revision 不能改内容；元数据变化需要更高 `root_revision`/`key_revision`。
+1. 从冻结 Contract 构造完整候选 `bundle_body`，在显式 `effective_now` 窗口内确定新的 bundle `trust_revision`、roots/keys/issuer trusts 与 rotation proofs。发布前 service 会逐个验证完整候选的每个 root/key/issuer/proof member，并确认每个所选 signer 都映射到 ACTIVE 且未撤销 root 下的 CONTENT key；随后显式 pin 的 anchor/tombstone 闭包会拒绝未锚定的额外 `ACTIVE`/`RETIRING` rogue root、`REVOKED` pin anchor，以及仍含非 `REVOKED` key 的未锚定 tombstone。未选 signer 不会因不在 `signers` 列表而跳过 member 验证。root/key 的数据库身份与公钥不可原地替换；同一 root/key revision 不能改内容；元数据变化需要更高 `root_revision`/`key_revision`。若候选 root usages 是持久集合的严格子集，repository 会按依赖顺序先更新 key 再收窄 root 并在单事务原子应用；新增、不变、扩展或超集先 root 后 keys；混合替换集合仍由既有 trigger fail-closed 并整笔回滚。
 2. 对已有 scope，先以 app 只读命令确认当前 head：
 
    ```bash

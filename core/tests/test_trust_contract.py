@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import copy
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -323,6 +326,30 @@ def test_protected_pin_file_rejects_unsafe_inputs_and_loads_exact_object(tmp_pat
     with pytest.raises(TrustError) as empty_error:
         load_protected_pin_file(empty)
     assert empty_error.value.code == "configuration_error"
+
+
+def test_protected_pin_file_rejects_fifo_without_blocking(tmp_path: Path) -> None:
+    fifo = tmp_path / "pin.fifo"
+    os.mkfifo(fifo, 0o600)
+    fifo.chmod(0o600)
+    program = """import sys
+from foundation_core.trust import TrustError, load_protected_pin_file
+try:
+    load_protected_pin_file(sys.argv[1])
+except TrustError as error:
+    if error.code != "configuration_error":
+        raise SystemExit(f"unexpected error code: {error.code}")
+else:
+    raise SystemExit("expected configuration_error")
+"""
+    completed = subprocess.run(
+        [sys.executable, "-c", program, str(fifo)],
+        text=True,
+        capture_output=True,
+        timeout=2,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
 
 
 def test_future_expired_and_equality_stale_boundaries(tmp_path: Path) -> None:

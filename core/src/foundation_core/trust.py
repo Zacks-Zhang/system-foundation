@@ -145,7 +145,12 @@ def _aware_now(value: datetime) -> datetime:
 def load_protected_pin_file(path: str | Path) -> dict[str, Any]:
     """Read an explicit, protected six-member pin; never synthesize or repair it."""
 
-    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    flags = (
+        os.O_RDONLY
+        | getattr(os, "O_CLOEXEC", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+    )
     try:
         descriptor = os.open(Path(path), flags)
     except OSError:

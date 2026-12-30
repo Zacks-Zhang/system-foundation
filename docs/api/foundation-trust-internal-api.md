@@ -34,7 +34,7 @@
 
 | 入口 | 结果与用途 |
 | --- | --- |
-| `load_protected_pin_file(path)` | 以 `O_NOFOLLOW` 打开普通文件，要求权限严格 `0600`、有界大小与严格 JSON；返回显式 pin 对象，不修补、不落库。 |
+| `load_protected_pin_file(path)` | 使用 `O_NOFOLLOW` 与可用的 `O_NONBLOCK` 打开，在同一 FD 上 `fstat` 并拒绝任何非普通文件，再要求权限严格 `0600`、有界大小与严格 JSON；无写端 FIFO 不会阻塞，返回显式 pin 对象，不修补、不落库。 |
 | `validate_trust_bundle_value(bundle, *, effective_now, catalog_path=None)` | 返回 `ValidatedTrustBundle(content_digest, verified_kid, canonical_payload, document)`；必须至少有一个可验证的 bundle 内 CONTENT signer。 |
 | `validate_pin_value(pin, bundle, *, effective_now, catalog_path=None)` | 要求非空完整 pin；先调用冻结 Contract，再执行 T09 anchor/tombstone 闭包，返回 `PinValidation(trust_domain, root_id, min_root_revision, pinned_root_revision, content_digest, verified_kid)`。无 pin 为 `configuration_error`，REVOKED pin、未锚定 signer/root 或 tombstone 带非撤销 key 为 `unauthenticated`，其余链/结构问题为 `unauthenticated` 或 `integrity_error`。 |
 | `build_root_rotation_proof(old_root, new_root, old_signer, new_signer, trust_domain=None)` | 校验两个 root descriptor、signer `kid` 与其公钥，生成同时含新根 possession 与旧根 approval 的 `RootRotationProof`。service 仅允许在 `isolated-local` 调用。 |
@@ -46,7 +46,7 @@
 
 `foundation_core.trust_signing` 定义运行时检查的 `TrustSigner` Protocol：`kid`、只读 `public_jwk`、`sign_compact(*, protected, payload) -> str`。唯一随包提供的实现是 `FileEd25519Signer`：
 
-- 只在 `isolated-local` 接受普通、非 symlink、权限严格 `0600`、大小不超过 16 KiB 的无口令 PKCS#8 PEM Ed25519 私钥；`public_jwk` 由私钥派生并与候选 key 规范比较。
+- 只在 `isolated-local` 接受普通、非 symlink、权限严格 `0600`、大小不超过 16 KiB 的无口令 PKCS#8 PEM Ed25519 私钥；打开使用 `O_NOFOLLOW` 与可用的 `O_NONBLOCK`，随后在同一 FD 上 `fstat`/`S_ISREG` 校验，因此非普通文件（含无写端 FIFO）立即 fail-closed；`public_jwk` 由私钥派生并与候选 key 规范比较。
 - 只签 allowlist 后的紧凑 JWS protected header（`alg=EdDSA`、`contract_version=1.0`、正确 `typ`/`digest_domain`/`kid`，rotation 证明还必须带 `rotation_digest`），拒绝 `jku`、`x5u`、`jwk`、`crit` 等未知/禁止成员。
 - 私钥不进入环境变量、命令行参数、数据库、stdout/stderr、异常描述或 dataclass `repr`。本实现不是生产密钥托管；生产 adapter 与远程签名审计仍为 UNCOVERED。
 
@@ -57,7 +57,7 @@
 - publisher 写入时，`config` 必须是 publisher，`reader_config` 必须是同一数据库/同一 profile 的 app；只读 app 实例不接受第二个 reader。
 - `sign_bundle`、`build_rotation_proof` 与 `publish_bundle` 在 `production` 直接 fail-closed。
 - `validate_bootstrap_pin`、`get_head`、`get_bundle` 可用于只读 app 配置；读取后从持久 `canonical_bytes` 解码、重新做 JCS/Contract/签名验证，不能只相信数据库摘要。
-- `publish_bundle(bundle_body, signers, pin, expected_head_revision, now)` 先构造完整候选并与显式 pin 一起执行 Contract 与 anchor/tombstone 闭包验证；任何未锚定 rogue root、REVOKED pin anchor 或非法 tombstone 都在数据库写事务前拒绝。通过后才以 publisher 开启 READ COMMITTED 事务，先取得 scope 与相关 root usage advisory xact locks，核对当前 head/最高 revision、`expected_head_revision`，按新 bundle 原子 upsert roots/keys/issuers、追加 proof/bundle 并 CAS 推进 head；新增 proof 会在锁内检查两个 endpoint，任一持久化 root 已 `REVOKED` 就拒绝整笔事务，已经存在的同字节历史 proof 行则按不可变事实保留。任一错误全事务回滚。
+- `publish_bundle(bundle_body, signers, pin, expected_head_revision, now)` 先构造完整候选并与显式 pin 一起执行 Contract 与 anchor/tombstone 闭包验证；任何未锚定 rogue root、REVOKED pin anchor 或非法 tombstone 都在数据库写事务前拒绝。通过后才以 publisher 开启 READ COMMITTED 事务，先取得 scope 与相关 root usage advisory xact locks，核对当前 head/最高 revision、`expected_head_revision`，按新 bundle 原子 upsert roots/keys/issuers、追加 proof/bundle 并 CAS 推进 head；同一候选同时调整 root 与其 keys 的 usages 时，仅当候选 root usages 是持久集合的严格子集才在锁内先更新 keys 再收窄 root，新增、不变、扩展或超集先 root 后 keys，混合替换集合不按子集路径放行并由既有 0001 trigger fail-closed、整笔回滚。新增 proof 会在锁内检查两个 endpoint，任一持久化 root 已 `REVOKED` 就拒绝整笔事务，已经存在的同字节历史 proof 行则按不可变事实保留。
 - revision 等于当前最高 revision、canonical bytes/digest 完全一致且当前 head 已指向它时，即使调用仍携带较旧的 `expected_head_revision` 也按幂等重放返回 `PublishResult(replayed=True, head_changed=False)`；同 revision 异 digest/bytes 为 `idempotency_conflict`，低 revision、head 更高或非重放的旧 `expected_head_revision` 为 `revision_conflict`。
 - 提交后只通过 app 连接进入同一 `REPEATABLE READ, READ ONLY` 快照，同时读取刚提交的目标 revision 与当前 head/bundle。目标 revision 从 `canonical_bytes` 严格解析，并重新验证 canonical bytes、digest、签名、冻结 pin 校验与 T09 anchor/tombstone 闭包；若并发合法发布已把 head 推进到更高 revision，回读接受该更高 head（不得低于目标 revision）并验证它与自身 canonical bundle/digest 一致；目标 revision 缺失/改写、head 倒退或同 revision 内容不一致都不返回成功。
 
@@ -78,7 +78,7 @@ foundation-trust bundle --trust-domain D --trust-scope GLOBAL|TENANT [--tenant-i
   --trust-revision N [--effective-time T]
 ```
 
-`validate` 仍要求显式 profile，并读取 bundle 与受保护 pin；`publish` 必须使用 publisher 写配置和 `FOUNDATION_TRUST_READER_PASSWORD_FILE`，只接受 isolated-local 文件 signer；`head`/`bundle` 只接受 app 只读配置。GLOBAL 禁止 `--tenant-id`，TENANT 必须提供它。成功输出单行稳定 JSON 到 stdout 并退出 0；`configuration_error` 输出安全 JSON 到 stderr 并退出 2，其余内部 Trust 拒绝退出 1。CLI 不是网络服务，也从不从命令行接收私钥/密码值。
+`validate` 仍要求显式 profile，并读取 bundle 与受保护 pin；`publish` 必须使用 publisher 写配置和 `FOUNDATION_TRUST_READER_PASSWORD_FILE`，只接受 isolated-local 文件 signer；`head`/`bundle` 只接受 app 只读配置。GLOBAL 禁止 `--tenant-id`，TENANT 必须提供它。`bundle` 成功时输出固定 JSON 成员（`status`、`operation`、scope、`trust_revision` 与 `bundle`）；scope 或 revision 不存在时 `bundle:null`，已存在时 `bundle` 为经持久 canonical bytes 重新验证的完整文档。`--trust-revision` 必须是 canonical uint64；scope/tenant 或角色错误沿用 `configuration_error` JSON 包络。成功输出单行稳定 JSON 到 stdout 并退出 0；`configuration_error` 输出安全 JSON 到 stderr 并退出 2，其余内部 Trust 拒绝退出 1。CLI 不是网络服务，也从不从命令行接收私钥/密码值。
 
 ## 未覆盖边界
 

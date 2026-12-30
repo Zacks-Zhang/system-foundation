@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -72,6 +75,31 @@ def test_signer_rejects_wrong_protected_headers(tmp_path: Path, field: str, valu
         signer.sign_compact(protected=header, payload=b"{}")
     assert error.value.code == "unauthenticated"
     assert "{}" not in str(error.value)
+
+
+def test_file_signer_rejects_fifo_without_blocking(tmp_path: Path) -> None:
+    fifo = tmp_path / "signer.fifo"
+    os.mkfifo(fifo, 0o600)
+    fifo.chmod(0o600)
+    program = """import sys
+from foundation_core.trust import TrustError
+from foundation_core.trust_signing import FileEd25519Signer
+try:
+    FileEd25519Signer(sys.argv[1], kid="fifo-test", profile="isolated-local")
+except TrustError as error:
+    if error.code != "configuration_error":
+        raise SystemExit(f"unexpected error code: {error.code}")
+else:
+    raise SystemExit("expected configuration_error")
+"""
+    completed = subprocess.run(
+        [sys.executable, "-c", program, str(fifo)],
+        text=True,
+        capture_output=True,
+        timeout=2,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
 
 
 def test_file_signer_rejects_group_readable_symlink_oversize_and_non_ed25519(tmp_path: Path) -> None:
