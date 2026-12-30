@@ -16,7 +16,7 @@ T05 最终门禁在固定制品上核对 112 个对象/语义 ID、123/109/13/1 
 - [Python SDK](sdks/python/README.md)：Python 3.12 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力。
 - [TypeScript SDK](sdks/typescript/README.md)：Node.js 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力；当前不包含 Web 运行时。
 - [Node SDK Runtime](sdks/node/README.md)：`@foundation/sdk-node` 的六状态 Runtime、完整 BootstrapTrustPin、effective_now、注入式 ports 与 Node CI；只读复用 `@foundation/sdk-core`，真实 Core/IdP 与 GA 仍为 UNCOVERED。
-- [Foundation Core 基座](core/README.md)：真实 PostgreSQL 17.12 迁移/健康内部 CLI、identity/trust 首版表与 RLS、固定 digest 的真实 PostgreSQL/Keycloak 隔离测试栈和独立 `core` 工作流；不包含 Foundation API/worker 或生产部署。
+- [Foundation Core 基座](core/README.md)：真实 PostgreSQL 17.12 迁移/健康内部 CLI、T09 内部 TrustBundle 验证/受控 Ed25519 签名/不可变发布、完整六字段 pin 与 anchor/tombstone 闭包、最小权限 publisher、隔离测试栈和独立 `core` 工作流；不包含公开 Trust HTTP、生产 KMS/HSM、Foundation API/worker 或生产部署。
 - [L0 conformance](conformance/README.md)：按 catalog source/operation 路由，比较 Python、TypeScript 与 source expected 三方结果，验证 FC/FS-00 的 112 对象覆盖、全部 12 类运行向量和 wheel/sdist/npm tarball 隔离安装。
 - [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts、S02–S04 与 S05 机器契约、S05-06 的无机器契约变更说明、无数据迁移的前提和未覆盖边界。
 
@@ -30,7 +30,7 @@ F1（OP448）使 Wire prose、机器块与 generated schema 的数组顺序标�
 
 S03 继续覆盖稳定 `principal_digest`、完整 `execution_context_digest`、ActorAssertion 验签后 reference 单向合成、ExternalSubject 与 DelegationGrant root→leaf 结构衰减；session、delegation 和角色变化不能改变 principal，issuer、实际 key thumbprint、assertion digest/reference 错绑和委托扩权、断链均拒绝。S02 继续固定 Manifest namespace/event/风险/审批边界，T01 继续固定 Manifest 四态与只有双方 ACTIVE 可执行。以上范围只证明当前契约、双语言公共消费者和三个隔离安装制品的 L0 行为，不构成真实服务、生产互操作或准入证明。
 
-当前未发布正式版本。Python 和 TypeScript 命令构建的是本地产物，TypeScript 包仍标记为 `private`。T06 已提供真实固定 digest PostgreSQL/Keycloak 隔离栈与内部 Core migration/health 基座，但它不是 Foundation API/worker 或生产部署。真实 ContextEnvelope/AsyncRecord JWS 验签与 S07 参考状态机已实现，生产 TrustBundle/bootstrap、当前 workload key/registration 状态、Fence primary、Flowable、Approval/Grant/Permit 持久事务、provider exactly-once、生产 HTTP/MCP/WebSocket、真实生产 IdP/Foundation API、持久 Replay/Nonce 及其跨实例与灾备语义、`registration_revision` 首次分配值及并发/恢复分配规则、完整 L2/L3、部署、安全、性能、供应链发布、生产准入和 GA 仍为 **UNCOVERED**。有界 `PolicyExpr`/DataScope 语义已在 S05-02 实现并由 test-only oracle 覆盖，生产缩权语义与真实执行仍为 UNCOVERED；独立 `SERVER_SESSION` principal 形态也未在本片提供。
+当前未发布正式版本。Python 和 TypeScript 命令构建的是本地产物，TypeScript 包仍标记为 `private`。T06/T09 已提供真实固定 digest PostgreSQL/Keycloak 隔离栈、内部 Core migration/health 与内部 TrustBundle 发布/pin/轮换/泄露恢复边界，但它们不是公开 Foundation API/worker 或生产部署。真实 ContextEnvelope/AsyncRecord JWS 验签与 S07 参考状态机已实现；生产 TrustBundle 托管/KMS/HSM、完整正向 bootstrap、当前 workload key/registration 状态、Fence primary、Flowable、Approval/Grant/Permit 持久事务、provider exactly-once、生产 HTTP/MCP/WebSocket、真实生产 IdP/Foundation API、持久 Replay/Nonce 及其跨实例与灾备语义、`registration_revision` 首次分配值及并发/恢复分配规则、完整 L2/L3、部署、安全、性能、供应链发布、生产准入和 GA 仍为 **UNCOVERED**。有界 `PolicyExpr`/DataScope 语义已在 S05-02 实现并由 test-only oracle 覆盖，生产缩权语义与真实执行仍为 UNCOVERED；独立 `SERVER_SESSION` principal 形态也未在本片提供。
 
 ## 工具链与安装
 
@@ -135,7 +135,7 @@ npm pack ./sdks/node --dry-run
 
 ## Foundation Core 基座验证
 
-T06 的内部 Core CLI 只连接真实 PostgreSQL 并运行 migration/health；独立 `core` 工作流在 Ubuntu 24.04 上启动固定 digest 的 PostgreSQL 17.12 与 Keycloak 26.8.4，不替代或改写既有五项必需检查：
+T06/T09 的内部 Core CLI 连接真实 PostgreSQL 运行 migration/health，内部 `foundation-trust` CLI/API 只在 isolated-local 使用真实 Ed25519 与 publisher/app 双连接发布/回读；独立 `core` 工作流在 Ubuntu 24.04 上启动固定 digest 的 PostgreSQL 17.12 与 Keycloak 26.8.4，不替代或改写既有五项必需检查：
 
 ```bash
 uv sync --project core --frozen
@@ -145,9 +145,9 @@ python3 -m py_compile scripts/check_workflow.py tests/scripts/test_check_workflo
 python3 scripts/check_docs.py
 ```
 
-`core/scripts/ci.sh` 验证 Compose digest/test profile/internal 网络/loopback 端口/命名卷、空库与重入迁移、摘要漂移、事务失败、并发 migrate、破坏性回滚拒绝、RLS 合法/空/伪造 tenant、跨 tenant 复合外键、角色与数据库隔离、canonical bytes、uint64 上限，以及 Keycloak health/OIDC discovery/公开 JWKS。它生成并清理临时凭据，精确清理本次 Compose project 的容器、卷与网络，清理失败也会使 job 失败；不执行全局 prune。
+`core/scripts/ci.sh` 验证 Compose digest/test profile/internal 网络/loopback 端口/命名卷、空库与重入迁移、摘要漂移、事务失败、并发 migrate、破坏性回滚拒绝、RLS 合法/空/伪造 tenant、跨 tenant 复合外键、角色与数据库隔离、canonical bytes、uint64 上限，以及 Keycloak health/OIDC discovery/公开 JWKS。T09 追加验证 0002 最小 publisher ACL、publisher 缺失/超权在迁移前失败且无 schema/ledger 残留、数据库不可变/单调防线、真实 publisher 登录发布、app 只读回读、完整六字段 pin 与 anchor/tombstone 闭包、真实 Ed25519 正负签名、双签/正常轮换/`RETIRING` 重叠期与 `REVOKED` 终态、旧根泄露带外换 pin、幂等/异 digest、expected-head CAS、并发与事务回滚；组件或口令文件缺失时失败而不 skip。它生成并清理临时凭据（publisher 文件 `0600`），精确清理本次 Compose project 的容器、卷与网络，清理失败也会使 job 失败；不执行全局 prune。
 
-迁移规则、隔离栈命令和 0001 identity/trust 结构见 [core/README.md](core/README.md)、[Core 运维](docs/operations/foundation-core.md) 与 [Core 迁移](docs/migrations/foundation-core.md)。真实 Foundation API/worker、T07–T15 服务、Keycloak tenant realm/client、生产 TLS/KMS/备份/HA 与 GA 仍为 UNCOVERED。
+内部 API/CLI、迁移与运维见 [core/README.md](core/README.md)、[Foundation Trust 内部 API](docs/api/foundation-trust-internal-api.md)、[TrustBundle 运维](docs/operations/trust-bundles.md)、[Core 迁移](docs/migrations/foundation-core.md) 与 [Trust 迁移](docs/migrations/foundation-trust.md)。真实 Foundation API/worker、公开 bootstrap/HTTP、生产 KMS/HSM、T07–T15 服务、Keycloak tenant realm/client、TLS/备份/PITR/HA、自动 `identity_epoch` 联动与 GA 仍为 UNCOVERED。
 
 ## 跨语言 conformance
 

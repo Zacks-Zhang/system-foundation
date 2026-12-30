@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -90,7 +91,11 @@ def _align_test_database_acl(request: pytest.FixtureRequest) -> None:
             sql.SQL("ALTER DATABASE {} OWNER TO foundation_migrator").format(database)
         )
         admin.execute(sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(database))
-        for role in ("foundation_core_app", "foundation_keycloak"):
+        for role in (
+            "foundation_core_app",
+            "foundation_trust_publisher",
+            "foundation_keycloak",
+        ):
             admin.execute(
                 sql.SQL("REVOKE ALL ON DATABASE {} FROM {}").format(
                     database, sql.Identifier(role)
@@ -98,6 +103,9 @@ def _align_test_database_acl(request: pytest.FixtureRequest) -> None:
             )
         admin.execute(
             sql.SQL("GRANT CONNECT ON DATABASE {} TO foundation_core_app").format(database)
+        )
+        admin.execute(
+            sql.SQL("GRANT CONNECT ON DATABASE {} TO foundation_trust_publisher").format(database)
         )
     finally:
         admin.close()
@@ -137,6 +145,37 @@ def _bootstrap_config(real_database: Any) -> CoreConfig:
         connect_timeout_seconds=10,
         statement_timeout_ms=60_000,
         migrations_dir=MIGRATIONS_DIR,
+    )
+
+
+def _publisher_connection(real_database: Any, *, autocommit: bool = False) -> psycopg.Connection:
+    config = _publisher_config(real_database)
+    return psycopg.connect(
+        host=real_database.admin_host,
+        port=real_database.admin_port,
+        dbname=real_database.db_name,
+        user=config.db_user,
+        password=config.db_password,
+        sslmode="disable",
+        connect_timeout=10,
+        autocommit=autocommit,
+    )
+
+
+def _publisher_config(real_database: Any) -> CoreConfig:
+    password_file = Path(os.environ["FOUNDATION_TEST_TRUST_PUBLISHER_PASSWORD_FILE"])
+    password = password_file.read_text(encoding="utf-8").rstrip("\n")
+    return CoreConfig(
+        db_host=real_database.migrator.db_host,
+        db_port=real_database.migrator.db_port,
+        db_name=real_database.migrator.db_name,
+        db_user="foundation_trust_publisher",
+        db_password=password,
+        db_password_file=password_file,
+        db_sslmode=real_database.migrator.db_sslmode,
+        connect_timeout_seconds=real_database.migrator.connect_timeout_seconds,
+        statement_timeout_ms=real_database.migrator.statement_timeout_ms,
+        migrations_dir=real_database.migrator.migrations_dir,
     )
 
 
@@ -213,6 +252,24 @@ def _assert_schema_drift_rejected(real_database: Any) -> None:
     with pytest.raises(migrations.MigrationError) as error:
         migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
     assert error.value.code == "anonymous_ddl"
+
+
+def _assert_no_migration_side_effects(real_database: Any) -> None:
+    admin = real_database.admin_connection(real_database.db_name)
+    try:
+        assert admin.execute(
+            """
+            SELECT nspname
+            FROM pg_namespace
+            WHERE nspname IN ('foundation_meta', 'foundation_identity', 'foundation_trust')
+            ORDER BY nspname
+            """
+        ).fetchall() == []
+        assert admin.execute(
+            "SELECT to_regclass('foundation_meta.schema_migrations') IS NULL"
+        ).fetchone() == (True,)
+    finally:
+        admin.close()
 
 
 def _run_rr_probes_against_rc_holder(
@@ -366,19 +423,21 @@ def _seed_tenant_graph(
 
 def test_empty_database_migrate_reentry_and_health(real_database: Any) -> None:
     first = migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
-    assert first.applied_versions == [1]
-    assert first.head == "0001_identity_trust_foundation.sql"
+    assert first.applied_versions == [1, 2]
+    assert first.head == "0002_trust_bundle_publisher.sql"
     assert len(first.schema_fingerprint) == 64
-    migration_bytes = (MIGRATIONS_DIR / first.head).read_bytes()
 
     admin = real_database.admin_connection(real_database.db_name)
     try:
         ledger = _ledger_snapshot(admin)
-        assert len(ledger) == 1
-        assert ledger[0][0] == 1
-        assert ledger[0][1] == first.head
-        assert ledger[0][2] == hashlib.sha256(migration_bytes).hexdigest()
-        assert ledger[0][3] == first.schema_fingerprint
+        migration_files = sorted(MIGRATIONS_DIR.glob("*.sql"))
+        assert len(ledger) == len(migration_files) == 2
+        for index, (row, migration_file) in enumerate(zip(ledger, migration_files, strict=True), start=1):
+            assert row[0] == index
+            assert row[1] == migration_file.name
+            assert row[2] == hashlib.sha256(migration_file.read_bytes()).hexdigest()
+        assert ledger[-1][1] == first.head
+        assert ledger[-1][3] == first.schema_fingerprint
         tables = _table_names(admin)
     finally:
         admin.close()
@@ -403,7 +462,7 @@ def test_empty_database_migrate_reentry_and_health(real_database: Any) -> None:
     assert app_health.status == "ok"
     assert app_health.user == "foundation_core_app"
     assert app_health.read_only_transaction is True
-    assert app_health.applied_count == 1
+    assert app_health.applied_count == 2
     assert app_health.schema_fingerprint == first.schema_fingerprint
     migrator_health = migrations.health(real_database.migrator, MIGRATIONS_DIR)
     assert migrator_health.user == "foundation_migrator"
@@ -569,7 +628,7 @@ def test_schema_fingerprint_distinguishes_public_pseudo_role(real_database: Any)
 def test_failing_migration_rolls_back_schema_and_ledger(real_database: Any, tmp_path: Path) -> None:
     copied = tmp_path / "migrations"
     shutil.copytree(MIGRATIONS_DIR, copied)
-    (copied / "0002_failure.sql").write_text(
+    (copied / "0003_failure.sql").write_text(
         "CREATE TABLE foundation_identity.partial_probe (id integer);\nSELECT 1 / 0;\n",
         encoding="utf-8",
     )
@@ -603,10 +662,10 @@ def test_concurrent_migrations_serialize_to_one_ledger_row(real_database: Any) -
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         results = [future.result(timeout=30) for future in [executor.submit(run_migration), executor.submit(run_migration)]]
-    assert sorted(result.applied_versions for result in results) == [[], [1]]
+    assert sorted(result.applied_versions for result in results) == [[], [1, 2]]
     admin = real_database.admin_connection(real_database.db_name)
     try:
-        assert len(_ledger_snapshot(admin)) == 1
+        assert len(_ledger_snapshot(admin)) == 2
     finally:
         admin.close()
 
@@ -697,7 +756,7 @@ def test_real_cli_migrate_and_health(real_database: Any) -> None:
     )
     assert migrate.returncode == 0, migrate.stderr
     migrate_payload = json.loads(migrate.stdout)
-    assert migrate_payload["applied_versions"] == [1]
+    assert migrate_payload["applied_versions"] == [1, 2]
     assert real_database.migrator_password not in migrate.stdout + migrate.stderr
 
     env["FOUNDATION_DB_USER"] = "foundation_core_app"
@@ -852,6 +911,425 @@ def test_role_privileges_and_cross_database_isolation(real_database: Any) -> Non
             sslmode="disable",
             connect_timeout=10,
         )
+
+
+def test_trust_publisher_real_dml_app_readback_and_explicit_denials(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    not_before, valid_until = _window()
+    issued_at = not_before + timedelta(minutes=1)
+
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            _insert_tenant(migrator, "publisher-tenant")
+
+    with _publisher_connection(real_database) as publisher:
+        with publisher.transaction():
+            publisher.execute(
+                """
+                INSERT INTO foundation_trust.trust_roots
+                  (trust_domain, root_id, root_revision, root_digest, usages, public_key_jwk,
+                   not_before, valid_until, state, canonical_bytes)
+                VALUES ('publisher-domain', 'root-a', 1, %s, ARRAY['CONTENT'], %s,
+                        %s, %s, 'ACTIVE', %s)
+                """,
+                (ZERO_DIGEST, Jsonb(VALID_JWK), not_before, valid_until, b'{"root":"a"}'),
+            )
+            publisher.execute(
+                """
+                INSERT INTO foundation_trust.trust_roots
+                  (trust_domain, root_id, root_revision, root_digest, usages, public_key_jwk,
+                   not_before, valid_until, state, canonical_bytes)
+                VALUES ('publisher-domain', 'root-b', 2, %s, ARRAY['ATTESTATION'], %s,
+                        %s, %s, 'ACTIVE', %s)
+                """,
+                (ONE_DIGEST, Jsonb(VALID_JWK), not_before, valid_until, b'{"root":"b"}'),
+            )
+            publisher.execute(
+                """
+                INSERT INTO foundation_trust.signing_keys
+                  (trust_domain, kid, root_id, issuer, usages, public_key_jwk, not_before, valid_until,
+                   state, key_revision, canonical_bytes)
+                VALUES ('publisher-domain', 'key-a', 'root-a', 'https://issuer.example.test',
+                        ARRAY['CONTENT'], %s, %s, %s, 'ACTIVE', 1, %s)
+                """,
+                (Jsonb(VALID_JWK), not_before, valid_until, b'{"kid":"key-a"}'),
+            )
+            publisher.execute(
+                """
+                INSERT INTO foundation_trust.issuer_trusts
+                  (trust_domain, issuer, allowed_usages, allowed_actor_kinds, audiences, state,
+                   not_before, valid_until, canonical_bytes)
+                VALUES ('publisher-domain', 'https://issuer.example.test',
+                        ARRAY['ACTOR_ASSERTION'], ARRAY['CALLER_ONLY'],
+                        ARRAY['https://issuer.example.test/audience'], 'ACTIVE', %s, %s, %s)
+                """,
+                (not_before, valid_until, b'{"issuer":"active"}'),
+            )
+            publisher.execute(
+                """
+                INSERT INTO foundation_trust.root_rotation_proofs
+                  (trust_domain, old_root_id, old_root_revision, old_root_digest, new_root_id,
+                   new_root_revision, new_root_digest, new_root_possession_proof, old_root_signature,
+                   rotation_digest, canonical_bytes)
+                VALUES ('publisher-domain', 'root-a', 1, %s, 'root-b', 2, %s,
+                        'a.b.c', 'd.e.f', %s, %s)
+                """,
+                (ZERO_DIGEST, ONE_DIGEST, TWO_DIGEST, b'{"rotation":1}'),
+            )
+            _insert_trust_bundle(
+                publisher,
+                trust_domain="publisher-domain",
+                trust_revision=1,
+                content_digest=ZERO_DIGEST,
+                issued_at=issued_at,
+                not_before=not_before,
+                valid_until=valid_until,
+                canonical_bytes=b'{"trust_revision":1}',
+            )
+            publisher.execute(
+                """
+                INSERT INTO foundation_trust.trust_heads
+                  (trust_domain, trust_scope, tenant_id, trust_revision, content_digest)
+                VALUES ('publisher-domain', 'GLOBAL', NULL, 1, %s)
+                """,
+                (ZERO_DIGEST,),
+            )
+
+        with publisher.transaction():
+            publisher.execute(
+                """
+                UPDATE foundation_trust.trust_roots
+                SET root_revision=2, state='RETIRING', canonical_bytes=%s
+                WHERE trust_domain='publisher-domain' AND root_id='root-a'
+                """,
+                (b'{"root":"a","state":"RETIRING"}',),
+            )
+            publisher.execute(
+                """
+                UPDATE foundation_trust.signing_keys
+                SET key_revision=2, state='RETIRING', canonical_bytes=%s
+                WHERE trust_domain='publisher-domain' AND kid='key-a'
+                """,
+                (b'{"kid":"key-a","state":"RETIRING"}',),
+            )
+            _insert_trust_bundle(
+                publisher,
+                trust_domain="publisher-domain",
+                trust_revision=2,
+                content_digest=ONE_DIGEST,
+                issued_at=issued_at,
+                not_before=not_before,
+                valid_until=valid_until,
+                canonical_bytes=b'{"trust_revision":2}',
+            )
+            publisher.execute(
+                """
+                UPDATE foundation_trust.trust_heads
+                SET trust_revision=2, content_digest=%s
+                WHERE trust_domain='publisher-domain'
+                  AND trust_scope='GLOBAL' AND tenant_id IS NULL
+                """,
+                (ONE_DIGEST,),
+            )
+
+        with publisher.transaction():
+            _set_tenant(publisher, "publisher-tenant")
+            _insert_trust_bundle(
+                publisher,
+                trust_domain="publisher-domain",
+                trust_revision=1,
+                content_digest=TWO_DIGEST,
+                issued_at=issued_at,
+                not_before=not_before,
+                valid_until=valid_until,
+                trust_scope="TENANT",
+                tenant_id="publisher-tenant",
+                canonical_bytes=b'{"trust_scope":"TENANT"}',
+            )
+            publisher.execute(
+                """
+                INSERT INTO foundation_trust.trust_heads
+                  (trust_domain, trust_scope, tenant_id, trust_revision, content_digest)
+                VALUES ('publisher-domain', 'TENANT', 'publisher-tenant', 1, %s)
+                """,
+                (TWO_DIGEST,),
+            )
+
+    with real_database.connect_app() as app:
+        with app.transaction():
+            _set_tenant(app, "publisher-tenant")
+            assert app.execute(
+                "SELECT count(*) FROM foundation_trust.trust_bundles WHERE trust_domain='publisher-domain'"
+            ).fetchone() == (3,)
+            assert app.execute(
+                "SELECT trust_revision::text, content_digest FROM foundation_trust.trust_heads "
+                "WHERE trust_domain='publisher-domain' AND trust_scope='GLOBAL'"
+            ).fetchone() == ("2", ONE_DIGEST)
+            assert app.execute(
+                "SELECT count(*) FROM foundation_trust.root_rotation_proofs "
+                "WHERE trust_domain='publisher-domain'"
+            ).fetchone() == (1,)
+
+    denied = (
+        "DELETE FROM foundation_trust.trust_roots WHERE trust_domain='publisher-domain'",
+        "TRUNCATE foundation_trust.trust_heads",
+        "UPDATE foundation_trust.trust_bundles SET canonical_bytes='{}'",
+        "CREATE TABLE foundation_trust.publisher_ddl (id integer)",
+        "INSERT INTO foundation_identity.tenants (tenant_id, state, revision, canonical_bytes) "
+        "VALUES ('forbidden', 'ACTIVE', 1, '{}')",
+        "SET ROLE foundation_migrator",
+    )
+    for statement in denied:
+        with _publisher_connection(real_database) as publisher:
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                with publisher.transaction():
+                    publisher.execute(statement)
+
+    publisher_config = _publisher_config(real_database)
+    with pytest.raises(psycopg.OperationalError, match="permission denied"):
+        psycopg.connect(
+            host=real_database.admin_host,
+            port=real_database.admin_port,
+            dbname=real_database.keycloak_db_name,
+            user=publisher_config.db_user,
+            password=publisher_config.db_password,
+            sslmode="disable",
+            connect_timeout=10,
+        )
+
+
+def test_trust_facts_are_immutable_monotonic_and_revocation_is_terminal(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    not_before, valid_until = _window()
+    alternate_jwk = {**VALID_JWK, "x": "B" * 43}
+
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            for domain, digest in (("guard-domain", ZERO_DIGEST), ("other-domain", TWO_DIGEST)):
+                migrator.execute(
+                    """
+                    INSERT INTO foundation_trust.trust_roots
+                      (trust_domain, root_id, root_revision, root_digest, usages, public_key_jwk,
+                       not_before, valid_until, state, canonical_bytes)
+                    VALUES (%s, 'root-a', 1, %s, ARRAY['CONTENT'], %s, %s, %s, 'ACTIVE', %s)
+                    """,
+                    (domain, digest, Jsonb(VALID_JWK), not_before, valid_until, b'{"root":"a"}'),
+                )
+                migrator.execute(
+                    """
+                    INSERT INTO foundation_trust.signing_keys
+                      (trust_domain, kid, root_id, issuer, usages, public_key_jwk, not_before,
+                       valid_until, state, key_revision, canonical_bytes)
+                    VALUES (%s, 'key-a', 'root-a', 'https://issuer.example.test', ARRAY['CONTENT'],
+                            %s, %s, %s, 'ACTIVE', 1, %s)
+                    """,
+                    (domain, Jsonb(VALID_JWK), not_before, valid_until, b'{"kid":"key-a"}'),
+                )
+            migrator.execute(
+                """
+                INSERT INTO foundation_trust.trust_roots
+                  (trust_domain, root_id, root_revision, root_digest, usages, public_key_jwk,
+                   not_before, valid_until, state, canonical_bytes)
+                VALUES ('guard-domain', 'root-b', 2, %s, ARRAY['ATTESTATION'], %s,
+                        %s, %s, 'ACTIVE', %s)
+                """,
+                (ONE_DIGEST, Jsonb(VALID_JWK), not_before, valid_until, b'{"root":"b"}'),
+            )
+            migrator.execute(
+                """
+                INSERT INTO foundation_trust.issuer_trusts
+                  (trust_domain, issuer, allowed_usages, allowed_actor_kinds, audiences, state,
+                   not_before, valid_until, canonical_bytes)
+                VALUES ('guard-domain', 'https://issuer.example.test',
+                        ARRAY['ACTOR_ASSERTION'], ARRAY['CALLER_ONLY'],
+                        ARRAY['https://issuer.example.test/audience'], 'ACTIVE', %s, %s, %s)
+                """,
+                (not_before, valid_until, b'{"issuer":"active"}'),
+            )
+            migrator.execute(
+                """
+                INSERT INTO foundation_trust.root_rotation_proofs
+                  (trust_domain, old_root_id, old_root_revision, old_root_digest, new_root_id,
+                   new_root_revision, new_root_digest, new_root_possession_proof, old_root_signature,
+                   rotation_digest, canonical_bytes)
+                VALUES ('guard-domain', 'root-a', 1, %s, 'root-b', 2, %s,
+                        'a.b.c', 'd.e.f', %s, %s)
+                """,
+                (ZERO_DIGEST, ONE_DIGEST, TWO_DIGEST, b'{"rotation":1}'),
+            )
+
+    def expect(statement: str, params: tuple[Any, ...], error_type: type[Exception], sqlstate: str) -> None:
+        with real_database.connect_migrator() as migrator:
+            with pytest.raises(error_type) as error:
+                with migrator.transaction():
+                    migrator.execute(statement, params)
+            assert error.value.sqlstate == sqlstate
+
+    expect(
+        "UPDATE foundation_trust.trust_roots SET trust_domain='overwrite' WHERE trust_domain='guard-domain' AND root_id='root-a'",
+        (),
+        psycopg.errors.ObjectNotInPrerequisiteState,
+        "55000",
+    )
+    expect(
+        "UPDATE foundation_trust.trust_roots SET public_key_jwk=%s WHERE trust_domain='guard-domain' AND root_id='root-a'",
+        (Jsonb(alternate_jwk),),
+        psycopg.errors.ObjectNotInPrerequisiteState,
+        "55000",
+    )
+    expect(
+        "UPDATE foundation_trust.trust_roots SET root_revision=0 WHERE trust_domain='guard-domain' AND root_id='root-a'",
+        (),
+        psycopg.errors.CheckViolation,
+        "23514",
+    )
+    expect(
+        "UPDATE foundation_trust.trust_roots SET root_digest=%s WHERE trust_domain='guard-domain' AND root_id='root-a'",
+        (TWO_DIGEST,),
+        psycopg.errors.CheckViolation,
+        "23514",
+    )
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            migrator.execute(
+                """
+                UPDATE foundation_trust.trust_roots
+                SET root_revision=2, state='REVOKED', canonical_bytes=%s
+                WHERE trust_domain='guard-domain' AND root_id='root-a'
+                """,
+                (b'{"root":"revoked"}',),
+            )
+    expect(
+        "UPDATE foundation_trust.trust_roots SET root_revision=3, state='ACTIVE' WHERE trust_domain='guard-domain' AND root_id='root-a'",
+        (),
+        psycopg.errors.CheckViolation,
+        "23514",
+    )
+    expect(
+        "UPDATE foundation_trust.trust_roots SET root_revision=3, canonical_bytes='{}' "
+        "WHERE trust_domain='guard-domain' AND root_id='root-a'",
+        (),
+        psycopg.errors.CheckViolation,
+        "23514",
+    )
+    expect(
+        "DELETE FROM foundation_trust.trust_roots WHERE trust_domain='guard-domain' AND root_id='root-a'",
+        (),
+        psycopg.errors.ObjectNotInPrerequisiteState,
+        "55000",
+    )
+
+    expect(
+        "UPDATE foundation_trust.signing_keys SET root_id='root-b' WHERE trust_domain='guard-domain' AND kid='key-a'",
+        (),
+        psycopg.errors.ObjectNotInPrerequisiteState,
+        "55000",
+    )
+    expect(
+        "UPDATE foundation_trust.signing_keys SET issuer='https://other.example.test' WHERE trust_domain='guard-domain' AND kid='key-a'",
+        (),
+        psycopg.errors.ObjectNotInPrerequisiteState,
+        "55000",
+    )
+    expect(
+        "UPDATE foundation_trust.signing_keys SET public_key_jwk=%s WHERE trust_domain='guard-domain' AND kid='key-a'",
+        (Jsonb(alternate_jwk),),
+        psycopg.errors.ObjectNotInPrerequisiteState,
+        "55000",
+    )
+    expect(
+        "UPDATE foundation_trust.signing_keys SET key_revision=0 WHERE trust_domain='guard-domain' AND kid='key-a'",
+        (),
+        psycopg.errors.CheckViolation,
+        "23514",
+    )
+    expect(
+        "UPDATE foundation_trust.signing_keys SET state='RETIRING' WHERE trust_domain='guard-domain' AND kid='key-a'",
+        (),
+        psycopg.errors.CheckViolation,
+        "23514",
+    )
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            migrator.execute(
+                """
+                UPDATE foundation_trust.signing_keys
+                SET key_revision=2, state='REVOKED', canonical_bytes=%s
+                WHERE trust_domain='guard-domain' AND kid='key-a'
+                """,
+                (b'{"kid":"revoked"}',),
+            )
+    expect(
+        "UPDATE foundation_trust.signing_keys SET key_revision=3, state='ACTIVE' WHERE trust_domain='guard-domain' AND kid='key-a'",
+        (),
+        psycopg.errors.CheckViolation,
+        "23514",
+    )
+    expect(
+        "UPDATE foundation_trust.signing_keys SET key_revision=3, canonical_bytes='{}' "
+        "WHERE trust_domain='guard-domain' AND kid='key-a'",
+        (),
+        psycopg.errors.CheckViolation,
+        "23514",
+    )
+    expect(
+        "DELETE FROM foundation_trust.signing_keys WHERE trust_domain='guard-domain' AND kid='key-a'",
+        (),
+        psycopg.errors.ObjectNotInPrerequisiteState,
+        "55000",
+    )
+
+    expect(
+        "UPDATE foundation_trust.issuer_trusts SET issuer='https://other.example.test' WHERE trust_domain='guard-domain'",
+        (),
+        psycopg.errors.ObjectNotInPrerequisiteState,
+        "55000",
+    )
+    with real_database.connect_migrator() as migrator:
+        with migrator.transaction():
+            migrator.execute(
+                "UPDATE foundation_trust.issuer_trusts SET state='REVOKED' WHERE trust_domain='guard-domain'"
+            )
+    expect(
+        "UPDATE foundation_trust.issuer_trusts SET state='ACTIVE' WHERE trust_domain='guard-domain'",
+        (),
+        psycopg.errors.CheckViolation,
+        "23514",
+    )
+    expect(
+        "UPDATE foundation_trust.issuer_trusts SET canonical_bytes='{}' WHERE trust_domain='guard-domain'",
+        (),
+        psycopg.errors.CheckViolation,
+        "23514",
+    )
+    expect(
+        "DELETE FROM foundation_trust.issuer_trusts WHERE trust_domain='guard-domain'",
+        (),
+        psycopg.errors.ObjectNotInPrerequisiteState,
+        "55000",
+    )
+
+    expect(
+        "UPDATE foundation_trust.root_rotation_proofs SET canonical_bytes='{}' WHERE trust_domain='guard-domain'",
+        (),
+        psycopg.errors.ObjectNotInPrerequisiteState,
+        "55000",
+    )
+    expect(
+        "DELETE FROM foundation_trust.root_rotation_proofs WHERE trust_domain='guard-domain'",
+        (),
+        psycopg.errors.ObjectNotInPrerequisiteState,
+        "55000",
+    )
+    with real_database.connect_migrator() as migrator:
+        assert migrator.execute(
+            "SELECT state, root_revision::text FROM foundation_trust.trust_roots "
+            "WHERE trust_domain='other-domain' AND root_id='root-a'"
+        ).fetchone() == ("ACTIVE", "1")
+        assert migrator.execute(
+            "SELECT state, key_revision::text FROM foundation_trust.signing_keys "
+            "WHERE trust_domain='other-domain' AND kid='key-a'"
+        ).fetchone() == ("ACTIVE", "1")
 
 
 def test_frozen_contract_materials_round_trip_and_uint64_limit(real_database: Any) -> None:
@@ -1553,7 +2031,11 @@ def test_non_migrator_migrate_is_rejected_before_any_ddl(real_database: Any) -> 
             admin.close()
 
     assert managed_schema_names() == []
-    for config in (_bootstrap_config(real_database), real_database.app):
+    for config in (
+        _bootstrap_config(real_database),
+        real_database.app,
+        _publisher_config(real_database),
+    ):
         with pytest.raises(migrations.MigrationError) as error:
             migrations.migrate(config, MIGRATIONS_DIR)
         assert error.value.code == "role_mismatch"
@@ -1567,16 +2049,87 @@ def test_non_migrator_migrate_is_rejected_before_any_ddl(real_database: Any) -> 
     with pytest.raises(migrations.MigrationError) as error:
         migrations.health(real_database.app, MIGRATIONS_DIR)
     assert error.value.code == "migration_missing"
+    with pytest.raises(migrations.MigrationError) as error:
+        migrations.health(_publisher_config(real_database), MIGRATIONS_DIR)
+    assert error.value.code == "role_mismatch"
+
+
+@pytest.mark.parametrize(
+    ("mutation", "restore"),
+    [
+        (
+            "ALTER ROLE foundation_trust_publisher BYPASSRLS",
+            "ALTER ROLE foundation_trust_publisher NOBYPASSRLS",
+        ),
+        (
+            "ALTER ROLE foundation_trust_publisher CREATEDB",
+            "ALTER ROLE foundation_trust_publisher NOCREATEDB",
+        ),
+        (
+            "ALTER ROLE foundation_trust_publisher INHERIT",
+            "ALTER ROLE foundation_trust_publisher NOINHERIT",
+        ),
+    ],
+)
+def test_migrate_rejects_unsafe_publisher_before_any_ddl(
+    real_database: Any,
+    mutation: str,
+    restore: str,
+) -> None:
+    admin = real_database.admin_connection()
+    try:
+        admin.execute(mutation)
+        with pytest.raises(migrations.MigrationError) as error:
+            migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+        assert error.value.code == "unsafe_role"
+        _assert_no_migration_side_effects(real_database)
+    finally:
+        admin.execute(restore)
+        admin.close()
+
+
+def test_migrate_rejects_missing_publisher_before_any_ddl(real_database: Any) -> None:
+    absent_name = f"foundation_trust_publisher_absent_{secrets.token_hex(4)}"
+    admin = real_database.admin_connection()
+    renamed = False
+    try:
+        admin.execute(
+            sql.SQL("ALTER ROLE foundation_trust_publisher RENAME TO {}").format(
+                sql.Identifier(absent_name)
+            )
+        )
+        renamed = True
+        with pytest.raises(migrations.MigrationError) as error:
+            migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+        assert error.value.code == "role_mismatch"
+        _assert_no_migration_side_effects(real_database)
+    finally:
+        if renamed:
+            admin.execute(
+                sql.SQL("ALTER ROLE {} RENAME TO foundation_trust_publisher").format(
+                    sql.Identifier(absent_name)
+                )
+            )
+        admin.close()
 
 
 @pytest.mark.parametrize(
     "mutation",
     [
         "GRANT DELETE ON foundation_identity.tenants TO foundation_core_app",
+        "GRANT INSERT ON foundation_trust.trust_roots TO foundation_core_app",
+        "GRANT DELETE ON foundation_trust.trust_roots TO foundation_trust_publisher",
+        "GRANT UPDATE ON foundation_trust.trust_bundles TO foundation_trust_publisher",
+        "REVOKE UPDATE ON foundation_trust.trust_heads FROM foundation_trust_publisher",
+        "GRANT CREATE ON SCHEMA foundation_trust TO foundation_trust_publisher",
         "GRANT SELECT ON foundation_trust.trust_roots TO PUBLIC",
+        "GRANT SELECT ON foundation_identity.tenants TO foundation_trust_publisher",
         "GRANT SELECT ON foundation_trust.trust_roots TO foundation_keycloak",
         "GRANT SELECT (canonical_bytes) ON foundation_identity.tenants TO foundation_keycloak",
+        "GRANT EXECUTE ON FUNCTION foundation_trust.guard_trust_root_update() TO PUBLIC",
         "ALTER DEFAULT PRIVILEGES FOR ROLE foundation_migrator IN SCHEMA foundation_identity "
+        "GRANT SELECT ON TABLES TO PUBLIC",
+        "ALTER DEFAULT PRIVILEGES FOR ROLE foundation_trust_publisher IN SCHEMA foundation_trust "
         "GRANT SELECT ON TABLES TO PUBLIC",
     ],
 )
@@ -1609,8 +2162,16 @@ def test_health_rejects_unsafe_role_attributes_and_memberships(real_database: An
             ("ALTER ROLE foundation_core_app CREATEROLE", "ALTER ROLE foundation_core_app NOCREATEROLE"),
             ("ALTER ROLE foundation_migrator BYPASSRLS", "ALTER ROLE foundation_migrator NOBYPASSRLS"),
             (
+                "ALTER ROLE foundation_trust_publisher CREATEDB",
+                "ALTER ROLE foundation_trust_publisher NOCREATEDB",
+            ),
+            (
                 "GRANT foundation_migrator TO foundation_core_app",
                 "REVOKE foundation_migrator FROM foundation_core_app",
+            ),
+            (
+                "GRANT foundation_core_app TO foundation_trust_publisher",
+                "REVOKE foundation_core_app FROM foundation_trust_publisher",
             ),
         )
         for mutation, restore in cases:
@@ -1890,7 +2451,9 @@ def test_trust_root_usage_shrink_cannot_orphan_signing_keys(real_database: Any) 
         with pytest.raises(psycopg.errors.CheckViolation):
             with migrator.transaction():
                 migrator.execute(
-                    "UPDATE foundation_trust.trust_roots SET usages=ARRAY['CONTENT'] WHERE trust_domain='domain-usage'"
+                    "UPDATE foundation_trust.trust_roots "
+                    "SET root_revision=root_revision+1, usages=ARRAY['CONTENT'] "
+                    "WHERE trust_domain='domain-usage'"
                 )
         assert migrator.execute(
             "SELECT usages FROM foundation_trust.trust_roots WHERE trust_domain='domain-usage'"
@@ -1902,7 +2465,8 @@ def test_trust_root_usage_shrink_cannot_orphan_signing_keys(real_database: Any) 
             migrator.execute(
                 """
                 UPDATE foundation_trust.trust_roots
-                SET usages=ARRAY['CONTENT','ATTESTATION','WORKLOAD']
+                SET root_revision=root_revision+1,
+                    usages=ARRAY['CONTENT','ATTESTATION','WORKLOAD']
                 WHERE trust_domain='domain-usage'
                 """
             )
@@ -1937,7 +2501,8 @@ def test_trust_root_usage_shrink_serializes_concurrent_key_insert(real_database:
                 connection.execute(
                     """
                     UPDATE foundation_trust.trust_roots
-                    SET usages=ARRAY['CONTENT']
+                    SET root_revision=root_revision+1,
+                        usages=ARRAY['CONTENT']
                     WHERE trust_domain='domain-usage-concurrent'
                     """
                 )
@@ -2106,19 +2671,60 @@ def test_issuer_trust_audiences_require_non_null_unique_uris(real_database: Any)
                     )
 
 
-def test_migration_app_has_exact_function_acl_and_no_public_execute(real_database: Any) -> None:
+def test_migration_roles_have_exact_function_acl_and_no_public_execute(real_database: Any) -> None:
     migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
     admin = real_database.admin_connection(real_database.db_name)
     try:
-        function_count = admin.execute(
+        identity_function_count = admin.execute(
             """
             SELECT count(*)
             FROM pg_proc p
             JOIN pg_namespace n ON n.oid = p.pronamespace
-            WHERE n.nspname IN ('foundation_identity', 'foundation_trust')
+            WHERE n.nspname = 'foundation_identity'
             """
         ).fetchone()[0]
-        assert function_count > 0
+        app_trust_functions = (
+            "text_array_unique",
+            "is_uri_array",
+            "root_usage_lock_key",
+            "trust_scope_lock_key",
+            "is_ed25519_public_jwk",
+            "is_compact_jws",
+            "enforce_signing_key_root_usages",
+            "enforce_trust_root_usage_update",
+            "enforce_trust_bundle_revision",
+            "enforce_trust_head_revision",
+            "forbid_bundle_update",
+        )
+        publisher_helpers = (
+            "text_array_unique",
+            "is_uri_array",
+            "root_usage_lock_key",
+            "trust_scope_lock_key",
+            "is_ed25519_public_jwk",
+            "is_compact_jws",
+        )
+        app_trust_count = admin.execute(
+            """
+            SELECT count(*)
+            FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'foundation_trust' AND p.proname = ANY(%s)
+            """,
+            (list(app_trust_functions),),
+        ).fetchone()[0]
+        publisher_trust_count = admin.execute(
+            """
+            SELECT count(*)
+            FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'foundation_trust' AND p.proname = ANY(%s)
+            """,
+            (list(publisher_helpers),),
+        ).fetchone()[0]
+        assert identity_function_count > 0
+        assert app_trust_count == len(app_trust_functions)
+        assert publisher_trust_count == len(publisher_helpers)
         grants = admin.execute(
             """
             SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END,
@@ -2133,15 +2739,51 @@ def test_migration_app_has_exact_function_acl_and_no_public_execute(real_databas
             ORDER BY 1, 2
             """
         ).fetchall()
-        assert grants == [("foundation_core_app", "EXECUTE", function_count)]
+        assert grants == [
+            ("foundation_core_app", "EXECUTE", identity_function_count + app_trust_count),
+            ("foundation_trust_publisher", "EXECUTE", publisher_trust_count + 1),
+        ]
         assert admin.execute(
             """
             SELECT count(*)
             FROM pg_proc p
             JOIN pg_namespace n ON n.oid = p.pronamespace
-            WHERE n.nspname IN ('foundation_identity', 'foundation_trust')
+            WHERE n.nspname = 'foundation_identity'
               AND NOT has_function_privilege('foundation_core_app', p.oid, 'EXECUTE')
             """
+        ).fetchone() == (0,)
+        assert admin.execute(
+            """
+            SELECT count(*)
+            FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'foundation_trust' AND p.proname = ANY(%s)
+              AND NOT has_function_privilege('foundation_trust_publisher', p.oid, 'EXECUTE')
+            """,
+            (list(publisher_helpers),),
+        ).fetchone() == (0,)
+        assert admin.execute(
+            """
+            SELECT count(*)
+            FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE (
+                    n.nspname = 'foundation_identity' AND p.proname <> 'current_tenant_id'
+                 OR n.nspname = 'foundation_trust' AND NOT (p.proname = ANY(%s))
+              )
+              AND has_function_privilege('foundation_trust_publisher', p.oid, 'EXECUTE')
+            """,
+            (list(publisher_helpers),),
+        ).fetchone() == (0,)
+        assert admin.execute(
+            """
+            SELECT count(*)
+            FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'foundation_trust' AND NOT (p.proname = ANY(%s))
+              AND has_function_privilege('foundation_core_app', p.oid, 'EXECUTE')
+            """,
+            (list(app_trust_functions),),
         ).fetchone() == (0,)
     finally:
         admin.close()
@@ -2264,6 +2906,10 @@ def test_health_rejects_wrong_current_database_owner(real_database: Any) -> None
         "GRANT CONNECT ON DATABASE {} TO PUBLIC",
         "GRANT CONNECT ON DATABASE {} TO foundation_keycloak",
         "GRANT CONNECT ON DATABASE {} TO foundation_core_app WITH GRANT OPTION",
+        "GRANT CREATE ON DATABASE {} TO foundation_trust_publisher",
+        "GRANT TEMP ON DATABASE {} TO foundation_trust_publisher",
+        "GRANT CONNECT ON DATABASE {} TO foundation_trust_publisher WITH GRANT OPTION",
+        "REVOKE CONNECT ON DATABASE {} FROM foundation_trust_publisher",
     ],
 )
 def test_health_rejects_unexpected_current_database_acl(real_database: Any, statement: str) -> None:
@@ -2741,7 +3387,8 @@ def test_trust_mutations_fail_closed_outside_read_committed(
     expect_error(
         """
         UPDATE foundation_trust.trust_roots
-        SET usages=ARRAY['CONTENT','ATTESTATION','WORKLOAD']
+        SET root_revision=root_revision+1,
+            usages=ARRAY['CONTENT','ATTESTATION','WORKLOAD']
         WHERE trust_domain='isolation-root'
         """,
         (),
@@ -3020,7 +3667,8 @@ def test_rc_signing_key_insert_uncommitted_rr_root_shrink_fails_closed(
             (
                 """
                 UPDATE foundation_trust.trust_roots
-                SET usages=ARRAY['CONTENT']
+                SET root_revision=root_revision+1,
+                    usages=ARRAY['CONTENT']
                 WHERE trust_domain='race-key-root'
                 """,
                 (),
@@ -3043,7 +3691,8 @@ def test_rc_signing_key_insert_uncommitted_rr_root_shrink_fails_closed(
             migrator.execute(
                 """
                 UPDATE foundation_trust.trust_roots
-                SET usages=ARRAY['CONTENT','ATTESTATION','WORKLOAD']
+                SET root_revision=root_revision+1,
+                    usages=ARRAY['CONTENT','ATTESTATION','WORKLOAD']
                 WHERE trust_domain='race-key-root'
                 """
             )
@@ -3074,7 +3723,8 @@ def test_rc_root_update_uncommitted_rr_signing_key_insert_fails_closed(
         connection.execute(
             """
             UPDATE foundation_trust.trust_roots
-            SET usages=ARRAY['CONTENT']
+            SET root_revision=root_revision+1,
+                usages=ARRAY['CONTENT']
             WHERE trust_domain='race-root-key'
             """
         )
@@ -3161,7 +3811,7 @@ def test_unicode_identifier_e_prefix_migration_leaves_ledger_unchanged(
     mark: str,
 ) -> None:
     first = migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
-    assert first.applied_versions == [1]
+    assert first.applied_versions == [1, 2]
     admin = real_database.admin_connection(real_database.db_name)
     try:
         ledger_before = _ledger_snapshot(admin)
@@ -3171,7 +3821,7 @@ def test_unicode_identifier_e_prefix_migration_leaves_ledger_unchanged(
 
     copied = tmp_path / "migrations"
     shutil.copytree(MIGRATIONS_DIR, copied)
-    (copied / "0002_unicode_prefix.sql").write_text(
+    (copied / "0003_unicode_prefix.sql").write_text(
         _malicious_unicode_e_prefix_sql(mark),
         encoding="utf-8",
     )
@@ -3376,7 +4026,7 @@ def test_nested_dollar_migration_leaves_ledger_and_functions_unchanged(
     action: str,
 ) -> None:
     first = migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
-    assert first.applied_versions == [1]
+    assert first.applied_versions == [1, 2]
     admin = real_database.admin_connection(real_database.db_name)
     try:
         ledger_before = _ledger_snapshot(admin)
@@ -3386,7 +4036,7 @@ def test_nested_dollar_migration_leaves_ledger_and_functions_unchanged(
 
     copied = tmp_path / "migrations"
     shutil.copytree(MIGRATIONS_DIR, copied)
-    (copied / "0002_nested_dollar.sql").write_text(
+    (copied / "0003_nested_dollar.sql").write_text(
         _nested_db_migration_sql(action),
         encoding="utf-8",
     )
