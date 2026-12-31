@@ -16,6 +16,7 @@ import type { IdentityMaterial } from "./identity-context.js";
 import { canonicalize } from "./json.js";
 import type { PrivateKeyJwk, PublicKeyJwk } from "./jws.js";
 import { effectiveActionDigest } from "./manifest.js";
+import { dataScopeAttenuates } from "./policy.js";
 import { parseJson } from "./raw.js";
 import { validateCompactShape } from "./semantics.js";
 
@@ -579,17 +580,21 @@ function decodeCompact(value: unknown, domain: string, expectedTyp: string): Dec
   };
 }
 
-function signCompact(payload: RecordValue, options: SignContextEnvelopeOptions, typ: string, domain: string): string {
-  if (!ID.test(options.kid)) throw invalidRequest("kid is not a canonical id");
-  const protectedBytes = canonicalize({
+function protectedHeaderSegment(kid: string, typ: string, domain: string): string {
+  return encodeBase64url(canonicalize({
     alg: "EdDSA",
     contract_version: generatedCatalog.contract_version,
     digest_domain: domain,
-    kid: options.kid,
+    kid,
     typ,
-  });
+  }));
+}
+
+function signCompact(payload: RecordValue, options: SignContextEnvelopeOptions, typ: string, domain: string): string {
+  if (!ID.test(options.kid)) throw invalidRequest("kid is not a canonical id");
+  const protectedSegment = protectedHeaderSegment(options.kid, typ, domain);
   const signingInput = encoder.encode(
-    `${encodeBase64url(protectedBytes)}.${encodeBase64url(canonicalize(payload))}`,
+    `${protectedSegment}.${encodeBase64url(canonicalize(payload))}`,
   );
   let signature: Uint8Array;
   try {
@@ -1063,6 +1068,53 @@ export function authorizationScopeDigest(value: unknown, options: ScopeValidatio
   return validateAuthorizationScope(value, options).digest;
 }
 
+// §5.1.2: an AND/OR operand is ranked by the canonical JCS bytes of its
+// recursively normalized copy (nested AND/OR normalized first, STRING_SET
+// literal values sorted), and the declared order must already be strictly
+// ascending and unique. This is the same ranking the Policy AST walker
+// enforces; it mirrors the reference DataScope validation so a malformed AND
+// root cannot be read as a narrowing.
+function normalizedOperandForRanking(value: unknown): unknown {
+  if (!isRecord(value)) throw invalidRequest("DataScope expression operand must be an object");
+  if (typeof value.op === "string" && Array.isArray(value.args)) {
+    const args = value.args.map((argument) => normalizedOperandForRanking(argument));
+    if (value.op === "AND" || value.op === "OR") {
+      const keys = args.map((argument) => canonicalize(argument));
+      for (let index = 1; index < keys.length; index += 1) {
+        if (Buffer.compare(Buffer.from(keys[index - 1]!), Buffer.from(keys[index]!)) >= 0) {
+          throw invalidRequest(`${value.op} arguments must be sorted and unique`);
+        }
+      }
+    }
+    return { op: value.op, args };
+  }
+  if (
+    value.kind === "LITERAL"
+    && value.type === "STRING_SET"
+    && Array.isArray(value.value)
+    && value.value.every((item) => typeof item === "string")
+  ) {
+    const sorted = (value.value as string[]).slice().sort((left, right) => Buffer.compare(
+      Buffer.from(canonicalize(left)),
+      Buffer.from(canonicalize(right)),
+    ));
+    for (let index = 1; index < sorted.length; index += 1) {
+      if (Buffer.compare(Buffer.from(canonicalize(sorted[index - 1]!)), Buffer.from(canonicalize(sorted[index]!))) === 0) {
+        throw invalidRequest("STRING_SET literal contains duplicate elements");
+      }
+    }
+    return { ...value, value: sorted };
+  }
+  return value;
+}
+
+function assertCanonicalDataScopeExpression(value: unknown, label: string): void {
+  if (value === null || value === undefined) return;
+  if (!isRecord(value)) return;
+  if (!isRecord(value.expression)) throw invalidRequest(`${label} DataScope expression must be an object`);
+  normalizedOperandForRanking(value.expression);
+}
+
 export function attenuateAuthorizationScope(
   parent: unknown,
   child: unknown,
@@ -1076,8 +1128,6 @@ export function attenuateAuthorizationScope(
   for (const field of [
     "action",
     "resource",
-    "data_scope",
-    "data_scope_digest",
     "operation_digest",
     "request_payload_digest",
     "resource_attribute_digest",
@@ -1085,6 +1135,19 @@ export function attenuateAuthorizationScope(
     if (!canonicalEqual(childMaterial.value[field], parentMaterial.value[field])) {
       throw invalidRequest(`child scope changes ${field}`);
     }
+  }
+  // §5.1.2 DataScope attenuation: parent null accepts any valid DataScope;
+  // otherwise the child must equal the parent or be an AND root that carries
+  // exactly one canonically equal parent member plus narrower predicates.
+  assertCanonicalDataScopeExpression(parentMaterial.value.data_scope, "parent");
+  assertCanonicalDataScopeExpression(childMaterial.value.data_scope, "child");
+  const parentDataScope = parentMaterial.value.data_scope;
+  const childDataScope = childMaterial.value.data_scope;
+  if (!dataScopeAttenuates(
+    parentDataScope === null ? null : parentDataScope as RecordValue,
+    childDataScope === null ? null : childDataScope as RecordValue,
+  )) {
+    throw invalidRequest("child scope widens data_scope");
   }
   const parentProjection = parentMaterial.value.field_projection;
   const childProjection = childMaterial.value.field_projection;
@@ -1245,6 +1308,56 @@ export function rawEnvelopeDigest(value: unknown): string {
 export function signContextEnvelope(value: unknown, options: SignContextEnvelopeOptions): string {
   const payload = validateSchema<RecordValue>(value, "ContextEnvelope");
   return signCompact(payload, options, CONTEXT_ENVELOPE_TYP, generatedCatalog.context_envelope_digest_domain);
+}
+
+export interface PrepareContextEnvelopeSigningOptions {
+  readonly kid: string;
+}
+
+export interface ContextEnvelopeSigningInput {
+  readonly protectedSegment: string;
+  readonly payloadSegment: string;
+  readonly signingInput: Uint8Array;
+  finalize(signature: Uint8Array): string;
+}
+
+// Pure signing-input helper for KeyProvider-backed ContextEnvelope signing:
+// it runs the same closed schema and credential validation as
+// signContextEnvelope, builds the protected header and canonical payload
+// segments, and returns immutable signing material. It never touches a private
+// key and never signs. The existing signContextEnvelope output is unchanged.
+export function prepareContextEnvelopeSigning(
+  value: unknown,
+  options: PrepareContextEnvelopeSigningOptions,
+): ContextEnvelopeSigningInput {
+  if (!isRecord(options)) throw invalidRequest("prepareContextEnvelopeSigning options must be an object");
+  if (typeof options.kid !== "string" || !ID.test(options.kid)) throw invalidRequest("kid is not a canonical id");
+  const payload = validateSchema<RecordValue>(value, "ContextEnvelope");
+  const protectedSegment = protectedHeaderSegment(
+    options.kid,
+    CONTEXT_ENVELOPE_TYP,
+    generatedCatalog.context_envelope_digest_domain,
+  );
+  const payloadSegment = encodeBase64url(canonicalize(payload));
+  const signingInput = encoder.encode(`${protectedSegment}.${payloadSegment}`);
+  return Object.freeze({
+    protectedSegment,
+    payloadSegment,
+    signingInput: new Uint8Array(signingInput),
+    finalize(signature: Uint8Array): string {
+      if (!(signature instanceof Uint8Array)) {
+        throw invalidRequest("Compact JWS signature must be supplied as bytes");
+      }
+      if (signature.length !== 64) {
+        throw invalidRequest("Ed25519 Compact JWS signature must contain 64 bytes");
+      }
+      const compact = `${protectedSegment}.${payloadSegment}.${encodeBase64url(signature)}`;
+      if (compact.length > MAX_COMPACT_LENGTH || !/^[\x00-\x7f]+$/.test(compact)) {
+        throw invalidRequest("Compact JWS must be ASCII within the schema size limit");
+      }
+      return compact;
+    },
+  });
 }
 
 interface ContextPayloadValidation {

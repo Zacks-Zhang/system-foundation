@@ -2178,7 +2178,9 @@ function enforceDataScopeRelations(scope: RecordValue, derived: Set<string>): vo
 // §5.1.2: a child expression may only wrap the parent inside an AND root that
 // carries exactly one canonically equal member; OR wrapping and negating the
 // parent are never an attenuation.
-function expressionAttenuates(child: unknown, parent: unknown): boolean {
+// Package-internal helper shared with context-envelope.ts; never re-exported
+// from the package root.
+export function expressionAttenuates(child: unknown, parent: unknown): boolean {
   if (!isRecord(child) || !isRecord(parent)) return false;
   if (child.op !== "AND" || !Array.isArray(child.args)) return false;
   const members = child.args as unknown[];
@@ -2190,7 +2192,9 @@ function expressionAttenuates(child: unknown, parent: unknown): boolean {
   });
 }
 
-function dataScopeAttenuates(parent: RecordValue | null, child: RecordValue | null): boolean {
+// Package-internal helper shared with context-envelope.ts; never re-exported
+// from the package root.
+export function dataScopeAttenuates(parent: RecordValue | null, child: RecordValue | null): boolean {
   if (parent === null) return true;
   if (child === null) return false;
   if (canonicalEqual(parent, child)) return true;
