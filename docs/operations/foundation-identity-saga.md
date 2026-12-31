@@ -96,7 +96,7 @@ scope 配置文件为权限受限的普通非 symlink JSON（≤1 MiB，严格�
 ## Drift 对账
 
 - 显式运行 `foundation-saga reconcile --once --worker-id <id>`；不在 `run` 中隐式执行。每个 scope 单飞，已持有未过期 lease 时返回 `skipped=true`；lease 丢失的旧 owner 提交零写入。
-- 对账只读扫描 Foundation mapping、最新完成配置与 Keycloak client 页，随后在受 lease fencing 的事务中追加 run/findings 与幂等 DISABLE remediation saga。四类 finding 与 remediation 语义见内部 API 文档。
+- 对账只读扫描 Foundation mapping、每个 mapping 最新完成配置与 Keycloak client 页，随后在受 lease fencing 的事务中追加 run/findings 与幂等 DISABLE remediation saga。“最新完成配置”按全局完成顺序（终态不可变行的 `updated_at DESC`，并以 `created_at DESC`、`saga_id DESC` 决出并列）选取 `COMPLETED` `CREATE`/`ROTATE` 的 `desired_config_digest`，不按 per-saga `revision`（CREATE 与 ROTATE 成功终态均为 `revision=4`，按 `revision` 会选中旧 CREATE 配置并误报 `MAPPING_ACTIVE_CONFIG_DRIFT`）。四类 finding 与 remediation 语义见内部 API 文档。
 - 对账永不自动启用或恢复 mapping/keycloak client；修复只通过 DISABLE saga。Keycloak 不可用、401/403、超时、畸形响应、分页或 client 数量超预算均追加 FAILED run 且零 finding、零 remediation，CLI 退出 1，绝不把传输失败当作 client 缺失。
 - 重复对账观察同一 drift 状态得到相同 `finding_id`，`ON CONFLICT DO NOTHING` 不重复写 finding；存在活跃 remediation saga 时跳过，终态失败后 drift 仍在则以 `generation+1` 追加新的幂等 DISABLE saga。
 - T07 直接调用 `prepare/activate` 创建且没有 T08 完成 saga 配置的 mapping 视为 unmanaged 并跳过；不带 `foundation.managed_by=foundation-saga` 且非已映射的 Keycloak client 也跳过；不推断期望配置、不自动接管。
@@ -112,6 +112,7 @@ scope 配置文件为权限受限的普通非 symlink JSON（≤1 MiB，严格�
 | 交付 secret 文件冲突 | `secret_delivery_conflict`；`CREATE`/`ROTATE` 进入补偿 | 使用新的独占输出路径重新提交；旧路径不得覆盖 |
 | 不安全的参数/配置 | `configuration_error`/`validation_error`，CLI 退出 2 | 修正环境、scope 文件或请求 JSON；不输出任何 secret 值 |
 | 对账传输失败 | `FAILED` run，`finding_count=0`，CLI 退出 1 | 检查 Keycloak/Admin 配置后重新运行 `reconcile --once` |
+| Foundation 数据库不可达/连接中断 | `database_error`（可重试）；读取路径（`show` 及 `run`/`reconcile` 的仓储读取）同样收敛为稳定码 | 检查 Foundation PostgreSQL 与 `FOUNDATION_DB_*` 配置；CLI 输出 allowlist JSON 并以 1 退出，不输出 psycopg 异常正文或 traceback |
 | 旧 owner 晚到 | `lease_lost`，outcome 记录 `lease_lost`，零写入 | 无需人工修复；新 owner 已完成或将继续 |
 
 ## 清理与测试栈

@@ -106,11 +106,16 @@ class SagaRepository:
 
     @contextmanager
     def read_snapshot(self, tenant_id: str) -> Iterator[psycopg.Connection[Any]]:
-        with connect(self._config, application_name="foundation-saga-read") as connection:
-            with connection.transaction():
-                connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-                self._set_tenant(connection, tenant_id)
-                yield connection
+        try:
+            with connect(self._config, application_name="foundation-saga-read") as connection:
+                with connection.transaction():
+                    connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+                    self._set_tenant(connection, tenant_id)
+                    yield connection
+        except SagaError:
+            raise
+        except psycopg.Error:
+            raise SagaError("database_error", "client saga storage is unavailable") from None
 
     @staticmethod
     def _set_tenant(connection: psycopg.Connection[Any], tenant_id: str) -> None:
@@ -598,6 +603,10 @@ class SagaRepository:
                 """,
                 (tenant_id,),
             )
+            # revision is a per-saga counter: successful CREATE and ROTATE both end at
+            # revision 4, so it cannot order sagas for one mapping. A mapping admits at
+            # most one active saga, so the latest completed config is the one whose
+            # terminal transition (updated_at on an immutable terminal row) is latest.
             latest_rows = self._all(
                 connection,
                 """
@@ -607,7 +616,7 @@ class SagaRepository:
                   AND state = 'COMPLETED'
                   AND saga_kind IN ('CREATE', 'ROTATE')
                   AND mapping_id IS NOT NULL
-                ORDER BY mapping_id, revision DESC
+                ORDER BY mapping_id, updated_at DESC, created_at DESC, saga_id DESC
                 """,
                 (tenant_id,),
             )

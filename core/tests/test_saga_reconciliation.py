@@ -20,6 +20,7 @@ from foundation_core.identity_saga.models import (
     SagaState,
     derive_saga_id,
 )
+from foundation_core.identity_saga.repository import SagaRepository
 from foundation_core.identity_saga.service import SagaHooks
 from saga_support import (
     admin_query,
@@ -271,6 +272,119 @@ def test_clean_state_and_repeat_reconcile_is_idempotent(real_database: Any, keyc
         assert len(_runs(stack)) == 2
         assert _findings(stack) == []
         assert [row[1] for row in _sagas(stack)] == ["CREATE"]
+
+
+def test_rotate_then_reconcile_selects_latest_completed_config(
+    real_database: Any,
+    keycloak_realm: Any,
+) -> None:
+    with _stack(real_database, keycloak_realm) as stack:
+        service = stack.service()
+        admin = KeycloakAdminClient()
+        uid = _uid()
+        client_id, mapping_id, _ = _create_active(stack, service, uid)
+        create_digest = str(
+            admin_query(
+                stack.real_database,
+                "SELECT desired_config_digest FROM foundation_identity.client_sagas "
+                "WHERE tenant_id = %s AND saga_kind = 'CREATE' AND mapping_id = %s",
+                (stack.tenant_id, mapping_id),
+            )[0][0]
+        )
+        rotated_audience = f"{stack.audience}-rotated-{uid}"
+        stack.ensure_audience_client(rotated_audience)
+        service.submit(
+            stack.request(
+                "ROTATE",
+                idempotency_key=f"recon-rotate-{uid}",
+                client_id=client_id,
+                mapping_id=mapping_id,
+                audience=rotated_audience,
+                secret_output_path=stack.secret_path(f"recon-rotate-{uid}"),
+            )
+        )
+        assert service.run_once(worker_id="worker-a").completed == 1
+        rotate_digest = str(
+            admin_query(
+                stack.real_database,
+                "SELECT desired_config_digest FROM foundation_identity.client_sagas "
+                "WHERE tenant_id = %s AND saga_kind = 'ROTATE' AND mapping_id = %s",
+                (stack.tenant_id, mapping_id),
+            )[0][0]
+        )
+        assert rotate_digest != create_digest
+        terminal = admin_query(
+            stack.real_database,
+            "SELECT saga_kind, revision::text FROM foundation_identity.client_sagas "
+            "WHERE tenant_id = %s AND mapping_id = %s AND state = 'COMPLETED' ORDER BY saga_kind",
+            (stack.tenant_id, mapping_id),
+        )
+        # CREATE and ROTATE both finish at revision 4; per-saga revision cannot order them.
+        assert terminal == [("CREATE", "4"), ("ROTATE", "4")]
+        assert _mapping_state(stack, client_id) == ("ACTIVE", 4)
+
+        snapshot = SagaRepository(stack.real_database.app).reconciliation_snapshot(stack.tenant_id)
+        assert snapshot.latest_configs[mapping_id] == rotate_digest
+        clean = service.reconcile_once(worker_id="recon-rotate")
+        assert clean.state == "COMPLETED"
+        assert clean.finding_count == 0
+        assert clean.new_finding_count == 0
+        assert clean.remediation_saga_ids == ()
+        assert _findings(stack) == []
+        assert _mapping_state(stack, client_id) == ("ACTIVE", 4)
+        raw = stack.bootstrap_get_client(client_id)
+        assert raw is not None and raw["enabled"] is True
+
+        # Reverting the managed Keycloak client to the old CREATE config is real drift
+        # even though its digest equals the stale completed CREATE saga digest.
+        create_config = KeycloakClientConfig(
+            issuer=stack.issuer,
+            realm=stack.realm,
+            client_id=client_id,
+            audience=stack.audience,
+            tenant_id=stack.tenant_id,
+            mapping_id=mapping_id,
+        )
+        assert create_config.digest() == create_digest
+        current = admin.lookup_client(stack.scope, client_id)
+        assert current is not None
+        admin.update_client(stack.scope, current.client_uuid, create_config)
+        reverted = admin.readback_client(stack.scope, client_id)
+        assert reverted is not None and reverted.matches(create_digest)
+
+        drift = service.reconcile_once(worker_id="recon-rotate-drift")
+        assert drift.state == "COMPLETED"
+        assert drift.finding_count == 1
+        assert drift.new_finding_count == 1
+        assert len(drift.remediation_saga_ids) == 1
+        findings = _findings(stack)
+        assert len(findings) == 1
+        finding_id, kind, finding_client, finding_mapping, finding_revision, observed_digest, enabled = findings[0]
+        assert kind == "MAPPING_ACTIVE_CONFIG_DRIFT"
+        assert finding_client == client_id
+        assert finding_mapping == mapping_id
+        assert finding_revision == 4
+        assert observed_digest == create_digest
+        assert enabled is True
+        assert finding_id == FindingFact(
+            tenant_id=stack.tenant_id,
+            kind=kind,
+            client_id=client_id,
+            mapping_id=mapping_id,
+            mapping_revision=4,
+            observed_config_digest=create_digest,
+            observed_enabled=True,
+        ).finding_id()
+
+        remediation = service.run_once(worker_id="worker-a", max_sagas=10)
+        assert remediation.completed == 1
+        assert _mapping_state(stack, client_id) == ("DISABLED", 5)
+        raw = stack.bootstrap_get_client(client_id)
+        assert raw is not None and raw["enabled"] is False
+        after = service.reconcile_once(worker_id="recon-rotate-after")
+        assert after.state == "COMPLETED"
+        assert after.finding_count == 0
+        assert after.remediation_saga_ids == ()
 
 
 def test_four_finding_kinds_idempotent_remediation_and_repeat_reconcile(

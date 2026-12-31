@@ -97,7 +97,7 @@ scope 配置文件 schema 为 `foundation-core.saga-scope-config.v1`，精确键
 ## 对账（reconcile）
 
 - 每个 scope 使用 `work_leases(work_kind='RECONCILIATION', work_id=f"scope:{tenant_id}:{realm}")` 单飞；已持有未过期 lease 时返回 `skipped=true` 且零写入；lease 到期后新 owner fencing+1 接管，旧 owner 提交时 `lease_lost` 且零写入。
-- 只读扫描该 tenant 全部 `client_mappings`、每个 mapping 最新 `COMPLETED` `CREATE`/`ROTATE` saga 的 `desired_config_digest`、全部非终态 saga，以及 Keycloak realm 全部 client 页（有界分页与 `max_clients`，超限 fail-closed 为 `integrity_error`）。扫描先完成，之后才写 Foundation。
+- 只读扫描该 tenant 全部 `client_mappings`、每个 mapping 最新 `COMPLETED` `CREATE`/`ROTATE` saga 的 `desired_config_digest`（按全局完成顺序 `updated_at DESC, created_at DESC, saga_id DESC` 选取；同一 mapping 同时至多一个非终态 saga，终态行不可变，因此后提交的 saga 完成后即最新；不使用 per-saga `revision`，因为 CREATE 与 ROTATE 成功终态均为 4）、全部非终态 saga，以及 Keycloak realm 全部 client 页（有界分页与 `max_clients`，超限 fail-closed 为 `integrity_error`）。扫描先完成，之后才写 Foundation。
 - 跳过规则（计入 `skipped_unmanaged`）：无完成 saga 配置的 T07 直接 mapping；存在非终态 saga 的 mapping/client；不带 `foundation.managed_by=foundation-saga` 且非已映射 client 的 Keycloak client（已映射 client 仍按 `client_id` 比对受管投影）。
 - Finding 与 remediation（只创建 DISABLE saga，不直接写 Keycloak，永不开启/恢复 mapping）：
   - `MAPPING_ACTIVE_CLIENT_MISSING`：mapping `ACTIVE` 但 Keycloak 无该 client；
@@ -119,7 +119,7 @@ foundation-saga show --tenant-id TENANT --saga-id SAGA_ID
 ```
 
 - `submit` 请求文件为严格 UTF-8 JSON 对象，只接受 `kind`、`tenant_id`、`idempotency_key`、`mapping_id`、`client_id`、`caller_id`、`not_before`、`valid_until`、`audience`、`secret_output_path`；时间必须为 `YYYY-MM-DDTHH:mm:ss.sssZ`。
-- 成功输出单行 allowlist JSON 到 stdout；错误输出 `{"status":"error","error":<稳定内部码>,"message":...}` 到 stderr。`configuration_error`/`validation_error` 退出 2（参数错误由 argparse 以 2 退出）；`idempotency_conflict`、其他运行失败、`run` 出现 `failed`/`lease_lost`、`reconcile` 的 `FAILED` run 或 `lease_lost` 退出 1；成功为 0。`show` 未找到时输出 `saga: null` 并退出 0。输出永不包含 secret、token、admin 口令或异常正文。
+- 成功输出单行 allowlist JSON 到 stdout；错误输出 `{"status":"error","error":<稳定内部码>,"message":...}` 到 stderr。`configuration_error`/`validation_error` 退出 2（参数错误由 argparse 以 2 退出）；`idempotency_conflict`、其他运行失败、`run` 出现 `failed`/`lease_lost`、`reconcile` 的 `FAILED` run 或 `lease_lost` 退出 1；成功为 0。`show` 未找到时输出 `saga: null` 并退出 0。只读仓储路径（`get_saga`/`get_saga_row`/`get_saga_deadline`/`database_now`/`get_mapping_*`/`reconciliation_snapshot`）与 `show`/`run`/`reconcile` 的读取遇到数据库不可达或连接中断时，统一收敛为稳定 `database_error` 并输出 allowlist JSON（退出 1），不输出 psycopg 异常正文或 traceback。输出永不包含 secret、token、admin 口令或异常正文。
 
 ## 未覆盖边界（UNCOVERED）
 

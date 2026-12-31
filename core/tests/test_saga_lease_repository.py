@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import socket
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any
 
@@ -296,3 +298,28 @@ def test_invalid_state_stage_transition_is_rejected_as_state_conflict(real_datab
         )
     assert error.value.code == "state_conflict"
     assert repo.get_saga("acme", saga.saga_id).state is SagaState.PENDING
+
+
+def _closed_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+def test_read_helpers_map_unreachable_database_to_database_error(real_database: Any) -> None:
+    bad_db = replace(real_database.app, db_port=_closed_port(), connect_timeout_seconds=2)
+    repo = SagaRepository(bad_db)
+    calls = (
+        lambda: repo.get_saga("acme", "saga_" + "0" * 32),
+        lambda: repo.get_saga_row("acme", "saga_" + "0" * 32),
+        lambda: repo.get_saga_deadline("acme", "saga_" + "0" * 32),
+        lambda: repo.database_now("acme"),
+        lambda: repo.get_mapping_by_mapping_id("acme", "mapping-a"),
+        lambda: repo.get_mapping_by_client_id("acme", "client-a"),
+        lambda: repo.reconciliation_snapshot("acme"),
+    )
+    for call in calls:
+        with pytest.raises(SagaError) as error:
+            call()
+        assert error.value.code == "database_error"
+        assert "Traceback" not in str(error.value)

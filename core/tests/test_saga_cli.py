@@ -2,17 +2,20 @@ from __future__ import annotations
 
 import json
 import secrets
+import socket
 import stat
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, Iterator
 
 import pytest
 
-from foundation_core.identity_saga.models import SagaStage, SagaState
+from foundation_core.identity_saga.config import SagaConfig
+from foundation_core.identity_saga.models import SagaError, SagaStage, SagaState
 from foundation_core.identity_saga.service import ClientMappingSagaService
 from saga_support import (
     admin_query,
@@ -307,6 +310,46 @@ def test_cli_submit_show_run_reconcile_allowlist_and_exit_codes(stack: Any) -> N
         (stack.tenant_id, saga_id),
     )
     assert rows == [("COMPLETED", "ACTIVATED")]
+
+
+def _closed_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+def test_unreachable_database_maps_to_database_error_allowlist_json(stack: Any) -> None:
+    bad_db = replace(stack.real_database.app, db_port=_closed_port(), connect_timeout_seconds=2)
+    bad_service = ClientMappingSagaService(
+        SagaConfig(profile="isolated-local", db=bad_db, scopes=(stack.scope,))
+    )
+    saga_id = "saga_" + "0" * 32
+    for call in (
+        lambda: bad_service.show(tenant_id=stack.tenant_id, saga_id=saga_id),
+        lambda: bad_service.run_once(worker_id="worker-a"),
+        lambda: bad_service.reconcile_once(worker_id="recon-a"),
+    ):
+        with pytest.raises(SagaError) as error:
+            call()
+        assert error.value.code == "database_error"
+
+    env_updates = {
+        "FOUNDATION_DB_PORT": str(bad_db.db_port),
+        "FOUNDATION_DB_CONNECT_TIMEOUT_SECONDS": "2",
+    }
+    for args in (
+        ["show", "--tenant-id", stack.tenant_id, "--saga-id", saga_id],
+        ["run", "--worker-id", "cli-worker"],
+        ["reconcile", "--once", "--worker-id", "cli-recon"],
+    ):
+        failed = _run_cli(stack, args, env_updates=env_updates)
+        assert failed.returncode == 1
+        assert failed.stdout == ""
+        payload = json.loads(failed.stderr)
+        assert payload["status"] == "error"
+        assert payload["error"] == "database_error"
+        assert "Traceback" not in failed.stderr
+        assert "OperationalError" not in failed.stderr
 
 
 def test_cli_concurrent_workers_have_single_owner(stack: Any) -> None:

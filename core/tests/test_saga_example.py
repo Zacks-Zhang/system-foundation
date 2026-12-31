@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import secrets
 import stat
 import subprocess
@@ -23,6 +24,20 @@ from saga_support import (
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = REPO_ROOT / "core" / "examples" / "identity_saga" / "run_saga.py"
+EXAMPLE_README = REPO_ROOT / "core" / "examples" / "identity_saga" / "README.md"
+REQUIRED_EXAMPLE_ENV = (
+    "FOUNDATION_SAGA_PROFILE",
+    "FOUNDATION_SAGA_SCOPE_CONFIG_FILE",
+    "FOUNDATION_DB_HOST",
+    "FOUNDATION_DB_PORT",
+    "FOUNDATION_DB_NAME",
+    "FOUNDATION_DB_USER",
+    "FOUNDATION_DB_PASSWORD_FILE",
+    "FOUNDATION_DB_SSLMODE",
+    "FOUNDATION_DB_CONNECT_TIMEOUT_SECONDS",
+    "FOUNDATION_DB_STATEMENT_TIMEOUT_MS",
+    "FOUNDATION_MIGRATIONS_DIR",
+)
 
 
 @pytest.fixture(scope="module")
@@ -41,6 +56,48 @@ def stack(real_database: Any, keycloak_realm: Any) -> Iterator[Any]:
         yield created
     finally:
         created.close()
+
+
+def test_example_readme_matches_verified_minimal_permissions_and_command() -> None:
+    text = EXAMPLE_README.read_text(encoding="utf-8")
+    for role in ("view-clients", "query-clients", "manage-clients", "manage-realm"):
+        assert role in text
+    assert "kc-admin-api" in text
+    assert "docs/operations/foundation-identity-saga.md" in text
+    assert "uv run --project core --frozen python core/examples/identity_saga/run_saga.py" in text
+    assert "python3 core/examples/identity_saga/run_saga.py" not in text
+    for name in REQUIRED_EXAMPLE_ENV:
+        assert name in text
+
+
+def test_example_rejects_fifo_request_file_without_blocking(stack: Any) -> None:
+    fifo_path = stack.temp_dir / f"request-{secrets.token_hex(4)}.fifo"
+    os.mkfifo(fifo_path, 0o600)
+    env = stack.scope_env()
+    try:
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(EXAMPLE),
+                "--request-file",
+                str(fifo_path),
+                "--worker-id",
+                "example-worker",
+            ],
+            cwd=REPO_ROOT,
+            env=env,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=20,
+        )
+    except subprocess.TimeoutExpired:
+        pytest.fail("example blocked on a FIFO request file instead of failing fast")
+    assert result.returncode == 2
+    assert result.stdout == ""
+    payload = json.loads(result.stderr)
+    assert payload["status"] == "error"
+    assert payload["error"] == "configuration_error"
 
 
 def test_example_runs_real_stack_without_printing_secrets(stack: Any) -> None:
