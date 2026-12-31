@@ -1041,14 +1041,18 @@ def attenuate_authorization_scope(
     for field in (
         "action",
         "resource",
-        "data_scope",
-        "data_scope_digest",
         "operation_digest",
         "request_payload_digest",
         "resource_attribute_digest",
     ):
         if child_material.value[field] != parent_material.value[field]:
             raise _invalid(f"child scope changes {field}")
+    from .policy import _data_scope_attenuates
+
+    if not _data_scope_attenuates(
+        parent_material.value["data_scope"], child_material.value["data_scope"]
+    ):
+        raise _invalid("child scope does not mechanically attenuate data_scope")
     parent_fields = parent_material.value["field_projection"]
     child_fields = child_material.value["field_projection"]
     if parent_fields is not None and (
@@ -1290,13 +1294,34 @@ def _verify_compact(
     return _decode_base64url(payload_segment, "payload")
 
 
-def sign_context_envelope(
+@dataclass(frozen=True)
+class ContextEnvelopeSigningInput:
+    """Immutable signing material for a closed, validated ContextEnvelope payload."""
+
+    protected_segment: str
+    payload_segment: str
+    signing_input: bytes
+
+    def finalize(self, signature: bytes) -> str:
+        if not isinstance(signature, (bytes, bytearray, memoryview)):
+            raise _invalid("Ed25519 signature must be supplied as raw bytes")
+        raw = bytes(signature)
+        if len(raw) != 64:
+            raise _invalid("Ed25519 signature must contain 64 bytes")
+        compact = f"{self.protected_segment}.{self.payload_segment}.{_encode_base64url(raw)}"
+        if not compact.isascii() or len(compact) > 16384:
+            raise _invalid("compact JWS exceeds 16384 ASCII bytes")
+        return compact
+
+
+def context_envelope_signing_input(
     value: Any,
     *,
-    private_key_jwk: Mapping[str, str],
     kid: str,
     catalog_path: Path | None = None,
-) -> str:
+) -> ContextEnvelopeSigningInput:
+    """Validate the closed ContextEnvelope and prepare KeyProvider signing material."""
+
     payload = _validate_schema(value, "ContextEnvelope", catalog_path)
     if not isinstance(kid, str) or not ID.fullmatch(kid):
         raise _invalid("kid is not a canonical id")
@@ -1308,7 +1333,24 @@ def sign_context_envelope(
         "kid": kid,
         "typ": CONTEXT_ENVELOPE_TYP,
     }
-    return _sign_compact(header, canonicalize(payload), private_key_jwk)
+    protected = _encode_base64url(canonicalize(header))
+    encoded_payload = _encode_base64url(canonicalize(payload))
+    return ContextEnvelopeSigningInput(
+        protected_segment=protected,
+        payload_segment=encoded_payload,
+        signing_input=protected.encode("ascii") + b"." + encoded_payload.encode("ascii"),
+    )
+
+
+def sign_context_envelope(
+    value: Any,
+    *,
+    private_key_jwk: Mapping[str, str],
+    kid: str,
+    catalog_path: Path | None = None,
+) -> str:
+    prepared = context_envelope_signing_input(value, kid=kid, catalog_path=catalog_path)
+    return prepared.finalize(_private_key(private_key_jwk).sign(prepared.signing_input))
 
 
 def _validate_context_envelope_payload(

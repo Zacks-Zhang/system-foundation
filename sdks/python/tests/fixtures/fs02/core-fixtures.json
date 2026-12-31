@@ -1,0 +1,193 @@
+{
+  "test_only": true,
+  "provenance": "Core T07/T09 shaped public fixture. Principal contexts and digests computed with the packaged Contract 1.0 implementation; TrustBundle and pin signed with real Ed25519 keys generated in-process whose private parts were discarded.",
+  "effective_now": "2026-12-31T12:00:00.000Z",
+  "tenant_id": "tenant-foundation",
+  "identity": {
+    "identity_revision": "17",
+    "identity_epoch": "3"
+  },
+  "issuers": {
+    "actor": "https://actor.fixture.example.test",
+    "workload": "https://workload.fixture.example.test",
+    "content": "https://content.fixture.example.test"
+  },
+  "audience": "https://foundation.example.test",
+  "kids": {
+    "content": "content-key-1",
+    "actor": "actor-key-1",
+    "workload": "workload-key-1"
+  },
+  "principal_contexts": {
+    "end_user": {
+      "schema": "omni.foundation.principal-context.v1",
+      "contract_version": "1.0",
+      "tenant_id": "tenant-foundation",
+      "caller_id": "caller-portal",
+      "actor_kind": "END_USER",
+      "client": {
+        "client_id": "client-portal",
+        "mapping_id": "mapping-alice"
+      },
+      "end_user": {
+        "user_id": "user-alice",
+        "membership_id": "membership-alice",
+        "org_unit_ids": [
+          "org-alpha",
+          "org-beta"
+        ]
+      },
+      "extensions": {}
+    },
+    "caller_only": {
+      "schema": "omni.foundation.principal-context.v1",
+      "contract_version": "1.0",
+      "tenant_id": "tenant-foundation",
+      "caller_id": "caller-service",
+      "actor_kind": "CALLER_ONLY",
+      "client": {
+        "client_id": "client-service",
+        "mapping_id": "mapping-service"
+      },
+      "end_user": null,
+      "extensions": {}
+    }
+  },
+  "principal_digests": {
+    "end_user": "sha256:5f41947cfdcc12513ba78d42937029e1b032a5c1e9235aa34efbaf1e13f703da",
+    "caller_only": "sha256:9f6e2918a0430c6b5490a1cfefa717f5dcd62fc6e1e3c961e3ec6b6f8b89f682"
+  },
+  "trust_bundle": {
+    "schema": "omni.foundation.trust-bundle.v1",
+    "contract_version": "1.0",
+    "trust_domain": "trust_prod",
+    "trust_scope": "GLOBAL",
+    "tenant_id": null,
+    "trust_revision": "9",
+    "issued_at": "2026-12-31T11:59:00.000Z",
+    "not_before": "2026-12-31T11:00:00.000Z",
+    "valid_until": "2027-01-01T00:00:00.000Z",
+    "max_stale_ms": 300000,
+    "roots": [
+      {
+        "root_id": "root_main",
+        "root_revision": "5",
+        "root_digest": "sha256:ba54ec4704bfe024586626637d65bda626a55b472a312f04d9be49cad1dd6638",
+        "usages": [
+          "CONTENT",
+          "ACTOR",
+          "WORKLOAD"
+        ],
+        "public_key_jwk": {
+          "kty": "OKP",
+          "crv": "Ed25519",
+          "x": "_m8J4ux4Pjq7i_z4E2VaQhlRO4P_EQvlOAlbEtxtZWY"
+        },
+        "not_before": "2026-12-31T00:00:00.000Z",
+        "valid_until": "2027-01-15T00:00:00.000Z",
+        "state": "ACTIVE"
+      }
+    ],
+    "root_rotation_proofs": [],
+    "keys": [
+      {
+        "kid": "content-key-1",
+        "root_id": "root_main",
+        "issuer": "https://content.fixture.example.test",
+        "usages": [
+          "CONTENT"
+        ],
+        "public_key_jwk": {
+          "kty": "OKP",
+          "crv": "Ed25519",
+          "x": "4V5TZSawNy2DpWKyVt-n-6FXKwogA70H_NYCfaFiafM"
+        },
+        "not_before": "2026-12-31T00:00:00.000Z",
+        "valid_until": "2027-01-15T00:00:00.000Z",
+        "state": "ACTIVE",
+        "key_revision": "1"
+      },
+      {
+        "kid": "actor-key-1",
+        "root_id": "root_main",
+        "issuer": "https://actor.fixture.example.test",
+        "usages": [
+          "ACTOR"
+        ],
+        "public_key_jwk": {
+          "kty": "OKP",
+          "crv": "Ed25519",
+          "x": "AwnKNTd5XeDsjPcMW7jIt2RHtI5M5bFOcDiR9yhbCI4"
+        },
+        "not_before": "2026-12-31T00:00:00.000Z",
+        "valid_until": "2027-01-15T00:00:00.000Z",
+        "state": "ACTIVE",
+        "key_revision": "1"
+      },
+      {
+        "kid": "workload-key-1",
+        "root_id": "root_main",
+        "issuer": "https://workload.fixture.example.test",
+        "usages": [
+          "WORKLOAD"
+        ],
+        "public_key_jwk": {
+          "kty": "OKP",
+          "crv": "Ed25519",
+          "x": "wmsLRMmpJwumvAezdgrcICWssxDGzzUqNDLsPsjHnNE"
+        },
+        "not_before": "2026-12-31T00:00:00.000Z",
+        "valid_until": "2027-01-15T00:00:00.000Z",
+        "state": "ACTIVE",
+        "key_revision": "1"
+      }
+    ],
+    "issuer_trusts": [
+      {
+        "issuer": "https://actor.fixture.example.test",
+        "allowed_usages": [
+          "ACTOR_ASSERTION"
+        ],
+        "allowed_actor_kinds": [
+          "CALLER_ONLY",
+          "END_USER"
+        ],
+        "audiences": [
+          "https://foundation.example.test"
+        ],
+        "state": "ACTIVE",
+        "not_before": "2026-12-31T00:00:00.000Z",
+        "valid_until": "2027-01-15T00:00:00.000Z"
+      },
+      {
+        "issuer": "https://workload.fixture.example.test",
+        "allowed_usages": [
+          "WORKLOAD_ENVELOPE"
+        ],
+        "allowed_actor_kinds": [],
+        "audiences": [
+          "https://foundation.example.test"
+        ],
+        "state": "ACTIVE",
+        "not_before": "2026-12-31T00:00:00.000Z",
+        "valid_until": "2027-01-15T00:00:00.000Z"
+      }
+    ],
+    "content_digest": "sha256:1c5fa66e39d13b1262a52d4c5e13f46d85ed8bc47aa09b9ff2d4674c40439c6a",
+    "content_signatures": [
+      "eyJhbGciOiJFZERTQSIsImNvbnRyYWN0X3ZlcnNpb24iOiIxLjAiLCJkaWdlc3RfZG9tYWluIjoib21uaS5mb3VuZGF0aW9uLnRydXN0LWJ1bmRsZS52MSIsImtpZCI6ImNvbnRlbnQta2V5LTEiLCJ0eXAiOiJvbW5pLXRydXN0LWJ1bmRsZStqd3MifQ.eyJjb250cmFjdF92ZXJzaW9uIjoiMS4wIiwiaXNzdWVkX2F0IjoiMjAyNi0xMi0zMVQxMTo1OTowMC4wMDBaIiwiaXNzdWVyX3RydXN0cyI6W3siYWxsb3dlZF9hY3Rvcl9raW5kcyI6WyJDQUxMRVJfT05MWSIsIkVORF9VU0VSIl0sImFsbG93ZWRfdXNhZ2VzIjpbIkFDVE9SX0FTU0VSVElPTiJdLCJhdWRpZW5jZXMiOlsiaHR0cHM6Ly9mb3VuZGF0aW9uLmV4YW1wbGUudGVzdCJdLCJpc3N1ZXIiOiJodHRwczovL2FjdG9yLmZpeHR1cmUuZXhhbXBsZS50ZXN0Iiwibm90X2JlZm9yZSI6IjIwMjYtMTItMzFUMDA6MDA6MDAuMDAwWiIsInN0YXRlIjoiQUNUSVZFIiwidmFsaWRfdW50aWwiOiIyMDI3LTAxLTE1VDAwOjAwOjAwLjAwMFoifSx7ImFsbG93ZWRfYWN0b3Jfa2luZHMiOltdLCJhbGxvd2VkX3VzYWdlcyI6WyJXT1JLTE9BRF9FTlZFTE9QRSJdLCJhdWRpZW5jZXMiOlsiaHR0cHM6Ly9mb3VuZGF0aW9uLmV4YW1wbGUudGVzdCJdLCJpc3N1ZXIiOiJodHRwczovL3dvcmtsb2FkLmZpeHR1cmUuZXhhbXBsZS50ZXN0Iiwibm90X2JlZm9yZSI6IjIwMjYtMTItMzFUMDA6MDA6MDAuMDAwWiIsInN0YXRlIjoiQUNUSVZFIiwidmFsaWRfdW50aWwiOiIyMDI3LTAxLTE1VDAwOjAwOjAwLjAwMFoifV0sImtleXMiOlt7Imlzc3VlciI6Imh0dHBzOi8vY29udGVudC5maXh0dXJlLmV4YW1wbGUudGVzdCIsImtleV9yZXZpc2lvbiI6IjEiLCJraWQiOiJjb250ZW50LWtleS0xIiwibm90X2JlZm9yZSI6IjIwMjYtMTItMzFUMDA6MDA6MDAuMDAwWiIsInB1YmxpY19rZXlfandrIjp7ImNydiI6IkVkMjU1MTkiLCJrdHkiOiJPS1AiLCJ4IjoiNFY1VFpTYXdOeTJEcFdLeVZ0LW4tNkZYS3dvZ0E3MEhfTllDZmFGaWFmTSJ9LCJyb290X2lkIjoicm9vdF9tYWluIiwic3RhdGUiOiJBQ1RJVkUiLCJ1c2FnZXMiOlsiQ09OVEVOVCJdLCJ2YWxpZF91bnRpbCI6IjIwMjctMDEtMTVUMDA6MDA6MDAuMDAwWiJ9LHsiaXNzdWVyIjoiaHR0cHM6Ly9hY3Rvci5maXh0dXJlLmV4YW1wbGUudGVzdCIsImtleV9yZXZpc2lvbiI6IjEiLCJraWQiOiJhY3Rvci1rZXktMSIsIm5vdF9iZWZvcmUiOiIyMDI2LTEyLTMxVDAwOjAwOjAwLjAwMFoiLCJwdWJsaWNfa2V5X2p3ayI6eyJjcnYiOiJFZDI1NTE5Iiwia3R5IjoiT0tQIiwieCI6IkF3bktOVGQ1WGVEc2pQY01XN2pJdDJSSHRJNU01YkZPY0RpUjl5aGJDSTQifSwicm9vdF9pZCI6InJvb3RfbWFpbiIsInN0YXRlIjoiQUNUSVZFIiwidXNhZ2VzIjpbIkFDVE9SIl0sInZhbGlkX3VudGlsIjoiMjAyNy0wMS0xNVQwMDowMDowMC4wMDBaIn0seyJpc3N1ZXIiOiJodHRwczovL3dvcmtsb2FkLmZpeHR1cmUuZXhhbXBsZS50ZXN0Iiwia2V5X3JldmlzaW9uIjoiMSIsImtpZCI6Indvcmtsb2FkLWtleS0xIiwibm90X2JlZm9yZSI6IjIwMjYtMTItMzFUMDA6MDA6MDAuMDAwWiIsInB1YmxpY19rZXlfandrIjp7ImNydiI6IkVkMjU1MTkiLCJrdHkiOiJPS1AiLCJ4Ijoid21zTFJNbXBKd3VtdkFlemRncmNJQ1dzc3hER3p6VXFORExzUHNqSG5ORSJ9LCJyb290X2lkIjoicm9vdF9tYWluIiwic3RhdGUiOiJBQ1RJVkUiLCJ1c2FnZXMiOlsiV09SS0xPQUQiXSwidmFsaWRfdW50aWwiOiIyMDI3LTAxLTE1VDAwOjAwOjAwLjAwMFoifV0sIm1heF9zdGFsZV9tcyI6MzAwMDAwLCJub3RfYmVmb3JlIjoiMjAyNi0xMi0zMVQxMTowMDowMC4wMDBaIiwicm9vdF9yb3RhdGlvbl9wcm9vZnMiOltdLCJyb290cyI6W3sibm90X2JlZm9yZSI6IjIwMjYtMTItMzFUMDA6MDA6MDAuMDAwWiIsInB1YmxpY19rZXlfandrIjp7ImNydiI6IkVkMjU1MTkiLCJrdHkiOiJPS1AiLCJ4IjoiX204SjR1eDRQanE3aV96NEUyVmFRaGxSTzRQX0VRdmxPQWxiRXR4dFpXWSJ9LCJyb290X2RpZ2VzdCI6InNoYTI1NjpiYTU0ZWM0NzA0YmZlMDI0NTg2NjI2NjM3ZDY1YmRhNjI2YTU1YjQ3MmEzMTJmMDRkOWJlNDljYWQxZGQ2NjM4Iiwicm9vdF9pZCI6InJvb3RfbWFpbiIsInJvb3RfcmV2aXNpb24iOiI1Iiwic3RhdGUiOiJBQ1RJVkUiLCJ1c2FnZXMiOlsiQ09OVEVOVCIsIkFDVE9SIiwiV09SS0xPQUQiXSwidmFsaWRfdW50aWwiOiIyMDI3LTAxLTE1VDAwOjAwOjAwLjAwMFoifV0sInNjaGVtYSI6Im9tbmkuZm91bmRhdGlvbi50cnVzdC1idW5kbGUudjEiLCJ0ZW5hbnRfaWQiOm51bGwsInRydXN0X2RvbWFpbiI6InRydXN0X3Byb2QiLCJ0cnVzdF9yZXZpc2lvbiI6IjkiLCJ0cnVzdF9zY29wZSI6IkdMT0JBTCIsInZhbGlkX3VudGlsIjoiMjAyNy0wMS0wMVQwMDowMDowMC4wMDBaIn0.hokS3fXu7-Nw51EXRuIrO8j8yaohmKq2YrzMJlnwrEED9oXKlT__ep6POOghvrdZJJA-5ZWHe8wYsh4Xfm7TCg"
+    ]
+  },
+  "bootstrap_trust_pin": {
+    "trust_domain": "trust_prod",
+    "root_id": "root_main",
+    "min_root_revision": "5",
+    "root_digest": "sha256:ba54ec4704bfe024586626637d65bda626a55b472a312f04d9be49cad1dd6638",
+    "public_key_jwk": {
+      "kty": "OKP",
+      "crv": "Ed25519",
+      "x": "_m8J4ux4Pjq7i_z4E2VaQhlRO4P_EQvlOAlbEtxtZWY"
+    },
+    "public_key_thumbprint": "gV024waijizNYAiojsUKVDFX5tcaPqu3zLmUePYasIc"
+  }
+}

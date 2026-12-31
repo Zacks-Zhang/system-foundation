@@ -51,14 +51,40 @@ T11_PUBLIC_SYMBOLS = {
     "verify_bootstrap_pin",
 }
 
+FS02_RUNTIME_SYMBOLS = {
+    "ActorAssertionCredential",
+    "ActorAssertionExpectation",
+    "ContextFactory",
+    "ContextReduction",
+    "ContextVerifyExpectation",
+    "IdentityMappingSource",
+    "IdentityVerificationError",
+    "IdentityVerifier",
+    "JwksFetchLimits",
+    "JwksFetcher",
+    "JwksHttpResponse",
+    "OidcCredential",
+    "OidcIdentityExpectation",
+    "OidcTrustConfig",
+    "ReplayGuard",
+    "ReplayReceipt",
+    "SigningKeyBinding",
+    "TrustBundleMaterial",
+    "VerifiedContextMaterial",
+    "VerifiedExternalIdentity",
+    "VerifiedIdentity",
+    "VerifiedIdentityMapping",
+    "VerifiedMaterialSource",
+}
+
 
 def test_t11_public_symbols_are_complete_in_package_all() -> None:
     exported = set(foundation_sdk.__all__)
     module_exports = (
         set(clock.__all__) | set(ports.__all__) | set(runtime.__all__) | set(trust.__all__)
     )
-    assert T11_PUBLIC_SYMBOLS == module_exports
-    assert T11_PUBLIC_SYMBOLS <= exported
+    assert T11_PUBLIC_SYMBOLS | FS02_RUNTIME_SYMBOLS == module_exports
+    assert T11_PUBLIC_SYMBOLS | FS02_RUNTIME_SYMBOLS <= exported
     assert len(foundation_sdk.__all__) == len(exported)
     assert not {
         "_AnchorState",
@@ -74,4 +100,4 @@ def test_package_root_star_import_matches_all_exactly() -> None:
     exec("from foundation_sdk import *", namespace)  # noqa: S102
     imported = {name for name in namespace if name != "__builtins__"}
     assert imported == set(foundation_sdk.__all__)
-    assert T11_PUBLIC_SYMBOLS <= imported
+    assert T11_PUBLIC_SYMBOLS | FS02_RUNTIME_SYMBOLS <= imported

@@ -1,6 +1,6 @@
 # Foundation Python SDK（Contract 1.0 S01–S08 slice）
 
-本包提供 Python 3.12 的生成类型、JCS/摘要、Manifest/Resource/Action/URN、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation，以及 ContextEnvelope、AuthorizationScope、ActionInvocation、RequestBinding、Replay/Nonce 与 AsyncContextRecord 语义。当前不是完整 SDK GA，不包含真实 IdP/Fence/Core、生产 TrustBundle、持久 replay 或本地 PEP。
+本包提供 Python 3.12 的生成类型、JCS/摘要、Manifest/Resource/Action/URN、RegistrationFacts、Principal/Execution/ActorAssertion/Delegation，以及 ContextEnvelope、AuthorizationScope、ActionInvocation、RequestBinding、Replay/Nonce 与 AsyncContextRecord 语义。FS-02 切片（T13）在其上提供进程内 `IdentityVerifier`（显式有界 OIDC RS256/JWKS + 注入 mapping + ActorAssertion）、`ContextFactory`（create/verify/attenuate）与经 `ReplayStore` port 的异步持久 `ReplayGuard`。当前不是完整 SDK GA，不包含真实 IdP/Core、生产 TrustBundle、生产持久 replay、生产 KMS/HSM 或本地 PEP。
 
 当前 catalog 包含 109 份 JSON Schema、123 个 artifacts；13 个向量制品由 12 个可运行文件（619 条，166 accepted / 453 rejected）和 1 个 Policy inventory（92 条，32 accepted / 60 rejected）组成。
 
@@ -170,6 +170,8 @@ HTTPBody / normalize_semantic_headers / build_request_binding / verify_request_b
 ReplayGuard / InMemoryReplayStore / InMemoryNonceStore
 sign_async_context_record / verify_async_context_record / restore_async_context_record
 ```
+
+> 注：上述 `ReplayGuard` 是 S04 同步 L0 test adapter；FS-02 异步持久 `ReplayGuard` 仅在 `foundation_sdk.runtime` 导出，见下节 FS-02。
 
 - Context Envelope 是绑定已验证 ActorContext、权威 AuthorizationScope、RequestBinding 和精确 EffectiveActionDescriptor 的 Compact Ed25519 JWS。签名 payload 必须是 RFC 8785 canonical bytes；原始 JWS bytes 单独计算 `raw_envelope_digest`，续链只能引用该原文摘要。`VerifiedContext` 与 `VerifiedAuthorizationScope` 不含实例 snapshot/seal 字段；验证工厂把 canonical bytes、摘要和不可变标量登记到模块内 `WeakKeyDictionary`。Replay、continuation 和 ActionInvocation 只按对象身份读取 registry，并每次解析独立副本；公开值、嵌套值、`object.__setattr__`、反射复制或 `dataclasses.replace` 都不能生成已登记的安全事实。Envelope 不携带 `scope_digest`，也不复制第二套 principal/action 事实。
 - AuthorizationScope 的 action/resource/instance/facts、字段投影和 operation/payload digest 都必须与实际 EffectiveActionDescriptor、ResourceDescriptor、ResourceFacts 和请求一致。字段只能机械缩窄；collection 不能替换 instance，derived digest 不能反向生成权限。`verify_context_envelope` 返回的 `verified.scope` 是 `VerifiedAuthorizationScope` provenance seal；`validate_action_invocation` 拒绝裸 dict 或其他自报 scope。`authorization_scope`/`token_id_digest` 只在实际 schema 的精确结构路径放行，extensions 中的同名键和 SemanticHeaders 中的任何 credential/auth/secret 名称仍拒绝。
@@ -367,6 +369,39 @@ uv run --project sdks/python --frozen python sdks/python/examples/runtime-bootst
 ```
 
 示例不注入假 Core 成功、不携带私钥或 Secret；它演示六字段 pin 的本地拒绝、wall 回拨不续命、monotonic 回拨 fail-closed 与等号边界。真实 IdP/Keycloak、Core、完整正向生产 bootstrap/readiness、FS-02/FS-03 材料与策略验证、真实 KMS/HSM、持久跨实例 ReplayStore、HTTP 重试/幂等集成、本地 PEP、L2/L3、生产部署和 SDK GA 均为 **UNCOVERED**，不得用 tests/conformance 替身声称为生产覆盖。
+
+## FS-02 Identity、Context 与 ReplayGuard（T13）
+
+`foundation_sdk.runtime` 提供进程内 FS-02 公共 API；除 D1 的异步持久 `ReplayGuard` 仅在 `foundation_sdk.runtime` 导出外，其余符号也按名从 `foundation_sdk` 包根导出：
+
+```text
+IdentityVerifier / VerifiedIdentity / IdentityVerificationError
+OidcCredential / OidcTrustConfig / OidcIdentityExpectation / ActorAssertionCredential / ActorAssertionExpectation
+IdentityMappingSource / VerifiedExternalIdentity / VerifiedIdentityMapping
+JwksFetcher / JwksFetchLimits / JwksHttpResponse / TrustBundleMaterial
+ContextFactory / ContextVerifyExpectation / ContextReduction / SigningKeyBinding
+VerifiedContextMaterial / VerifiedMaterialSource / ReplayReceipt
+context_envelope_signing_input / ContextEnvelopeSigningInput
+foundation_sdk.runtime.ReplayGuard（异步持久 guard）
+```
+
+- **D1 命名边界**：包根 `foundation_sdk.ReplayGuard` 仍是 S04 同步 L0 test adapter（`consume(verified, *, effective_now) -> ReplayRecord` 签名与行为不变，`conformance/isolation.py` 与 S04 测试继续使用）；FS-02 异步持久 `ReplayGuard` 仅位于 `foundation_sdk.runtime`，两者不是同一对象，不提供别名或兼容层。
+- `IdentityVerifier(clock=..., jwks_fetcher=..., oidc_configs=(...))` 通过 `verify(credential, expectation, *, deadline, cancellation)` 返回 provenance 密封的 `VerifiedIdentity`。OIDC 路径：`OidcCredential` 包装 compact JWT（`repr`/`str` 脱敏，原文不进入结果或异常）；`OidcTrustConfig` 在构造时 fail-closed 校验 issuer/固定同源 `jwks_url`/audiences/可选 client ids/`("RS256",)`/限额（默认与上下界对齐 T07 `OidcConfig`），非 loopback 必须 HTTPS，loopback HTTP 仅 `allow_loopback_http_for_tests=True`。缓存按 issuer 隔离且只缓存公钥；未知 `kid` 只在 `IdentityVerifier.verify` 内触发一次有界 singleflight 刷新，冷却或窗口预算耗尽返回 `rate_limited`；`ContextFactory.verify` 永不联网或刷新。
+- OIDC 校验复用 T07 语义：严格 base64url 与严格 JSON（重复键、BOM、不安全整数拒绝）、header 只允许 `alg/kid/typ`、`alg=RS256`、`typ` 若存在必须 `JWT`、Bearer `typ`、`iss`/`azp`/`client_id`/`clientId`/唯一 `aud`/`iat`/`nbf`/`exp` 校验；`groups`/`roles`/`realm_access`/`resource_access` 永不读取、不进入 principal/证据；ActorAssertion 不被当作 bearer。`IdentityMappingSource` 是窄注入 port（同步或异步均可），只接收已验证外部事实 `VerifiedExternalIdentity`；SDK 重算 `principal_digest` 并要求 `principal.actor_kind == expected_actor_kind` 与 tenant 一致。mapping 缺失/禁用由 source 抛 `forbidden`，digest 不符/actor_kind 不符/tenant 不符/revision 非 canonical 为 `integrity_error`，source 不可用/超时为 `unavailable`/`timeout`。外部 OIDC 路径的 `method` 由受信 `expected_actor_kind` 派生：`END_USER → OIDC_USER`、`CALLER_ONLY → OAUTH_CLIENT`。
+- `ActorAssertionCredential` 路径复用 `verify_actor_assertion`：`ActorAssertionExpectation` 携带 `TrustBundleMaterial`（构造与每次视图使用都重跑 `validate_trust_bundle`）；校验 `IssuerTrust`（`ACTOR_ASSERTION` 用途、ACTIVE、窗口、expected audiences 子集、`allowed_actor_kinds`），并按 `(kid, issuer, effective_now)` 只从已验证 TrustBundle 选择 ACTOR key（issuer 匹配、含 `ACTOR` 用途、`ACTIVE`/`RETIRING`、key 与 root 窗口有效、root ACTIVE）；`RETIRING` 仅在 key 窗口内的旧材料有效。`VerifiedIdentity` 暴露 `principal`/`principal_digest`、`identity_revision`/`identity_epoch`、`actor_kind`、`method`、`issuer`、`external_subject_digest`、`verified_kid`、`key_thumbprint`、`expires_at`、`execution`/`actor_context`/`assertion_reference`/`assertion_digest`/`execution_context_digest`/`actor_context_digest`（ActorAssertion 路径逐一自洽；OIDC 路径为 `null`）与 `verification_evidence` 安全字段投影；不含原始 token/assertion/私钥，属性返回副本。
+- `TrustBundleMaterial` 的只读 trust view 额外提供 `require_issuer_trust`、`actor_assertion_trust_view`、`context_envelope_trust_view` 与 `check_assertion_reference`（复核 issuer trust、`allowed_actor_kinds`、ACTOR key 的 issuer/thumbprint/state/窗口与 root）；未知/禁用/错用途/错 issuer/越窗/REVOKED 一律 `unauthenticated`，TrustBundle 自身窗口或 `max_stale_ms` 失败保留 `validate_trust_bundle` 的 `snapshot_stale` 等原值。
+- `ContextFactory(config=..., signing_key=..., material_source=...)` 要求 `SdkConfig.required_key_purposes` 与 `key_provider.purposes` 都包含 `CONTEXT_ENVELOPE`。`create(identity, execution, scope, binding, *, audience, ttl, traceparent, not_after=None, extensions=None, deadline, cancellation)` 只接受 provenance 密封的 `VerifiedIdentity` 与当前 `VerifiedContextMaterial`；通过 `context_envelope_signing_input(...).finalize(...)` 与 `sign_with_key_provider` 完成真实 KeyProvider 签名（`context_envelope_signing_input` 是 S04 加性纯函数，复用闭合 schema/header/domain 校验，不改变 `sign_context_envelope`/verify/replay 行为）。D2：`CALLER_ONLY` 必须 session/delegation/assertion reference 与 `assertion_digest` 全为 null；`END_USER` 必须 `session.state=ACTIVE` 且 `assertion_reference` 非 null（尚无 ActorAssertion 的 OIDC END_USER 需先由 T10 建立 session/ActorAssertion 再签发 Envelope）。`iat/nbf/exp` 取自注入 `Clock.wall_time()`，`exp-iat = ttl ≤ 120s`、`exp ≤ identity.expires_at`、`scope.not_after ≤ not_after ≤ exp`，`jti` 每次物理调用由 CSPRNG 生成。
+- `ContextFactory.verify(envelope, expectation)` 是 `[no-io]` 同步纯本地验签：只读 `expectation.material`，不读取 Clock/KeyProvider/MaterialSource，不访问网络或存储；复用 `verify_context_envelope` 并追加 D2 不变量与 assertion reference 的 TrustBundle 复核，返回既有 `VerifiedContext`（保留 `VerifiedAuthorizationScope` provenance seal）。`attenuate(context, reduction, binding, ...)` 只接受 `VerifiedContext` 与 `ContextReduction{scope, execution?}`（或同形 mapping），复用 `attenuate_authorization_scope` 机械缩小 action/resource selector/operation/payload/ResourceFacts/字段投影/freshness/approval/deadline；`parent_scope_digest` 必须等于父 scope 摘要，extensions 只能原样保留或删除父级键，`hop+1 ≤ 32`，`parent_envelope_digest = raw_envelope_digest(parent.raw_jws)`，新 `jti` 不复用父值；子 principal/session/delegation/assertion reference/identity_epoch 不变，`identity_revision` 不回退，delegation `remaining_depth` 只减不增；签名后以 `verify_context_envelope(..., parent_context=context)` 自校验。
+- **DataScope 机械衰减**：`attenuate_authorization_scope`（以及 `ContextFactory.attenuate`）按冻结 wire-contract §5.1.2 校验 `data_scope`：父为 null 时子可为任意合法 DataScope；父非 null 时子必须与父规范相等，或根为 `AND`、参数恰含一个与父表达式规范相等的成员、其余为合法 DataScope 谓词（复用 `policy._data_scope_attenuates`；禁止 OR 包裹/否定父级/改写父/扩大/未规范排序/重复，违反为 `invalid_request`），且 `resource_type`/`required_features`/`attribute_schema_digest`/`policy_revision` 必须相等。action/resource/operation/payload/ResourceFacts 仍精确相等，field_projection/freshness/approval/deadline/audience 规则不变。
+- `ReplayGuard(store, *, binding, clock)` 是异步持久 guard：`consume(context, binding, *, effective_now, deadline, cancellation)` 经 FS-01 `ReplayStore` port 与 `consume_replay_once` 原子消费 `(iss, aud, jti)`；namespace 固定为 `context_envelope_jti`，owner key 为跨语言一致的内部编码 `omni.foundation.replay-owner.v1:` + base64url(SHA-256(`omni.foundation.replay-owner.v1` || 0x00 || JCS([iss,aud,jti])))（不是 Wire 摘要域），`binding_digest = context.request_binding_digest`，TTL = `(expires_at - effective_now) + 120s`。仅当已验证事实共同证明 `scope.effective_freshness_class == PUBLIC_NONSECURITY`、`effective_action.effective_category == PUBLIC_NONSECURITY`、action/resource type 相等、`CALLER_ONLY` 且无 session/delegation/assertion reference 时才返回 `None` 且不写 store；`LOCAL_READ` 及其余类别一律消费；没有调用方豁免参数，也没有内存默认实现。`NEW` 返回 `ReplayReceipt{iss,aud,jti,request_binding_digest,first_consumed_at,expires_at,retain_until}`（`retain_until = expires_at + 120s`）；`REPLAY → replay_detected`、`CONFLICT → replay_conflict`、binding 不符 `context_mismatch`、store 不可用/超时/取消/时钟回退按稳定错误码 fail-closed。
+- 错误分类（`ContractError.error_code`）：配置构造错误 `invalid_configuration`；凭证/Envelope/参数形状、非 canonical base64url、严格 JSON 失败、重复键、非法时间格式或数值溢出为 `invalid_request`（token 超过 `max_token_bytes` 为 `limit_exceeded`）；expectation 的 issuer 未在 `IdentityVerifier` 配置白名单为 `invalid_request`；token 签名/`iss`/`aud`/`typ`/`azp`/时间窗/未知 kid、issuer trust/key 用途/state/窗口/actor kind/audience 不允许、assertion reference 不匹配为 `unauthenticated`（ActorAssertion/Envelope 原语既有的签名/issuer/audience/payload `integrity_error` 保持原值）；JWKS 响应超字节或 `max_keys` 为 `limit_exceeded`，HTTP 非 200 为 `unavailable`，重定向/畸形 JSON/私有字段/弱 RSA/重复 kid 为 `integrity_error`，未知 kid 刷新冷却或窗口预算耗尽为 `rate_limited`；mapping 禁用为 `forbidden`、principal/digest/actor_kind/tenant/revision 不一致为 `integrity_error`、不可用/超时为 `unavailable`/`timeout`；`CALLER_ONLY` 携带非空 reference/digest 或 `END_USER` 缺 reference 为 `integrity_error`；KeyProvider 未授权 purpose 为 `forbidden`、port 失败为 `unavailable`/`timeout`/`cancelled`、返回不匹配为 `integrity_error`。
+- 测试与示例：`sdks/python/tests/fixtures/fs02/{oidc-rs256-fixture.json,core-fixtures.json}` 是 `test_only` 公共材料（真实 RSA-2048/Ed25519 公钥与签名，不含私钥或原始凭证）；`tests/runtime/fs02_support.py` 在运行期生成真实密钥、loopback HTTP JWKS 服务与 SQLite 持久 test ReplayStore（显式标记 `test_only`，不是生产 ReplayStore）。真实 IdP/Keycloak、Core/PostgreSQL 联合运行、生产 HTTP/TLS JWKS 适配器、生产 `IdentityMappingSource`、生产持久 ReplayStore、KMS/HSM、HA/PITR、PEP/Decision、HTTP/MCP/WS、L2/L3 与 GA 均为 **UNCOVERED**。
+
+```bash
+uv sync --project sdks/python --frozen
+uv run --project sdks/python --frozen pytest sdks/python/tests
+uv run --project sdks/python --frozen python sdks/python/examples/fs02-identity-context.py
+```
 
 ## Fence / Approval / Permit（S07）
 
