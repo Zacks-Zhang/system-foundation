@@ -125,6 +125,10 @@
 - conformance 改为按 catalog `source_id` 和 operation capability 路由，校验 Wire source SHA、catalog identity、57 个 artifact 摘要、47 个 schema、9 个向量文件和全局唯一 ID；三个实际安装制品分别执行当前 catalog 中可由公共入口运行的向量，包括 S02、S03 与 S04。Policy/Trust/Fence/Approval 实装、生产 TrustBundle/bootstrap、持久 Replay/Nonce、HTTP/Event/Audit/Usage 全量、真实组件、完整 L2/L3、生产和 GA 仍为 UNCOVERED。
 - 修复 L0 路径（`conformance/run-l0.sh` → `l0.py`）按墙钟判定 Policy 时限、CPU 负载下合法向量被拒的问题：`run_stage` 期间包装 oracle runner 的 Contract/Python 与 TypeScript observed dispatcher，对所有未带 fixture 注入的 dispatch 注入 `injected_ms=0`（Contract/Python 经模块私有 `_TEST_CLOCK`，TypeScript 经 `performance.now`），期望接受的向量与期望特定错误码的拒绝向量不再依赖主机负载；fixture 自带的 `injected_monotonic_elapsed_ms`（如 deadline limit+1 的 51）原样保留，50 ms 聚合时限与 10 ms 局部时限的判定保持有效。新增三端回归测试（真实时钟超限时接受向量仍被接受、注入时钟超限时仍按时限拒绝、`run_stage` 期间的 dispatch 注入与还原），产品代码、公共入口、向量清单/expected/计数与独立 oracle runner 不变，`conformance/README.md` 同步说明时钟注入方式及其边界。
 
+### 文档
+
+- 对齐 conformance 设计门禁与遗留权威来源表述（FC/FS-00 收口 W1 / OP702，docs-only）：`conformance/README.md` 明确 `normalize_candidate.py`、`verify_matrix.py` 为历史设计侧证据工具，不在仓库、不随 clone 提供，仅存在于 gitignored 的 `.local-run/employees/s05-convergence-design/`；列出现有仓库内可执行门禁（contract generate/validate、`pytest contract/tests`、`foundation-sdk-generate`、`run-policy-oracle.sh --stage S05-06`、`run-l0.sh`、`check-isolation.sh --policy-stage S05-06`、`scripts/check_docs.py`、`scripts/check_workflow.py`）；说明 `conformance/full-coverage.json` 与 `conformance/l0.py` 记录的 `.local-run/employees/fc-all-plan/implementation-plan.md`（SHA-256 `9d46971e…`）仅为历史 provenance authority 元数据、不运行期读取，112 对象覆盖清单以仓库内清单与冻结常量/测试为准。仅修改 `conformance/README.md` 与 `CHANGELOG.md`，不改代码、脚本、向量、契约、冻结设计、既有计数、哈希或门禁结论。
+
 ## Unreleased — S08 HTTP/event/audit/usage
 
 - Added eight generated S08 schemas, complete Chapter 10 OpenAPI paths/headers/statuses, RFC 9457 Problem responses and 80 language-neutral HTTP/event vectors, including trusted audit contexts and exact decimal Usage boundaries.
