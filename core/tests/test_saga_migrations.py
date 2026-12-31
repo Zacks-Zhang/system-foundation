@@ -152,8 +152,8 @@ def _expect_owner_sqlstate(
 
 def test_0004_tables_rls_acl_functions_and_triggers(real_database: Any) -> None:
     result = migrations.migrate(real_database.migrator, real_database.migrations_dir)
-    assert result.applied_versions == [1, 2, 3, 4]
-    assert result.head == "0004_client_mapping_saga.sql"
+    assert result.applied_versions == [1, 2, 3, 4, 5]
+    assert result.head == "0005_portal_session.sql"
     align_database_acl(real_database)
     admin = real_database.admin_connection(real_database.db_name)
     try:
@@ -250,6 +250,7 @@ def test_migrations_are_contiguous_and_0001_0003_hashes_unchanged() -> None:
         "0002_trust_bundle_publisher.sql",
         "0003_identity_mapping_api.sql",
         "0004_client_mapping_saga.sql",
+        "0005_portal_session.sql",
     ]
     for name, expected in FIXED_MIGRATION_HASHES.items():
         raw = (MIGRATIONS_DIR / name).read_bytes()
@@ -311,7 +312,9 @@ def test_0003_to_0004_upgrade_preserves_rows_and_old_binary_fails_closed(
             assert admin.execute(f"SELECT count(*) FROM foundation_identity.{table}").fetchone() == (0,)
     finally:
         admin.close()
-    assert migrations.health(real_database.app, real_database.migrations_dir).status == "ok"
+    with pytest.raises(migrations.MigrationError) as health_error:
+        migrations.health(real_database.app, real_database.migrations_dir)
+    assert health_error.value.code == "migration_pending"
     with pytest.raises(migrations.MigrationError) as health_error:
         migrations.health(real_database.app, old_binary_dir)
     assert health_error.value.code == "unknown_head"

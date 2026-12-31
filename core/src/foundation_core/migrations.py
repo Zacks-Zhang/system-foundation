@@ -37,6 +37,11 @@ IDENTITY_TABLES = (
     "client_saga_history",
     "reconciliation_runs",
     "reconciliation_findings",
+    "sessions",
+    "portal_sessions",
+    "portal_login_transactions",
+    "portal_session_revocations",
+    "portal_replay_records",
 )
 TRUST_TABLES = (
     "trust_roots",

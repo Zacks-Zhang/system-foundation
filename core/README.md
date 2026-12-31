@@ -1,6 +1,6 @@
 # Foundation Core PostgreSQL、内部 Trust、Identity 与 Saga 基座
 
-`foundation-core` 是 T06/T09/T07/T08 的内部运维、TrustBundle 发布、身份映射与 client mapping saga 包：`foundation-core` CLI 提供 `migrate` 与 `db health`；内部 `foundation_core.trust*` API 与 `foundation-trust` CLI 提供冻结 Contract 验证、isolated-local Ed25519 受控签名、PostgreSQL 不可变发布/单调 head、完整六字段 pin 校验与 T09 anchor/tombstone 闭包；`foundation_core.identity` 提供真实 Keycloak OIDC/JWKS 验证、稳定 Foundation 身份解析、OrgUnit/membership/mapping 事务与 T07 prepare→evidence→activate 边界，`foundation_core.identity_saga` 与 `foundation-saga` CLI 以真实 Keycloak 26.8.4 Admin REST 执行 client CREATE/ROTATE/DISABLE 可恢复 saga、drift 对账与 PostgreSQL 17.12 lease/fencing。它不提供公开 HTTP API、readiness 路由、SDK 类型、生产密钥托管或生产部署声明。
+`foundation-core` 是 T06/T09/T07/T08 的内部运维、TrustBundle 发布、身份映射与 client mapping saga 包（并为 T10 Portal BFF 提供 additive 的 `0005_portal_session.sql` 迁移）：`foundation-core` CLI 提供 `migrate` 与 `db health`；内部 `foundation_core.trust*` API 与 `foundation-trust` CLI 提供冻结 Contract 验证、isolated-local Ed25519 受控签名、PostgreSQL 不可变发布/单调 head、完整六字段 pin 校验与 T09 anchor/tombstone 闭包；`foundation_core.identity` 提供真实 Keycloak OIDC/JWKS 验证、稳定 Foundation 身份解析、OrgUnit/membership/mapping 事务与 T07 prepare→evidence→activate 边界，`foundation_core.identity_saga` 与 `foundation-saga` CLI 以真实 Keycloak 26.8.4 Admin REST 执行 client CREATE/ROTATE/DISABLE 可恢复 saga、drift 对账与 PostgreSQL 17.12 lease/fencing。它不提供公开 HTTP API、readiness 路由、SDK 类型、生产密钥托管或生产部署声明。
 
 相关文档：
 
@@ -17,6 +17,9 @@
 - [Foundation Identity Saga 运维](../docs/operations/foundation-identity-saga.md)
 - [Identity token 解析示例](examples/identity/README.md)
 - [Identity saga 示例](examples/identity_saga/README.md)
+- [Portal BFF 与 View API](../portal/bff/README.md)
+- [Portal BFF API](../docs/api/portal-bff.md)
+- [Portal BFF 运维](../docs/operations/portal-bff.md)
 - [Core 工作流](../.github/workflows/core.yml)
 
 ## 布局
@@ -28,17 +31,19 @@
 - `migrations/0002_trust_bundle_publisher.sql`：expand-only publisher 最小授权、`PUBLIC EXECUTE` 撤销和 root/key/issuer/proof 不可变/单调防线。
 - `migrations/0003_identity_mapping_api.sql`：additive 的幂等 receipt、不可变 history 与事务 outbox，tenant RLS、最小 SELECT/INSERT 和 append-only 防线。
 - `migrations/0004_client_mapping_saga.sql`：additive 的 `work_leases`、`client_sagas`、`client_saga_history`、`reconciliation_runs`、`reconciliation_findings` 五表、索引、fencing/终态/append-only 触发器、tenant RLS ENABLE+FORCE 与 app 精确 ACL（3 张可变表 SELECT/INSERT/UPDATE、2 张 append-only 表 SELECT/INSERT）。
+- `migrations/0005_portal_session.sql`：T10 additive 的 `sessions`、`portal_sessions`、`portal_login_transactions`、`portal_session_revocations`、`portal_replay_records` 五表、索引、状态/单次消费/终态/删除守卫触发器、tenant RLS ENABLE+FORCE 与 app 精确 ACL（五表 SELECT/INSERT/UPDATE，无 DELETE/TRUNCATE；publisher 无新权限）；不修改 0001–0004 或角色集合，消费者为 `portal/bff` 的 Portal BFF/View API。
 - `src/foundation_core/trust*.py`：内部验证/构造、真实 Ed25519 signer、配置、PostgreSQL repository/service 与 CLI；复用 `foundation-contract`，没有第二套 JCS/digest/JWS 算法。
 - `src/foundation_core/identity/`：内部 OIDC 配置/验证、值对象、PostgreSQL repository/service、revision/epoch/CAS/幂等与稳定 PrincipalContext 解析；T08 唯一改动为可选 `TransactionGuard` 同事务 `before`/`after` 钩子与导出，缺省零行为变化。
 - `src/foundation_core/identity_saga/`：内部 saga 配置/模型、真实 Keycloak Admin REST 客户端（只 GET/POST/PUT，从不 DELETE；最小权限 token 有界内存缓存、传输防护、写后回读幂等）、`ProtectedFileSecretSink`、PostgreSQL lease/fencing/saga/reconciliation repository、`SagaCommitGuard`、saga 服务与 `foundation-saga` CLI。
 - `tests/test_trust_*.py`、`tests/trust_support.py`：真实 Ed25519、PostgreSQL publisher/app、CLI、幂等/CAS/回滚/pin/轮换/泄露恢复正负测试；组件缺失时失败，不 skip。
 - `tests/test_identity_*.py`、`tests/identity_support.py`：真实 PostgreSQL 事务/RLS/并发/回滚与真实 Keycloak user/client token、篡改/错 issuer/aud/alg/时间/claims 与示例输出正负测试；缺组件时失败，不 skip。
+- `tests/test_migrations.py`：包含 0001→0005 迁移、五表 RLS/ACL/触发器、0004→0005 升级保留既有行与旧二进制 `unknown_head` fail-closed 回归。
 - `tests/test_saga_*.py`、`tests/saga_support.py`：真实 PostgreSQL 17.12 与 Keycloak 26.8.4 的 saga/lease/迁移/Admin REST/对账/CLI/示例正负、每步失败注入、补偿失败、重试预算与超期、双 worker 竞争/lease 回拨接管/旧 owner 晚写、T07 guard 回归与 secret/token 泄漏扫描；缺组件时失败，不 skip。
 - `examples/trust/`：只使用 isolated-local 的内部 publish 示例与轮换/泄露边界说明，不包含生产密钥。
 - `examples/identity/`：从 stdin 读 token、连接真实 PostgreSQL/JWKS 并只输出 allowlist Principal/digest 的内部示例。
 - `examples/identity_saga/`：isolated-local 的 submit+run+show 可执行示例与最少配置说明，不输出 secret/token。
 - `deploy/compose.yaml`：固定 digest 的真实 PostgreSQL 17.12 与 Keycloak 26.8.4 test profile。
-- `scripts/ci.sh`：真实栈启动、0001→0004 迁移、负例测试、真实 publisher/app Trust 测试、Keycloak user/client token 与 OIDC/JWKS 正负测试、T08 Admin REST/lease/fencing/对账/CLI/示例测试和失败即失败的 EXIT/INT/TERM/HUP 清理。
+- `scripts/ci.sh`：真实栈启动、0001→0005 迁移、负例测试、真实 publisher/app Trust 测试、Keycloak user/client token 与 OIDC/JWKS 正负测试、T08 Admin REST/lease/fencing/对账/CLI/示例测试和失败即失败的 EXIT/INT/TERM/HUP 清理。
 
 ## 本地验证
 
@@ -54,7 +59,7 @@ python3 scripts/check_docs.py
 
 `core/scripts/ci.sh` 在创建临时目录前注册 EXIT/INT/TERM/HUP trap，为每次运行分别生成 bootstrap、migrator、app、publisher 与 Keycloak 临时口令/文件，只写入权限为 `0700` 的临时目录，publisher `.pw` 文件显式为 `0600`。信号清理分别保留 130/143/129 退出码。它使用唯一的 Compose project name，只清理该次运行创建的容器、卷和网络；down、任一 Docker 残留探针或临时目录删除失败都会使 CI 非零退出，不执行全局 prune。直接运行时不带 `--skip-sync` 会先执行 `uv sync --project core --frozen`。
 
-`pytest core/tests/test_config.py` 与 `test_identity_config.py` 不连接数据库；`test_saga_config.py`/`test_saga_models.py` 为纯描述符/请求/配置单元入口。完整 `core/tests` 必须通过 `ci.sh` 启动真实 PostgreSQL 与 Keycloak。Trust 测试只通过 `foundation_trust_publisher` 真实登录发布、由 `foundation_core_app` 真实只读回读，并生成真实 cryptography Ed25519 签名；Identity 测试通过 `foundation_core_app` 与真实 Keycloak 26.8.4 discovery/JWKS/user 与 client_credentials token 覆盖正负路径，示例只从 stdin 接 token。Saga 测试通过真实 `foundation_core_app`、真实 PostgreSQL 0004 lease/fencing 与真实 Keycloak 26.8.4 Admin REST（每模块唯一 realm 与专用最小权限 service-account client，含 403/401 负例）覆盖 CREATE/ROTATE/DISABLE、真实 token 经 T07 解析/拒绝、每步失败注入/补偿、双 worker 竞争、旧 owner 晚写、四类 drift finding、CLI/示例与泄漏扫描；仅传输安全负例（重定向/超时/超大/畸形 JSON/401 单次刷新）使用本地回环 HTTP harness 且明确不扮演 Keycloak。缺组件、缺临时口令文件或权限错误时测试失败，不 skip、不使用内存库、SQLite 或 fake IdP。
+`pytest core/tests/test_config.py` 与 `test_identity_config.py` 不连接数据库；`test_saga_config.py`/`test_saga_models.py` 为纯描述符/请求/配置单元入口。完整 `core/tests` 必须通过 `ci.sh` 启动真实 PostgreSQL 与 Keycloak。Trust 测试只通过 `foundation_trust_publisher` 真实登录发布、由 `foundation_core_app` 真实只读回读，并生成真实 cryptography Ed25519 签名；Identity 测试通过 `foundation_core_app` 与真实 Keycloak 26.8.4 discovery/JWKS/user 与 client_credentials token 覆盖正负路径，示例只从 stdin 接 token。Saga 测试通过真实 `foundation_core_app`、真实 PostgreSQL 0004 lease/fencing（0005 由 `test_migrations.py` 同一真实栈覆盖）与真实 Keycloak 26.8.4 Admin REST（每模块唯一 realm 与专用最小权限 service-account client，含 403/401 负例）覆盖 CREATE/ROTATE/DISABLE、真实 token 经 T07 解析/拒绝、每步失败注入/补偿、双 worker 竞争、旧 owner 晚写、四类 drift finding、CLI/示例与泄漏扫描；仅传输安全负例（重定向/超时/超大/畸形 JSON/401 单次刷新）使用本地回环 HTTP harness 且明确不扮演 Keycloak。缺组件、缺临时口令文件或权限错误时测试失败，不 skip、不使用内存库、SQLite 或 fake IdP。
 
 ## Core 进程配置
 
@@ -101,4 +106,4 @@ T08 内部入口为 `foundation_core.identity_saga` 与 `foundation-saga` CLI（
 
 ## 明确边界
 
-本包不创建 sessions、delegations、policy、registration、approval 表，不保存 `BootstrapTrustPin` 的数据库权威副本，不提供公开 Trust/Identity HTTP、BFF/session、OpenAPI 或 bootstrap，也不实现 T10/T15 的 API/worker/Portal、生产 TLS、KMS/HSM、远程签名/托管、生产 secret manager/凭据托管、备份/PITR、HA、完整 bootstrap、生产 OTel/UI、发布制品或 GA。旧根泄露但尚未 `REVOKED` 时无法由密码学材料自动识别，`ACTIVE`/`RETIRING` 状态也不等于泄露证据；发现或怀疑泄露必须由受控部署停止旧 signer、带外替换完整六字段 pin 并推进撤销。T09 闭包拒绝把 `REVOKED` root 作为 pin anchor 或新 rotation 成员，并要求每个非 `REVOKED` root 都由 pin/非撤销链锚定，未锚定 `REVOKED` tombstone 只在其全部 key 已 `REVOKED` 时保留；新 pin 仍可验证含该 tombstone 的 bundle。app 的 `foundation.tenant_id` 只控制 RLS 可见性，不是调用者认证授权。T07 的 OrgUnit 状态变化只推进 Foundation revision/epoch；通用旧根泄露后的全系统 epoch 联动仍为 UNCOVERED。T07 运行时不调用 Keycloak Admin API，也不把 group/role claim 当作 Foundation 授权；T08 `foundation_core.identity_saga` 是内部运行时唯一 Admin REST 调用者（真实 Keycloak 26.8.4 实测的最小权限 service-account client，只管理本 tenant 的受管 OIDC client 与唯一 audience mapper，从不 DELETE）。真实 Keycloak 测试 fixture 可以创建隔离 realm/client/user 与专用 Admin client，并在测试内模拟外部 drift；生产 KMS/HSM、生产凭据分发、公开管理 HTTP、T10/T15 与 GA 仍为 UNCOVERED。
+core 包本身不实现 session 业务，0005 仅为 Portal BFF 创建 Foundation `sessions`/`portal_sessions`/登录事务/撤销重试/replay 表（见 [Portal BFF 运维](../docs/operations/portal-bff.md)）；本包不创建 delegations、policy、registration、approval 表，不保存 `BootstrapTrustPin` 的数据库权威副本，不提供公开 Trust/Identity HTTP、BFF/session 进程、OpenAPI 或 bootstrap，也不实现 T15 的 API/worker、生产 TLS、KMS/HSM、远程签名/托管、生产 secret manager/凭据托管、备份/PITR、HA、完整 bootstrap、生产 OTel/UI、发布制品或 GA。旧根泄露但尚未 `REVOKED` 时无法由密码学材料自动识别，`ACTIVE`/`RETIRING` 状态也不等于泄露证据；发现或怀疑泄露必须由受控部署停止旧 signer、带外替换完整六字段 pin 并推进撤销。T09 闭包拒绝把 `REVOKED` root 作为 pin anchor 或新 rotation 成员，并要求每个非 `REVOKED` root 都由 pin/非撤销链锚定，未锚定 `REVOKED` tombstone 只在其全部 key 已 `REVOKED` 时保留；新 pin 仍可验证含该 tombstone 的 bundle。app 的 `foundation.tenant_id` 只控制 RLS 可见性，不是调用者认证授权。T07 的 OrgUnit 状态变化只推进 Foundation revision/epoch；通用旧根泄露后的全系统 epoch 联动仍为 UNCOVERED。T07 运行时不调用 Keycloak Admin API，也不把 group/role claim 当作 Foundation 授权；T08 `foundation_core.identity_saga` 是内部运行时唯一 Admin REST 调用者（真实 Keycloak 26.8.4 实测的最小权限 service-account client，只管理本 tenant 的受管 OIDC client 与唯一 audience mapper，从不 DELETE）。真实 Keycloak 测试 fixture 可以创建隔离 realm/client/user 与专用 Admin client，并在测试内模拟外部 drift；T10 Portal BFF/View API 的会话、CSRF、logout、签名 Context 调用与真实栈测试见 [Portal BFF 与 View API](../portal/bff/README.md)；生产 KMS/HSM、生产凭据分发、公开管理 HTTP、T15 联合验收与 GA 仍为 UNCOVERED。

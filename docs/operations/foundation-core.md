@@ -15,7 +15,7 @@ PostgreSQL 初始化脚本创建四个无继承、无 `BYPASSRLS` 的登录角�
 
 - `foundation_migrator`：拥有 `foundation_core`，执行 DDL migration。
 - `foundation_core_app`：无表所有权，只能按迁移授权访问 `foundation_core`，不能连接 `foundation_keycloak`；T07 IdentityService 与 T08 `identity_saga` 只使用该角色，0003 的 receipt/history/outbox 与 0004 的 `client_saga_history`/`reconciliation_runs`/`reconciliation_findings` 对其仅授予 SELECT/INSERT；0004 的 `work_leases`/`client_sagas` 授予 SELECT/INSERT/UPDATE。
-- `foundation_trust_publisher`：无对象所有权，只可按 0002 精确授权写 trust 事实并读取所需内部表；不能写 identity/迁移账本、删除信任事实或连接 `foundation_keycloak`；0004 不授予其任何新权限。
+- `foundation_trust_publisher`：无对象所有权，只可按 0002 精确授权写 trust 事实并读取所需内部表；不能写 identity/迁移账本、删除信任事实或连接 `foundation_keycloak`；0004 与 0005 不授予其任何新权限。
 - `foundation_keycloak`：拥有 `foundation_keycloak`，不能连接 `foundation_core`。
 
 Core 与 Keycloak 跨库操作没有分布式事务。T06 不假定原子回滚；T07 的 client mapping 只创建 DISABLED，并只凭结构化回读 evidence 启用；T08 的 saga 通过持久 stage、真实回读、`work_leases` fencing 与补偿前向收敛，对账只追加 findings 与幂等 DISABLE remediation，不宣称跨库原子回滚。
@@ -43,7 +43,7 @@ uv sync --project core --frozen
 bash core/scripts/ci.sh --skip-sync
 ```
 
-第一阶段，脚本校验 `docker compose config --quiet` 与 JSON 输出中的镜像 digest、test profile、loopback 发布、internal 网络、命名卷和健康检查；这些拓扑断言不包含数据库角色/隔离测试。第二阶段，脚本执行固定组件 `pull`、`up --detach --wait --wait-timeout 180` 与 migrate，随后运行的 pytest 在真实 PostgreSQL 中验证分库角色、精确 owner/ACL、RLS、0001→0004 迁移与 trust/identity/saga 事实负例、publisher 真实登录发布和 app 只读回读，并用真实 Ed25519 覆盖签名、pin、轮换与泄露恢复边界；同时用真实 Keycloak 26.8.4 discovery/JWKS 与 user/client_credentials token 覆盖 T07 OIDC、映射、事务与 stdin 示例正负路径，以及 T08 Admin REST（专用最小权限 service-account client、403/401 负例、真实 client 生命周期与真实 token 经 T07 解析/拒绝）、0004 lease/fencing、每步失败注入、双 worker 竞争、旧 owner 晚写、drift 对账、CLI/示例与泄漏扫描。测试 fixture 可以经 bootstrap admin 创建隔离 realm/client/user/最小权限 Admin client 并在测试内模拟 drift；T07 运行时不调用 Admin API，T08 运行时只经受控 Admin REST 管理本 tenant client，不调用 DELETE。
+第一阶段，脚本校验 `docker compose config --quiet` 与 JSON 输出中的镜像 digest、test profile、loopback 发布、internal 网络、命名卷和健康检查；这些拓扑断言不包含数据库角色/隔离测试。第二阶段，脚本执行固定组件 `pull`、`up --detach --wait --wait-timeout 180` 与 migrate，随后运行的 pytest 在真实 PostgreSQL 中验证分库角色、精确 owner/ACL、RLS、0001→0005 迁移与 trust/identity/saga/portal 事实负例、publisher 真实登录发布和 app 只读回读，并用真实 Ed25519 覆盖签名、pin、轮换与泄露恢复边界；同时用真实 Keycloak 26.8.4 discovery/JWKS 与 user/client_credentials token 覆盖 T07 OIDC、映射、事务与 stdin 示例正负路径，以及 T08 Admin REST（专用最小权限 service-account client、403/401 负例、真实 client 生命周期与真实 token 经 T07 解析/拒绝）、0004 lease/fencing、每步失败注入、双 worker 竞争、旧 owner 晚写、drift 对账、CLI/示例与泄漏扫描。测试 fixture 可以经 bootstrap admin 创建隔离 realm/client/user/最小权限 Admin client 并在测试内模拟 drift；T07 运行时不调用 Admin API，T08 运行时只经受控 Admin REST 管理本 tenant client，不调用 DELETE。
 
 PostgreSQL 健康检查使用 `pg_isready`。Keycloak 镜像不依赖 curl/wget；健康检查使用镜像已有 `/usr/bin/bash` 的 `/dev/tcp` 请求 management 端口 `9000` 的 `/health/ready`，并要求返回 `200 OK`。OIDC 检查访问 HTTP 端口 `8080` 的 `/realms/master/.well-known/openid-configuration`，再读取其 `jwks_uri`；断言只返回公开 RSA key，不含私钥参数。
 
@@ -63,6 +63,7 @@ docker compose -p <unique-project> -f core/deploy/compose.yaml --profile test \
 - `foundation_core_app` 在合法 tenant 上下文下可读写 identity 表、只读 trust 表；空上下文和伪造 tenant 看不到行；跨 tenant 复合外键失败；`workloads` 与 `external_identity_mappings` 也有真实往返和 RLS 覆盖。
 - T07 追加验证 0003 `command_receipts`/`identity_record_history`/`identity_outbox` 的 tenant RLS、app 精确 SELECT/INSERT、UPDATE/DELETE 不可变拒绝、同命令幂等重放/异 digest 冲突、CAS/uint64/epoch、事务失败无部分 head/outbox、多 membership fail-closed、单 service expected issuer 绑定与 evidence observer 显式 allowlist，以及真实 Keycloak token 的签名、issuer、audience、算法、时间、client/azp、ID token、外部 key/未知 kid 拒绝和 claims 不授权。
 - T08 追加验证 0004 五表 RLS ENABLE+FORCE、app 精确 3 张可变表 SELECT/INSERT/UPDATE 与 2 张 append-only 表 SELECT/INSERT、publisher 无新权限/PUBLIC 无 EXECUTE、触发器拒绝 fencing 回退/身份列变更/终态更新/删除（55000）、lease 到期以严格 +1 fencing 接管、旧 owner 晚写 `lease_lost` 零效果、0003→0004 升级保留既有行且旧二进制 `unknown_head` fail-closed、固定 26.8.4 下 Admin client 缺角色/scope 403/401 与 mapper `userinfo.token.claim=false` 归一化、真实 CREATE/ROTATE/DISABLE 与真实 token 解析/拒绝、每步失败注入/补偿/预算/超期/重启、对账四类 finding/幂等 generation/传输失败零 finding/单飞与跨 tenant RLS 隔离、CLI/示例 allowlist 输出及 secret/token 泄漏扫描。
+- T10 追加验证 0005 五表 `sessions`/`portal_sessions`/`portal_login_transactions`/`portal_session_revocations`/`portal_replay_records` 的 tenant RLS ENABLE+FORCE、app 精确 SELECT/INSERT/UPDATE、publisher 无新权限/PUBLIC 无 EXECUTE、触发器拒绝 session 回退/epoch 或 revision 不推进/核心绑定列变更/login transaction 二次消费/终态撤销更新/删除（55000）、portal session 终态清 token 允许、replay 记录过期前拒绝替换与更大 `retain_until` 原子替换、0004→0005 升级保留既有行且旧二进制 `unknown_head` fail-closed；Portal BFF/View API 本身位于 `portal/bff` 而非 core 包，见 [Portal BFF 运维](portal-bff.md)。
 - `foundation_trust_publisher` 通过真实独立口令登录后，可在 READ COMMITTED 事务内插入/受控更新 trust 事实并推进 head；不能 DELETE/TRUNCATE/DDL、写 identity 或迁移账本、授予权限、`SET ROLE`，也不能运行 migrate/health。app 的 tenant setting 仅用于 RLS 行可见性，不是用户、调用者或 OIDC 身份认证授权。
 - app 角色的 DELETE、TRUNCATE、DDL 与 `SET ROLE foundation_migrator` 均被拒绝；health 还会拒绝错误 owner、PUBLIC/其它角色或额外权限、grant option、列级授权和 default ACL。
 - `foundation_keycloak` 不能连接 `foundation_core`；`foundation_core_app` 与 `foundation_trust_publisher` 不能连接 `foundation_keycloak`。
@@ -70,4 +71,4 @@ docker compose -p <unique-project> -f core/deploy/compose.yaml --profile test \
 
 ## UNCOVERED
 
-Keycloak 以 `start-dev` 运行，只证明固定版本真实隔离组件和协议边界。T07/T08/T09 提供内部 Python/CLI/示例、真实 Ed25519 与 OIDC/JWKS、PostgreSQL 事务/lease/fencing、受控 Admin REST 内部 saga 与对账、真实组件测试和运维文档；它们不提供生产 KMS/HSM、远程签名、生产 secret manager/凭据托管、公开 Identity/Trust HTTP 管理面、BFF/session、TLS、HA、备份/PITR、完整 bootstrap、真实 Foundation API/worker 进程装配、通用旧根泄露后的 `identity_epoch` 联动、Portal、Policy/Fence/Permit、Collector、生产制品、部署或 GA。
+Keycloak 以 `start-dev` 运行，只证明固定版本真实隔离组件和协议边界。T07/T08/T09 提供内部 Python/CLI/示例、真实 Ed25519 与 OIDC/JWKS、PostgreSQL 事务/lease/fencing、受控 Admin REST 内部 saga 与对账、真实组件测试和运维文档；它们不提供生产 KMS/HSM、远程签名、生产 secret manager/凭据托管、公开 Identity/Trust HTTP 管理面、TLS、HA、备份/PITR、完整 bootstrap、真实 Foundation API/worker 进程装配、通用旧根泄露后的 `identity_epoch` 联动、Policy/Fence/Permit、Collector、生产制品、部署或 GA；Portal BFF/session（T10）位于独立 `portal/bff` 包并提供 `0005_portal_session.sql` 迁移，不属于 core 包内部 API，见 [Portal BFF 运维](portal-bff.md)。

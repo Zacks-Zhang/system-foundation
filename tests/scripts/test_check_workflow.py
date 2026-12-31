@@ -16,6 +16,7 @@ WORKFLOWS = (
     Path(".github/workflows/docs.yml"),
     Path(".github/workflows/sdk-node.yml"),
     Path(".github/workflows/core.yml"),
+    Path(".github/workflows/portal.yml"),
 )
 # The Node.js 20 pins behind HOST-GITHUB-2 finding R3-P3-001; the validator must keep rejecting them.
 NODE20_PINS = {
@@ -268,6 +269,28 @@ def test_core_workflow_commands_are_enforced(repo_root: Path) -> None:
 
 def test_missing_core_workflow_is_rejected(repo_root: Path) -> None:
     (repo_root / ".github/workflows/core.yml").unlink()
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "unvalidated workflow set" in output
+
+
+def test_portal_workflow_commands_are_enforced(repo_root: Path) -> None:
+    workflow = repo_root / ".github" / "workflows" / "portal.yml"
+    text = workflow.read_text(encoding="utf-8")
+    old = "run: npm run typecheck --prefix portal/bff"
+    assert old in text
+    workflow.write_text(text.replace(old, "run: npm run typecheck --prefix sdks/node", 1), encoding="utf-8")
+
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "portal.yml:portal" in output
+    assert "commands differ from the required local validation" in output
+
+
+def test_missing_portal_workflow_is_rejected(repo_root: Path) -> None:
+    (repo_root / ".github/workflows/portal.yml").unlink()
     result = run_validator(repo_root)
     output = result.stdout + result.stderr
     assert result.returncode != 0, output
