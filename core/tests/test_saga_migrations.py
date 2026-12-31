@@ -312,7 +312,9 @@ def test_0003_to_0004_upgrade_preserves_rows_and_old_binary_fails_closed(
             assert admin.execute(f"SELECT count(*) FROM foundation_identity.{table}").fetchone() == (0,)
     finally:
         admin.close()
-    assert migrations.health(real_database.app, legacy_dir).status == "ok"
+    with pytest.raises(migrations.MigrationError) as health_error:
+        migrations.health(real_database.app, real_database.migrations_dir)
+    assert health_error.value.code == "migration_pending"
     with pytest.raises(migrations.MigrationError) as health_error:
         migrations.health(real_database.app, old_binary_dir)
     assert health_error.value.code == "unknown_head"
