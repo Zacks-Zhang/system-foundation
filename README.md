@@ -14,8 +14,8 @@ T05 最终门禁在固定制品上核对 112 个对象/语义 ID、123/109/13/1 
 - [Wire Contract 与兼容性](docs/design/foundation/wire-contract.md)：跨进程、跨语言的 schema、签名、摘要、事件、错误和兼容规则。
 - [契约工具](contract/README.md)：从 Wire 机器块生成 catalog、109 份 closed schema、13 份向量、完整第 10 章 OpenAPI 与 123 个 artifacts，并提供 S02–S08 参考语义。
 - [Python SDK](sdks/python/README.md)：Python 3.12 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力。
-- [TypeScript SDK](sdks/typescript/README.md)：Node.js 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力；当前不包含 Web 运行时。
-- [Node SDK Runtime](sdks/node/README.md)：`@foundation/sdk-node` 的六状态 Runtime、完整 BootstrapTrustPin、effective_now、注入式 ports 与 Node CI；只读复用 `@foundation/sdk-core`，真实 Core/IdP 与 GA 仍为 UNCOVERED。
+- [TypeScript SDK](sdks/typescript/README.md)：Node.js 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力；FS-02 加性语言中立 `prepareContextEnvelopeSigning`/`parseJson` 导出与 §5.1.2 DataScope 衰减补齐；当前不包含 Web 运行时。
+- [Node SDK Runtime](sdks/node/README.md)：`@foundation/sdk-node` 的六状态 Runtime、完整 BootstrapTrustPin、effective_now、注入式 ports、FS-02 `IdentityVerifier`/`TrustBundleMaterial`/`ContextFactory`/异步持久 `ReplayGuard` 公共 API 与 Node CI；只读复用 `@foundation/sdk-core`，真实 Core/IdP 与 GA 仍为 UNCOVERED。
 - [Foundation Core 基座](core/README.md)：真实 PostgreSQL 17.12 迁移/健康内部 CLI、T09 内部 TrustBundle 验证/受控 Ed25519 签名/不可变发布、T07 内部 Keycloak OIDC/JWKS→稳定身份解析与 OrgUnit/membership/mapping 事务、最小权限角色、隔离测试栈和独立 `core` 工作流；不包含公开 Trust/Identity HTTP、生产 KMS/HSM、T08 saga、Foundation API/worker 或生产部署。
 - [L0 conformance](conformance/README.md)：按 catalog source/operation 路由，比较 Python、TypeScript 与 source expected 三方结果，验证 FC/FS-00 的 112 对象覆盖、全部 12 类运行向量和 wheel/sdist/npm tarball 隔离安装。
 - [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts、S02–S04 与 S05 机器契约、S05-06 的无机器契约变更说明、无数据迁移的前提和未覆盖边界。
@@ -128,10 +128,13 @@ npm run typecheck --prefix sdks/node
 npm test --prefix sdks/node
 npm run build --prefix sdks/node
 node sdks/node/examples/runtime-bootstrap.mjs
+node sdks/node/examples/fs02-identity-context.mjs
 npm pack ./sdks/node --dry-run
 ```
 
-独立 `.github/workflows/sdk-node.yml` 在 Node 22.22.0 上执行同一序列；它不改变 `main` 的 contract、python、typescript、conformance、docs 五项必需检查与平台保护。真实 IdP/Core、生产 KMS、完整正向 bootstrap、Collector、完整 L2/L3、部署与 GA 仍为 UNCOVERED。
+FS-02 测试（`sdks/node/test/runtime/*.test.mjs`）使用 `test_only` 且无私钥的真实 Ed25519/RSA fixtures（`sdks/node/test/fixtures/fs02/`）、真实 loopback HTTP JWKS 端点、任务临时目录中的原子文件 test ReplayStore（跨实例/重启/跨进程共享，非生产实现）与冻结 `context.envelope.*` 向量回归；`fs02-identity-context.mjs` 为离线示例（ActorAssertion/JWKS 验签、create/verify/attenuate、ReplayGuard 正负例，无 secret）。sdk-core 的加性导出在 `conformance/isolation.py` 的 `NODE_EXPORTS` 中精确追加 `prepareContextEnvelopeSigning` 与 `parseJson`（未改其它 conformance 逻辑）；`bash conformance/check-isolation.sh --policy-stage S05-06` 与 `pytest conformance/tests/test_isolation.py` 覆盖该门禁。
+
+独立 `.github/workflows/sdk-node.yml` 在 Node 22.22.0 上执行同一序列；它不改变 `main` 的 contract、python、typescript、conformance、docs 五项必需检查与平台保护。真实 IdP/Core（含 FS-02 的 T15 联合验收）、生产 KMS、完整正向 bootstrap、Collector、完整 L2/L3、部署与 GA 仍为 UNCOVERED。
 
 ## Foundation Core 基座验证
 

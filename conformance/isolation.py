@@ -411,6 +411,8 @@ NODE_EXPORTS |= {
     "normalizeContentType",
     "normalizeRequestUri",
     "normalizeSemanticHeaders",
+    "parseJson",
+    "prepareContextEnvelopeSigning",
     "rawEnvelopeDigest",
     "requestBindingDigest",
     "restoreAsyncContextRecord",

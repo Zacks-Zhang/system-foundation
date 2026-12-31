@@ -81,8 +81,11 @@ npm run typecheck --prefix sdks/node
 npm test --prefix sdks/node
 npm run build --prefix sdks/node
 node sdks/node/examples/runtime-bootstrap.mjs
+node sdks/node/examples/fs02-identity-context.mjs
 npm pack ./sdks/node --dry-run
 ```
+
+`sdks/node/test/runtime/*.test.mjs` 自动包含 T12 Runtime 与 T14 FS-02（IdentityVerifier/ContextFactory/Async ReplayGuard、JWKS/TrustBundle/ActorAssertion/mapping/Replay 正负、真实 loopback HTTP JWKS、跨进程文件 test ReplayStore 与冻结向量回归）测试；`fs02-identity-context.mjs` 为离线 FS-02 示例。FS-02 的 sdk-core 加性导出（`prepareContextEnvelopeSigning`、`parseJson`）对 `conformance/isolation.py` 的 `NODE_EXPORTS` 只做精确追加，相关门禁为 `bash conformance/check-isolation.sh --policy-stage S05-06` 与 `uv run --project conformance --frozen pytest conformance/tests`；真实 Keycloak/Core 联合验收由 T15 覆盖。
 
 跨语言向量、实际 wheel/sdist/npm tarball 构建和三个隔离消费者：
 

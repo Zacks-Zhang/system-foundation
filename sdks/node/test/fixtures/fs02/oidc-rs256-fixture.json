@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "test_only": true,
+  "production_idp": "UNCOVERED",
+  "provenance": "Real RSA-2048 Keycloak-shaped public JWKS and RS256 signed access token for offline FS-02 tests; the private half was discarded and is not stored.",
+  "issuer": "https://issuer.oidc.example.test/realms/foundation",
+  "jwks_url": "https://issuer.oidc.example.test/realms/foundation/jwks",
+  "audience": "https://foundation.example.test",
+  "allowed_audiences": [
+    "https://foundation.example.test"
+  ],
+  "allowed_client_ids": [
+    "client-portal"
+  ],
+  "client_id": "client-portal",
+  "tenant_id": "tenant-a",
+  "effective_now": "2026-01-01T00:00:10.000Z",
+  "kid": "oidc-key-1",
+  "jwks": {
+    "keys": [
+      {
+        "kty": "RSA",
+        "kid": "oidc-key-1",
+        "use": "sig",
+        "alg": "RS256",
+        "n": "2aC9VpLpVc16o4k6mMSMOwDnxCQaglUa56F6kwhq7aTGbDMUKHKeRH7g6Xz09FBEgEa9F6n4LCWdoyesRTDuxNavSFzuMHBH49IiYGaaYsDb13jIbmHLaCZDS8JAvtgUVjFoO2i2i5aZDuSlPQoLCbiloQ-3LmN1Jiuim-9KcTURkg8K081He_WIG8X2UlutCerLVPKpaXlRjcFhKLGsFaoMQk0M6h0bdFrdw5DmMSiXMgjq8om_LuXO56oAQd-JKhahJWys1ss1wG03HE3vCOmZ00o6XyML1cSDssQHedYRigwNs1UGcY-b4LW-G3rfTk8Hs9MV4YG5pxBUzklCww",
+        "e": "AQAB"
+      }
+    ]
+  },
+  "jwt": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6Im9pZGMta2V5LTEifQ.eyJpc3MiOiJodHRwczovL2lzc3Vlci5vaWRjLmV4YW1wbGUudGVzdC9yZWFsbXMvZm91bmRhdGlvbiIsInN1YiI6InN1YmplY3QtYWxpY2UiLCJhdWQiOlsiaHR0cHM6Ly9mb3VuZGF0aW9uLmV4YW1wbGUudGVzdCJdLCJhenAiOiJjbGllbnQtcG9ydGFsIiwidHlwIjoiQmVhcmVyIiwiaWF0IjoxNzY3MjI1NjAwLCJuYmYiOjE3NjcyMjU2MDAsImV4cCI6MTc2NzIyNTY2MCwiY2xpZW50X2lkIjoiY2xpZW50LXBvcnRhbCIsImdyb3VwcyI6WyJhZG1pbnMiLCJmaW5hbmNlIl0sInJlYWxtX2FjY2VzcyI6eyJyb2xlcyI6WyJyZWFsbS1hZG1pbiJdfX0.tsO7eLOZXNb6bc8L_hmOpWYbINFT4zobScq8BG61a6-iJb6ID4UmZEQ7Okel4DEcx9qCoZVBwsvp7YH4bngkGEFtaxseJIV96-bGHPeW9nt7pFlxJQtkvVoh2Ayq7m-iiTV9AFKZwSuWBbHnGZCzIgGogo160QrjtdUxLmHWmLA4jKWnQb797dxL_OlWHK3GfzaVu6AaQ2y8BXo9ySVVAmv_VTnniXVBVWfvGhHi_BJLXQsLVvPd3BQ6oqKmtk71nzkP76dqoGWu9BYX0CPEt7caXkXGw54gZWyPBTI5Cy4Jc_BX37tU9Csof1FCpQcZYM-hbGJI0ba3jbxBxaMrVQ",
+  "expected": {
+    "subject_digest": "sha256:0daa3cce2613c78950e26259351b7e9676e413b85eb34920fbbb0aa22ff2044c",
+    "key_thumbprint": "z5aGX0_PYTFc6FtdmANvlFDe6RsPkRY5QFakCaUs9Ek",
+    "issued_at": "2026-01-01T00:00:00.000Z",
+    "not_before": "2026-01-01T00:00:00.000Z",
+    "expires_at": "2026-01-01T00:01:00.000Z"
+  }
+}
