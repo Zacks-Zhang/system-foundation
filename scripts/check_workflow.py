@@ -79,10 +79,21 @@ CORE_COMMANDS = [
     "uv sync --project core --frozen",
     "bash core/scripts/ci.sh --skip-sync",
 ]
+PORTAL_COMMANDS = [
+    "uv sync --project core --frozen",
+    "npm ci --prefix sdks/typescript",
+    "npm run build --prefix sdks/typescript",
+    "npm ci --prefix sdks/node",
+    "npm run build --prefix sdks/node",
+    "npm ci --prefix portal/bff",
+    "npm run typecheck --prefix portal/bff",
+    "bash portal/bff/scripts/ci.sh --skip-sync",
+]
 WORKFLOWS = {
     "docs.yml": {"docs": DOCS_COMMANDS},
     "sdk-node.yml": {"sdk-node": SDK_NODE_COMMANDS},
     "core.yml": {"core": CORE_COMMANDS},
+    "portal.yml": {"portal": PORTAL_COMMANDS},
     "ci.yml": {
         "contract": CONTRACT_COMMANDS,
         "python": PYTHON_COMMANDS,

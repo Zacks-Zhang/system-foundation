@@ -61,6 +61,11 @@ FROZEN_IDENTITY_TABLES = frozenset(
         "client_saga_history",
         "reconciliation_runs",
         "reconciliation_findings",
+        "sessions",
+        "portal_sessions",
+        "portal_login_transactions",
+        "portal_session_revocations",
+        "portal_replay_records",
     }
 )
 FROZEN_TRUST_TABLES = frozenset(
@@ -73,8 +78,10 @@ FROZEN_TRUST_TABLES = frozenset(
         "trust_heads",
     }
 )
+# The T06 baseline did not create "sessions"; 0005 creates it for Portal BFF
+# sessions as the storage projection of the frozen Wire SessionRecord and
+# platform-design §3.2. The remaining tables stay forbidden in this slice.
 FORBIDDEN_TABLES = {
-    "sessions",
     "delegations",
     "policies",
     "policy_bundles",
@@ -431,15 +438,15 @@ def _seed_tenant_graph(
 
 def test_empty_database_migrate_reentry_and_health(real_database: Any) -> None:
     first = migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
-    assert first.applied_versions == [1, 2, 3, 4]
-    assert first.head == "0004_client_mapping_saga.sql"
+    assert first.applied_versions == [1, 2, 3, 4, 5]
+    assert first.head == "0005_portal_session.sql"
     assert len(first.schema_fingerprint) == 64
 
     admin = real_database.admin_connection(real_database.db_name)
     try:
         ledger = _ledger_snapshot(admin)
         migration_files = sorted(MIGRATIONS_DIR.glob("*.sql"))
-        assert len(ledger) == len(migration_files) == 4
+        assert len(ledger) == len(migration_files) == 5
         for index, (row, migration_file) in enumerate(zip(ledger, migration_files, strict=True), start=1):
             assert row[0] == index
             assert row[1] == migration_file.name
@@ -470,7 +477,7 @@ def test_empty_database_migrate_reentry_and_health(real_database: Any) -> None:
     assert app_health.status == "ok"
     assert app_health.user == "foundation_core_app"
     assert app_health.read_only_transaction is True
-    assert app_health.applied_count == 4
+    assert app_health.applied_count == 5
     assert app_health.schema_fingerprint == first.schema_fingerprint
     migrator_health = migrations.health(real_database.migrator, MIGRATIONS_DIR)
     assert migrator_health.user == "foundation_migrator"
@@ -636,7 +643,7 @@ def test_schema_fingerprint_distinguishes_public_pseudo_role(real_database: Any)
 def test_failing_migration_rolls_back_schema_and_ledger(real_database: Any, tmp_path: Path) -> None:
     copied = tmp_path / "migrations"
     shutil.copytree(MIGRATIONS_DIR, copied)
-    (copied / "0005_failure.sql").write_text(
+    (copied / "0006_failure.sql").write_text(
         "CREATE TABLE foundation_identity.partial_probe (id integer);\nSELECT 1 / 0;\n",
         encoding="utf-8",
     )
@@ -670,10 +677,10 @@ def test_concurrent_migrations_serialize_to_one_ledger_row(real_database: Any) -
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         results = [future.result(timeout=30) for future in [executor.submit(run_migration), executor.submit(run_migration)]]
-    assert sorted(result.applied_versions for result in results) == [[], [1, 2, 3, 4]]
+    assert sorted(result.applied_versions for result in results) == [[], [1, 2, 3, 4, 5]]
     admin = real_database.admin_connection(real_database.db_name)
     try:
-        assert len(_ledger_snapshot(admin)) == 4
+        assert len(_ledger_snapshot(admin)) == 5
     finally:
         admin.close()
 
@@ -764,7 +771,7 @@ def test_real_cli_migrate_and_health(real_database: Any) -> None:
     )
     assert migrate.returncode == 0, migrate.stderr
     migrate_payload = json.loads(migrate.stdout)
-    assert migrate_payload["applied_versions"] == [1, 2, 3, 4]
+    assert migrate_payload["applied_versions"] == [1, 2, 3, 4, 5]
     assert real_database.migrator_password not in migrate.stdout + migrate.stderr
 
     env["FOUNDATION_DB_USER"] = "foundation_core_app"
@@ -3819,7 +3826,7 @@ def test_unicode_identifier_e_prefix_migration_leaves_ledger_unchanged(
     mark: str,
 ) -> None:
     first = migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
-    assert first.applied_versions == [1, 2, 3, 4]
+    assert first.applied_versions == [1, 2, 3, 4, 5]
     admin = real_database.admin_connection(real_database.db_name)
     try:
         ledger_before = _ledger_snapshot(admin)
@@ -3829,7 +3836,7 @@ def test_unicode_identifier_e_prefix_migration_leaves_ledger_unchanged(
 
     copied = tmp_path / "migrations"
     shutil.copytree(MIGRATIONS_DIR, copied)
-    (copied / "0005_unicode_prefix.sql").write_text(
+    (copied / "0006_unicode_prefix.sql").write_text(
         _malicious_unicode_e_prefix_sql(mark),
         encoding="utf-8",
     )
@@ -4034,7 +4041,7 @@ def test_nested_dollar_migration_leaves_ledger_and_functions_unchanged(
     action: str,
 ) -> None:
     first = migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
-    assert first.applied_versions == [1, 2, 3, 4]
+    assert first.applied_versions == [1, 2, 3, 4, 5]
     admin = real_database.admin_connection(real_database.db_name)
     try:
         ledger_before = _ledger_snapshot(admin)
@@ -4044,7 +4051,7 @@ def test_nested_dollar_migration_leaves_ledger_and_functions_unchanged(
 
     copied = tmp_path / "migrations"
     shutil.copytree(MIGRATIONS_DIR, copied)
-    (copied / "0005_nested_dollar.sql").write_text(
+    (copied / "0006_nested_dollar.sql").write_text(
         _nested_db_migration_sql(action),
         encoding="utf-8",
     )
@@ -4069,3 +4076,514 @@ def test_nested_dollar_migration_leaves_ledger_and_functions_unchanged(
     finally:
         admin.close()
     assert nested_functions == []
+
+
+PORTAL_TABLES = (
+    "sessions",
+    "portal_sessions",
+    "portal_login_transactions",
+    "portal_session_revocations",
+    "portal_replay_records",
+)
+PORTAL_FUNCTIONS = (
+    "enforce_session_invariants",
+    "enforce_portal_session_invariants",
+    "enforce_portal_login_transaction_invariants",
+    "enforce_portal_session_revocation_invariants",
+    "enforce_portal_replay_record_invariants",
+    "forbid_portal_record_delete",
+)
+
+
+def _portal_handle_digest(fill: str) -> str:
+    return "sha256:" + fill * 64
+
+
+def test_0005_tables_rls_acl_functions_and_triggers(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    admin = real_database.admin_connection(real_database.db_name)
+    try:
+        rows = admin.execute(
+            """
+            SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'foundation_identity' AND c.relname = ANY(%s)
+            ORDER BY c.relname
+            """,
+            (list(PORTAL_TABLES),),
+        ).fetchall()
+        assert rows == sorted((name, True, True) for name in PORTAL_TABLES)
+        for table in PORTAL_TABLES:
+            for privilege in ("SELECT", "INSERT", "UPDATE"):
+                assert admin.execute(
+                    "SELECT has_table_privilege('foundation_core_app', %s, %s)",
+                    (f"foundation_identity.{table}", privilege),
+                ).fetchone() == (True,), (table, privilege)
+            for privilege in ("DELETE", "TRUNCATE"):
+                assert admin.execute(
+                    "SELECT has_table_privilege('foundation_core_app', %s, %s)",
+                    (f"foundation_identity.{table}", privilege),
+                ).fetchone() == (False,), (table, privilege)
+            for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"):
+                assert admin.execute(
+                    "SELECT has_table_privilege('foundation_trust_publisher', %s, %s)",
+                    (f"foundation_identity.{table}", privilege),
+                ).fetchone() == (False,), (table, privilege)
+        assert admin.execute(
+            """
+            SELECT count(*)
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl, acldefault('r'::"char", c.relowner))) AS a
+            WHERE n.nspname = 'foundation_identity' AND c.relname = ANY(%s) AND a.grantee = 0
+            """,
+            (list(PORTAL_TABLES),),
+        ).fetchone() == (0,)
+        for function in PORTAL_FUNCTIONS:
+            assert admin.execute(
+                "SELECT has_function_privilege('foundation_core_app', %s, 'EXECUTE')",
+                (f"foundation_identity.{function}()",),
+            ).fetchone() == (True,), function
+            assert admin.execute(
+                "SELECT has_function_privilege('foundation_trust_publisher', %s, 'EXECUTE')",
+                (f"foundation_identity.{function}()",),
+            ).fetchone() == (False,), function
+        assert admin.execute(
+            """
+            SELECT count(*)
+            FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+            CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f'::"char", p.proowner))) AS a
+            WHERE n.nspname = 'foundation_identity'
+              AND p.proname = ANY(%s)
+              AND a.grantee = 0
+            """,
+            (list(PORTAL_FUNCTIONS),),
+        ).fetchone() == (0,)
+        triggers = {
+            row[0]
+            for row in admin.execute(
+                """
+                SELECT t.tgname
+                FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'foundation_identity' AND NOT t.tgisinternal
+                """
+            ).fetchall()
+        }
+        assert {
+            "sessions_update_guard",
+            "sessions_delete_guard",
+            "portal_sessions_update_guard",
+            "portal_sessions_delete_guard",
+            "portal_login_transactions_update_guard",
+            "portal_login_transactions_delete_guard",
+            "portal_session_revocations_update_guard",
+            "portal_session_revocations_delete_guard",
+            "portal_replay_records_update_guard",
+            "portal_replay_records_delete_guard",
+        }.issubset(triggers)
+    finally:
+        admin.close()
+    assert migrations.health(real_database.app, MIGRATIONS_DIR).status == "ok"
+    assert migrations.health(real_database.migrator, MIGRATIONS_DIR).status == "ok"
+
+
+def test_0005_trigger_guards_epochs_and_rls(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    with real_database.connect_app() as app:
+        _seed_tenant_graph(app, "acme", "user-a", "ou-a", "caller-a", "client-a", "member-a")
+        _seed_tenant_graph(app, "globex", "user-b", "ou-b", "caller-b", "client-b", "member-b")
+    not_before, valid_until = _window()
+
+    def expect_app_sqlstate(tenant_id: str, sql: str, params: tuple[Any, ...], sqlstate: str) -> None:
+        with real_database.connect_app() as app:
+            with pytest.raises(psycopg.Error) as error:
+                with app.transaction():
+                    _set_tenant(app, tenant_id)
+                    app.execute(sql, params)
+            assert error.value.sqlstate == sqlstate, sql
+
+    def expect_migrator_sqlstate(tenant_id: str, sql: str, params: tuple[Any, ...], sqlstate: str) -> None:
+        with real_database.connect_migrator() as migrator:
+            with pytest.raises(psycopg.Error) as error:
+                with migrator.transaction():
+                    _set_tenant(migrator, tenant_id)
+                    migrator.execute(sql, params)
+            assert error.value.sqlstate == sqlstate, sql
+
+    with real_database.connect_app() as app:
+        with app.transaction():
+            _set_tenant(app, "acme")
+            app.execute(
+                """
+                INSERT INTO foundation_identity.sessions
+                  (tenant_id, session_id, user_id, membership_id, caller_id,
+                   client_mapping_id, session_epoch, revision, state, not_before, valid_until)
+                VALUES ('acme', 'sess_1', 'user-a', 'member-a', 'caller-a',
+                        'map-client-a', 1, 1, 'ACTIVE', %s, %s)
+                """,
+                (not_before, valid_until),
+            )
+    expect_app_sqlstate(
+        "acme",
+        "UPDATE foundation_identity.sessions SET revision = 2 WHERE session_id = 'sess_1'",
+        (),
+        "23514",
+    )
+    expect_app_sqlstate(
+        "acme",
+        "UPDATE foundation_identity.sessions SET caller_id = 'caller-b' WHERE session_id = 'sess_1'",
+        (),
+        "55000",
+    )
+    expect_app_sqlstate(
+        "acme",
+        "UPDATE foundation_identity.sessions SET state = 'DISABLED', revision = 2 WHERE session_id = 'sess_1'",
+        (),
+        "23514",
+    )
+    with real_database.connect_app() as app:
+        with app.transaction():
+            _set_tenant(app, "acme")
+            app.execute(
+                "UPDATE foundation_identity.sessions SET state = 'DISABLED', session_epoch = 2, revision = 2 WHERE session_id = 'sess_1'"
+            )
+    expect_app_sqlstate(
+        "acme",
+        "UPDATE foundation_identity.sessions SET state = 'ACTIVE', session_epoch = 3, revision = 3 WHERE session_id = 'sess_1'",
+        (),
+        "23514",
+    )
+    with real_database.connect_app() as app:
+        with app.transaction():
+            _set_tenant(app, "acme")
+            app.execute(
+                "UPDATE foundation_identity.sessions SET state = 'REVOKED', session_epoch = 3, revision = 3, revoked_at = clock_timestamp() WHERE session_id = 'sess_1'"
+            )
+    expect_app_sqlstate(
+        "acme",
+        "UPDATE foundation_identity.sessions SET revision = 4 WHERE session_id = 'sess_1'",
+        (),
+        "55000",
+    )
+    expect_migrator_sqlstate(
+        "acme",
+        "DELETE FROM foundation_identity.sessions WHERE session_id = 'sess_1'",
+        (),
+        "55000",
+    )
+
+    with real_database.connect_app() as app:
+        with app.transaction():
+            _set_tenant(app, "acme")
+            app.execute(
+                """
+                INSERT INTO foundation_identity.sessions
+                  (tenant_id, session_id, user_id, membership_id, caller_id,
+                   client_mapping_id, session_epoch, revision, state, not_before, valid_until)
+                VALUES ('acme', 'sess_2', 'user-a', 'member-a', 'caller-a',
+                        'map-client-a', 1, 1, 'ACTIVE', %s, %s)
+                """,
+                (not_before, valid_until),
+            )
+            app.execute(
+                """
+                INSERT INTO foundation_identity.portal_sessions
+                  (tenant_id, session_id, session_handle_digest, csrf_token, issuer,
+                   subject_digest, client_id, token_key_thumbprint, id_token, access_token,
+                   refresh_token, access_token_expires_at, refresh_token_expires_at,
+                   identity_revision, identity_epoch, session_epoch, expires_at, state)
+                VALUES ('acme', 'sess_2', %s, %s, 'https://issuer.example.test',
+                        %s, 'client-a', %s, 'id-token', 'access-token',
+                        'refresh-token', clock_timestamp() + interval '5 minutes',
+                        clock_timestamp() + interval '1 hour', 3, 2, 1,
+                        clock_timestamp() + interval '1 hour', 'ACTIVE')
+                """,
+                (
+                    _portal_handle_digest("a"),
+                    "A" * 43,
+                    _portal_handle_digest("b"),
+                    "B" * 43,
+                ),
+            )
+    with real_database.connect_app() as app:
+        with app.transaction():
+            _set_tenant(app, "acme")
+            app.execute(
+                "UPDATE foundation_identity.portal_sessions SET last_seen_at = clock_timestamp(), identity_revision = 4 WHERE session_id = 'sess_2'"
+            )
+    expect_app_sqlstate(
+        "acme",
+        f"UPDATE foundation_identity.portal_sessions SET csrf_token = '{'C' * 43}' WHERE session_id = 'sess_2'",
+        (),
+        "55000",
+    )
+    expect_app_sqlstate(
+        "acme",
+        "UPDATE foundation_identity.portal_sessions SET state = 'REVOKED' WHERE session_id = 'sess_2'",
+        (),
+        "23514",
+    )
+    with real_database.connect_app() as app:
+        with app.transaction():
+            _set_tenant(app, "acme")
+            app.execute(
+                "UPDATE foundation_identity.portal_sessions SET state = 'REVOKED', revoked_at = clock_timestamp(), revocation_reason = 'SESSION_LOGOUT' WHERE session_id = 'sess_2'"
+            )
+            app.execute(
+                "UPDATE foundation_identity.portal_sessions SET id_token = NULL, access_token = NULL, refresh_token = NULL WHERE session_id = 'sess_2'"
+            )
+    expect_app_sqlstate(
+        "acme",
+        "UPDATE foundation_identity.portal_sessions SET state = 'ACTIVE', revoked_at = NULL, revocation_reason = NULL WHERE session_id = 'sess_2'",
+        (),
+        "55000",
+    )
+    expect_migrator_sqlstate(
+        "acme",
+        "DELETE FROM foundation_identity.portal_sessions WHERE session_id = 'sess_2'",
+        (),
+        "55000",
+    )
+
+    with real_database.connect_app() as app:
+        with app.transaction():
+            _set_tenant(app, "acme")
+            app.execute(
+                """
+                INSERT INTO foundation_identity.portal_login_transactions
+                  (tenant_id, state_digest, login_handle_digest, nonce_digest,
+                   code_verifier, redirect_uri, return_to, issuer, expires_at)
+                VALUES ('acme', %s, %s, %s, %s, 'http://127.0.0.1:3000/bff/callback',
+                        '/dashboard', 'https://issuer.example.test',
+                        clock_timestamp() + interval '5 minutes')
+                """,
+                (
+                    _portal_handle_digest("c"),
+                    _portal_handle_digest("d"),
+                    _portal_handle_digest("e"),
+                    "D" * 43,
+                ),
+            )
+    expect_app_sqlstate(
+        "acme",
+        "UPDATE foundation_identity.portal_login_transactions SET code_verifier = %s",
+        ("E" * 43,),
+        "55000",
+    )
+    with real_database.connect_app() as app:
+        with app.transaction():
+            _set_tenant(app, "acme")
+            app.execute(
+                "UPDATE foundation_identity.portal_login_transactions SET consumed_at = clock_timestamp()"
+            )
+    expect_app_sqlstate(
+        "acme",
+        "UPDATE foundation_identity.portal_login_transactions SET consumed_at = clock_timestamp()",
+        (),
+        "55000",
+    )
+    expect_app_sqlstate(
+        "acme",
+        """
+        INSERT INTO foundation_identity.portal_login_transactions
+          (tenant_id, state_digest, login_handle_digest, nonce_digest,
+           code_verifier, redirect_uri, return_to, issuer, expires_at)
+        VALUES ('acme', %s, %s, %s, %s, 'http://127.0.0.1:3000/bff/callback',
+                '//evil.example.test', 'https://issuer.example.test',
+                clock_timestamp() + interval '5 minutes')
+        """,
+        (
+            _portal_handle_digest("f"),
+            _portal_handle_digest("1"),
+            _portal_handle_digest("2"),
+            "F" * 43,
+        ),
+        "23514",
+    )
+    expect_migrator_sqlstate(
+        "acme",
+        "DELETE FROM foundation_identity.portal_login_transactions WHERE state_digest = %s",
+        (_portal_handle_digest("c"),),
+        "55000",
+    )
+
+    revocation_id = "rev_" + "a" * 32
+    with real_database.connect_app() as app:
+        with app.transaction():
+            _set_tenant(app, "acme")
+            app.execute(
+                """
+                INSERT INTO foundation_identity.portal_session_revocations
+                  (tenant_id, revocation_id, session_id, reason_code, state,
+                   attempts, next_attempt_at)
+                VALUES ('acme', %s, 'sess_2', 'SESSION_LOGOUT', 'PENDING', 0, clock_timestamp())
+                """,
+                (revocation_id,),
+            )
+    expect_app_sqlstate(
+        "acme",
+        """
+        INSERT INTO foundation_identity.portal_session_revocations
+          (tenant_id, revocation_id, session_id, reason_code, state,
+           attempts, next_attempt_at)
+        VALUES ('acme', %s, 'sess_2', 'SESSION_LOGOUT', 'PENDING', 0, clock_timestamp())
+        """,
+        ("rev_" + "b" * 32,),
+        "23505",
+    )
+    with real_database.connect_app() as app:
+        with app.transaction():
+            _set_tenant(app, "acme")
+            app.execute(
+                """
+                UPDATE foundation_identity.portal_session_revocations
+                SET attempts = 1, last_error_code = 'http_503',
+                    next_attempt_at = clock_timestamp() + interval '5 seconds'
+                WHERE revocation_id = %s
+                """,
+                (revocation_id,),
+            )
+    expect_app_sqlstate(
+        "acme",
+        "UPDATE foundation_identity.portal_session_revocations SET state = 'DONE' WHERE revocation_id = %s",
+        (revocation_id,),
+        "23514",
+    )
+    with real_database.connect_app() as app:
+        with app.transaction():
+            _set_tenant(app, "acme")
+            app.execute(
+                "UPDATE foundation_identity.portal_session_revocations SET state = 'DONE', completed_at = clock_timestamp() WHERE revocation_id = %s",
+                (revocation_id,),
+            )
+    expect_app_sqlstate(
+        "acme",
+        "UPDATE foundation_identity.portal_session_revocations SET attempts = 2 WHERE revocation_id = %s",
+        (revocation_id,),
+        "55000",
+    )
+    expect_migrator_sqlstate(
+        "acme",
+        "DELETE FROM foundation_identity.portal_session_revocations WHERE revocation_id = %s",
+        (revocation_id,),
+        "55000",
+    )
+
+    with real_database.connect_app() as app:
+        with app.transaction():
+            _set_tenant(app, "acme")
+            app.execute(
+                """
+                INSERT INTO foundation_identity.portal_replay_records
+                  (tenant_id, namespace, owner_key, binding_digest, retain_until)
+                VALUES ('acme', 'context_envelope_jti', 'omni.foundation.replay-owner.v1:abc', %s, clock_timestamp() + interval '1 minute')
+                """,
+                (_portal_handle_digest("9"),),
+            )
+    expect_app_sqlstate(
+        "acme",
+        "UPDATE foundation_identity.portal_replay_records SET owner_key = 'omni.foundation.replay-owner.v1:xyz'",
+        (),
+        "55000",
+    )
+    expect_app_sqlstate(
+        "acme",
+        "UPDATE foundation_identity.portal_replay_records SET retain_until = retain_until",
+        (),
+        "23514",
+    )
+    with real_database.connect_app() as app:
+        with app.transaction():
+            _set_tenant(app, "acme")
+            app.execute(
+                "UPDATE foundation_identity.portal_replay_records SET binding_digest = %s, retain_until = clock_timestamp() + interval '2 minutes'",
+                (_portal_handle_digest("8"),),
+            )
+    expect_migrator_sqlstate(
+        "acme",
+        "DELETE FROM foundation_identity.portal_replay_records",
+        (),
+        "55000",
+    )
+
+    with real_database.connect_app() as app:
+        with app.transaction():
+            _set_tenant(app, "acme")
+            for table in PORTAL_TABLES:
+                assert app.execute(
+                    f"SELECT count(*) FROM foundation_identity.{table}"
+                ).fetchone()[0] >= 1
+        with app.transaction():
+            _set_tenant(app, "globex")
+            for table in PORTAL_TABLES:
+                assert app.execute(
+                    f"SELECT count(*) FROM foundation_identity.{table}"
+                ).fetchone() == (0,)
+        with app.transaction():
+            _set_tenant(app, "")
+            for table in PORTAL_TABLES:
+                assert app.execute(
+                    f"SELECT count(*) FROM foundation_identity.{table}"
+                ).fetchone() == (0,)
+
+
+def test_0004_to_0005_upgrade_preserves_rows_and_old_binary_fails_closed(
+    real_database: Any,
+    tmp_path: Path,
+) -> None:
+    legacy_dir = tmp_path / "legacy-migrations"
+    old_binary_dir = tmp_path / "old-binary-migrations"
+    legacy_dir.mkdir()
+    old_binary_dir.mkdir()
+    for name in (
+        "0001_identity_trust_foundation.sql",
+        "0002_trust_bundle_publisher.sql",
+        "0003_identity_mapping_api.sql",
+        "0004_client_mapping_saga.sql",
+    ):
+        shutil.copy2(MIGRATIONS_DIR / name, legacy_dir)
+        shutil.copy2(MIGRATIONS_DIR / name, old_binary_dir)
+    legacy = migrations.migrate(real_database.migrator, legacy_dir)
+    assert legacy.applied_versions == [1, 2, 3, 4]
+    assert legacy.head == "0004_client_mapping_saga.sql"
+    with real_database.connect_app() as app:
+        _seed_tenant_graph(app, "acme", "user-a", "ou-a", "caller-a", "client-a", "member-a")
+        with app.transaction():
+            _set_tenant(app, "acme")
+            app.execute(
+                "INSERT INTO foundation_identity.identity_heads (tenant_id, identity_revision, identity_epoch) VALUES ('acme', 3, 2)"
+            )
+    shutil.copy2(MIGRATIONS_DIR / "0005_portal_session.sql", legacy_dir)
+    upgraded = migrations.migrate(real_database.migrator, legacy_dir)
+    assert upgraded.applied_versions == [5]
+    assert upgraded.head == "0005_portal_session.sql"
+    admin = real_database.admin_connection(real_database.db_name)
+    try:
+        assert admin.execute(
+            "SELECT tenant_id, state FROM foundation_identity.tenants WHERE tenant_id = 'acme'"
+        ).fetchall() == [("acme", "ACTIVE")]
+        assert admin.execute(
+            "SELECT user_id, state FROM foundation_identity.user_principals WHERE tenant_id = 'acme'"
+        ).fetchall() == [("user-a", "ACTIVE")]
+        assert admin.execute(
+            "SELECT membership_id FROM foundation_identity.memberships WHERE tenant_id = 'acme'"
+        ).fetchall() == [("member-a",)]
+        assert admin.execute(
+            "SELECT mapping_id FROM foundation_identity.client_mappings WHERE tenant_id = 'acme'"
+        ).fetchall() == [("map-client-a",)]
+        assert admin.execute(
+            "SELECT identity_revision::text, identity_epoch::text FROM foundation_identity.identity_heads WHERE tenant_id = 'acme'"
+        ).fetchall() == [("3", "2")]
+        for table in PORTAL_TABLES:
+            assert admin.execute(
+                f"SELECT count(*) FROM foundation_identity.{table}"
+            ).fetchone() == (0,)
+    finally:
+        admin.close()
+    assert migrations.health(real_database.app, real_database.migrations_dir).status == "ok"
+    with pytest.raises(migrations.MigrationError) as health_error:
+        migrations.health(real_database.app, old_binary_dir)
+    assert health_error.value.code == "unknown_head"
+    with pytest.raises(migrations.MigrationError) as migrate_error:
+        migrations.migrate(real_database.migrator, old_binary_dir)
+    assert migrate_error.value.code == "unknown_head"
