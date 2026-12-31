@@ -16,7 +16,7 @@ import re
 from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Mapping, Protocol
+from typing import Any, Awaitable, Callable, Mapping, Protocol
 from urllib.parse import SplitResult, urlsplit
 
 from cryptography.exceptions import InvalidSignature
@@ -228,14 +228,9 @@ class JwksHttpResponse:
 
 
 class JwksFetcher(Protocol):
-    async def fetch(
-        self,
-        jwks_url: str,
-        limits: JwksFetchLimits,
-        *,
-        deadline: Deadline,
-        cancellation: Cancellation,
-    ) -> JwksHttpResponse: ...
+    """Injected JWKS transport port; production HTTP/TLS adapters are UNCOVERED."""
+
+    fetch: Callable[..., Awaitable[JwksHttpResponse]]
 
 
 class OidcCredential:
@@ -595,9 +590,10 @@ class OidcJwksClient:
                     max_jwks_bytes=config.max_jwks_bytes,
                     timeout_seconds=float(config.timeout_seconds),
                 )
+                transport_call = getattr(self._fetcher, "fetch")
                 response, _, _ = await _await_port(
                     "JwksFetcher",
-                    lambda: self._fetcher.fetch(
+                    lambda: transport_call(
                         config.jwks_url,
                         limits,
                         deadline=deadline,
