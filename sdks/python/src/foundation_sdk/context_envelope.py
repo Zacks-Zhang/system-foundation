@@ -1041,14 +1041,18 @@ def attenuate_authorization_scope(
     for field in (
         "action",
         "resource",
-        "data_scope",
-        "data_scope_digest",
         "operation_digest",
         "request_payload_digest",
         "resource_attribute_digest",
     ):
         if child_material.value[field] != parent_material.value[field]:
             raise _invalid(f"child scope changes {field}")
+    from .policy import _data_scope_attenuates
+
+    if not _data_scope_attenuates(
+        parent_material.value["data_scope"], child_material.value["data_scope"]
+    ):
+        raise _invalid("child scope does not mechanically attenuate data_scope")
     parent_fields = parent_material.value["field_projection"]
     child_fields = child_material.value["field_projection"]
     if parent_fields is not None and (

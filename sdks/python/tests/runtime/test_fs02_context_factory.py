@@ -15,6 +15,8 @@ import pytest
 from foundation_sdk import (
     ContractError,
     KeyPurpose,
+    attenuate_authorization_scope,
+    authorization_scope_digest,
     canonicalize,
     execution_context_digest,
     parse_time,
@@ -108,6 +110,10 @@ def _raw_sign_envelope(payload: dict, trust, *, payload_bytes: bytes | None = No
     payload_segment = b64url(raw)
     signature = ed25519_sign(trust.workload_private_jwk, f"{protected}.{payload_segment}".encode("ascii"))
     return f"{protected}.{payload_segment}.{b64url(signature)}"
+
+
+def _and_expression(*args: dict) -> dict:
+    return {"op": "AND", "args": sorted(args, key=lambda item: canonicalize(item))}
 
 
 def _decode_payload(compact: str) -> dict:
@@ -1014,7 +1020,8 @@ async def test_attenuate_chain_mechanical_reduction_and_limits() -> None:
         await _verify(factory, material, grandchild_compact)
     assert caught.value.error_code == "invalid_request"
 
-    # DataScope equality is preserved; changing it is not a mechanical reduction.
+    # DataScope mechanical attenuation (wire-contract §5.1.2): equality or
+    # AND[canonical parent, valid extra]; a null parent may narrow to any valid scope.
     data_scope = make_data_scope(expression=owner_data_scope_literal("u1"))
     ds_scope = make_scope(
         data_scope=data_scope,
@@ -1049,18 +1056,178 @@ async def test_attenuate_chain_mechanical_reduction_and_limits() -> None:
     )
     assert _decode_payload(ds_child)["authorization_scope"]["data_scope"] == data_scope
     await _verify(factory, material, ds_child, parent=ds_parent)
-    changed_data_scope = make_data_scope(expression=owner_data_scope_literal("u2"))
-    changed_ds_scope = make_scope(
+
+    parent_expression = owner_data_scope_literal("u1")
+    extra_expression = {
+        "op": "NE",
+        "args": [
+            {"kind": "ATTR", "source": "RESOURCE_ATTRIBUTE", "name": "owner_id"},
+            {"kind": "LITERAL", "type": "STRING", "value": "blocked"},
+        ],
+    }
+    and_expression = _and_expression(parent_expression, extra_expression)
+    and_data_scope = make_data_scope(expression=and_expression, scope_id="data-scope-child-1")
+    and_child_scope = make_scope(
         parent_scope_digest=ds_parent.scope.digest,
-        data_scope=changed_data_scope,
-        data_scope_digest=changed_data_scope["scope_digest"],
+        data_scope=and_data_scope,
+        data_scope_digest=and_data_scope["scope_digest"],
         not_after="2026-12-31T12:00:30.000Z",
     )
+    and_child = await factory.attenuate(
+        ds_parent,
+        {"scope": and_child_scope},
+        make_binding(uri="https://api.example.test/v1/documents/document-1?z=1&a=2&ds=4"),
+        audience=AUDIENCE,
+        ttl=30,
+        traceparent=TRACEPARENT,
+        not_after="2026-12-31T12:00:30.000Z",
+        deadline=make_deadline(env.clock),
+        cancellation=make_cancellation(),
+    )
+    and_child_payload = _decode_payload(and_child)
+    assert and_child_payload["authorization_scope"]["data_scope"]["expression"] == and_expression
+    and_child_verified = await _verify(factory, material, and_child, parent=ds_parent)
+    assert (
+        and_child_verified.payload["authorization_scope"]["data_scope"]["scope_id"]
+        == "data-scope-child-1"
+    )
+
+    # A second AND narrowing composes from the already narrowed child envelope.
+    second_extra = {
+        "op": "NOT",
+        "args": [
+            {
+                "op": "EQ",
+                "args": [
+                    {"kind": "ATTR", "source": "RESOURCE_ATTRIBUTE", "name": "owner_id"},
+                    {"kind": "LITERAL", "type": "STRING", "value": "blocked"},
+                ],
+            }
+        ],
+    }
+    second_and_expression = _and_expression(and_expression, second_extra)
+    second_data_scope = make_data_scope(
+        expression=second_and_expression, scope_id="data-scope-child-2"
+    )
+    second_child_scope = make_scope(
+        parent_scope_digest=and_child_verified.scope.digest,
+        data_scope=second_data_scope,
+        data_scope_digest=second_data_scope["scope_digest"],
+        not_after="2026-12-31T12:00:20.000Z",
+    )
+    second_child = await factory.attenuate(
+        and_child_verified,
+        {"scope": second_child_scope},
+        make_binding(uri="https://api.example.test/v1/documents/document-1?z=1&a=2&ds=5"),
+        audience=AUDIENCE,
+        ttl=25,
+        traceparent=TRACEPARENT,
+        not_after="2026-12-31T12:00:20.000Z",
+        deadline=make_deadline(env.clock),
+        cancellation=make_cancellation(),
+    )
+    await _verify(factory, material, second_child, parent=and_child_verified)
+
+    # A parent without DataScope may narrow to any valid DataScope.
+    null_parent_compact = await _create(
+        factory,
+        env,
+        identity,
+        execution,
+        scope=make_scope(not_after="2026-12-31T12:00:50.000Z"),
+        not_after="2026-12-31T12:00:50.000Z",
+    )
+    null_parent = await _verify(factory, material, null_parent_compact)
+    narrowed_scope = make_scope(
+        parent_scope_digest=null_parent.scope.digest,
+        data_scope=data_scope,
+        data_scope_digest=data_scope["scope_digest"],
+        not_after="2026-12-31T12:00:30.000Z",
+    )
+    narrowed = await factory.attenuate(
+        null_parent,
+        {"scope": narrowed_scope},
+        make_binding(uri="https://api.example.test/v1/documents/document-1?z=1&a=2&ds=6"),
+        audience=AUDIENCE,
+        ttl=30,
+        traceparent=TRACEPARENT,
+        not_after="2026-12-31T12:00:30.000Z",
+        deadline=make_deadline(env.clock),
+        cancellation=make_cancellation(),
+    )
+    await _verify(factory, material, narrowed, parent=null_parent)
+
+    negative_scopes = {
+        "changed": make_data_scope(expression=owner_data_scope_literal("u2")),
+        "or-wrapped": make_data_scope(
+            expression={
+                "op": "OR",
+                "args": sorted([parent_expression, extra_expression], key=canonicalize),
+            }
+        ),
+        "not-parent": make_data_scope(expression={"op": "NOT", "args": [parent_expression]}),
+        "and-missing-parent": make_data_scope(expression=_and_expression(extra_expression)),
+        "and-rewritten-parent": make_data_scope(
+            expression=_and_expression(owner_data_scope_literal("u9"), extra_expression)
+        ),
+        "and-not-parent": make_data_scope(
+            expression=_and_expression(parent_expression, {"op": "NOT", "args": [parent_expression]})
+        ),
+        "and-duplicate-parent": make_data_scope(
+            expression={"op": "AND", "args": [parent_expression, parent_expression]}
+        ),
+        "and-unsorted": make_data_scope(
+            expression={
+                "op": "AND",
+                "args": list(reversed(sorted([parent_expression, extra_expression], key=canonicalize))),
+            }
+        ),
+        "and-changed-revision": make_data_scope(
+            expression=and_expression, scope_id="data-scope-child-1", policy_revision="13"
+        ),
+        "and-changed-schema": make_data_scope(
+            expression=and_expression,
+            scope_id="data-scope-child-1",
+            attribute_schema_digest="sha256:" + "6" * 64,
+        ),
+        "and-changed-scope-id": make_data_scope(
+            expression=parent_expression, scope_id="data-scope-other"
+        ),
+    }
+    for name, negative_data_scope in negative_scopes.items():
+        negative_scope = make_scope(
+            parent_scope_digest=ds_parent.scope.digest,
+            data_scope=negative_data_scope,
+            data_scope_digest=negative_data_scope["scope_digest"],
+            not_after="2026-12-31T12:00:30.000Z",
+        )
+        with pytest.raises(ContractError) as caught:
+            await factory.attenuate(
+                ds_parent,
+                {"scope": negative_scope},
+                make_binding(
+                    uri=f"https://api.example.test/v1/documents/document-1?z=1&a=2&neg={name}"
+                ),
+                audience=AUDIENCE,
+                ttl=30,
+                traceparent=TRACEPARENT,
+                not_after="2026-12-31T12:00:30.000Z",
+                deadline=make_deadline(env.clock),
+                cancellation=make_cancellation(),
+            )
+        assert caught.value.error_code == "invalid_request", name
     with pytest.raises(ContractError) as caught:
         await factory.attenuate(
             ds_parent,
-            {"scope": changed_ds_scope},
-            make_binding(uri="https://api.example.test/v1/documents/document-1?z=1&a=2&ds=3"),
+            {
+                "scope": make_scope(
+                    parent_scope_digest=ds_parent.scope.digest,
+                    data_scope=None,
+                    data_scope_digest=None,
+                    not_after="2026-12-31T12:00:30.000Z",
+                )
+            },
+            make_binding(uri="https://api.example.test/v1/documents/document-1?z=1&a=2&ds=7"),
             audience=AUDIENCE,
             ttl=30,
             traceparent=TRACEPARENT,
@@ -1553,3 +1720,87 @@ async def test_attenuate_audience_narrowing_and_hop_limit() -> None:
             cancellation=make_cancellation(),
         )
     assert caught.value.error_code == "invalid_request"
+
+
+def test_s04_attenuate_authorization_scope_data_scope_narrowing() -> None:
+    arguments = dict(
+        effective_action=make_effective_action(),
+        resource_descriptor=make_resource_descriptor(),
+        declared_fields=("title", "owner_id"),
+        expected_resource_instance_digest=INSTANCE_DIGEST,
+    )
+    parent_expression = owner_data_scope_literal("u1")
+    extra_expression = {
+        "op": "NE",
+        "args": [
+            {"kind": "ATTR", "source": "RESOURCE_ATTRIBUTE", "name": "owner_id"},
+            {"kind": "LITERAL", "type": "STRING", "value": "blocked"},
+        ],
+    }
+    parent_data_scope = make_data_scope(expression=parent_expression)
+    parent_scope = make_scope(
+        data_scope=parent_data_scope,
+        data_scope_digest=parent_data_scope["scope_digest"],
+        not_after="2026-12-31T12:00:40.000Z",
+    )
+    parent_digest = authorization_scope_digest(parent_scope, **arguments)
+
+    equal_child = make_scope(
+        parent_scope_digest=parent_digest,
+        data_scope=parent_data_scope,
+        data_scope_digest=parent_data_scope["scope_digest"],
+        not_after="2026-12-31T12:00:30.000Z",
+    )
+    assert attenuate_authorization_scope(parent_scope, equal_child, **arguments).value["data_scope"] == parent_data_scope
+
+    and_data_scope = make_data_scope(
+        expression=_and_expression(parent_expression, extra_expression),
+        scope_id="data-scope-and-child",
+    )
+    and_child = make_scope(
+        parent_scope_digest=parent_digest,
+        data_scope=and_data_scope,
+        data_scope_digest=and_data_scope["scope_digest"],
+        not_after="2026-12-31T12:00:30.000Z",
+    )
+    narrowed = attenuate_authorization_scope(parent_scope, and_child, **arguments)
+    assert narrowed.value["data_scope"] == and_data_scope
+
+    # Existing refusal paths stay unchanged for non-DataScope fields.
+    changed_action = copy.deepcopy(equal_child)
+    changed_action["action"] = "urn:omni:action:documents:write"
+    with pytest.raises(ContractError) as caught:
+        attenuate_authorization_scope(parent_scope, changed_action, **arguments)
+    assert caught.value.error_code == "invalid_request"
+    changed_operation = copy.deepcopy(equal_child)
+    changed_operation["operation_digest"] = "sha256:" + "8" * 64
+    with pytest.raises(ContractError) as caught:
+        attenuate_authorization_scope(parent_scope, changed_operation, **arguments)
+    assert caught.value.error_code == "invalid_request"
+
+    # Parent DataScope null may narrow to any valid DataScope.
+    null_parent = make_scope(not_after="2026-12-31T12:00:40.000Z")
+    null_parent_digest = authorization_scope_digest(null_parent, **arguments)
+    from_null = make_scope(
+        parent_scope_digest=null_parent_digest,
+        data_scope=parent_data_scope,
+        data_scope_digest=parent_data_scope["scope_digest"],
+        not_after="2026-12-31T12:00:30.000Z",
+    )
+    assert attenuate_authorization_scope(null_parent, from_null, **arguments).value["data_scope"] == parent_data_scope
+
+    for expression in (
+        {"op": "OR", "args": sorted([parent_expression, extra_expression], key=canonicalize)},
+        {"op": "NOT", "args": [parent_expression]},
+        _and_expression(owner_data_scope_literal("u2"), extra_expression),
+    ):
+        negative_scope = make_scope(
+            parent_scope_digest=parent_digest,
+            data_scope=make_data_scope(expression=expression),
+            data_scope_digest=None,
+            not_after="2026-12-31T12:00:30.000Z",
+        )
+        negative_scope["data_scope_digest"] = negative_scope["data_scope"]["scope_digest"]
+        with pytest.raises(ContractError) as caught:
+            attenuate_authorization_scope(parent_scope, negative_scope, **arguments)
+        assert caught.value.error_code == "invalid_request"
