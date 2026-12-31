@@ -21,7 +21,7 @@ from foundation_core.identity.models import (
 )
 from foundation_core.identity.oidc import OidcTokenVerifier, OidcVerificationError
 from foundation_core.identity.repository import IdentityRepository
-from foundation_core.identity.service import IdentityService
+from foundation_core.identity.service import IdentityService, TransactionGuard
 
 __all__ = [
     "ClientVerificationEvidence",
@@ -42,6 +42,7 @@ __all__ = [
     "OidcTokenVerifier",
     "OidcVerificationError",
     "ResolvedPrincipal",
+    "TransactionGuard",
     "TrustedTenantScope",
     "VerifiedOidcIdentity",
     "load_oidc_config",
