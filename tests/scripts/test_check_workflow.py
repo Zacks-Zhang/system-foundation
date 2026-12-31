@@ -17,6 +17,7 @@ WORKFLOWS = (
     Path(".github/workflows/sdk-node.yml"),
     Path(".github/workflows/core.yml"),
     Path(".github/workflows/portal.yml"),
+    Path(".github/workflows/integration.yml"),
 )
 # The Node.js 20 pins behind HOST-GITHUB-2 finding R3-P3-001; the validator must keep rejecting them.
 NODE20_PINS = {
@@ -291,6 +292,28 @@ def test_portal_workflow_commands_are_enforced(repo_root: Path) -> None:
 
 def test_missing_portal_workflow_is_rejected(repo_root: Path) -> None:
     (repo_root / ".github/workflows/portal.yml").unlink()
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "unvalidated workflow set" in output
+
+
+def test_integration_workflow_commands_are_enforced(repo_root: Path) -> None:
+    workflow = repo_root / ".github/workflows/integration.yml"
+    text = workflow.read_text(encoding="utf-8")
+    old = "run: bash integration/scripts/ci.sh --skip-sync"
+    assert old in text
+    workflow.write_text(text.replace(old, "run: bash integration/scripts/ci.sh", 1), encoding="utf-8")
+
+    result = run_validator(repo_root)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "integration.yml:integration" in output
+    assert "commands differ from the required local validation" in output
+
+
+def test_missing_integration_workflow_is_rejected(repo_root: Path) -> None:
+    (repo_root / ".github/workflows/integration.yml").unlink()
     result = run_validator(repo_root)
     output = result.stdout + result.stderr
     assert result.returncode != 0, output
