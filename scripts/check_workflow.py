@@ -10,7 +10,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW_DIR = ROOT / ".github/workflows"
 # Must equal the largest timeout-minutes across the workflows in .github/workflows.
-MAX_TIMEOUT_MINUTES = 35
+MAX_TIMEOUT_MINUTES = 45
 PYTHON = "3.12.12"
 NODE = "22.22.0"
 UV = "0.9.8"
@@ -89,11 +89,24 @@ PORTAL_COMMANDS = [
     "npm run typecheck --prefix portal/bff",
     "bash portal/bff/scripts/ci.sh --skip-sync",
 ]
+INTEGRATION_COMMANDS = [
+    "uv sync --project core --frozen",
+    "uv sync --project api --frozen",
+    "uv sync --project integration --frozen",
+    "npm ci --prefix sdks/typescript",
+    "npm run build --prefix sdks/typescript",
+    "npm ci --prefix sdks/node",
+    "npm run build --prefix sdks/node",
+    "npm ci --prefix portal/bff",
+    "npm run typecheck --prefix portal/bff",
+    "bash integration/scripts/ci.sh --skip-sync",
+]
 WORKFLOWS = {
     "docs.yml": {"docs": DOCS_COMMANDS},
     "sdk-node.yml": {"sdk-node": SDK_NODE_COMMANDS},
     "core.yml": {"core": CORE_COMMANDS},
     "portal.yml": {"portal": PORTAL_COMMANDS},
+    "integration.yml": {"integration": INTEGRATION_COMMANDS},
     "ci.yml": {
         "contract": CONTRACT_COMMANDS,
         "python": PYTHON_COMMANDS,

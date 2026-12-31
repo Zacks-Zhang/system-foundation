@@ -1,0 +1,34 @@
+[project]
+name = "foundation-api"
+version = "0.1.0"
+description = "Foundation API and worker process assembly for the identity slice"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "foundation-contract",
+  "foundation-core",
+  "psycopg[binary]==3.2.12",
+]
+
+[dependency-groups]
+dev = [
+  "pytest==8.4.2",
+]
+
+[tool.uv.sources]
+foundation-contract = { path = "../contract", editable = true }
+foundation-core = { path = "../core", editable = true }
+
+[project.scripts]
+foundation-api = "foundation_api.cli:main"
+foundation-worker = "foundation_api.worker:main"
+
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/foundation_api"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

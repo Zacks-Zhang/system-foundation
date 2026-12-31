@@ -1,0 +1,59 @@
+name: integration
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12.12'
+          check-latest: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.22.0'
+          check-latest: false
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.9.8'
+          enable-cache: false
+      - name: Install locked Core dependencies
+        run: uv sync --project core --frozen
+      - name: Install locked Foundation API dependencies
+        run: uv sync --project api --frozen
+      - name: Install locked integration dependencies
+        run: uv sync --project integration --frozen
+      - name: Install read-only sdk-core dependencies
+        run: npm ci --prefix sdks/typescript
+      - name: Build read-only sdk-core
+        run: npm run build --prefix sdks/typescript
+      - name: Install sdk-node locked dependencies
+        run: npm ci --prefix sdks/node
+      - name: Build sdk-node
+        run: npm run build --prefix sdks/node
+      - name: Install portal BFF locked dependencies
+        run: npm ci --prefix portal/bff
+      - name: Typecheck portal BFF
+        run: npm run typecheck --prefix portal/bff
+      - name: Run real identity joint acceptance CI
+        run: bash integration/scripts/ci.sh --skip-sync

@@ -17,6 +17,8 @@ T05 最终门禁在固定制品上核对 112 个对象/语义 ID、123/109/13/1 
 - [TypeScript SDK](sdks/typescript/README.md)：Node.js 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力；FS-02 加性语言中立 `prepareContextEnvelopeSigning`/`parseJson` 导出与 §5.1.2 DataScope 衰减补齐；当前不包含 Web 运行时。
 - [Node SDK Runtime](sdks/node/README.md)：`@foundation/sdk-node` 的六状态 Runtime、完整 BootstrapTrustPin、effective_now、注入式 ports、FS-02 `IdentityVerifier`/`TrustBundleMaterial`/`ContextFactory`/异步持久 `ReplayGuard` 公共 API 与 Node CI；只读复用 `@foundation/sdk-core`，真实 Core/IdP 与 GA 仍为 UNCOVERED。
 - [Foundation Core 基座](core/README.md)：真实 PostgreSQL 17.12 迁移/健康内部 CLI、T09 内部 TrustBundle 验证/受控 Ed25519 签名/不可变发布、T07 内部 Keycloak OIDC/JWKS→稳定身份解析与 OrgUnit/membership/mapping 事务、T08 内部 `foundation_core.identity_saga` 与 `foundation-saga` CLI（真实 Keycloak 26.8.4 Admin REST client CREATE/ROTATE/DISABLE 可恢复 saga、drift 对账、数据库 lease/fencing、0004 additive 迁移）、T10 additive `0005_portal_session.sql`、最小权限角色、隔离测试栈和独立 `core` 工作流；不包含公开 Trust/Identity HTTP、生产 KMS/HSM、生产凭据托管、Foundation API/worker 进程装配或生产部署。
+- [Foundation API 与 Foundation worker](api/README.md)：T15/OP316 的最小真实进程装配——`foundation-api` 仅提供冻结 `POST /v1/foundation/sessions/{session_id}:revoke`（OpenAPI 闭合 `{"request":{}}`/`{"status":"ok"}`）与非 Wire 运维 `/healthz`/`/readyz`，复用 T07 `OidcTokenVerifier` + 部署 allowlist + `IdentityService.resolve_principal(CALLER_ONLY)`、`command_receipts` 幂等与 0005 session 表；`foundation-worker` 包装 T08 saga `run`/`reconcile`；不新增 migration、角色、Compose 服务、Wire/OpenAPI 或 `/capabilities`。
+- [联合集成包](integration/README.md)：T15 真实组件联合验收——真实 PostgreSQL 17.12 + Keycloak 26.8.4 上启动两个 API、两个 worker、两个 BFF、真实 View API 与 Python/Node 双 SDK 消费者，覆盖身份子集、跨语言/跨实例 replay、故障注入、组件/镜像/DB/配置/commit 记录与零残留清理；`integration/scripts/ci.sh` 与 `.github/workflows/integration.yml`（非 required check）。
 - [Portal BFF 与 Portal View API](portal/bff/README.md)：T10 真实 Portal BFF session 与签名 Context 调用切片——真实 Keycloak 26.8.4 Authorization Code + PKCE S256 登录、opaque `__Host-portal_session` 服务端 session（PostgreSQL `0005_portal_session.sql`）、每会话同步令牌 CSRF + Origin/Referer（SameSite-only 写请求负例失败）、logout 先撤销 Foundation session 再经 OIDC RFC 7009 撤销 Keycloak token（失败持久重试告警且不回滚 Foundation 拒绝）、`BFF_SESSION` ActorAssertion→`ContextFactory` 签名 Context 调用与 Portal View API `ContextFactory.verify`+`RequestBinding`+`ReplayGuard`/`PgReplayStore` 当前性检查、关闭白名单视图代理/聚合；浏览器不持有 bearer/token。接口见 [Portal BFF API](docs/api/portal-bff.md)，配置/撤销重试/清理见 [Portal BFF 运维](docs/operations/portal-bff.md)；复用只读 SDK 且不修改冻结 Wire/OpenAPI/公共 API，不是公开 Foundation API。
 - [L0 conformance](conformance/README.md)：按 catalog source/operation 路由，比较 Python、TypeScript 与 source expected 三方结果，验证 FC/FS-00 的 112 对象覆盖、全部 12 类运行向量和 wheel/sdist/npm tarball 隔离安装。
 - [Contract 1.0 迁移与兼容说明](docs/migrations/foundation-contract-1.0.md)：RegistrationFacts、S02–S04 与 S05 机器契约、S05-06 的无机器契约变更说明、无数据迁移的前提和未覆盖边界。
@@ -172,6 +174,23 @@ node portal/bff/examples/portal-session-context.mjs
 
 `portal/bff/scripts/ci.sh --skip-sync` 以唯一 Compose project 启动固定 digest 真实 PostgreSQL 17.12 与 Keycloak 26.8.4（`test` profile，loopback 发布、internal 网络、命名卷），执行 `0001→0005` migrate 两次与 `db health`、全部 `node --test portal/bff/test/unit/*.test.mjs portal/bff/test/integration/*.test.mjs` 与真实栈示例（登录→会话→签名 Context 视图调用→logout），并精确 `down --volumes --remove-orphans` 与残留探针；缺真实组件失败不 skip，fake IdP/宽容 fake API 与 SameSite-only CSRF 负例必须失败。独立 `.github/workflows/portal.yml`（`portal` job，Node 22.22.0 / Python 3.12.12 / uv 0.9.8，35 分钟）执行同一序列，不属于 `main` 的五项必需检查。真实 Policy/PEP/DataScope/Decision、Foundation API 装配（含 `POST /v1/foundation/sessions/{session_id}:revoke`）、生产 KMS/HSM/TLS/HA/PITR/secret manager/部署、Portal Web/`@foundation/sdk-web`、多 tenant/issuer 路由、完整 OIDC discovery/动态 JWKS/前端登出、delegation/ContextEnvelope attenuation/多 hop 与官方 HTTP/MCP/WS 适配器、`PgReplayStore` 高可用/清理、T15 联合验收与 GA 仍为 UNCOVERED。配置与失败处理见 [Portal BFF 运维](docs/operations/portal-bff.md)。
 
+## Foundation API/worker 与真实身份联合验收（T15）
+
+T15/OP316 在 T06–T14 已合并组件之上新增 `api/`（`foundation-api` 与 `foundation-worker`）和 `integration/`（真实组件联合测试、双 SDK 消费者、示例、`ci.sh` 与脱敏组件记录），并在同一 PR 同步 [Foundation API 身份切片接口](docs/api/foundation-api-identity-slice.md)、[Foundation 集成运维](docs/operations/foundation-integration.md) 与 [最终集成文档](docs/integration/foundation-identity-slice.md)。API 只实现冻结 `POST /v1/foundation/sessions/{session_id}:revoke`（严格 OpenAPI 闭合形状）与运维 `/healthz`/`/readyz`，不实现 `/capabilities` 或其它 `/v1/foundation/**` 端点；不改 `core/**`、`portal/**`、`sdks/**`、`contract/**`、`conformance/**` 或冻结设计。
+
+```bash
+uv sync --project core --frozen
+uv sync --project api --frozen
+uv sync --project integration --frozen
+npm ci --prefix sdks/typescript && npm run build --prefix sdks/typescript
+npm ci --prefix sdks/node && npm run build --prefix sdks/node
+npm ci --prefix portal/bff && npm run typecheck --prefix portal/bff
+uv run --project api --frozen pytest api/tests
+bash integration/scripts/ci.sh --skip-sync
+```
+
+`integration/scripts/ci.sh --skip-sync` 以唯一 Compose project 启动固定 digest 真实 PostgreSQL 17.12 与 Keycloak 26.8.4，执行 `0001→0005` migrate 两次与 `db health`，运行 `integration/tests`（双 API/worker/BFF、View API、双 SDK 消费者、跨语言/跨实例 replay、故障注入与信任负例）与真实栈示例，写出无 secret 的 `components.json` 并精确 `down --volumes --remove-orphans` 与零残留探针；缺真实组件、失败或清理残留均非零且不 skip。独立 `.github/workflows/integration.yml`（`integration` job，Python 3.12.12 / Node 22.22.0 / uv 0.9.8，45 分钟初始上限）执行同一序列，不属于 `main` 的五项必需检查。授权/PEP/Policy/DataScope/Decision、其余冻结 `/v1/foundation/**` 端点（含 `/capabilities`）、session revoke fence/Revocation 日志、生产 KMS/HSM/TLS/HA/PITR/secret manager/部署、Portal Web、多 tenant/issuer 路由、完整 OIDC discovery/前端登出、delegation/多 hop、真实 Runtime bootstrap/readiness、L2/L3 与 GA 保持 UNCOVERED；T15 不关闭 FP-01、FS-01、FS-02 或总目标。
+
 ## 跨语言 conformance
 
 ```bash
@@ -183,7 +202,7 @@ bash conformance/check-isolation.sh --policy-stage S05-06
 
 两个入口默认在操作系统临时目录重新构建三种制品。L0 执行 619 条运行向量（166/453），独立校验 112 个对象/语义 ID 的完整覆盖，并以最终 S05-06 运行 Policy。源码树 Policy oracle 将实际 Contract、Python 和 TypeScript public dispatcher 子进程全部置于只读文件系统、无网络且禁止进程派生的 OS sandbox 中，成功报告以 `execution_isolation.status=ENFORCED` 记录机制、工具/内核版本和限制。三个隔离消费者分别安装实际 wheel、sdist 和 npm tarball，并逐领域执行全部 12 类运行向量及 296 条公共 Policy case；18 条控制项排除清单、双跑确定性、推进时钟拒绝和三制品逐领域结果都写入隔离报告。`conformance/reports/` 是带本机路径的临时报告目录，不属于提交内容；报告 schema、对象覆盖、隔离机制和三制品矩阵见 [conformance/README.md](conformance/README.md)。该门禁只约束测试 dispatcher，不代表真实 Policy 服务、业务写入、生产网络或完整 L2/L3 已通过。
 
-CI（GitHub Actions）对上述 docs、contract、Python、TypeScript 和 conformance 五类检查分别提供真实信号，另有独立 `sdk-node` 工作流执行 Node SDK Runtime 验证（`.github/workflows/sdk-node.yml`，不属于 `main` 的五项必需检查）与独立 `portal` 工作流执行 Portal BFF/View API 真实栈验证（`.github/workflows/portal.yml`，同样不属于 `main` 的五项必需检查）。GitHub 的 `main` 由分支保护约束：变更只能通过 Pull Request 合并，`contract`、`python`、`typescript`、`conformance`、`docs` 五项检查为必需检查，PR 分支必须与 `main` 保持最新（strict），管理员同样受约束（`enforce_admins`）；禁止 force push 和删除 `main`，并要求线性历史。平台仅允许 squash merge。GitHub 的必需批准数为 0（仓库当前只有一个可操作的 GitHub 账号），非作者独立审查仍是项目合并门禁，不由平台批准数代替。平台配置、合并门禁与边界见 [docs/governance.md](docs/governance.md)。
+CI（GitHub Actions）对上述 docs、contract、Python、TypeScript 和 conformance 五类检查分别提供真实信号，另有独立 `sdk-node` 工作流执行 Node SDK Runtime 验证（`.github/workflows/sdk-node.yml`，不属于 `main` 的五项必需检查）、独立 `portal` 工作流执行 Portal BFF/View API 真实栈验证（`.github/workflows/portal.yml`，同样不属于 `main` 的五项必需检查）与独立 `integration` 工作流执行 T15 真实身份联合验收（`.github/workflows/integration.yml`，45 分钟初始上限，同样不属于 `main` 的五项必需检查）。GitHub 的 `main` 由分支保护约束：变更只能通过 Pull Request 合并，`contract`、`python`、`typescript`、`conformance`、`docs` 五项检查为必需检查，PR 分支必须与 `main` 保持最新（strict），管理员同样受约束（`enforce_admins`）；禁止 force push 和删除 `main`，并要求线性历史。平台仅允许 squash merge。GitHub 的必需批准数为 0（仓库当前只有一个可操作的 GitHub 账号），非作者独立审查仍是项目合并门禁，不由平台批准数代替。平台配置、合并门禁与边界见 [docs/governance.md](docs/governance.md)。
 
 ## 后续生产实施顺序
 
