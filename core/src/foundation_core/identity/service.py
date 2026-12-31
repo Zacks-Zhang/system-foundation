@@ -4,7 +4,7 @@ import hashlib
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Callable, Mapping, Protocol, Sequence
 
 import psycopg
 
@@ -158,6 +158,14 @@ class _Applied:
     event_type: str
 
 
+class TransactionGuard(Protocol):
+    """Optional same-transaction hook around identity command execution."""
+
+    def before(self, connection: Any, context: CommandContext) -> None: ...
+
+    def after(self, connection: Any, context: CommandContext, result: MutationResult) -> None: ...
+
+
 class IdentityService:
     def __init__(
         self,
@@ -224,10 +232,18 @@ class IdentityService:
         apply: Callable[[Any, dict[str, Any] | None, int], _Applied],
         *,
         update_only: bool = False,
+        guard: TransactionGuard | None = None,
     ) -> MutationResult:
         try:
             return self._execute_impl(
-                context, kind, entity_id, expected_revision, payload, apply, update_only=update_only
+                context,
+                kind,
+                entity_id,
+                expected_revision,
+                payload,
+                apply,
+                update_only=update_only,
+                guard=guard,
             )
         except models.IdentityError:
             raise
@@ -249,12 +265,15 @@ class IdentityService:
         apply: Callable[[Any, dict[str, Any] | None, int], _Applied],
         *,
         update_only: bool = False,
+        guard: TransactionGuard | None = None,
     ) -> MutationResult:
         if expected_revision is not None:
             check_revision(expected_revision, "expected_revision")
         request_digest = _request_digest(context, kind, entity_id, expected_revision, payload)
         with self._repository.write_transaction(context.tenant_id) as connection:
             head = self._repository.lock_head(connection, context.tenant_id)
+            if guard is not None:
+                guard.before(connection, context)
             receipt = self._repository.get_receipt(connection, context, request_digest)
             if receipt is not None:
                 return MutationResult.from_persisted(receipt["result_body"])
@@ -367,6 +386,8 @@ class IdentityService:
                 models.digest_bytes(outbox_payload),
                 outbox_payload,
             )
+            if guard is not None:
+                guard.after(connection, context, result)
             return result
 
     def put_tenant(
@@ -779,6 +800,7 @@ class IdentityService:
         caller_id: str,
         not_before: datetime,
         valid_until: datetime,
+        guard: TransactionGuard | None = None,
     ) -> MutationResult:
         _check_identifier(mapping_id, "mapping_id")
         _check_identifier(client_id, "client_id")
@@ -834,6 +856,7 @@ class IdentityService:
                 "prepared_state": IdentityState.DISABLED.value,
             },
             apply,
+            guard=guard,
         )
 
     def activate_client_mapping(
@@ -843,6 +866,7 @@ class IdentityService:
         *,
         evidence: ClientVerificationEvidence,
         expected_revision: int,
+        guard: TransactionGuard | None = None,
     ) -> MutationResult:
         _check_identifier(mapping_id, "mapping_id")
         if not isinstance(evidence, ClientVerificationEvidence):
@@ -919,6 +943,7 @@ class IdentityService:
             {"evidence": evidence.as_dict(), "target_state": IdentityState.ACTIVE.value},
             apply,
             update_only=True,
+            guard=guard,
         )
 
     def disable_client_mapping(
@@ -927,6 +952,7 @@ class IdentityService:
         mapping_id: str,
         *,
         expected_revision: int,
+        guard: TransactionGuard | None = None,
     ) -> MutationResult:
         _check_identifier(mapping_id, "mapping_id")
 
@@ -973,6 +999,7 @@ class IdentityService:
             {"target_state": IdentityState.DISABLED.value},
             apply,
             update_only=True,
+            guard=guard,
         )
 
     def resolve_principal(

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import { inspect } from "node:util";
 
@@ -18,6 +19,8 @@ import {
   httpBodyDigest,
   normalizeRequestUri,
   normalizeSemanticHeaders,
+  parseJson,
+  prepareContextEnvelopeSigning,
   requestBindingDigest,
   restoreAsyncContextRecord,
   signAsyncContextRecord,
@@ -701,4 +704,191 @@ test("async restore rejects actor replacement and expired authorization", () => 
     }),
     (error) => error instanceof ContractError && error.error_code === "forbidden",
   );
+});
+
+test("context envelope signing input matches signContextEnvelope byte for byte", () => {
+  const input = contextInput();
+  const payload = JSON.parse(Buffer.from(input.jws.split(".")[1], "base64url").toString("utf8"));
+  const kid = "context-envelope-test1";
+  const compact = signContextEnvelope(payload, { privateKeyJwk: PRIVATE_JWK, kid });
+  const material = prepareContextEnvelopeSigning(payload, { kid });
+  const [protectedSegment, payloadSegment, signatureSegment] = compact.split(".");
+  assert.equal(Object.isFrozen(material), true);
+  assert.equal(material.protectedSegment, protectedSegment);
+  assert.equal(material.payloadSegment, payloadSegment);
+  assert.equal(Buffer.from(material.signingInput).toString("ascii"), `${protectedSegment}.${payloadSegment}`);
+  assert.equal(material.finalize(Buffer.from(signatureSegment, "base64url")), compact);
+  assert.deepEqual(
+    JSON.parse(Buffer.from(material.protectedSegment, "base64url").toString("utf8")),
+    {
+      alg: "EdDSA",
+      contract_version: "1.0",
+      digest_domain: "omni.foundation.context-envelope.v1",
+      kid,
+      typ: "omni-context-envelope+jws",
+    },
+  );
+  const verified = verifyContextEnvelope(material.finalize(Buffer.from(signatureSegment, "base64url")), {
+    trustView: new ContextTrust(input.test_only_trust),
+    ...scopeOptions(input),
+    expectedIssuer: input.expected_issuer,
+    expectedWorkloadId: input.expected_workload_id,
+    expectedAudience: input.expected_audience,
+    effectiveNow: new Date(input.effective_now),
+  });
+  assert.equal(verified.verifiedKid, kid);
+});
+
+test("context envelope signing input rejects malformed payloads, kids and signatures", () => {
+  const payload = JSON.parse(Buffer.from(contextInput().jws.split(".")[1], "base64url").toString("utf8"));
+  const kid = "context-envelope-test1";
+
+  const missing = structuredClone(payload);
+  delete missing.jti;
+  assertContractError(() => prepareContextEnvelopeSigning(missing, { kid }));
+
+  const extra = structuredClone(payload);
+  extra.scope_digest = "sha256:" + "a".repeat(64);
+  assertContractError(() => prepareContextEnvelopeSigning(extra, { kid }));
+
+  const credential = structuredClone(payload);
+  credential.extensions = { "acme.access_token": "not-a-real-value" };
+  assertContractError(() => prepareContextEnvelopeSigning(credential, { kid }));
+
+  assertContractError(() => prepareContextEnvelopeSigning(payload, { kid: "1-invalid" }));
+  assertContractError(() => prepareContextEnvelopeSigning(payload, { kid: "BadKid" }));
+  assertContractError(() => prepareContextEnvelopeSigning(payload, null));
+
+  const material = prepareContextEnvelopeSigning(payload, { kid });
+  assertContractError(() => material.finalize(new Uint8Array(63)));
+  assertContractError(() => material.finalize(new Uint8Array(65)));
+  assertContractError(() => material.finalize("not-bytes"));
+});
+
+test("parseJson is the strict contract parser exported for Node consumers", () => {
+  assert.deepEqual(parseJson(Buffer.from('{"b":1,"a":[true,null,"x"]}')), { b: 1, a: [true, null, "x"] });
+  assertContractError(() => parseJson(Buffer.from('{"a":1,"a":2}')));
+  assertContractError(() => parseJson(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('{"a":1}')])));
+  assertContractError(() => parseJson(Buffer.from('{"n":9007199254740992}')));
+  assertContractError(() => parseJson(Buffer.from('{"n":1e999}')));
+  assertContractError(() => parseJson(Buffer.from('{"n":NaN}')));
+  assertContractError(() => parseJson(new Uint8Array([0xff, 0xfe])));
+  assert.deepEqual(parseJson(Buffer.from('{"n":1.5}'), { safeNumberRange: true }), { n: 1.5 });
+  assertContractError(() => parseJson(Buffer.from('{"n":9007199254740992}'), { safeNumberRange: true }));
+});
+
+function canonicalDomainDigest(domain, value) {
+  return "sha256:" + createHash("sha256")
+    .update(Buffer.concat([Buffer.from(domain, "utf8"), Buffer.from([0]), Buffer.from(canonicalize(value))]))
+    .digest("hex");
+}
+
+function canonicalExpressionOrder(expressions) {
+  return [...expressions].sort((left, right) => Buffer.compare(
+    Buffer.from(canonicalize(left)),
+    Buffer.from(canonicalize(right)),
+  ));
+}
+
+function dataScopeFixture(expression) {
+  const body = {
+    scope_id: "scope-a",
+    resource_type: "urn:omni:resource:documents:document",
+    expression,
+    required_features: [],
+    attribute_schema_digest: "sha256:" + "5".repeat(64),
+    policy_revision: "7",
+  };
+  return { ...body, scope_digest: canonicalDomainDigest("omni.foundation.data-scope.v1", body) };
+}
+
+const TENANT_A = {
+  op: "EQ",
+  args: [
+    { kind: "ATTR", source: "TENANT", name: "tenant_id" },
+    { kind: "LITERAL", type: "STRING", value: "tenant-a" },
+  ],
+};
+const TENANT_B = {
+  op: "EQ",
+  args: [
+    { kind: "ATTR", source: "TENANT", name: "tenant_id" },
+    { kind: "LITERAL", type: "STRING", value: "tenant-b" },
+  ],
+};
+const CALLER_A = {
+  op: "EQ",
+  args: [
+    { kind: "ATTR", source: "CALLER", name: "caller_id" },
+    { kind: "LITERAL", type: "STRING", value: "caller-a" },
+  ],
+};
+
+function attenuationScenario(parentDataScope, childDataScope) {
+  const input = structuredClone(vectorById.get("context.scope-attenuation.accept").input);
+  const options = scopeOptions(input);
+  input.parent.data_scope = parentDataScope;
+  input.parent.data_scope_digest = parentDataScope === null ? null : parentDataScope.scope_digest;
+  input.child.parent_scope_digest = authorizationScopeDigest(input.parent, options);
+  input.child.data_scope = childDataScope;
+  input.child.data_scope_digest = childDataScope === null ? null : childDataScope.scope_digest;
+  return { input, options };
+}
+
+test("DataScope attenuation accepts null-parent narrowing and equal scopes", () => {
+  const narrowed = dataScopeFixture(TENANT_A);
+  let scenario = attenuationScenario(null, narrowed);
+  let material = attenuateAuthorizationScope(scenario.input.parent, scenario.input.child, scenario.options);
+  assert.deepEqual(material.value.data_scope, narrowed);
+  assert.equal(material.digest, authorizationScopeDigest(scenario.input.child, scenario.options));
+
+  const equal = dataScopeFixture(TENANT_A);
+  scenario = attenuationScenario(equal, equal);
+  material = attenuateAuthorizationScope(scenario.input.parent, scenario.input.child, scenario.options);
+  assert.deepEqual(material.value.data_scope, equal);
+});
+
+test("DataScope attenuation accepts a canonical AND root that keeps one parent member", () => {
+  const parent = dataScopeFixture(TENANT_A);
+  const childDataScope = dataScopeFixture({
+    op: "AND",
+    args: canonicalExpressionOrder([TENANT_A, CALLER_A]),
+  });
+  const scenario = attenuationScenario(parent, childDataScope);
+  const material = attenuateAuthorizationScope(scenario.input.parent, scenario.input.child, scenario.options);
+  assert.deepEqual(material.value.data_scope, childDataScope);
+});
+
+test("DataScope attenuation rejects OR wrapping, negation, widening and malformed AND roots", () => {
+  const parent = dataScopeFixture(TENANT_A);
+
+  const rejected = (childDataScope) => {
+    const scenario = attenuationScenario(parent, childDataScope);
+    assertContractError(() => attenuateAuthorizationScope(
+      scenario.input.parent,
+      scenario.input.child,
+      scenario.options,
+    ));
+  };
+
+  rejected(dataScopeFixture({ op: "OR", args: canonicalExpressionOrder([TENANT_A, CALLER_A]) }));
+  rejected(dataScopeFixture({
+    op: "AND",
+    args: canonicalExpressionOrder([TENANT_A, { op: "NOT", args: [TENANT_A] }]),
+  }));
+  rejected(dataScopeFixture({
+    op: "AND",
+    args: canonicalExpressionOrder([CALLER_A, TENANT_B]),
+  }));
+  rejected(null);
+  rejected(dataScopeFixture({ op: "AND", args: [TENANT_A, CALLER_A] }));
+  rejected(dataScopeFixture({
+    op: "AND",
+    args: canonicalExpressionOrder([TENANT_A, TENANT_A, CALLER_A]),
+  }));
+  rejected(dataScopeFixture({
+    op: "AND",
+    args: canonicalExpressionOrder([TENANT_A, CALLER_A, CALLER_A]),
+  }));
+  rejected(dataScopeFixture({ op: "ALL", args: canonicalExpressionOrder([TENANT_A, CALLER_A]) }));
 });

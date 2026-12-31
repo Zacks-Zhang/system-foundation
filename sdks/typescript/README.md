@@ -174,7 +174,7 @@ node examples/registration-facts.mjs
 `src/context-envelope.ts` 消费 catalog 生成的闭合类型，并对线上对象执行逐层绑定校验：
 
 - `verifyContextEnvelope` 只接受 Ed25519 Compact JWS，先按实际 issuer、workload 和 kid 获取测试或调用方信任视图中的 key，再验签和核对 canonical payload。返回的 `VerifiedContext` 以 `WeakSet` 标记，不能被普通对象伪造；`ReplayGuard` 只接受该验证结果。
-- `validateResourceFacts`、`validateAuthorizationScope` 与 `attenuateAuthorizationScope` 把 action/resource/instance/facts/field projection 绑定到机械计算的域分隔摘要。collection 与 instance 不可互换，实例摘要必须由独立事实提供，`field_projection_digest` 不能反过来扩大 scope。
+- `validateResourceFacts`、`validateAuthorizationScope` 与 `attenuateAuthorizationScope` 把 action/resource/instance/facts/field projection 绑定到机械计算的域分隔摘要。collection 与 instance 不可互换，实例摘要必须由独立事实提供，`field_projection_digest` 不能反过来扩大 scope。`attenuateAuthorizationScope` 按 Wire Contract §5.1.2 处理 DataScope：父 `data_scope` 为 null 时子级可为任意合法 DataScope；父非 null 时子级必须与父规范相等，或为规范排序且唯一的 `AND` 根、恰好包含一个与父表达式规范相等的成员且其余为合法谓词；`OR` 包裹、否定父级、改写/删除/扩大父级、未规范化排序或重复参数均以 `invalid_request` 拒绝。该比较复用 `policy.ts` 内部 `dataScopeAttenuates`/`expressionAttenuates`（不从包根导出、行为不变），`action`/`resource`/`operation_digest`/`request_payload_digest`/`resource_attribute_digest` 仍要求精确相等。
 - `validateActionInvocation` 的第二个参数只能接收 `verifyContextEnvelope` 产生的 `verified.authorizationScope` provenance seal；裸 scope、普通 `{ digest }`、自报 scope 和自报 compare basis 都在进入比较前拒绝。调用还必须与实际 action、resource、operation、payload 和 ResourceFacts 一致，field projection 只能是签名范围的子集。
 - `HttpBody.create` 只接受最多 16 MiB 的原始字节；规范化后的 `content-type` 最多 256 字符。raw bytes 保存在对象私有 storage 中，公共 API 只暴露 `byteLength`、`contentType` 和 `digest`，`toString`/inspect 也不显示 body。`buildRequestBinding`/`verifyRequestBinding` 绑定规范化 method、path、原样 query、semantic headers 和 body 摘要。重复或含糊 query、重复 `content-type`、敏感 header、路径或字节篡改均拒绝。
 - `InMemoryReplayStore`、`InMemoryNonceStore` 和 `ReplayGuard` 是同步测试适配器。replay owner 是精确的 `(iss,aud,jti)`，nonce owner 是 `(purpose,nonce)`；`LOCAL_READ` 必定消费 jti，重复消费抛 `integrity_error`。该存储不提供生产持久化语义。
@@ -226,3 +226,12 @@ node sdks/typescript/dist/conformance.js --catalog contract/generated/catalog.js
 ## S08 HTTP/event helpers
 
 src/http-events.ts exports HTTP_EVENT_OPERATIONS and executeHttpEventOperation for the generated S08 vectors, together with idempotency, cursor, event, audit and Usage helpers. Run npm run build --prefix sdks/typescript and node sdks/typescript/examples/http-events.mjs. These helpers do not start an HTTP server, collector or delivery worker.
+
+## FS-02 signing-input helper and strict JSON export
+
+The package root additionally exports two language-neutral, additive helpers used by the Node FS-02 SDK (`@foundation/sdk-node`); neither changes existing behavior, vectors or outputs, and neither introduces Node-specific APIs, keys, storage or HTTP into this package:
+
+- `prepareContextEnvelopeSigning(value, { kid })` returns immutable signing material for a ContextEnvelope: `protectedSegment`, `payloadSegment`, `signingInput` (the exact `header.payload` ASCII bytes) and `finalize(64-byte signature)` which assembles the Compact JWS. It runs the same closed `ContextEnvelope` schema, credential scan and protected header construction as `signContextEnvelope` (EdDSA, `contract_version` 1.0, `digest_domain` `omni.foundation.context-envelope.v1`, `typ` `omni-context-envelope+jws`), but never touches a private key and never signs; its output is byte-identical to `signContextEnvelope` for the same payload and kid. Malformed payloads, non-canonical kids and non-64-byte signatures are rejected with `invalid_request`.
+- `parseJson(rawBytes, { safeNumberRange? })` is the existing strict contract JSON parser (fatal UTF-8, BOM, duplicate-key, lone-surrogate, non-finite and RFC 8785 unsafe-integer rejection) now also exported from the package root, so Node consumers do not duplicate strict JSON parsing.
+
+`expressionAttenuates` / `dataScopeAttenuates` stay package-internal (never exported from the root) and the frozen S04 `ReplayGuard` / `InMemoryReplayStore` sync test adapters remain unchanged.

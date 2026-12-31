@@ -1,12 +1,12 @@
 # Foundation 身份映射内部服务运维
 
-本文适用于 T07/OP308 的 `foundation_core.identity` 内部 Python 服务、真实 PostgreSQL 17.12 事务和真实 Keycloak 26.8.4 OIDC/JWKS 验证。它不是公开 HTTP、BFF/session、Keycloak Admin API 或生产部署手册。接口细节见 [Foundation Identity 内部 Python API](../api/foundation-identity-internal-api.md)，迁移见 [Foundation Core 迁移与恢复](../migrations/foundation-core.md)。
+本文适用于 T07/OP308 的 `foundation_core.identity` 内部 Python 服务、真实 PostgreSQL 17.12 事务和真实 Keycloak 26.8.4 OIDC/JWKS 验证。它不是公开 HTTP、BFF/session、Keycloak Admin API 或生产部署手册；实际 client 生命周期与对账由 T08 `foundation_core.identity_saga`/`foundation-saga` 内部 worker 执行，见 [Foundation Identity Saga 运维](foundation-identity-saga.md)。接口细节见 [Foundation Identity 内部 Python API](../api/foundation-identity-internal-api.md)，迁移见 [Foundation Core 迁移与恢复](../migrations/foundation-core.md)。
 
 ## 安全前提
 
 - Foundation PostgreSQL 是 tenant、OrgUnit、用户、外部身份映射、membership、caller 与 client mapping 的唯一事实源。Keycloak 只证明认证事实；`groups`、`realm_access.roles`、`resource_access` 等 claim 不进入授权决定，也不能替代 Foundation mapping。
 - 运行时服务只接受受信调用上下文显式提供的 tenant scope、actor kind 与可选 membership selector，并且一个 `IdentityService` 实例显式绑定单一 `expected_issuer`；缺省或 issuer 不一致时解析/启用均 fail-closed。不得按 token claim、query、header 或 subject 的全局枚举猜测 tenant、caller、user 或 membership。
-- 身份写入与解析只使用 `foundation_core_app`。该角色没有对象所有权、`BYPASSRLS`、`DELETE`、`TRUNCATE`、DDL 或角色切换能力；`foundation.tenant_id` 只控制 PostgreSQL RLS 的行可见性，不是认证或授权。
+- 身份写入与解析只使用 `foundation_core_app`。该角色没有对象所有权、`BYPASSRLS`、`DELETE`、`TRUNCATE`、DDL 或角色切换能力；`foundation.tenant_id` 只控制 PostgreSQL RLS 的行可见性，不是认证或授权。T07 包运行时不调用 Keycloak Admin API；T08 `identity_saga` 是唯一 Admin REST 调用者，使用每 tenant 独立最小权限 service-account client（从不 DELETE），只在 T07 事务边界外管理 client 与单一 audience mapper。
 - OIDC discovery/JWKS 地址必须由部署显式配置并与 issuer 同源。非 loopback 地址必须使用 HTTPS；不得使用 userinfo、query、fragment、跨源重定向或 token 自带的 `jku`/`x5u`/`jwk` 来选择密钥地址。
 - token、authorization header、cookie、外部 subject、JWKS 原文、数据库口令和私钥不得进入日志、异常、报告或示例输出。示例只从标准输入读取 token。
 
@@ -32,7 +32,7 @@ uv run --project core --frozen foundation-core migrate
 uv run --project core --frozen foundation-core db health
 ```
 
-0003 只新增 `command_receipts`、`identity_record_history`、`identity_outbox`、必要索引和不可变防线；不改 0001/0002，不保存第二套身份状态。三张证据表启用并强制 tenant RLS，app 只有 `SELECT`/`INSERT`。receipt/history/outbox 的 `UPDATE` 与 `DELETE` 被触发器拒绝，历史通过更高 revision 追加。
+0003 只新增 `command_receipts`、`identity_record_history`、`identity_outbox`、必要索引和不可变防线；不改 0001/0002，不保存第二套身份状态。三张证据表启用并强制 tenant RLS，app 只有 `SELECT`/`INSERT`。receipt/history/outbox 的 `UPDATE` 与 `DELETE` 被触发器拒绝，历史通过更高 revision 追加。T08 在同一迁移序列追加 `0004_client_mapping_saga.sql`：新增 `work_leases`/`client_sagas`/`client_saga_history`/`reconciliation_runs`/`reconciliation_findings`、fencing/终态/append-only 触发器与 tenant RLS；不修改 0001–0003 或既有身份行，详见 [Foundation Core 迁移与恢复](../migrations/foundation-core.md)。
 
 ## 写入、幂等与并发
 
@@ -54,14 +54,15 @@ uv run --project core --frozen foundation-core db health
 
 多个有效 membership 而没有受信选择时必须 fail-closed。跨 tenant、禁用或过期（以及用户/外部映射/成员/caller/组织为 `REVOKED`）、错误 actor kind、错误 client 绑定均拒绝。成功结果是未签名的 `PrincipalContext`、冻结 Contract 计算的 `principal_digest`、当前 revision/epoch 和 OrgUnit 快照；不得返回原始 token 或外部 subject。session/delegation 不改变该 principal digest。
 
-## T08 prepare、evidence 与 activate
+## T08 prepare、evidence 与 activate 衔接
 
-T07 只提供 Foundation 侧状态门禁，不调用 Keycloak Admin API：
+T07 只提供 Foundation 侧状态门禁，不调用 Keycloak Admin API；实际 saga worker/CLI（`foundation_core.identity_saga`、`foundation-saga submit/run/reconcile --once/show`）负责 Keycloak Admin REST 与编排，配置、最小权限 Admin client、lease/fencing、恢复与对账见 [Foundation Identity Saga 运维](foundation-identity-saga.md) 与 [Foundation Saga 内部 Python API 与 CLI](../api/foundation-saga-internal-api.md)：
 
-1. `prepare_client_mapping(...)` 只创建 `DISABLED` mapping；它不能由请求布尔值直接启用。
-2. T08 或受控测试 fixture 在真实 Keycloak 回读 client 后产生 `ClientVerificationEvidence`，其中 issuer、client、caller、mapping、config digest、observed time 与 observer 均为结构化受信字段。
+1. `prepare_client_mapping(...)` 只创建 `DISABLED` mapping；它不能由请求布尔值直接启用。T08 CREATE 在 Keycloak client/audience mapper/secret 交付与真实回读后调用它；ROTATE/DISABLE 先经 `disable_client_mapping(...)` 让 Foundation 立即拒绝，再变更或禁用 Keycloak client。
+2. T08 worker 在真实 Keycloak 回读 client 后产生 `ClientVerificationEvidence`，其中 issuer、client、caller、mapping、config digest、observed time 与 observer 均为结构化受信字段；只有读回投影与 saga 期望 `config_digest` 精确相等才调用 activate。
 3. 构造启用服务时必须显式提供匹配的 `expected_issuer`、`expected_config_digest` 与非空唯一的 `trusted_evidence_observers` allowlist；未配置 observer allowlist、evidence observer 未命中 allowlist，或 issuer/config/mapping/client/caller 任一错绑均拒绝。`activate_client_mapping(...)` 在同一事务中重新核对 evidence、时间窗和调用身份；缺失、错误、过期 evidence 均拒绝。
-4. `disable_client_mapping(...)` 以 expected revision 立即让 Foundation 侧失效。它不恢复 Keycloak，也不触发自动对账；外部状态由 T08 saga 处理。
+4. `disable_client_mapping(...)` 以 expected revision 立即让 Foundation 侧失效。它不恢复 Keycloak，也不触发自动对账；外部状态由 T08 saga/对账处理，任何路径都不自动重新启用 mapping。
+5. `prepare_client_mapping`/`activate_client_mapping`/`disable_client_mapping` 接受可选 `TransactionGuard`（`before`/`after`，T07 导出）：`before` 在 `identity_heads` 行锁后、receipt 查询前校验 `work_leases` owner/fencing/expiry；`after` 在 receipt/history/outbox 写入后以 revision CAS 更新 saga 并追加 history；guard 抛错使整个 T07 事务回滚，旧 owner 晚写零效果。guard 为 `None` 时 T07 既有行为逐字不变；replay 仍先校验 guard.before 但不执行 after。
 
 ## 故障、恢复与清理
 
@@ -72,4 +73,4 @@ T07 只提供 Foundation 侧状态门禁，不调用 Keycloak Admin API：
 
 ## 未覆盖边界
 
-公开 HTTP Identity/OrgUnit/mapping 管理 API、登录前 issuer/hostname→tenant 路由、多 membership 自动选择、BFF/session、工作负载 RBAC、TLS、HA/PITR/备份、生产 OTel/指标/UI、完整 bootstrap、T08 Keycloak client 生命周期 saga/对账、生产部署与 GA 均未实现。Keycloak 26.8.4 真实测试用于证明协议、签名和拒绝边界，不代表上述生产能力已经交付。
+公开 HTTP Identity/OrgUnit/mapping 管理 API、登录前 issuer/hostname→tenant 路由、多 membership 自动选择、BFF/session、工作负载 RBAC、TLS、HA/PITR/备份、生产 OTel/指标/UI、完整 bootstrap、T08 生产凭据托管/KMS/HSM、真实 Foundation API/worker 进程装配、生产部署与 GA 均未实现。T08 内部 saga/对账/lease/fencing 已在内部 Python 包与 CLI 中实现并经真实 PostgreSQL/Keycloak 测试；Keycloak 26.8.4 真实测试用于证明协议、签名、Admin REST 最小权限与拒绝边界，不代表上述生产能力已经交付。

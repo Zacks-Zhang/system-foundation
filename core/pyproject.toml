@@ -1,7 +1,7 @@
 [project]
 name = "foundation-core"
 version = "0.1.0"
-description = "Foundation Core PostgreSQL migrations, trust publishing, and identity mapping services"
+description = "Foundation Core PostgreSQL migrations, trust publishing, identity mapping, and client saga services"
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "cryptography==46.0.3",
@@ -21,6 +21,7 @@ foundation-contract = { path = "../contract", editable = true }
 [project.scripts]
 foundation-core = "foundation_core.cli:main"
 foundation-trust = "foundation_core.trust_cli:main"
+foundation-saga = "foundation_core.identity_saga.cli:main"
 
 [build-system]
 requires = ["hatchling==1.27.0"]

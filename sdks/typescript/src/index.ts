@@ -30,6 +30,7 @@ export {
   normalizeContentType,
   normalizeRequestUri,
   normalizeSemanticHeaders,
+  prepareContextEnvelopeSigning,
   rawEnvelopeDigest,
   requestBindingDigest,
   resourceFactsDigest,
@@ -51,11 +52,13 @@ export type {
   AsyncContextValidation,
   ConsumeNonceInput,
   ConsumeReplayInput,
+  ContextEnvelopeSigningInput,
   ContextEnvelopeTrustContext,
   ContextEnvelopeTrustView,
   ContextMaterial,
   NonceRecord,
   NonceStoreOptions,
+  PrepareContextEnvelopeSigningOptions,
   ReplayRecord,
   ReplayStoreOptions,
   RestoreAsyncContextRecordOptions,
@@ -224,6 +227,7 @@ export {
   verifyCursor,
 } from "./http-events.js";
 export { canonicalize } from "./json.js";
+export { parseJson } from "./raw.js";
 export {
   signWorkloadRegistrationDescriptor,
   verifyWorkloadRegistrationDescriptor,
