@@ -13,7 +13,7 @@ T05 最终门禁在固定制品上核对 112 个对象/语义 ID、123/109/13/1 
 - [Foundation SDK 设计](docs/design/foundation/sdk-design.md)：Python、TypeScript Node/Web 的公共 API、运行时和发布契约。
 - [Wire Contract 与兼容性](docs/design/foundation/wire-contract.md)：跨进程、跨语言的 schema、签名、摘要、事件、错误和兼容规则。
 - [契约工具](contract/README.md)：从 Wire 机器块生成 catalog、109 份 closed schema、13 份向量、完整第 10 章 OpenAPI 与 123 个 artifacts，并提供 S02–S08 参考语义。
-- [Python SDK](sdks/python/README.md)：Python 3.12 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力。
+- [Python SDK](sdks/python/README.md)：Python 3.12 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力；FS-02 切片（T13）另提供进程内 `IdentityVerifier`（显式有界 OIDC RS256/JWKS + 注入 mapping + ActorAssertion）、`ContextFactory`（create/verify/attenuate）与经 `ReplayStore` port 的异步持久 `runtime.ReplayGuard`。
 - [TypeScript SDK](sdks/typescript/README.md)：Node.js 的生成类型，RegistrationFacts、Manifest/Resource/Action/URN、身份上下文和 S04 调用绑定公共 API，Ed25519 JWS 签名/验签和 Problem 能力；当前不包含 Web 运行时。
 - [Node SDK Runtime](sdks/node/README.md)：`@foundation/sdk-node` 的六状态 Runtime、完整 BootstrapTrustPin、effective_now、注入式 ports 与 Node CI；只读复用 `@foundation/sdk-core`，真实 Core/IdP 与 GA 仍为 UNCOVERED。
 - [Foundation Core 基座](core/README.md)：真实 PostgreSQL 17.12 迁移/健康内部 CLI、T09 内部 TrustBundle 验证/受控 Ed25519 签名/不可变发布、T07 内部 Keycloak OIDC/JWKS→稳定身份解析与 OrgUnit/membership/mapping 事务、最小权限角色、隔离测试栈和独立 `core` 工作流；不包含公开 Trust/Identity HTTP、生产 KMS/HSM、T08 saga、Foundation API/worker 或生产部署。
@@ -30,7 +30,7 @@ F1（OP448）使 Wire prose、机器块与 generated schema 的数组顺序标�
 
 S03 继续覆盖稳定 `principal_digest`、完整 `execution_context_digest`、ActorAssertion 验签后 reference 单向合成、ExternalSubject 与 DelegationGrant root→leaf 结构衰减；session、delegation 和角色变化不能改变 principal，issuer、实际 key thumbprint、assertion digest/reference 错绑和委托扩权、断链均拒绝。S02 继续固定 Manifest namespace/event/风险/审批边界，T01 继续固定 Manifest 四态与只有双方 ACTIVE 可执行。以上范围只证明当前契约、双语言公共消费者和三个隔离安装制品的 L0 行为，不构成真实服务、生产互操作或准入证明。
 
-当前未发布正式版本。Python 和 TypeScript 命令构建的是本地产物，TypeScript 包仍标记为 `private`。T06/T09/T07 已提供真实固定 digest PostgreSQL/Keycloak 隔离栈、内部 Core migration/health、内部 TrustBundle 发布/pin/轮换/泄露恢复边界与内部 OIDC→稳定 PrincipalContext 身份映射/OrgUnit/membership/T08 prepare→evidence→activate 边界，但它们不是公开 Foundation API/worker 或生产部署。真实 ContextEnvelope/AsyncRecord JWS 验签与 S07 参考状态机已实现；生产 TrustBundle 托管/KMS/HSM、完整正向 bootstrap、当前 workload key/registration 状态、Fence primary、Flowable、Approval/Grant/Permit 持久事务、provider exactly-once、生产 HTTP/MCP/WebSocket、真实生产 IdP/Foundation API、持久 Replay/Nonce 及其跨实例与灾备语义、`registration_revision` 首次分配值及并发/恢复分配规则、完整 L2/L3、部署、安全、性能、供应链发布、生产准入和 GA 仍为 **UNCOVERED**。有界 `PolicyExpr`/DataScope 语义已在 S05-02 实现并由 test-only oracle 覆盖，生产缩权语义与真实执行仍为 UNCOVERED；独立 `SERVER_SESSION` principal 形态也未在本片提供。
+当前未发布正式版本。Python 和 TypeScript 命令构建的是本地产物，TypeScript 包仍标记为 `private`。T06/T09/T07 已提供真实固定 digest PostgreSQL/Keycloak 隔离栈、内部 Core migration/health、内部 TrustBundle 发布/pin/轮换/泄露恢复边界与内部 OIDC→稳定 PrincipalContext 身份映射/OrgUnit/membership/T08 prepare→evidence→activate 边界，但它们不是公开 Foundation API/worker 或生产部署。FS-02 Python 切片（T13）提供进程内 `IdentityVerifier`、`ContextFactory` 与异步持久 `runtime.ReplayGuard`，复用 S03/S04/FS-00/FS-01 原语，并以真实加密、loopback JWKS 与 SQLite 持久 test store 覆盖正负例；其 OIDC 生产 HTTP/TLS 适配器、真实 Core/Keycloak mapping、生产持久 ReplayStore、KMS/HSM 与 PEP/Decision 仍为 UNCOVERED。真实 ContextEnvelope/AsyncRecord JWS 验签与 S07 参考状态机已实现；生产 TrustBundle 托管/KMS/HSM、完整正向 bootstrap、当前 workload key/registration 状态、Fence primary、Flowable、Approval/Grant/Permit 持久事务、provider exactly-once、生产 HTTP/MCP/WebSocket、真实生产 IdP/Foundation API、持久 Replay/Nonce 及其跨实例与灾备语义、`registration_revision` 首次分配值及并发/恢复分配规则、完整 L2/L3、部署、安全、性能、供应链发布、生产准入和 GA 仍为 **UNCOVERED**。有界 `PolicyExpr`/DataScope 语义已在 S05-02 实现并由 test-only oracle 覆盖，生产缩权语义与真实执行仍为 UNCOVERED；独立 `SERVER_SESSION` principal 形态也未在本片提供。
 
 ## 工具链与安装
 
@@ -94,10 +94,11 @@ uv run --project sdks/python --frozen python sdks/python/examples/registration-f
 uv run --project sdks/python --frozen python sdks/python/examples/manifest.py
 uv run --project sdks/python --frozen python sdks/python/examples/identity-context.py
 uv run --project sdks/python --frozen python sdks/python/examples/context-envelope.py
+uv run --project sdks/python --frozen python sdks/python/examples/fs02-identity-context.py
 uv build --project sdks/python --out-dir "$(mktemp -d)"
 ```
 
-测试包含真实 wheel/sdist 构建和归档内容检查；`foundation-sdk-generate` 的 `--catalog` 为必填参数。需要更新生成物时，先执行同一命令并去掉 `--check`，随后再运行上述检查。
+测试包含真实 wheel/sdist 构建和归档内容检查；`foundation-sdk-generate` 的 `--catalog` 为必填参数。需要更新生成物时，先执行同一命令并去掉 `--check`，随后再运行上述检查。`sdks/python/examples/fs02-identity-context.py` 是离线 FS-02 示例：它用运行期生成的 RSA-2048 与 Ed25519 密钥签名真实 token/assertion/TrustBundle/Envelope，演示 OIDC+映射、ActorAssertion、create/verify/attenuate 与 ReplayGuard 正负例，不输出私钥或原始凭证；生产 HTTP/TLS JWKS 适配器、Core/Keycloak 映射、生产持久 ReplayStore、KMS/HSM、PEP/Decision、HTTP/MCP/WS 与 L2/L3/GA 仍为 UNCOVERED。
 
 ## TypeScript SDK 验证与构建
 

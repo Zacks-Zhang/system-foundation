@@ -53,10 +53,11 @@ uv run --project sdks/python --frozen python sdks/python/examples/registration-f
 uv run --project sdks/python --frozen python sdks/python/examples/manifest.py
 uv run --project sdks/python --frozen python sdks/python/examples/identity-context.py
 uv run --project sdks/python --frozen python sdks/python/examples/context-envelope.py
+uv run --project sdks/python --frozen python sdks/python/examples/fs02-identity-context.py
 uv build --project sdks/python --out-dir "$(mktemp -d)"
 ```
 
-需要更新 Python 生成物时，先执行同一 `foundation-sdk-generate` 命令并去掉 `--check`。`--catalog` 不能省略。TypeScript SDK 的安装、生成漂移、类型检查、测试、构建和真实 tarball 隔离安装：
+需要更新 Python 生成物时，先执行同一 `foundation-sdk-generate` 命令并去掉 `--check`。`--catalog` 不能省略。FS-02（T13）Python 测试位于 `sdks/python/tests/runtime/test_fs02_*.py`（由上述全量 pytest 自动发现），使用运行期真实 RSA-2048/Ed25519 密钥、loopback HTTP JWKS 服务与临时 SQLite 持久 test ReplayStore，不联网、不依赖真实 Keycloak/PostgreSQL，也不会写入私钥或原始凭证；`fs02-identity-context.py` 示例离线运行并打印稳定结果与 UNCOVERED 边界。TypeScript SDK 的安装、生成漂移、类型检查、测试、构建和真实 tarball 隔离安装：
 
 ```bash
 npm ci --prefix sdks/typescript

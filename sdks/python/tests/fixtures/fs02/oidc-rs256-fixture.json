@@ -1,0 +1,58 @@
+{
+  "test_only": true,
+  "provenance": "Generated in-process with cryptography RSA-2048; private key discarded and never written. Keycloak-shaped RS256 JWKS and real signed access tokens for offline tests.",
+  "issuer": "https://idp.fixture.example.test/realms/foundation",
+  "audience": "foundation-api",
+  "allowed_client_ids": [
+    "client-portal",
+    "client-service"
+  ],
+  "kid": "oidc-fixture-key-1",
+  "effective_now": "2026-12-31T12:00:30.000Z",
+  "jwks": {
+    "keys": [
+      {
+        "kty": "RSA",
+        "kid": "oidc-fixture-key-1",
+        "use": "sig",
+        "alg": "RS256",
+        "n": "wmmpTgHjHAdfv7gwtzq6g2WQQM8bER2fuVAf4R4vy2GsMbZstbr1a0eHBSiQGTeFPGdMQJcAlxLeRyzGcVDbLCEbq2CIGgHMKpciIUVfIxgAYVtWp_ZjC2lOv0eUUyvQJL87VXlhZY6829avLIy9Um7dzhf4JZ9j7AQyE1GPteL3xXDq_bilaQ0_qgxxHFOBJt2Q7Og7Ypecz2tBb4IKVbudHVNxtb9b-N0ueNOrhFSvUnBxx_XnvucedBO-hTWJGTW2CjsnoK0LEqEWIwOcgZM2ugGU8Ek6UEnlVOs4a_lQlHL_D-kAcBeazae8NgPtzfAUcTaUWNmqJpCQ-BzarQ",
+        "e": "AQAB"
+      }
+    ]
+  },
+  "tokens": {
+    "end_user": {
+      "credential": "eyJhbGciOiJSUzI1NiIsImtpZCI6Im9pZGMtZml4dHVyZS1rZXktMSIsInR5cCI6IkpXVCJ9.eyJhdWQiOlsiZm91bmRhdGlvbi1hcGkiXSwiYXpwIjoiY2xpZW50LXBvcnRhbCIsImNsaWVudF9pZCI6ImNsaWVudC1wb3J0YWwiLCJleHAiOjE3OTg3MTkwMDAsImlhdCI6MTc5ODcxODQwMCwiaXNzIjoiaHR0cHM6Ly9pZHAuZml4dHVyZS5leGFtcGxlLnRlc3QvcmVhbG1zL2ZvdW5kYXRpb24iLCJuYmYiOjE3OTg3MTg0MDAsInN1YiI6InVzZXItYWxpY2Utb2lkYyIsInR5cCI6IkJlYXJlciJ9.VR7cyMnf_j882-gAjdE97N0o8jW7jy0kRQzPEhsTYrXQUTgc0xnQIDSHr1k1Z6ZTh6JI3IWt5XZgJHWlcRKsN9SBUy-W8BgZxFlBcNPlaGUxvr-IK8A63c54-0ewKItTTe22DGuQ-CXdQWKxfxY7Mdq0jVVzsxy_6fg_gofvpuWB7W6V5Fid9_suJ0ZBJuMpIWiXM4dreIHiplQWFWYoROSxvo2ZwZugKSOvtHKstytIf-KnqJyM2fqJyE54bxMteWxRDer0rfUzUOIhjg_GIryGAmdrJtwOmc8dfQfWFqQG5Cdy2uPJGDckxJiXob94xNcFyd2uliy_pFUNqtnieg",
+      "claims": {
+        "iss": "https://idp.fixture.example.test/realms/foundation",
+        "aud": [
+          "foundation-api"
+        ],
+        "typ": "Bearer",
+        "iat": 1798718400,
+        "nbf": 1798718400,
+        "exp": 1798719000,
+        "sub": "user-alice-oidc",
+        "azp": "client-portal",
+        "client_id": "client-portal"
+      }
+    },
+    "caller_only": {
+      "credential": "eyJhbGciOiJSUzI1NiIsImtpZCI6Im9pZGMtZml4dHVyZS1rZXktMSIsInR5cCI6IkpXVCJ9.eyJhdWQiOlsiZm91bmRhdGlvbi1hcGkiXSwiYXpwIjoiY2xpZW50LXNlcnZpY2UiLCJleHAiOjE3OTg3MTkwMDAsImlhdCI6MTc5ODcxODQwMCwiaXNzIjoiaHR0cHM6Ly9pZHAuZml4dHVyZS5leGFtcGxlLnRlc3QvcmVhbG1zL2ZvdW5kYXRpb24iLCJuYmYiOjE3OTg3MTg0MDAsInN1YiI6InNlcnZpY2UtYWNjb3VudC0xIiwidHlwIjoiQmVhcmVyIn0.o31c6Bun4sDPp3cgx4GJVefrRwfL2JPSimwTAC9rvAcEh7rjbWANMXn0bTukvhL0P__4D1sHBwDZEn9AmxPax5e59eaJwbhL3nD8aTvBEx7f83Cz3Sh-b85Cksh57UYz_nNDLzjIUQibRPAmIsAgguahFD6T7UWgAeBLTcw0sHHJHLEJThE-BqYKf5-D6kWZMhBeAc4qLMWYberr88YeQgRh_zrGZHCyH3Yswudc6JjrUpiTqXXnDdY_qR1MaXEYsB7dGIz1nXU-fwFEWuK37kyRIErtQeGAfJk77yWcfUFJvpDvqwyYFrxeZLa6hmnfoQ0rCU080mEDcllvrUUrgg",
+      "claims": {
+        "iss": "https://idp.fixture.example.test/realms/foundation",
+        "aud": [
+          "foundation-api"
+        ],
+        "typ": "Bearer",
+        "iat": 1798718400,
+        "nbf": 1798718400,
+        "exp": 1798719000,
+        "sub": "service-account-1",
+        "azp": "client-service"
+      }
+    }
+  },
+  "key_thumbprint": "YYlAPZXuJxRCyEsxrJM1mb7fNSaokjEFfCuiwdl4ndA"
+}
