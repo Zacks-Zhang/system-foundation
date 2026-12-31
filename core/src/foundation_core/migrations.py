@@ -32,6 +32,11 @@ IDENTITY_TABLES = (
     "command_receipts",
     "identity_record_history",
     "identity_outbox",
+    "work_leases",
+    "client_sagas",
+    "client_saga_history",
+    "reconciliation_runs",
+    "reconciliation_findings",
 )
 TRUST_TABLES = (
     "trust_roots",
@@ -52,6 +57,9 @@ APP_IDENTITY_TABLE_PRIVILEGES.update(
         "command_receipts": frozenset({"SELECT", "INSERT"}),
         "identity_record_history": frozenset({"SELECT", "INSERT"}),
         "identity_outbox": frozenset({"SELECT", "INSERT"}),
+        "client_saga_history": frozenset({"SELECT", "INSERT"}),
+        "reconciliation_runs": frozenset({"SELECT", "INSERT"}),
+        "reconciliation_findings": frozenset({"SELECT", "INSERT"}),
     }
 )
 PUBLISHER_TRUST_PRIVILEGES = {
