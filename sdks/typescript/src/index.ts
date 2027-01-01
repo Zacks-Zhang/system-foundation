@@ -320,3 +320,9 @@ export {
   executeFenceApprovalOperation,
 } from "./fence-approval.js";
 export type { FenceApprovalMaterial } from "./fence-approval.js";
+export { DECISION_INPUT_SCHEMA, evaluateLocalPepDecision } from "./local-pep.js";
+export type {
+  LocalPepDecision,
+  LocalPepDecisionInput,
+  LocalPepDecisionResult,
+} from "./local-pep.js";

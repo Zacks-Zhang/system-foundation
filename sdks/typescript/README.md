@@ -235,3 +235,9 @@ The package root additionally exports two language-neutral, additive helpers use
 - `parseJson(rawBytes, { safeNumberRange? })` is the existing strict contract JSON parser (fatal UTF-8, BOM, duplicate-key, lone-surrogate, non-finite and RFC 8785 unsafe-integer rejection) now also exported from the package root, so Node consumers do not duplicate strict JSON parsing.
 
 `expressionAttenuates` / `dataScopeAttenuates` stay package-internal (never exported from the root) and the frozen S04 `ReplayGuard` / `InMemoryReplayStore` sync test adapters remain unchanged.
+
+## LocalPep 语言中立求值器（FS-03）
+
+`@foundation/sdk-core` 加性导出 `evaluateLocalPepDecision(input)`（及类型 `LocalPepDecisionInput`、`LocalPepDecisionResult`、`LocalPepDecision`）与常量 `DECISION_INPUT_SCHEMA = "omni.foundation.local-pep-decision-input.v1"`。它只做语言中立纯计算：无 Node API（不导入 `node:*`）、无 I/O、无新依赖，复用 `policy.ts` 中经 `export` 暴露的既有内部助手（仅加 `export` 关键字，未新增 import、未改变 `policy.ts` 静态 import 闭包与既有根导出）。
+
+输入为闭合对象 `{schema, bundle, type_map, environment, workload_id, registration_snapshot, effective_now, authorization_baseline, max_instructions, max_duration_ms, freshness}`；输出为确定性决策投影 `{decision, effective_category, approval_required, data_scopes, field_projection, matched_rule_ids, reason_code, freshness_bound_ms, valid_until, effective_deadline}`，或抛出稳定 `ContractError.error_code`。求值覆盖 `PRINCIPAL_DIGEST`/`USER_ID`/`MEMBERSHIP_ID`/`ORG_UNIT_ID` selector 与 `module_ids`、`OrgUnitRecord.state=ACTIVE` 与时间窗、`RegistrationSnapshot` 当前 MANIFEST/WORKLOAD 状态（MICROFRONTEND 不影响 API）、签名 `effective_category` 的 FRESH/CRITICAL fail-closed、300/60 秒与 `valid_until`/scope `not_after`/future skew 等号边界、DENY 优先、baseline DataScope AND-root 缩窄与 field projection、指令预算与缺失属性 `runtime_evaluation_error`。共享向量 `conformance/local_pep/vectors/decisions.json` 由 sdk-core、Python SDK 与 Node SDK 逐条比对一致。真实平台互操作、完整 provenance proof 与 fresh/审批运行时保持 UNCOVERED。

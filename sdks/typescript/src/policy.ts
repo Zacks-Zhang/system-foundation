@@ -15,7 +15,7 @@ import { canonicalHex, canonicalize } from "./json.js";
 import { parseJson, topLevelOperationIdentity } from "./raw.js";
 
 type RecordValue = Record<string, unknown>;
-type PolicyValueType = "STRING" | "NUMBER" | "BOOLEAN" | "TIME" | "STRING_SET";
+export type PolicyValueType = "STRING" | "NUMBER" | "BOOLEAN" | "TIME" | "STRING_SET";
 type ExpressionValueType = PolicyValueType | "UNBOUND";
 
 const CURRENT_STAGE = "S05-06";
@@ -92,7 +92,7 @@ const POLICY_SOURCE_DOMAIN = "omni.foundation.policy-source.v1";
 const POLICY_COMPOSITION_DOMAIN = "omni.foundation.policy-composition.v1";
 const POLICY_RBAC_INPUTS_DOMAIN = "omni.foundation.policy-rbac-inputs.v1";
 const POLICY_FRAGMENT_DOMAIN = "omni.foundation.policy-fragment.v1";
-const POLICY_BUNDLE_DOMAIN = "omni.foundation.policy-bundle.v1";
+export const POLICY_BUNDLE_DOMAIN = "omni.foundation.policy-bundle.v1";
 const POLICY_PROVENANCE_PROOF_DOMAIN = "omni.foundation.policy-provenance-proof.v1";
 const RBAC_INPUT_DOMAIN = "omni.foundation.rbac-input.v1";
 const POLICY_BUNDLE_SCHEMA = "omni.foundation.policy-bundle.v1";
@@ -170,14 +170,14 @@ function isRecord(value: unknown): value is RecordValue {
 // Canonical order with one canonicalization per element (the same decorate-sort
 // pattern as the Contract/Python key-based sort), so large STRING_SET literals stay
 // inside the local deadline instead of re-serializing both sides per comparison.
-function sortCanonical<T>(values: readonly T[]): T[] {
+export function sortCanonical<T>(values: readonly T[]): T[] {
   return values
     .map((item) => ({ item, key: canonicalHex(item) }))
     .sort((left, right) => (left.key < right.key ? -1 : left.key > right.key ? 1 : 0))
     .map((entry) => entry.item);
 }
 
-function canonicalEqual(left: unknown, right: unknown): boolean {
+export function canonicalEqual(left: unknown, right: unknown): boolean {
   return canonicalHex(left) === canonicalHex(right);
 }
 
@@ -191,7 +191,7 @@ function domainDigestBytes(domain: string, value: unknown): Uint8Array {
   return sha256(input);
 }
 
-function domainDigest(domain: string, value: unknown): string {
+export function domainDigest(domain: string, value: unknown): string {
   return `sha256:${bytesToHex(domainDigestBytes(domain, value))}`;
 }
 
@@ -414,7 +414,7 @@ function accept(
   return result as PolicyOperationResult;
 }
 
-function validatePolicyScope(value: unknown): RecordValue {
+export function validatePolicyScope(value: unknown): RecordValue {
   if (!isRecord(value)) throw invalidRequest("PolicyScope must be an object");
   const kind = value.scope_type;
   const tenant = value.tenant_id;
@@ -851,7 +851,7 @@ function ruleSourceFeatures(
   return features;
 }
 
-function validateSupportedFeatures(value: readonly string[], label: string): void {
+export function validateSupportedFeatures(value: readonly string[], label: string): void {
   if (value.some((feature) => !SUPPORTED_FEATURES.has(feature))) {
     throw invalidRequest(`${label} contains an unsupported feature`);
   }
@@ -907,7 +907,7 @@ function normalizeDataScope(
   return scope;
 }
 
-function validateTypeMap(value: unknown): Record<string, PolicyValueType> {
+export function validateTypeMap(value: unknown): Record<string, PolicyValueType> {
   if (!isRecord(value)) throw invalidRequest("resource_attribute_type_map must be an object");
   const result: Record<string, PolicyValueType> = {};
   for (const [name, declared] of Object.entries(value)) {
@@ -1008,12 +1008,12 @@ function compareScopePrecedence(left: RecordValue, right: RecordValue): number {
 
 // Canonical UTC millisecond strings compare lexically; equality with
 // expires_at means expired.
-function withinTimeWindow(notBefore: unknown, expiresAt: unknown, effectiveNow: string): boolean {
+export function withinTimeWindow(notBefore: unknown, expiresAt: unknown, effectiveNow: string): boolean {
   return (notBefore === null || (notBefore as string) <= effectiveNow)
     && (expiresAt === null || effectiveNow < (expiresAt as string));
 }
 
-function integrity(message: string): ContractError {
+export function integrity(message: string): ContractError {
   return new ContractError("integrity_error", message);
 }
 
@@ -1281,7 +1281,7 @@ function normalizeRbacInput(input: RecordValue, types: Readonly<Record<string, P
   };
 }
 
-function normalizeEffectiveAction(action: RecordValue): RecordValue {
+export function normalizeEffectiveAction(action: RecordValue): RecordValue {
   const normalized = structuredClone(action);
   const projection = normalized.approval_request_field_projection;
   if (isRecord(projection)) projection.fields = sortCanonical(projection.fields as string[]);
@@ -1389,7 +1389,7 @@ function executePolicyRbacCompile(request: RecordValue): PolicyOperationResult {
 
 // ---- S05-04: fragment, bundle and typed validation proof ----
 
-type TypeMap = Readonly<Record<string, PolicyValueType>>;
+export type TypeMap = Readonly<Record<string, PolicyValueType>>;
 
 function ruleIdentity(rule: RecordValue): unknown {
   return [(rule.source_scope as RecordValue).scope_key, rule.rule_id];
@@ -1450,7 +1450,7 @@ function enforceRuleFeatures(rule: RecordValue): void {
   }
 }
 
-function normalizeDescriptorVerified(descriptor: RecordValue): RecordValue {
+export function normalizeDescriptorVerified(descriptor: RecordValue): RecordValue {
   const normalized = normalizeEffectiveAction(descriptor);
   if (effectiveActionDigest(normalized) !== descriptor.action_descriptor_digest) {
     throw integrity("EffectiveActionDescriptor action_descriptor_digest does not match its body");
@@ -1483,7 +1483,7 @@ function normalizePolicyFragment(value: RecordValue, types: TypeMap | null): Rec
 
 // A bundle must carry exactly one dependency per scope layer up to its own
 // (GLOBAL 1, TENANT 2, CALLER 3), strictly ordered and all applicable.
-function dependencyLayer(dependencies: readonly RecordValue[], target: RecordValue): RecordValue[] {
+export function dependencyLayer(dependencies: readonly RecordValue[], target: RecordValue): RecordValue[] {
   if (dependencies.length !== scopeRank(target) + 1) {
     throw integrity("policy_dependencies do not match the complete target scope layer");
   }
@@ -1505,7 +1505,7 @@ function dependencyLayer(dependencies: readonly RecordValue[], target: RecordVal
   return normalized;
 }
 
-function compositionDigestOf(
+export function compositionDigestOf(
   dependencies: readonly RecordValue[],
   owner: unknown,
   revision: unknown,
@@ -1524,7 +1524,7 @@ function compositionDigestOf(
 // Bundle-level rule identities: a byte-identical duplicate is a structural
 // invalid_request, while one identity carrying two bodies is integrity_error
 // (fragment-level duplicates were already rejected inside each fragment).
-function rejectByteIdenticalRules(rules: readonly RecordValue[]): void {
+export function rejectByteIdenticalRules(rules: readonly RecordValue[]): void {
   const bodies = new Set<string>();
   for (const rule of rules) {
     const body = canonicalHex(rule);
@@ -1535,7 +1535,7 @@ function rejectByteIdenticalRules(rules: readonly RecordValue[]): void {
 
 // A byte-identical element inside a logical unordered set is a structural
 // invalid_request; a conflicting body for one action identity stays rank 8.
-function rejectByteIdenticalDescriptors(descriptors: readonly RecordValue[]): void {
+export function rejectByteIdenticalDescriptors(descriptors: readonly RecordValue[]): void {
   const bodies = new Set<string>();
   for (const descriptor of descriptors) {
     const body = canonicalHex(descriptor);
@@ -1544,7 +1544,7 @@ function rejectByteIdenticalDescriptors(descriptors: readonly RecordValue[]): vo
   }
 }
 
-function rejectBundleRuleIdentities(rules: readonly RecordValue[]): void {
+export function rejectBundleRuleIdentities(rules: readonly RecordValue[]): void {
   const bodies = new Map<string, string>();
   for (const rule of rules) {
     const identity = canonicalHex(ruleIdentity(rule));
@@ -1575,7 +1575,7 @@ function rejectBundleDescriptorIdentities(descriptors: readonly RecordValue[]): 
   }
 }
 
-function enforceDependencyScopes(rules: readonly RecordValue[], dependencies: readonly RecordValue[]): void {
+export function enforceDependencyScopes(rules: readonly RecordValue[], dependencies: readonly RecordValue[]): void {
   const keys = new Set(dependencies.map((dependency) => (dependency.scope as RecordValue).scope_key));
   if (rules.some((rule) => !keys.has((rule.source_scope as RecordValue).scope_key as string))) {
     throw integrity("rule source scope is not a bundle dependency");
@@ -1669,7 +1669,7 @@ function mergeDescriptors(descriptors: readonly RecordValue[]): RecordValue[] {
 
 // Wire order: members are deduplicated and sorted by the (manifest_digest,
 // action) tuple before the manifest-set domain digest.
-function manifestSetDigest(
+export function manifestSetDigest(
   rules: readonly RecordValue[],
   descriptors: readonly RecordValue[],
   external?: RecordValue,
@@ -1697,7 +1697,7 @@ function manifestSetDigest(
   return domainDigest(generatedCatalog.manifest_set_digest_domain, entries);
 }
 
-function bundleRequiredFeatures(rules: readonly RecordValue[], descriptors: readonly RecordValue[]): string[] {
+export function bundleRequiredFeatures(rules: readonly RecordValue[], descriptors: readonly RecordValue[]): string[] {
   const features = new Set<string>();
   for (const rule of rules) {
     for (const feature of rule.required_features as string[]) features.add(feature);
@@ -2103,7 +2103,7 @@ interface ResolvedOperand {
   label: string;
 }
 
-class DecisionEvaluationError extends Error {
+export class DecisionEvaluationError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "DecisionEvaluationError";
@@ -2122,7 +2122,7 @@ function utf8Compare(left: string, right: string): number {
   return leftBytes.length - rightBytes.length;
 }
 
-function sortedRuleIds(rules: readonly RecordValue[]): string[] {
+export function sortedRuleIds(rules: readonly RecordValue[]): string[] {
   return [...new Set(rules.map((rule) => rule.rule_id as string))].sort(utf8Compare);
 }
 
@@ -2163,7 +2163,7 @@ function normalizeDataScopeStructure(
   return { scope, derived: featureSet(scope.expression as RecordValue) };
 }
 
-function enforceDataScopeRelations(scope: RecordValue, derived: Set<string>): void {
+export function enforceDataScopeRelations(scope: RecordValue, derived: Set<string>): void {
   const declared = new Set(scope.required_features as string[]);
   if (derived.size !== declared.size || [...derived].some((item) => !declared.has(item))) {
     throw integrity("DataScope required_features do not match the actual expression semantics");
@@ -2557,7 +2557,7 @@ function executePolicyHeadValidate(request: RecordValue): PolicyOperationResult 
   return accept(operation, canonicalize(value), headDigestOf(value));
 }
 
-function normalizeDecisionRule(rule: RecordValue, types: TypeMap): { rule: RecordValue; derived: Set<string> | null } {
+export function normalizeDecisionRule(rule: RecordValue, types: TypeMap): { rule: RecordValue; derived: Set<string> | null } {
   const {
     actions,
     resource_types,
@@ -2589,7 +2589,7 @@ function normalizeDecisionRule(rule: RecordValue, types: TypeMap): { rule: Recor
 }
 
 // B1-B: the declared rule features must cover every derived feature.
-function enforceDecisionRuleFeatures(rule: RecordValue): void {
+export function enforceDecisionRuleFeatures(rule: RecordValue): void {
   const declared = new Set(rule.required_features as string[]);
   const derived = ruleDerivedFeatures(rule);
   if ([...derived].some((feature) => !declared.has(feature))) {
@@ -2597,7 +2597,7 @@ function enforceDecisionRuleFeatures(rule: RecordValue): void {
   }
 }
 
-function normalizeDecisionBaseline(baseline: RecordValue): {
+export function normalizeDecisionBaseline(baseline: RecordValue): {
   dataScope: RecordValue | null;
   projection: RecordValue | null;
   derived: Set<string> | null;
@@ -2614,7 +2614,7 @@ function normalizeDecisionBaseline(baseline: RecordValue): {
   };
 }
 
-function enforceBaselineRelations(baseline: RecordValue, normalized: {
+export function enforceBaselineRelations(baseline: RecordValue, normalized: {
   dataScope: RecordValue | null;
   projection: RecordValue | null;
   derived: Set<string> | null;
@@ -2737,7 +2737,7 @@ function operandsEqual(type: PolicyValueType, left: unknown, right: unknown): bo
   return left === right;
 }
 
-function evaluateExpression(expression: RecordValue, environment: RecordValue, types: TypeMap): boolean {
+export function evaluateExpression(expression: RecordValue, environment: RecordValue, types: TypeMap): boolean {
   const op = expression.op as string;
   const args = expression.args as RecordValue[];
   if (op === "AND" || op === "OR") {
@@ -2777,7 +2777,7 @@ function evaluateExpression(expression: RecordValue, environment: RecordValue, t
   throw invalidRequest(`Policy operator is not whitelisted: ${op}`);
 }
 
-function conditionInstructions(expression: RecordValue): number {
+export function conditionInstructions(expression: RecordValue): number {
   const args = expression.args as RecordValue[];
   let total = 2 + args.length;
   for (const operand of args) {
@@ -2825,7 +2825,7 @@ function decisionRuleApplies(rule: RecordValue, environment: RecordValue, effect
   return principalSelectorMatches(rule.principal_selector as RecordValue | null, environment, effectiveNow);
 }
 
-function intersectAllowProjections(rules: readonly RecordValue[]): RecordValue | null {
+export function intersectAllowProjections(rules: readonly RecordValue[]): RecordValue | null {
   const restricted = rules
     .map((rule) => rule.field_projection as RecordValue | null)
     .filter((projection): projection is RecordValue => projection !== null);
@@ -2838,7 +2838,7 @@ function intersectAllowProjections(rules: readonly RecordValue[]): RecordValue |
   return { fields: sortCanonical([...new Set(fields)]) };
 }
 
-function decisionDataScopes(rules: readonly RecordValue[]): RecordValue[] {
+export function decisionDataScopes(rules: readonly RecordValue[]): RecordValue[] {
   const seen = new Set<string>();
   const scopes: RecordValue[] = [];
   for (const rule of rules) {
@@ -2852,7 +2852,7 @@ function decisionDataScopes(rules: readonly RecordValue[]): RecordValue[] {
   return sortCanonical(scopes);
 }
 
-function baselineWidened(
+export function baselineWidened(
   baseline: RecordValue,
   normalized: { dataScope: RecordValue | null; projection: RecordValue | null },
   rule: RecordValue,

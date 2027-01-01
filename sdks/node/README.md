@@ -221,3 +221,13 @@ Conformance：sdk-core 的加性导出在 `conformance/isolation.py` 的 `NODE_E
 - HTTP/MCP/WebSocket 传输适配器（FS-06）、BFF/Web（T10/FS-09）、公开 HTTP 管理面/OpenAPI/TLS 网络契约。
 - 生产 KMS/HSM、远程签名审计/销毁、KeyProvider/JwksFetcher/ReplayStore 的 SDK 生产实现、生产持久跨实例业务 ReplayStore（FS-07/业务）、HA/PITR/备份/完整正向 bootstrap/readiness/部署/Collector/SDK GA。
 - 其他 IdP/JWT 算法（本切片固定 RS256，与 T07 一致）、运行时 discovery（仅显式固定同源 `jwks_url`）、加载远程证书链、跨受众 multi-tenant workload mapping、旧根泄露后的 `identity_epoch` 系统级联动。
+
+## FS-03 Policy 材料接受与 LocalPep
+
+`@foundation/sdk-node` 新增与 Python 对等的公共 API：`PolicyMaterialConfig`、`PolicyMaterialLimits`、`PolicyRecoveryCheckpoint`、`VerifiedPolicySnapshot`、`PolicySnapshotAuthority`、`PolicyRefresher`、`RefreshReport`、`RuntimePolicyMaterialSource`、`LocalPep`、`Decision`（以及常量与 `PolicySnapshotSource` 类型）。`Runtime` 仅加性新增 `material` getter、`effectiveNow()` 与 `refreshNow(reason?)`。
+
+- `PolicySnapshotAuthority` 实现 FS-01 `BootstrapAuthority`：通过注入的 Wire 类型 `PolicySnapshotSource` 验证 `BootstrapResponse`、六字段 `BootstrapTrustPin`/root 轮换链、完整 `SnapshotContent`、`PolicyAttestation`/`SnapshotHead` 与 SDK-local `PolicyRecoveryCheckpoint`；每次刷新构造闭合 `AttestationRequest`（新 `request_id`/随机 nonce/`known_content_digest`）并核对响应回显与 `request_digest`。bootstrap 响应中的 `policy_attestation` 仅做结构/签名/头/content 绑定且不得据此 READY（D-FS03-05）。
+- `LocalPep.authorize(context, invocation, freshFacts?)` / `authorizeApprovalRequest(context, approvalOperation, invocation, freshFacts?)` 为同步无 I/O 管线：`validateActionInvocation` 对 sealed scope 比较、context 当前性与身份/OrgUnit/Registration 状态、签名 `effective_category`（FRESH/CRITICAL fail-closed）、300/60 秒与 `valid_until`/scope deadline/future skew 边界、复用 sdk-core `evaluateLocalPepDecision` 求值（DENY 优先、DataScope/field projection、baseline 扩权 `forbidden`、预算 `runtime_evaluation_error`）。返回不可变 `Decision`（`toMapping()` 输出 snake_case 投影与 `materials`/`constraints`；`grantBinding`/`permitBinding` 恒为 `null`）。结构合法拒绝返回 `DENY` + 稳定 `reasonCode`；篡改/完整性/过期/scope 不符/扩权/未知 feature 抛 `ContractError`。
+- `authorizeApprovalRequest` 通过冻结 `approval_request_scope_derive` 派生申请 scope 并以该派生 scope 为比较基准；`freshFacts` 非 null 一律 fail-closed（FS-04 未实现，UNCOVERED）。
+- 示例：`node sdks/node/examples/fs03-policy-pep.mjs`（离线、临时测试密钥、显式 UNCOVERED 标记）；共享向量见 `conformance/local_pep/`（`bash conformance/run-local-pep.sh`）。测试：`npm test --prefix sdks/node`（含 `test/runtime/policy-materials.test.mjs`、`local-pep.test.mjs`、`fs03-public-api.test.mjs`）。
+- **UNCOVERED**：真实 Foundation 在线 bootstrap/attestation/平台互操作、HTTP `PolicySnapshotSource` 适配、完整 provenance context、`FreshFactsBundle`/`FenceAttestation`/`RegistrationFacts`、Grant/ExecutionPermit 审批闭环、生产 KMS/HSM/TLS/HA/PITR 与性能 SLO。

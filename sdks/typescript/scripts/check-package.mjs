@@ -45,6 +45,8 @@ const productionFiles = [
   "dist/json.js",
   "dist/jws.d.ts",
   "dist/jws.js",
+  "dist/local-pep.d.ts",
+  "dist/local-pep.js",
   "dist/manifest.d.ts",
   "dist/manifest.js",
   "dist/policy.d.ts",

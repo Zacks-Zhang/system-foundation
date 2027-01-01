@@ -58,6 +58,7 @@ export class Runtime {
   private _capabilities: CapabilitySet = CapabilitySet.empty();
   private _lastAttestationId: string | null = null;
   private _lastIssuedAt: Date | null = null;
+  private _lastRefreshReason: string | null = null;
   private _tasks = new Set<Promise<unknown>>();
   private _cancellations = new Set<Cancellation>();
   private _bootstrapTask: Promise<Runtime> | null = null;
@@ -98,6 +99,17 @@ export class Runtime {
 
   capabilities(): CapabilitySet { return this.health().capabilities; }
 
+  /** Current immutable verified material view, or null (no I/O). */
+  get material(): VerifiedMaterialBundle | null { return this._material; }
+
+  /** Anchored effective time of the current process-local material. */
+  effectiveNow(): Date {
+    if (this._closed) throw closedError();
+    const anchor = this._materialAnchor;
+    if (anchor === null) throw contractError("anchor_missing", "Runtime has no current process-local material anchor");
+    return this._anchoredClock.effectiveNow(anchor);
+  }
+
   async bootstrap(cancellation?: Cancellation): Promise<Runtime> {
     if (cancellation !== undefined && !(cancellation instanceof Cancellation)) throw contractError("invalid_request", "cancellation must be Cancellation");
     if (this._closed) throw closedError();
@@ -127,7 +139,11 @@ export class Runtime {
     finally { off?.(); }
   }
 
-  async refreshNow(): Promise<void> {
+  async refreshNow(reason?: string): Promise<void> {
+    if (reason !== undefined && (typeof reason !== "string" || reason.length === 0 || reason.length > 256)) {
+      throw contractError("invalid_request", "refresh reason must be a bounded non-empty string");
+    }
+    if (reason !== undefined) this._lastRefreshReason = reason;
     const task = this._ensureRefreshTask(true);
     await task;
   }

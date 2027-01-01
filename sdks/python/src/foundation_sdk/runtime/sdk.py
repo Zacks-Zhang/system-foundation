@@ -6,7 +6,7 @@ import asyncio
 import hashlib
 import secrets
 import threading
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Awaitable, Callable, TypeVar
 
 from foundation_sdk.clock import (
@@ -113,6 +113,7 @@ class Runtime:
         self._capabilities = CapabilitySet.empty()
         self._last_attestation_id: str | None = None
         self._last_issued_at = None
+        self._last_refresh_reason: str | None = None
         self._tasks: set[asyncio.Task[object]] = set()
         self._cancellations: set[Cancellation] = set()
         self._bootstrap_task: asyncio.Task[Runtime] | None = None
@@ -164,6 +165,26 @@ class Runtime:
         """Return capabilities admitted by the current immutable health view."""
 
         return self.health().capabilities
+
+    @property
+    def material(self) -> VerifiedMaterialBundle | None:
+        """Return the current immutable verified material view, or None (no I/O)."""
+
+        with self._lock:
+            return self._material
+
+    def effective_now(self) -> datetime:
+        """Return the anchored effective time of the current process-local material."""
+
+        with self._lock:
+            if self._closed:
+                raise _closed_error()
+            anchor = self._material_anchor
+        if anchor is None:
+            raise ContractError(
+                "anchor_missing", "Runtime has no current process-local material anchor"
+            )
+        return self._anchored_clock.effective_now(anchor)
 
     async def bootstrap(self, *, cancellation: Cancellation | None = None) -> "Runtime":
         """Perform complete online bootstrap; failure never returns a ready object."""
@@ -219,9 +240,20 @@ class Runtime:
             with self._lock:
                 self._tasks.discard(watcher)
 
-    async def refresh_now(self) -> None:
-        """Run or join one singleflight online refresh in READY/DEGRADED."""
+    async def refresh_now(self, reason: str | None = None) -> None:
+        """Run or join one singleflight online refresh in READY/DEGRADED.
 
+        ``reason`` is an optional bounded diagnostic label; it never alters the
+        refresh semantics or the singleflight publication.
+        """
+
+        if reason is not None and (
+            not isinstance(reason, str) or not reason or len(reason) > 256
+        ):
+            raise ContractError("invalid_request", "refresh reason must be a bounded non-empty string")
+        with self._lock:
+            if reason is not None:
+                self._last_refresh_reason = reason
         task = self._ensure_refresh_task(require_active=True)
         await task
 

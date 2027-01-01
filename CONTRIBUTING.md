@@ -212,3 +212,23 @@ PR 必须列出更新的文档；无文档变化时明确写出“无文档变�
 ## S08 HTTP/event documentation
 
 When changing Chapter 10-12 machine blocks, regenerate Contract and both SDKs in the same change. Update component READMEs, HTTP/event examples and migration notes, and run all five required checks. Do not manually edit generated schemas, vectors, catalog entries or OpenAPI output.
+
+## FS-03 Policy 材料与本地 PEP 验证
+
+```bash
+uv sync --project sdks/python --frozen
+uv run --project sdks/python --frozen pytest sdks/python/tests
+uv run --project sdks/python --frozen python sdks/python/examples/fs03-policy-pep.py
+
+npm ci --prefix sdks/typescript && npm test --prefix sdks/typescript && npm run build --prefix sdks/typescript
+npm ci --prefix sdks/node && npm test --prefix sdks/node && node sdks/node/examples/fs03-policy-pep.mjs
+
+uv sync --project conformance --frozen
+uv run --project conformance --frozen pytest conformance/tests
+bash conformance/run-local-pep.sh
+bash conformance/check-isolation.sh --policy-stage S05-06
+
+python3 conformance/local_pep/generate_vectors.py --check
+```
+
+FS-03 写集限定于 `sdks/**`、`conformance/local_pep/**`、`conformance/isolation.py`、`conformance/README.md` 与根文档；禁止修改 `contract/**`、`docs/design/foundation/**`、`core/**`、`api/**`、`portal/**`、`integration/**`、依赖锁与 `.github/workflows/**`。真实 Foundation 在线 attestation/平台互操作、完整 provenance context、FS-04/FS-04B fresh/审批运行时与生产部署保持 UNCOVERED；当前枚举报错的 `D-FS03-05` 处置为 bootstrap 响应 `policy_attestation` 不得据此 READY。

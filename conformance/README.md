@@ -223,3 +223,15 @@ S04 的 58 条覆盖：规范化 method/path/query/header/body 字节与 content
 ## S08 HTTP/event vectors
 
 vectors/http-events.json is routed through the http-events adapter for Python, TypeScript and L0 comparison. It covers idempotency replay/conflicts, cursor context binding, CloudEvent ordering/gap isolation, audit redaction, Usage decimal correction and compatibility rejection. Fixture secrets and signatures are test-only; production HTTP, collectors and delivery remain uncovered.
+
+## LocalPep 跨语言向量套件（FS-03）
+
+`conformance/local_pep/` 提供 FS-03 语言中立 LocalPep 向量与跨语言执行器（test_only，非生产证据）：
+
+- `local_pep/vectors/decisions.json`：55 条完整语言中立决策输入与期望投影/稳定错误码，Python SDK、sdk-core `evaluateLocalPepDecision` 与 Node SDK 读取同一文件。
+- `local_pep/vectors/snapshots.json`：24 条接受/刷新场景配方（bootstrap 响应绑定、pin/root 轮换、AttestationRequest 新签、1001+ 撤销冷启动 tombstone、warm-start gap、防回滚检查点、effective-action 交叉校验），两语言确定性测试夹具按同一固定种子物化并断言同一结果/错误码。
+- `local_pep/generate_vectors.py --check`：确定性生成物 0 漂移校验。
+- `runner.py` + `node_consumer.mjs`：Python SDK 与 sdk-core 逐条比较 canonical 投影（决策字段逐字节一致，错误码一致），无写操作、无网络；`bash conformance/run-local-pep.sh` 构建 `sdks/typescript` 后运行。
+- `tests/test_local_pep_vectors.py`：向量清单、生成器 `--check`、runner 报告与 UNCOVERED 标记断言。
+
+`conformance/isolation.py` 的 `PYTHON_EXPORTS`/`NODE_EXPORTS` 精确集合已追加 FS-03 导出（12 个 Python runtime/包根符号；`DECISION_INPUT_SCHEMA` 与 `evaluateLocalPepDecision`），未改动其它隔离逻辑。真实 Foundation 在线 attestation、平台互操作、完整 provenance context、Fresh/审批运行时与生产部署保持 UNCOVERED。详见 `local_pep/README.md`。

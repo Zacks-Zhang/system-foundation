@@ -12,4 +12,6 @@ export * from "./runtime/trust-material.js";
 export * from "./runtime/identity.js";
 export * from "./runtime/context.js";
 export * from "./runtime/replay.js";
+export * from "./runtime/policy-materials.js";
+export * from "./runtime/local-pep.js";
 export { contractError, isContractError, errorCodeOf } from "./runtime/errors.js";

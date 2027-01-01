@@ -453,6 +453,24 @@ NODE_EXPORTS |= {
     "verifyContextEnvelope",
     "verifyRequestBinding",
 }
+PYTHON_EXPORTS |= {
+    "Decision",
+    "LocalPep",
+    "PolicyMaterialConfig",
+    "PolicyMaterialLimits",
+    "PolicyMaterialSource",
+    "PolicyRecoveryCheckpoint",
+    "PolicyRefresher",
+    "PolicySnapshotAuthority",
+    "PolicySnapshotSource",
+    "RefreshReport",
+    "RuntimePolicyMaterialSource",
+    "VerifiedPolicySnapshot",
+}
+NODE_EXPORTS |= {
+    "DECISION_INPUT_SCHEMA",
+    "evaluateLocalPepDecision",
+}
 NONPRODUCTION_SOURCES = {
     "sdks/python/src/foundation_sdk/conformance_probe.py",
     "sdks/typescript/src/conformance.ts",
