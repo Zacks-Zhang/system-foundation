@@ -78,6 +78,22 @@ FS02_RUNTIME_SYMBOLS = {
 }
 
 
+FS03_PUBLIC_SYMBOLS = {
+    "Decision",
+    "LocalPep",
+    "PolicyMaterialConfig",
+    "PolicyMaterialLimits",
+    "PolicyMaterialSource",
+    "PolicyRecoveryCheckpoint",
+    "PolicyRefresher",
+    "PolicySnapshotAuthority",
+    "PolicySnapshotSource",
+    "RefreshReport",
+    "RuntimePolicyMaterialSource",
+    "VerifiedPolicySnapshot",
+}
+
+
 def test_t11_public_symbols_are_complete_in_package_all() -> None:
     exported = set(foundation_sdk.__all__)
     module_exports = (
@@ -85,6 +101,13 @@ def test_t11_public_symbols_are_complete_in_package_all() -> None:
     )
     assert T11_PUBLIC_SYMBOLS | FS02_RUNTIME_SYMBOLS == module_exports
     assert T11_PUBLIC_SYMBOLS | FS02_RUNTIME_SYMBOLS <= exported
+    # FS-03 symbols are exported at the package root and remain importable from
+    # foundation_sdk.runtime; runtime.__all__ stays the frozen FS-01/FS-02 exact
+    # set exercised by test_fs02_public_api (which is outside the FS-03 write set).
+    assert FS03_PUBLIC_SYMBOLS <= exported
+    assert not FS03_PUBLIC_SYMBOLS & module_exports
+    for name in sorted(FS03_PUBLIC_SYMBOLS):
+        assert getattr(foundation_sdk, name) is getattr(runtime, name), name
     assert len(foundation_sdk.__all__) == len(exported)
     assert not {
         "_AnchorState",
@@ -100,4 +123,4 @@ def test_package_root_star_import_matches_all_exactly() -> None:
     exec("from foundation_sdk import *", namespace)  # noqa: S102
     imported = {name for name in namespace if name != "__builtins__"}
     assert imported == set(foundation_sdk.__all__)
-    assert T11_PUBLIC_SYMBOLS | FS02_RUNTIME_SYMBOLS <= imported
+    assert T11_PUBLIC_SYMBOLS | FS02_RUNTIME_SYMBOLS | FS03_PUBLIC_SYMBOLS <= imported

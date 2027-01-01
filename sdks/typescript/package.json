@@ -32,6 +32,8 @@
     "dist/json.d.ts",
     "dist/jws.js",
     "dist/jws.d.ts",
+    "dist/local-pep.js",
+    "dist/local-pep.d.ts",
     "dist/manifest.js",
     "dist/manifest.d.ts",
     "dist/policy.js",

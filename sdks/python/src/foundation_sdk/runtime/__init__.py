@@ -28,6 +28,19 @@ from .jwks import (
     OidcCredential,
     OidcTrustConfig,
 )
+from .local_pep import Decision, LocalPep
+from .policy_materials import (
+    PolicyMaterialConfig,
+    PolicyMaterialLimits,
+    PolicyMaterialSource,
+    PolicyRecoveryCheckpoint,
+    PolicyRefresher,
+    PolicySnapshotAuthority,
+    PolicySnapshotSource,
+    RefreshReport,
+    RuntimePolicyMaterialSource,
+    VerifiedPolicySnapshot,
+)
 from .replay import ReplayGuard, ReplayReceipt
 from .sdk import FoundationSdk, Runtime, RuntimeBootstrapError
 from .state import CapabilitySet, HealthSnapshot, RuntimeState

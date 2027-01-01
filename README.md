@@ -227,3 +227,14 @@ CI（GitHub Actions）对上述 docs、contract、Python、TypeScript 和 confor
 ## S08 HTTP/event contract surface
 
 Contract 1.0 generates the complete Chapter 10 OpenAPI shape, eight HTTP/event/audit/Usage schemas and cross-language vectors. Run the Contract, Python and TypeScript generators and the two http-events examples to reproduce this slice. The generated contract is not a running Foundation API or collector.
+
+## FS-03 Policy 材料接受与 LocalPep
+
+FS-03 双语言切片（SDK-local；真实 Foundation 在线 attestation 与平台互操作保持 UNCOVERED）提供：
+
+- Python（`foundation_sdk.runtime` 与包根）与 Node（`@foundation/sdk-node`）：`PolicyMaterialConfig`、`PolicySnapshotAuthority`、`PolicyRefresher`/`RefreshReport`、`RuntimePolicyMaterialSource`、`VerifiedPolicySnapshot`、`PolicyRecoveryCheckpoint`、`LocalPep`/`Decision`，以及 `Runtime.material`/`effective_now()`/`refresh_now(reason?)` 加性访问器；sdk-core 加性导出语言中立 `evaluateLocalPepDecision` 与接受期类型绑定校验 `validateLocalPepBundleBindings`。bundle 级 `resource_attribute_type_map` 从已签名 `ResourceDescriptor` 派生，两语言 `LocalPep` 以当前快照 descriptor 绑定 sealed scope 与 `ResourceFacts`。
+- 共享向量与跨语言执行器：`conformance/local_pep/`（`bash conformance/run-local-pep.sh`、`uv run --project conformance --frozen pytest conformance/tests/test_local_pep_vectors.py`）。
+- 离线示例：`uv run --project sdks/python --frozen python sdks/python/examples/fs03-policy-pep.py`、`node sdks/node/examples/fs03-policy-pep.mjs`（均输出显式 `UNCOVERED` 标记）。
+- 验证命令：`uv run --project sdks/python --frozen pytest sdks/python/tests`、`npm test --prefix sdks/typescript`、`npm test --prefix sdks/node`、`bash conformance/run-local-pep.sh`。
+
+边界：D-FS03-05 bootstrap 响应 `policy_attestation` 不得据此 READY（依赖显式 `AttestationRequest` 往返）；D-FS03-04 仅验证 self-consistent compiler provenance；D-FS03-06 结构合法拒绝返回 `Decision(DENY, reason_code)`，完整性/篡改/过期/scope/扩权抛 `ContractError`。真实 Foundation/Keycloak/PostgreSQL、完整 provenance context、`FreshFactsBundle`/`FenceAttestation`/Grant/ExecutionPermit 审批闭环（FS-04/FS-04B）、生产 KMS/HSM/TLS/HA/PITR 与 GA 保持 UNCOVERED。

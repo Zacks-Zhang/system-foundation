@@ -1,0 +1,444 @@
+{
+  "artifact_type": "foundation-local-pep-snapshot-vectors",
+  "contract_version": "1.0",
+  "fixture": "Recipes are materialized by each language's deterministic test-only signed fixture builder from fixed test seeds; the derived material is never production evidence",
+  "production_trust_bundle": "UNCOVERED",
+  "production_trust_status": "UNVERIFIED/UNCOVERED",
+  "source_id": "conformance.local_pep.snapshots.v1",
+  "test_only": true,
+  "vector_version": "1.0",
+  "vectors": [
+    {
+      "description": "a complete signed test-only snapshot reaches READY through bootstrap",
+      "expected": {
+        "accepted": true,
+        "attestation_request_fields": [
+          "contract_version",
+          "known_content_digest",
+          "nonce",
+          "request_id",
+          "schema",
+          "snapshot_id",
+          "workload_id"
+        ],
+        "error_code": null,
+        "policy_revision": 1,
+        "revocation_cursor": "rev:caller:acme:portal:1"
+      },
+      "kind": "bootstrap_accept",
+      "params": {},
+      "vector_id": "snapshot.bootstrap.accept.default"
+    },
+    {
+      "description": "BootstrapResponse request_digest must echo the wire request digest",
+      "expected": {
+        "accepted": false,
+        "error_code": "context_mismatch"
+      },
+      "kind": "bootstrap_reject",
+      "params": {
+        "mutation": "request_digest"
+      },
+      "vector_id": "snapshot.bootstrap.reject.request-digest-mismatch"
+    },
+    {
+      "description": "BootstrapResponse must echo request_id",
+      "expected": {
+        "accepted": false,
+        "error_code": "context_mismatch"
+      },
+      "kind": "bootstrap_reject",
+      "params": {
+        "mutation": "request_id"
+      },
+      "vector_id": "snapshot.bootstrap.reject.request-echo"
+    },
+    {
+      "description": "response_digest must match the response body",
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error"
+      },
+      "kind": "bootstrap_reject",
+      "params": {
+        "mutation": "response_digest"
+      },
+      "vector_id": "snapshot.bootstrap.reject.response-digest"
+    },
+    {
+      "description": "BootstrapResponse signatures must verify with an authorized CONTENT key",
+      "expected": {
+        "accepted": false,
+        "error_code": "unauthenticated"
+      },
+      "kind": "bootstrap_reject",
+      "params": {
+        "mutation": "response_signature"
+      },
+      "vector_id": "snapshot.bootstrap.reject.response-signature"
+    },
+    {
+      "description": "incompatible sdk_min_version fails closed",
+      "expected": {
+        "accepted": false,
+        "error_code": "forbidden"
+      },
+      "kind": "bootstrap_reject",
+      "params": {
+        "mutation": "sdk_min_version"
+      },
+      "vector_id": "snapshot.bootstrap.reject.sdk-min-version"
+    },
+    {
+      "description": "future response issued_at beyond skew is rejected",
+      "expected": {
+        "accepted": false,
+        "error_code": "snapshot_stale"
+      },
+      "kind": "bootstrap_reject",
+      "params": {
+        "mutation": "issued_at_future"
+      },
+      "vector_id": "snapshot.bootstrap.reject.issued-at-future"
+    },
+    {
+      "description": "bootstrap policy_attestation is structurally bound and signature checked",
+      "expected": {
+        "accepted": false,
+        "error_code": "unauthenticated"
+      },
+      "kind": "bootstrap_reject",
+      "params": {
+        "mutation": "attestation_signature"
+      },
+      "vector_id": "snapshot.bootstrap.reject.attestation-signature"
+    },
+    {
+      "description": "bootstrap policy_attestation must bind the same snapshot_head",
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error"
+      },
+      "kind": "bootstrap_reject",
+      "params": {
+        "mutation": "attestation_head"
+      },
+      "vector_id": "snapshot.bootstrap.reject.attestation-head-divergent"
+    },
+    {
+      "description": "readiness requires a fresh AttestationRequest-bound attestation",
+      "expected": {
+        "accepted": false,
+        "error_code": "context_mismatch"
+      },
+      "kind": "bootstrap_reject",
+      "params": {
+        "mutation": "fresh_attestation_wrong_nonce"
+      },
+      "vector_id": "snapshot.bootstrap.reject.attestation-not-bound"
+    },
+    {
+      "description": "self-signed or unpinned roots are rejected by the six-field pin",
+      "expected": {
+        "accepted": false,
+        "error_code": "unauthenticated"
+      },
+      "kind": "bootstrap_reject",
+      "params": {
+        "mutation": "unpinned_root"
+      },
+      "vector_id": "snapshot.bootstrap.reject.unpinned-root"
+    },
+    {
+      "description": "a complete rotation proof chain authorizes the new root",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "verified_root_id": "root_fs03_next"
+      },
+      "kind": "bootstrap_accept",
+      "params": {
+        "mutation": "rotated_root"
+      },
+      "vector_id": "snapshot.bootstrap.accept.rotated-root"
+    },
+    {
+      "description": "same-revision refresh obtains a new attestation_id and advances issued_at",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "new_attestation": true,
+        "outcome": "PUBLISHED"
+      },
+      "kind": "refresh_accept",
+      "params": {},
+      "vector_id": "snapshot.refresh.accept.same-revision"
+    },
+    {
+      "description": "reusing the prior attestation identity and issued_at is rejected",
+      "expected": {
+        "accepted": false,
+        "error_code": "snapshot_stale"
+      },
+      "kind": "refresh_reject",
+      "params": {
+        "mutation": "replay_attestation"
+      },
+      "vector_id": "snapshot.refresh.reject.replayed-attestation"
+    },
+    {
+      "description": "persisted higher watermarks reject lower candidates",
+      "expected": {
+        "accepted": false,
+        "error_code": "snapshot_stale"
+      },
+      "kind": "bootstrap_reject_persisted",
+      "params": {
+        "mutation": "revision_rollback"
+      },
+      "vector_id": "snapshot.bootstrap.reject.revision-rollback"
+    },
+    {
+      "description": "same revision cannot change content or compiler provenance",
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error"
+      },
+      "kind": "bootstrap_reject_persisted",
+      "params": {
+        "mutation": "same_revision_different_content"
+      },
+      "vector_id": "snapshot.bootstrap.reject.same-revision-different-content"
+    },
+    {
+      "description": "snapshot_id is byte-immutable across heads",
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error"
+      },
+      "kind": "bootstrap_reject_persisted",
+      "params": {
+        "mutation": "snapshot_id_reuse"
+      },
+      "vector_id": "snapshot.bootstrap.reject.snapshot-id-reuse"
+    },
+    {
+      "description": "corrupted SDK-local envelopes fail closed",
+      "expected": {
+        "accepted": false,
+        "error_code": "persistent_state_conflict"
+      },
+      "kind": "bootstrap_reject_persisted",
+      "params": {
+        "mutation": "corrupted_checkpoint"
+      },
+      "vector_id": "snapshot.bootstrap.reject.corrupted-checkpoint"
+    },
+    {
+      "description": "cold start after 1001+ revocations keeps the REVOKED view tombstone",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "revocation_cursor": "rev:caller:acme:portal:1001",
+        "view_state": "REVOKED"
+      },
+      "kind": "bootstrap_accept",
+      "params": {
+        "mutation": "cold_start_1001"
+      },
+      "vector_id": "snapshot.bootstrap.accept.cold-start-1001-tombstone"
+    },
+    {
+      "description": "a warm start page declaring a gap is never applied",
+      "expected": {
+        "accepted": false,
+        "error_code": "revocation_gap"
+      },
+      "kind": "bootstrap_reject_persisted",
+      "params": {
+        "mutation": "warm_start_gap"
+      },
+      "vector_id": "snapshot.bootstrap.reject.warm-start-gap"
+    },
+    {
+      "description": "APPROVAL_REQUIRED rules without CRITICAL promotion are rejected at acceptance",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "kind": "bootstrap_reject",
+      "params": {
+        "mutation": "approval_not_promoted"
+      },
+      "vector_id": "snapshot.bootstrap.reject.approval-not-promoted"
+    },
+    {
+      "description": "CRITICAL_APPROVAL descriptors require template, OA and request binding",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "kind": "bootstrap_reject",
+      "params": {
+        "mutation": "critical_missing_template"
+      },
+      "vector_id": "snapshot.bootstrap.reject.critical-missing-template"
+    },
+    {
+      "description": "rules may only reference ResourceDescriptor declared attributes",
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error"
+      },
+      "kind": "bootstrap_reject",
+      "params": {
+        "mutation": "undeclared_attribute"
+      },
+      "vector_id": "snapshot.bootstrap.reject.undeclared-attribute"
+    },
+    {
+      "description": "cross-tenant rules and dependencies are rejected",
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error"
+      },
+      "kind": "bootstrap_reject",
+      "params": {
+        "mutation": "cross_tenant_rule"
+      },
+      "vector_id": "snapshot.bootstrap.reject.cross-tenant-rule"
+    },
+    {
+      "description": "a complete PolicyBundle spanning two resource types is accepted with a bundle-wide type map",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "resource_attribute_type_map": {
+          "document_id": "STRING",
+          "folder_id": "STRING",
+          "owner_id": "STRING",
+          "risk_score": "NUMBER",
+          "tags": "STRING_SET"
+        }
+      },
+      "kind": "bootstrap_accept",
+      "params": {
+        "mutation": "multi_resource"
+      },
+      "vector_id": "snapshot.bootstrap.accept.multi-resource-types"
+    },
+    {
+      "description": "conflicting attribute types for one name across ResourceDescriptors fail closed",
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error"
+      },
+      "kind": "bootstrap_reject",
+      "params": {
+        "mutation": "resource_type_conflict"
+      },
+      "vector_id": "snapshot.bootstrap.reject.resource-type-conflict"
+    },
+    {
+      "description": "type-invalid rule expressions are rejected at acceptance in both languages",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "kind": "bootstrap_reject",
+      "params": {
+        "mutation": "type_mismatch"
+      },
+      "vector_id": "snapshot.bootstrap.reject.type-mismatch"
+    },
+    {
+      "description": "an empty genesis RevocationPage is a valid accepted material state",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "revocation_cursor": "rev:caller:acme:portal:1"
+      },
+      "kind": "bootstrap_accept",
+      "params": {
+        "mutation": "empty_revocation"
+      },
+      "vector_id": "snapshot.bootstrap.accept.empty-revocation-genesis"
+    },
+    {
+      "description": "an empty-genesis-revocation snapshot refreshes without an integrity error",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "new_attestation": true,
+        "outcome": "PUBLISHED"
+      },
+      "kind": "refresh_accept",
+      "params": {
+        "mutation": "empty_revocation"
+      },
+      "vector_id": "snapshot.refresh.accept.empty-revocation"
+    },
+    {
+      "description": "an empty-genesis-revocation snapshot restarts from the persisted envelope",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "new_attestation": true,
+        "revocation_cursor": "rev:caller:acme:portal:1"
+      },
+      "kind": "restart_accept",
+      "params": {
+        "mutation": "empty_revocation"
+      },
+      "vector_id": "snapshot.restart.accept.empty-revocation"
+    },
+    {
+      "description": "LocalPep evaluates both resource-type actions of a multi-resource bundle",
+      "expected": {
+        "authorized": true,
+        "decisions": [
+          "ALLOW",
+          "ALLOW"
+        ],
+        "error_code": null,
+        "matched_rule_ids": [
+          [
+            "rule_read"
+          ],
+          [
+            "rule_folder"
+          ]
+        ]
+      },
+      "kind": "local_pep_accept",
+      "params": {
+        "mutation": "multi_resource"
+      },
+      "vector_id": "snapshot.local-pep.accept.multi-resource"
+    },
+    {
+      "description": "a context sealed before a resource-type rebinding is rejected against the current descriptor",
+      "expected": {
+        "authorized": false,
+        "error_code": "invalid_request"
+      },
+      "kind": "local_pep_reject",
+      "params": {
+        "mutation": "stale_scope_resource_type"
+      },
+      "vector_id": "snapshot.local-pep.reject.stale-scope-resource-type"
+    },
+    {
+      "description": "a context sealed before a category escalation is rejected with a ContractError",
+      "expected": {
+        "authorized": false,
+        "error_code": "invalid_request"
+      },
+      "kind": "local_pep_reject",
+      "params": {
+        "mutation": "stale_scope_category_escalation"
+      },
+      "vector_id": "snapshot.local-pep.reject.stale-scope-category-escalation"
+    }
+  ]
+}
