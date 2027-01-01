@@ -22,6 +22,7 @@ foundation-contract = { path = "../contract", editable = true }
 foundation-core = "foundation_core.cli:main"
 foundation-trust = "foundation_core.trust_cli:main"
 foundation-saga = "foundation_core.identity_saga.cli:main"
+foundation-policy = "foundation_core.policy.cli:main"
 
 [build-system]
 requires = ["hatchling==1.27.0"]

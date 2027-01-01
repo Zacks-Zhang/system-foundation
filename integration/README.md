@@ -31,7 +31,7 @@ npm ci --prefix portal/bff && npm run typecheck --prefix portal/bff
 bash integration/scripts/ci.sh --skip-sync
 ```
 
-`ci.sh --skip-sync` 在 0700 临时目录内生成随机凭据并设置隔离 `TMPDIR`/uv/npm 缓存，启动唯一 `foundation-t15-integration-ci-<hex>` Compose project，执行 `0001→0005` migrate 两次与 `db health`、`pytest integration/tests -p no:cacheprovider` 与示例，写出脱敏 `components.json` 并精确 `down --volumes --remove-orphans` 及容器/卷/网络零残留探针；缺真实组件、测试失败或清理残留均使命令非零且不 skip。
+`ci.sh --skip-sync` 在 0700 临时目录内生成随机凭据并设置隔离 `TMPDIR`/uv/npm 缓存，启动唯一 `foundation-t15-integration-ci-<hex>` Compose project，执行 `0001→0006` migrate 两次与 `db health`、`pytest integration/tests -p no:cacheprovider` 与示例，写出脱敏 `components.json` 并精确 `down --volumes --remove-orphans` 及容器/卷/网络零残留探针；缺真实组件、测试失败或清理残留均使命令非零且不 skip。
 
 ## 报告字段（双 SDK）
 
