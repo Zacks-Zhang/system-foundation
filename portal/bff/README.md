@@ -34,7 +34,7 @@ npm run typecheck --prefix portal/bff
 bash portal/bff/scripts/ci.sh --skip-sync
 ```
 
-`portal/bff/scripts/ci.sh --skip-sync` 以唯一 Compose project 启动 `core/deploy/compose.yaml` 的固定 digest 真实 PostgreSQL 17.12 与 Keycloak 26.8.4（只使用 test profile）；校验镜像 digest/test profile/loopback/internal 网络/命名卷；执行 `0001→0005` migrate 两次与 `db health`；运行全部 `node --test portal/bff/test/unit/*.test.mjs portal/bff/test/integration/*.test.mjs` 与 `node portal/bff/examples/portal-session-context.mjs`；退出时精确 `down --volumes --remove-orphans`，探测容器/卷/网络零残留并删除临时目录。缺少真实 PostgreSQL/Keycloak/临时口令或任一断言失败时命令非零，不使用 SQLite、内存库、fake IdP 或宽容 fake API 代替。
+`portal/bff/scripts/ci.sh --skip-sync` 以唯一 Compose project 启动 `core/deploy/compose.yaml` 的固定 digest 真实 PostgreSQL 17.12 与 Keycloak 26.8.4（只使用 test profile）；校验镜像 digest/test profile/loopback/internal 网络/命名卷；执行 `0001→0006` migrate 两次与 `db health`；运行全部 `node --test portal/bff/test/unit/*.test.mjs portal/bff/test/integration/*.test.mjs` 与 `node portal/bff/examples/portal-session-context.mjs`；退出时精确 `down --volumes --remove-orphans`，探测容器/卷/网络零残留并删除临时目录。缺少真实 PostgreSQL/Keycloak/临时口令或任一断言失败时命令非零，不使用 SQLite、内存库、fake IdP 或宽容 fake API 代替。
 
 独立示例：
 
