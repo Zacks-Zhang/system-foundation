@@ -152,8 +152,8 @@ def _expect_owner_sqlstate(
 
 def test_0004_tables_rls_acl_functions_and_triggers(real_database: Any) -> None:
     result = migrations.migrate(real_database.migrator, real_database.migrations_dir)
-    assert result.applied_versions == [1, 2, 3, 4, 5]
-    assert result.head == "0005_portal_session.sql"
+    assert result.applied_versions == [1, 2, 3, 4, 5, 6]
+    assert result.head == "0006_policy_compiler.sql"
     align_database_acl(real_database)
     admin = real_database.admin_connection(real_database.db_name)
     try:
@@ -251,6 +251,7 @@ def test_migrations_are_contiguous_and_0001_0003_hashes_unchanged() -> None:
         "0003_identity_mapping_api.sql",
         "0004_client_mapping_saga.sql",
         "0005_portal_session.sql",
+        "0006_policy_compiler.sql",
     ]
     for name, expected in FIXED_MIGRATION_HASHES.items():
         raw = (MIGRATIONS_DIR / name).read_bytes()

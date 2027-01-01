@@ -258,8 +258,8 @@ import json
 import sys
 
 payload = json.loads(sys.argv[1])
-assert payload["applied_versions"] == [1, 2, 3, 4, 5], payload
-assert payload["head"] == "0005_portal_session.sql", payload
+assert payload["applied_versions"] == [1, 2, 3, 4, 5, 6], payload
+assert payload["head"] == "0006_policy_compiler.sql", payload
 assert payload["status"] == "ok", payload
 PY
 MIGRATE_SECOND="$(FOUNDATION_DB_USER=foundation_migrator \
@@ -272,7 +272,7 @@ import sys
 
 payload = json.loads(sys.argv[1])
 assert payload["applied_versions"] == [], payload
-assert payload["head"] == "0005_portal_session.sql", payload
+assert payload["head"] == "0006_policy_compiler.sql", payload
 PY
 HEALTH="$(FOUNDATION_DB_USER=foundation_core_app \
   FOUNDATION_DB_PASSWORD_FILE="$APP_PASSWORD_FILE" \
@@ -285,8 +285,8 @@ import sys
 payload = json.loads(sys.argv[1])
 assert payload["status"] == "ok", payload
 assert payload["user"] == "foundation_core_app", payload
-assert payload["head"] == "0005_portal_session.sql", payload
-assert payload["applied_count"] == 5, payload
+assert payload["head"] == "0006_policy_compiler.sql", payload
+assert payload["applied_count"] == 6, payload
 assert payload["server_version"].startswith("17.12"), payload
 PY
 

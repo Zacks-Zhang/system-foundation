@@ -17,7 +17,7 @@ LEDGER = "foundation_meta.schema_migrations"
 APP_ROLE = "foundation_core_app"
 MIGRATOR_ROLE = "foundation_migrator"
 PUBLISHER_ROLE = "foundation_trust_publisher"
-MANAGED_SCHEMAS = ("foundation_meta", "foundation_identity", "foundation_trust")
+MANAGED_SCHEMAS = ("foundation_meta", "foundation_identity", "foundation_trust", "foundation_policy")
 IDENTITY_TABLES = (
     "tenants",
     "identity_heads",
@@ -51,8 +51,17 @@ TRUST_TABLES = (
     "trust_bundles",
     "trust_heads",
 )
+POLICY_TABLES = (
+    "rbac_compiler_revisions",
+    "policy_rbac_inputs",
+    "policy_fragments",
+    "policy_revisions",
+    "policy_heads",
+    "policy_recovery_checkpoints",
+)
 EXPECTED_IDENTITY_TABLES = frozenset(IDENTITY_TABLES)
 EXPECTED_TRUST_TABLES = frozenset(TRUST_TABLES)
+EXPECTED_POLICY_TABLES = frozenset(POLICY_TABLES)
 APP_IDENTITY_TABLE_PRIVILEGES = {
     table: frozenset({"SELECT", "INSERT", "UPDATE"})
     for table in IDENTITY_TABLES
@@ -75,6 +84,21 @@ PUBLISHER_TRUST_PRIVILEGES = {
     "trust_bundles": frozenset({"SELECT", "INSERT"}),
     "trust_heads": frozenset({"SELECT", "INSERT", "UPDATE"}),
 }
+APP_POLICY_TABLE_PRIVILEGES = {
+    table: frozenset({"SELECT", "INSERT"}) for table in POLICY_TABLES
+}
+APP_POLICY_TABLE_PRIVILEGES["policy_heads"] = frozenset({"SELECT", "INSERT", "UPDATE"})
+APP_POLICY_EXECUTE_FUNCTIONS = frozenset(
+    {
+        "policy_scope_lock_key",
+        "is_compact_jws",
+        "is_jws_array",
+        "enforce_rbac_compiler_revision",
+        "forbid_policy_fact_mutation",
+        "guard_policy_head_update",
+        "enforce_policy_checkpoint_chain",
+    }
+)
 APP_TRUST_EXECUTE_FUNCTIONS = frozenset(
     {
         "text_array_unique",
@@ -781,6 +805,7 @@ def _verify_managed_ownership(connection: Any) -> None:
     expected_tables = {("foundation_meta", "schema_migrations", "r")}
     expected_tables |= {("foundation_identity", name, "r") for name in EXPECTED_IDENTITY_TABLES}
     expected_tables |= {("foundation_trust", name, "r") for name in EXPECTED_TRUST_TABLES}
+    expected_tables |= {("foundation_policy", name, "r") for name in EXPECTED_POLICY_TABLES}
     managed_tables: set[tuple[str, str, str]] = set()
     for schema, name, kind, owner in relations:
         schema_name, relation_name, relation_kind = str(schema), str(name), str(kind)
@@ -843,6 +868,7 @@ def _verify_managed_acl(connection: Any) -> None:
             (APP_ROLE, "USAGE", False),
             (PUBLISHER_ROLE, "USAGE", False),
         },
+        "foundation_policy": {(APP_ROLE, "USAGE", False)},
     }
     for oid, name in schema_objects.items():
         if schema_acl[oid] != expected_schema_acl[name]:
@@ -878,6 +904,8 @@ def _verify_managed_acl(connection: Any) -> None:
             app_privileges = set(APP_IDENTITY_TABLE_PRIVILEGES[table])
         elif schema == "foundation_trust" and table in EXPECTED_TRUST_TABLES:
             app_privileges = {"SELECT"}
+        elif schema == "foundation_policy" and table in EXPECTED_POLICY_TABLES:
+            app_privileges = set(APP_POLICY_TABLE_PRIVILEGES[table])
         elif (schema, table) == ("foundation_meta", "schema_migrations"):
             app_privileges = {"SELECT"}
         else:
@@ -921,6 +949,8 @@ def _verify_managed_acl(connection: Any) -> None:
     for oid, (schema, function) in function_objects.items():
         expected: set[tuple[str, str, bool]] = set()
         if schema == "foundation_identity":
+            expected.add((APP_ROLE, "EXECUTE", False))
+        if schema == "foundation_policy" and function in APP_POLICY_EXECUTE_FUNCTIONS:
             expected.add((APP_ROLE, "EXECUTE", False))
         if schema == "foundation_trust" and function in APP_TRUST_EXECUTE_FUNCTIONS:
             expected.add((APP_ROLE, "EXECUTE", False))

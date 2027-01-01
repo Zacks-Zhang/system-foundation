@@ -120,14 +120,14 @@ def test_migrate_health_roles_trust_and_component_record(components: Stack) -> N
     migrate_second = read_evidence_json("migrate-second.json")
     health = read_evidence_json("health.json")
     compose_config = read_evidence_json("compose-config.json")
-    assert migrate_first["applied_versions"] == [1, 2, 3, 4, 5]
-    assert migrate_first["head"] == "0005_portal_session.sql"
+    assert migrate_first["applied_versions"] == [1, 2, 3, 4, 5, 6]
+    assert migrate_first["head"] == "0006_policy_compiler.sql"
     assert migrate_second["applied_versions"] == []
-    assert migrate_second["head"] == "0005_portal_session.sql"
+    assert migrate_second["head"] == "0006_policy_compiler.sql"
     assert health["status"] == "ok"
     assert health["user"] == "foundation_core_app"
-    assert health["applied_count"] == 5
-    assert health["head"] == "0005_portal_session.sql"
+    assert health["applied_count"] == 6
+    assert health["head"] == "0006_policy_compiler.sql"
     assert health["server_version"].startswith("17.12")
 
     roles = db_roles(state)
@@ -181,9 +181,9 @@ def test_migrate_health_roles_trust_and_component_record(components: Stack) -> N
     assert record["commit"] == git_commit
     assert record["toolchain"] == {"python": "3.12.12", "node": "22.22.0", "uv": "0.9.8"}
     assert record["images"] == component_record.EXPECTED_IMAGES
-    assert record["database"]["applied_versions_first"] == [1, 2, 3, 4, 5]
+    assert record["database"]["applied_versions_first"] == [1, 2, 3, 4, 5, 6]
     assert record["database"]["applied_versions_second"] == []
-    assert record["database"]["head"] == "0005_portal_session.sql"
+    assert record["database"]["head"] == "0006_policy_compiler.sql"
     assert record["database"]["health"]["user"] == "foundation_core_app"
     assert record["database"]["trust_revision"] == "1"
     assert record["database"]["trust_bundle_content_digest"] == bundle["content_digest"]

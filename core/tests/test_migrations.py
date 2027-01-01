@@ -78,6 +78,16 @@ FROZEN_TRUST_TABLES = frozenset(
         "trust_heads",
     }
 )
+FROZEN_POLICY_TABLES = frozenset(
+    {
+        "rbac_compiler_revisions",
+        "policy_rbac_inputs",
+        "policy_fragments",
+        "policy_revisions",
+        "policy_heads",
+        "policy_recovery_checkpoints",
+    }
+)
 # The T06 baseline did not create "sessions"; 0005 creates it for Portal BFF
 # sessions as the storage projection of the frozen Wire SessionRecord and
 # platform-design §3.2. The remaining tables stay forbidden in this slice.
@@ -276,7 +286,7 @@ def _assert_no_migration_side_effects(real_database: Any) -> None:
             """
             SELECT nspname
             FROM pg_namespace
-            WHERE nspname IN ('foundation_meta', 'foundation_identity', 'foundation_trust')
+            WHERE nspname IN ('foundation_meta', 'foundation_identity', 'foundation_trust', 'foundation_policy')
             ORDER BY nspname
             """
         ).fetchall() == []
@@ -336,7 +346,7 @@ def _table_names(connection: psycopg.Connection) -> set[tuple[str, str]]:
         """
         SELECT table_schema, table_name
         FROM information_schema.tables
-        WHERE table_schema IN ('foundation_meta', 'foundation_identity', 'foundation_trust')
+        WHERE table_schema IN ('foundation_meta', 'foundation_identity', 'foundation_trust', 'foundation_policy')
         """
     ).fetchall()
     return {(str(row[0]), str(row[1])) for row in rows}
@@ -438,15 +448,15 @@ def _seed_tenant_graph(
 
 def test_empty_database_migrate_reentry_and_health(real_database: Any) -> None:
     first = migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
-    assert first.applied_versions == [1, 2, 3, 4, 5]
-    assert first.head == "0005_portal_session.sql"
+    assert first.applied_versions == [1, 2, 3, 4, 5, 6]
+    assert first.head == "0006_policy_compiler.sql"
     assert len(first.schema_fingerprint) == 64
 
     admin = real_database.admin_connection(real_database.db_name)
     try:
         ledger = _ledger_snapshot(admin)
         migration_files = sorted(MIGRATIONS_DIR.glob("*.sql"))
-        assert len(ledger) == len(migration_files) == 5
+        assert len(ledger) == len(migration_files) == 6
         for index, (row, migration_file) in enumerate(zip(ledger, migration_files, strict=True), start=1):
             assert row[0] == index
             assert row[1] == migration_file.name
@@ -460,6 +470,7 @@ def test_empty_database_migrate_reentry_and_health(real_database: Any) -> None:
     expected = {("foundation_meta", "schema_migrations")}
     expected |= {("foundation_identity", name) for name in FROZEN_IDENTITY_TABLES}
     expected |= {("foundation_trust", name) for name in FROZEN_TRUST_TABLES}
+    expected |= {("foundation_policy", name) for name in FROZEN_POLICY_TABLES}
     assert tables == expected
     assert not ({name for _, name in tables} & FORBIDDEN_TABLES)
 
@@ -477,7 +488,7 @@ def test_empty_database_migrate_reentry_and_health(real_database: Any) -> None:
     assert app_health.status == "ok"
     assert app_health.user == "foundation_core_app"
     assert app_health.read_only_transaction is True
-    assert app_health.applied_count == 5
+    assert app_health.applied_count == 6
     assert app_health.schema_fingerprint == first.schema_fingerprint
     migrator_health = migrations.health(real_database.migrator, MIGRATIONS_DIR)
     assert migrator_health.user == "foundation_migrator"
@@ -643,7 +654,7 @@ def test_schema_fingerprint_distinguishes_public_pseudo_role(real_database: Any)
 def test_failing_migration_rolls_back_schema_and_ledger(real_database: Any, tmp_path: Path) -> None:
     copied = tmp_path / "migrations"
     shutil.copytree(MIGRATIONS_DIR, copied)
-    (copied / "0006_failure.sql").write_text(
+    (copied / "0007_failure.sql").write_text(
         "CREATE TABLE foundation_identity.partial_probe (id integer);\nSELECT 1 / 0;\n",
         encoding="utf-8",
     )
@@ -654,7 +665,7 @@ def test_failing_migration_rolls_back_schema_and_ledger(real_database: Any, tmp_
     try:
         assert (
             admin.execute(
-                "SELECT count(*) FROM pg_namespace WHERE nspname IN ('foundation_meta','foundation_identity','foundation_trust')"
+                "SELECT count(*) FROM pg_namespace WHERE nspname IN ('foundation_meta','foundation_identity','foundation_trust','foundation_policy')"
             ).fetchone()[0]
             == 0
         )
@@ -677,10 +688,10 @@ def test_concurrent_migrations_serialize_to_one_ledger_row(real_database: Any) -
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         results = [future.result(timeout=30) for future in [executor.submit(run_migration), executor.submit(run_migration)]]
-    assert sorted(result.applied_versions for result in results) == [[], [1, 2, 3, 4, 5]]
+    assert sorted(result.applied_versions for result in results) == [[], [1, 2, 3, 4, 5, 6]]
     admin = real_database.admin_connection(real_database.db_name)
     try:
-        assert len(_ledger_snapshot(admin)) == 5
+        assert len(_ledger_snapshot(admin)) == 6
     finally:
         admin.close()
 
@@ -771,7 +782,7 @@ def test_real_cli_migrate_and_health(real_database: Any) -> None:
     )
     assert migrate.returncode == 0, migrate.stderr
     migrate_payload = json.loads(migrate.stdout)
-    assert migrate_payload["applied_versions"] == [1, 2, 3, 4, 5]
+    assert migrate_payload["applied_versions"] == [1, 2, 3, 4, 5, 6]
     assert real_database.migrator_password not in migrate.stdout + migrate.stderr
 
     env["FOUNDATION_DB_USER"] = "foundation_core_app"
@@ -2037,7 +2048,7 @@ def test_non_migrator_migrate_is_rejected_before_any_ddl(real_database: Any) -> 
                     """
                     SELECT nspname
                     FROM pg_namespace
-                    WHERE nspname IN ('foundation_meta', 'foundation_identity', 'foundation_trust')
+                    WHERE nspname IN ('foundation_meta', 'foundation_identity', 'foundation_trust', 'foundation_policy')
                     ORDER BY nspname
                     """
                 ).fetchall()
@@ -2142,6 +2153,11 @@ def test_migrate_rejects_missing_publisher_before_any_ddl(real_database: Any) ->
         "GRANT SELECT ON foundation_trust.trust_roots TO foundation_keycloak",
         "GRANT SELECT (canonical_bytes) ON foundation_identity.tenants TO foundation_keycloak",
         "GRANT EXECUTE ON FUNCTION foundation_trust.guard_trust_root_update() TO PUBLIC",
+        "GRANT UPDATE ON foundation_policy.policy_revisions TO foundation_core_app",
+        "GRANT SELECT ON foundation_policy.policy_heads TO foundation_trust_publisher",
+        "GRANT USAGE ON SCHEMA foundation_policy TO foundation_trust_publisher",
+        "GRANT EXECUTE ON FUNCTION foundation_policy.guard_policy_head_update() TO PUBLIC",
+        "REVOKE EXECUTE ON FUNCTION foundation_policy.policy_scope_lock_key(text) FROM foundation_core_app",
         "ALTER DEFAULT PRIVILEGES FOR ROLE foundation_migrator IN SCHEMA foundation_identity "
         "GRANT SELECT ON TABLES TO PUBLIC",
         "ALTER DEFAULT PRIVILEGES FOR ROLE foundation_trust_publisher IN SCHEMA foundation_trust "
@@ -2719,6 +2735,15 @@ def test_migration_roles_have_exact_function_acl_and_no_public_execute(real_data
             "is_ed25519_public_jwk",
             "is_compact_jws",
         )
+        app_policy_functions = (
+            "policy_scope_lock_key",
+            "is_compact_jws",
+            "is_jws_array",
+            "enforce_rbac_compiler_revision",
+            "forbid_policy_fact_mutation",
+            "guard_policy_head_update",
+            "enforce_policy_checkpoint_chain",
+        )
         app_trust_count = admin.execute(
             """
             SELECT count(*)
@@ -2737,9 +2762,28 @@ def test_migration_roles_have_exact_function_acl_and_no_public_execute(real_data
             """,
             (list(publisher_helpers),),
         ).fetchone()[0]
+        app_policy_count = admin.execute(
+            """
+            SELECT count(*)
+            FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'foundation_policy' AND p.proname = ANY(%s)
+            """,
+            (list(app_policy_functions),),
+        ).fetchone()[0]
+        policy_function_count = admin.execute(
+            """
+            SELECT count(*)
+            FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'foundation_policy'
+            """
+        ).fetchone()[0]
         assert identity_function_count > 0
         assert app_trust_count == len(app_trust_functions)
         assert publisher_trust_count == len(publisher_helpers)
+        assert app_policy_count == len(app_policy_functions)
+        assert policy_function_count == len(app_policy_functions)
         grants = admin.execute(
             """
             SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END,
@@ -2748,14 +2792,18 @@ def test_migration_roles_have_exact_function_acl_and_no_public_execute(real_data
             FROM pg_proc p
             JOIN pg_namespace n ON n.oid = p.pronamespace
             CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f'::"char", p.proowner))) AS a
-            WHERE n.nspname IN ('foundation_identity', 'foundation_trust')
+            WHERE n.nspname IN ('foundation_identity', 'foundation_trust', 'foundation_policy')
               AND a.grantee <> p.proowner
             GROUP BY 1, 2
             ORDER BY 1, 2
             """
         ).fetchall()
         assert grants == [
-            ("foundation_core_app", "EXECUTE", identity_function_count + app_trust_count),
+            (
+                "foundation_core_app",
+                "EXECUTE",
+                identity_function_count + app_trust_count + policy_function_count,
+            ),
             ("foundation_trust_publisher", "EXECUTE", publisher_trust_count + 1),
         ]
         assert admin.execute(
@@ -2785,10 +2833,20 @@ def test_migration_roles_have_exact_function_acl_and_no_public_execute(real_data
             WHERE (
                     n.nspname = 'foundation_identity' AND p.proname <> 'current_tenant_id'
                  OR n.nspname = 'foundation_trust' AND NOT (p.proname = ANY(%s))
+                 OR n.nspname = 'foundation_policy'
               )
               AND has_function_privilege('foundation_trust_publisher', p.oid, 'EXECUTE')
             """,
             (list(publisher_helpers),),
+        ).fetchone() == (0,)
+        assert admin.execute(
+            """
+            SELECT count(*)
+            FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'foundation_policy'
+              AND NOT has_function_privilege('foundation_core_app', p.oid, 'EXECUTE')
+            """
         ).fetchone() == (0,)
         assert admin.execute(
             """
@@ -3826,7 +3884,7 @@ def test_unicode_identifier_e_prefix_migration_leaves_ledger_unchanged(
     mark: str,
 ) -> None:
     first = migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
-    assert first.applied_versions == [1, 2, 3, 4, 5]
+    assert first.applied_versions == [1, 2, 3, 4, 5, 6]
     admin = real_database.admin_connection(real_database.db_name)
     try:
         ledger_before = _ledger_snapshot(admin)
@@ -3836,7 +3894,7 @@ def test_unicode_identifier_e_prefix_migration_leaves_ledger_unchanged(
 
     copied = tmp_path / "migrations"
     shutil.copytree(MIGRATIONS_DIR, copied)
-    (copied / "0006_unicode_prefix.sql").write_text(
+    (copied / "0007_unicode_prefix.sql").write_text(
         _malicious_unicode_e_prefix_sql(mark),
         encoding="utf-8",
     )
@@ -4041,7 +4099,7 @@ def test_nested_dollar_migration_leaves_ledger_and_functions_unchanged(
     action: str,
 ) -> None:
     first = migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
-    assert first.applied_versions == [1, 2, 3, 4, 5]
+    assert first.applied_versions == [1, 2, 3, 4, 5, 6]
     admin = real_database.admin_connection(real_database.db_name)
     try:
         ledger_before = _ledger_snapshot(admin)
@@ -4051,7 +4109,7 @@ def test_nested_dollar_migration_leaves_ledger_and_functions_unchanged(
 
     copied = tmp_path / "migrations"
     shutil.copytree(MIGRATIONS_DIR, copied)
-    (copied / "0006_nested_dollar.sql").write_text(
+    (copied / "0007_nested_dollar.sql").write_text(
         _nested_db_migration_sql(action),
         encoding="utf-8",
     )
@@ -4580,6 +4638,54 @@ def test_0004_to_0005_upgrade_preserves_rows_and_old_binary_fails_closed(
             ).fetchone() == (0,)
     finally:
         admin.close()
+    with pytest.raises(migrations.MigrationError) as pending_error:
+        migrations.health(real_database.app, real_database.migrations_dir)
+    assert pending_error.value.code == "migration_pending"
+    with pytest.raises(migrations.MigrationError) as health_error:
+        migrations.health(real_database.app, old_binary_dir)
+    assert health_error.value.code == "unknown_head"
+    with pytest.raises(migrations.MigrationError) as migrate_error:
+        migrations.migrate(real_database.migrator, old_binary_dir)
+    assert migrate_error.value.code == "unknown_head"
+
+
+def test_0005_to_0006_upgrade_preserves_rows_and_old_binary_fails_closed(
+    real_database: Any,
+    tmp_path: Path,
+) -> None:
+    legacy_dir = tmp_path / "legacy-migrations"
+    old_binary_dir = tmp_path / "old-binary-migrations"
+    legacy_dir.mkdir()
+    old_binary_dir.mkdir()
+    for name in (
+        "0001_identity_trust_foundation.sql",
+        "0002_trust_bundle_publisher.sql",
+        "0003_identity_mapping_api.sql",
+        "0004_client_mapping_saga.sql",
+        "0005_portal_session.sql",
+    ):
+        shutil.copy2(MIGRATIONS_DIR / name, legacy_dir)
+        shutil.copy2(MIGRATIONS_DIR / name, old_binary_dir)
+    legacy = migrations.migrate(real_database.migrator, legacy_dir)
+    assert legacy.applied_versions == [1, 2, 3, 4, 5]
+    assert legacy.head == "0005_portal_session.sql"
+    with real_database.connect_app() as app:
+        with app.transaction():
+            _set_tenant(app, "acme")
+            _insert_tenant(app, "acme")
+    shutil.copy2(MIGRATIONS_DIR / "0006_policy_compiler.sql", legacy_dir)
+    upgraded = migrations.migrate(real_database.migrator, legacy_dir)
+    assert upgraded.applied_versions == [6]
+    assert upgraded.head == "0006_policy_compiler.sql"
+    admin = real_database.admin_connection(real_database.db_name)
+    try:
+        assert admin.execute(
+            "SELECT tenant_id, state FROM foundation_identity.tenants WHERE tenant_id = 'acme'"
+        ).fetchall() == [("acme", "ACTIVE")]
+        for table in FROZEN_POLICY_TABLES:
+            assert admin.execute(f"SELECT count(*) FROM foundation_policy.{table}").fetchone() == (0,)
+    finally:
+        admin.close()
     assert migrations.health(real_database.app, real_database.migrations_dir).status == "ok"
     with pytest.raises(migrations.MigrationError) as health_error:
         migrations.health(real_database.app, old_binary_dir)
@@ -4587,3 +4693,458 @@ def test_0004_to_0005_upgrade_preserves_rows_and_old_binary_fails_closed(
     with pytest.raises(migrations.MigrationError) as migrate_error:
         migrations.migrate(real_database.migrator, old_binary_dir)
     assert migrate_error.value.code == "unknown_head"
+
+
+def _policy_digest(index: int) -> str:
+    return "sha256:" + f"{index:064x}"
+
+
+def _insert_policy_compiler(admin: psycopg.Connection, *, revision: int = 1) -> None:
+    admin.execute(
+        """
+        INSERT INTO foundation_policy.rbac_compiler_revisions
+          (compiler_owner, compiler_version, compiler_revision, definition_digest, canonical_bytes)
+        VALUES ('foundation', 'rbac-to-policy.v1', %s, %s, %s)
+        """,
+        (revision, _policy_digest(revision), b'{"test":"compiler"}'),
+    )
+
+
+def _insert_policy_rbac_input(
+    admin: psycopg.Connection,
+    *,
+    scope_type: str = "GLOBAL",
+    tenant_id: str | None = None,
+    caller_id: str | None = None,
+    scope_key: str = "global",
+    input_revision: int = 1,
+    digest: str | None = None,
+) -> None:
+    admin.execute(
+        """
+        INSERT INTO foundation_policy.policy_rbac_inputs
+          (scope_type, tenant_id, caller_id, scope_key, input_revision, rbac_input_digest, canonical_bytes)
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
+        """,
+        (
+            scope_type,
+            tenant_id,
+            caller_id,
+            scope_key,
+            input_revision,
+            digest or _policy_digest(100),
+            b'{"scope":{"scope_key":"global"}}',
+        ),
+    )
+
+
+def _insert_policy_fragment(
+    admin: psycopg.Connection,
+    *,
+    policy_revision: int = 1,
+    rbac_input_revision: int = 1,
+    rbac_input_digest: str | None = None,
+    fragment_digest: str | None = None,
+) -> None:
+    admin.execute(
+        """
+        INSERT INTO foundation_policy.policy_fragments
+          (scope_type, tenant_id, caller_id, scope_key, policy_revision, rbac_input_revision,
+           rbac_input_digest, fragment_digest, canonical_bytes)
+        VALUES ('GLOBAL', NULL, NULL, 'global', %s, %s, %s, %s, %s)
+        """,
+        (
+            policy_revision,
+            rbac_input_revision,
+            rbac_input_digest or _policy_digest(100),
+            fragment_digest or _policy_digest(200 + policy_revision),
+            b'{"test":"fragment"}',
+        ),
+    )
+
+
+def _insert_policy_revision(
+    admin: psycopg.Connection,
+    *,
+    policy_revision: int = 1,
+    content_digest: str | None = None,
+    compiler_revision: int = 1,
+) -> None:
+    content = content_digest or _policy_digest(300 + policy_revision)
+    admin.execute(
+        """
+        INSERT INTO foundation_policy.policy_revisions
+          (scope_type, tenant_id, caller_id, scope_key, policy_revision, bundle_id,
+           content_digest, rbac_input_digest, composition_digest, manifest_set_digest,
+           rbac_compiler_owner, rbac_compiler_version, rbac_compiler_revision,
+           policy_dependencies, input_windows, manifest_actions, resource_attribute_types,
+           resource_attribute_type_map, available_features, provenance_proof,
+           provenance_proof_digest, not_before, valid_until, max_stale_ms, effective_now,
+           canonical_bytes)
+        VALUES ('GLOBAL', NULL, NULL, 'global', %s, %s, %s, %s, %s, %s,
+                'foundation', 'rbac-to-policy.v1', %s,
+                '[]'::jsonb, '[]'::jsonb, '{}'::jsonb, '[]'::jsonb,
+                '{}'::jsonb, '[]'::jsonb, '{}'::jsonb, %s,
+                '2026-12-30T00:00:00.000Z', '2026-12-31T00:00:00.000Z', 300000,
+                '2026-12-30T12:00:00.000Z', %s)
+        """,
+        (
+            policy_revision,
+            f"bundle-{policy_revision}",
+            content,
+            _policy_digest(401),
+            _policy_digest(402),
+            _policy_digest(403),
+            compiler_revision,
+            _policy_digest(404),
+            b'{"test":"bundle"}',
+        ),
+    )
+
+
+def _insert_policy_head(
+    admin: psycopg.Connection,
+    *,
+    head_revision: int = 1,
+    policy_revision: int = 1,
+    content_digest: str | None = None,
+    revocation_cursor: str = "rev:global:0",
+    updated_at: str = "2026-12-30T12:00:00.000Z",
+    compiler_revision: int = 1,
+    composition_digest: str | None = None,
+) -> None:
+    admin.execute(
+        """
+        INSERT INTO foundation_policy.policy_heads
+          (scope_type, tenant_id, caller_id, scope_key, head_revision, policy_revision,
+           content_digest, rbac_compiler_owner, rbac_compiler_version, rbac_compiler_revision,
+           composition_digest, policy_dependencies, revocation_cursor, updated_at,
+           head_digest, head_signatures, canonical_bytes)
+        VALUES ('GLOBAL', NULL, NULL, 'global', %s, %s, %s,
+                'foundation', 'rbac-to-policy.v1', %s, %s, '[]'::jsonb, %s, %s,
+                %s, '["AA.AA.AA"]'::jsonb, %s)
+        """,
+        (
+            head_revision,
+            policy_revision,
+            content_digest or _policy_digest(300 + policy_revision),
+            compiler_revision,
+            composition_digest or _policy_digest(402),
+            revocation_cursor,
+            updated_at,
+            _policy_digest(500 + head_revision),
+            b'{"test":"head"}',
+        ),
+    )
+
+
+def _insert_policy_checkpoint(
+    admin: psycopg.Connection,
+    *,
+    checkpoint_revision: int,
+    head_revision: int,
+    policy_revision: int,
+    content_digest: str | None = None,
+    created_at: str = "2026-12-30T12:00:00.000Z",
+    compiler_revision: int = 1,
+) -> None:
+    admin.execute(
+        """
+        INSERT INTO foundation_policy.policy_recovery_checkpoints
+          (scope_type, tenant_id, caller_id, scope_key, checkpoint_revision, policy_head_revision,
+           policy_revision, content_digest, rbac_compiler_owner, rbac_compiler_version,
+           rbac_compiler_revision, composition_digest, policy_dependencies, revocation_cursor,
+           created_at, checkpoint_digest, signatures, canonical_bytes)
+        VALUES ('GLOBAL', NULL, NULL, 'global', %s, %s, %s, %s,
+                'foundation', 'rbac-to-policy.v1', %s, %s, '[]'::jsonb, 'rev:global:0',
+                %s, %s, '["AA.AA.AA"]'::jsonb, %s)
+        """,
+        (
+            checkpoint_revision,
+            head_revision,
+            policy_revision,
+            content_digest or _policy_digest(300 + policy_revision),
+            compiler_revision,
+            _policy_digest(402),
+            created_at,
+            _policy_digest(600 + checkpoint_revision),
+            b'{"test":"checkpoint"}',
+        ),
+    )
+
+
+def test_policy_schema_rls_acl_and_append_only_guards(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    admin = real_database.admin_connection(real_database.db_name)
+    try:
+        rls = {
+            str(name): (bool(enabled), bool(forced))
+            for name, enabled, forced in admin.execute(
+                """
+                SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity
+                FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'foundation_policy' AND c.relkind = 'r'
+                """
+            ).fetchall()
+        }
+        assert rls == {
+            "rbac_compiler_revisions": (False, False),
+            "policy_rbac_inputs": (True, True),
+            "policy_fragments": (True, True),
+            "policy_revisions": (True, True),
+            "policy_heads": (True, True),
+            "policy_recovery_checkpoints": (True, True),
+        }
+        assert admin.execute(
+            """
+            SELECT count(*)
+            FROM pg_namespace n
+            CROSS JOIN LATERAL aclexplode(COALESCE(n.nspacl, acldefault('n'::"char", n.nspowner))) AS a
+            WHERE n.nspname = 'foundation_policy' AND a.grantee <> n.nspowner
+            """
+        ).fetchone() == (1,)
+        for table in FROZEN_POLICY_TABLES:
+            assert admin.execute(
+                f"""
+                SELECT count(*)
+                FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'foundation_policy' AND c.relname = %s
+                  AND c.relacl IS NOT NULL
+                """,
+                (table,),
+            ).fetchone() == (1,)
+        admin.execute(
+            "INSERT INTO foundation_identity.tenants (tenant_id, state, revision, canonical_bytes) "
+            "VALUES ('acme', 'ACTIVE', 1, '{}'), ('globex', 'ACTIVE', 1, '{}')"
+        )
+    finally:
+        admin.close()
+
+    denied = (
+        "UPDATE foundation_policy.policy_rbac_inputs SET canonical_bytes = '{}'",
+        "DELETE FROM foundation_policy.policy_revisions",
+        "TRUNCATE foundation_policy.policy_heads",
+        "UPDATE foundation_policy.policy_recovery_checkpoints SET canonical_bytes = '{}'",
+        "DELETE FROM foundation_policy.policy_heads",
+        "CREATE TABLE foundation_policy.app_ddl (id integer)",
+    )
+    for statement in denied:
+        with real_database.connect_app() as app:
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                with app.transaction():
+                    app.execute(statement)
+
+    for statement in (
+        "INSERT INTO foundation_meta.schema_migrations (version, filename, sha256, schema_fingerprint) "
+        "VALUES (99, 'x.sql', '" + "0" * 64 + "', '" + "0" * 64 + "')",
+        "ALTER TABLE foundation_policy.policy_heads DISABLE TRIGGER ALL",
+        "DELETE FROM foundation_identity.tenants WHERE tenant_id = 'acme'",
+    ):
+        with real_database.connect_app() as app:
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                with app.transaction():
+                    app.execute("SELECT set_config('foundation.tenant_id', 'acme', true)")
+                    app.execute(statement)
+
+    with real_database.connect_app() as app:
+        with app.transaction():
+            app.execute("SELECT set_config('foundation.tenant_id', 'acme', true)")
+            app.execute(
+                """
+                INSERT INTO foundation_policy.policy_rbac_inputs
+                  (scope_type, tenant_id, caller_id, scope_key, input_revision, rbac_input_digest, canonical_bytes)
+                VALUES ('GLOBAL', NULL, NULL, 'global', 1, %s, '{}')
+                """,
+                (_policy_digest(1),),
+            )
+            app.execute(
+                """
+                INSERT INTO foundation_policy.policy_rbac_inputs
+                  (scope_type, tenant_id, caller_id, scope_key, input_revision, rbac_input_digest, canonical_bytes)
+                VALUES ('TENANT', 'acme', NULL, 'tenant:acme', 1, %s, '{}')
+                """,
+                (_policy_digest(2),),
+            )
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                with app.transaction():
+                    app.execute(
+                        """
+                        INSERT INTO foundation_policy.policy_rbac_inputs
+                          (scope_type, tenant_id, caller_id, scope_key, input_revision, rbac_input_digest, canonical_bytes)
+                        VALUES ('TENANT', 'globex', NULL, 'tenant:globex', 1, %s, '{}')
+                        """,
+                        (_policy_digest(3),),
+                    )
+            visible = app.execute(
+                "SELECT scope_key FROM foundation_policy.policy_rbac_inputs ORDER BY scope_key"
+            ).fetchall()
+            assert [row[0] for row in visible] == ["global", "tenant:acme"]
+        with app.transaction():
+            app.execute("SELECT set_config('foundation.tenant_id', 'globex', true)")
+            visible = app.execute(
+                "SELECT scope_key FROM foundation_policy.policy_rbac_inputs ORDER BY scope_key"
+            ).fetchall()
+            assert [row[0] for row in visible] == ["global"]
+        with app.transaction():
+            visible = app.execute(
+                "SELECT scope_key FROM foundation_policy.policy_rbac_inputs ORDER BY scope_key"
+            ).fetchall()
+            assert [row[0] for row in visible] == ["global"]
+
+    admin = real_database.admin_connection(real_database.db_name)
+    try:
+        for statement, sqlstate in (
+            (
+                "INSERT INTO foundation_policy.policy_rbac_inputs "
+                "(scope_type, tenant_id, caller_id, scope_key, input_revision, rbac_input_digest, canonical_bytes) "
+                "VALUES ('TENANT', NULL, NULL, 'tenant:', 1, '" + _policy_digest(9) + "', '{}')",
+                "23514",
+            ),
+            (
+                "INSERT INTO foundation_policy.policy_rbac_inputs "
+                "(scope_type, tenant_id, caller_id, scope_key, input_revision, rbac_input_digest, canonical_bytes) "
+                "VALUES ('GLOBAL', 'acme', NULL, 'global', 2, '" + _policy_digest(9) + "', '{}')",
+                "23514",
+            ),
+            (
+                "INSERT INTO foundation_policy.policy_rbac_inputs "
+                "(scope_type, tenant_id, caller_id, scope_key, input_revision, rbac_input_digest, canonical_bytes) "
+                "VALUES ('TENANT', 'acme', NULL, 'tenant:globex', 3, '" + _policy_digest(9) + "', '{}')",
+                "23514",
+            ),
+            (
+                "INSERT INTO foundation_policy.policy_recovery_checkpoints "
+                "(scope_type, tenant_id, caller_id, scope_key, checkpoint_revision, policy_head_revision, "
+                "policy_revision, content_digest, rbac_compiler_owner, rbac_compiler_version, "
+                "rbac_compiler_revision, composition_digest, policy_dependencies, revocation_cursor, "
+                "created_at, checkpoint_digest, signatures, canonical_bytes) VALUES "
+                "('GLOBAL', NULL, NULL, 'global', 1, 1, 1, '" + _policy_digest(1) + "', 'foundation', "
+                "'rbac-to-policy.v1', 1, '" + _policy_digest(2) + "', '[]'::jsonb, 'rev:global:0', "
+                "'2026-12-30T12:00:00.000Z', '" + _policy_digest(3) + "', '[]'::jsonb, '{}')",
+                "23514",
+            ),
+        ):
+            with pytest.raises(psycopg.Error) as error:
+                admin.execute(statement)
+            assert error.value.sqlstate == sqlstate
+        _insert_policy_compiler(admin)
+        with pytest.raises(psycopg.Error) as error:
+            admin.execute(
+                "UPDATE foundation_policy.rbac_compiler_revisions SET canonical_bytes = '{}' "
+                "WHERE compiler_owner = 'foundation'"
+            )
+        assert error.value.sqlstate == "55000"
+        with pytest.raises(psycopg.Error) as error:
+            admin.execute(
+                "DELETE FROM foundation_policy.rbac_compiler_revisions WHERE compiler_owner = 'foundation'"
+            )
+        assert error.value.sqlstate == "55000"
+        with pytest.raises(psycopg.Error) as error:
+            _insert_policy_compiler(admin, revision=1)
+        assert error.value.sqlstate == "23514"
+        _insert_policy_compiler(admin, revision=2)
+    finally:
+        admin.close()
+
+
+def test_policy_head_and_checkpoint_triggers_enforce_monotonicity(real_database: Any) -> None:
+    migrations.migrate(real_database.migrator, MIGRATIONS_DIR)
+    admin = real_database.admin_connection(real_database.db_name)
+    try:
+        _insert_policy_compiler(admin)
+        _insert_policy_rbac_input(admin)
+        _insert_policy_fragment(admin)
+        _insert_policy_revision(admin, policy_revision=1)
+        _insert_policy_revision(admin, policy_revision=2)
+        _insert_policy_revision(admin, policy_revision=3)
+        _insert_policy_head(admin, head_revision=1, policy_revision=1)
+        with pytest.raises(psycopg.Error) as error:
+            _insert_policy_head(admin, head_revision=2, policy_revision=1)
+        assert error.value.sqlstate == "23505"
+        updated = admin.execute(
+            """
+            UPDATE foundation_policy.policy_heads
+            SET head_revision = 2, revocation_cursor = 'rev:global:5', canonical_bytes = '{}'
+            WHERE scope_key = 'global'
+            """
+        )
+        assert updated.rowcount == 1
+        assert admin.execute(
+            "SELECT head_revision::text, policy_revision::text FROM foundation_policy.policy_heads WHERE scope_key='global'"
+        ).fetchone() == ("2", "1")
+        for statement, sqlstate in (
+            (
+                "UPDATE foundation_policy.policy_heads SET head_revision = 2 WHERE scope_key='global'",
+                "23514",
+            ),
+            (
+                "UPDATE foundation_policy.policy_heads SET head_revision = 4 WHERE scope_key='global'",
+                "23514",
+            ),
+            (
+                "UPDATE foundation_policy.policy_heads SET head_revision = 3, "
+                "policy_revision = 1, content_digest = '" + _policy_digest(321) + "' WHERE scope_key='global'",
+                "23514",
+            ),
+            (
+                "UPDATE foundation_policy.policy_heads SET head_revision = 3, "
+                "policy_revision = 4 WHERE scope_key='global'",
+                "23514",
+            ),
+            (
+                "UPDATE foundation_policy.policy_heads SET head_revision = 3, "
+                "revocation_cursor = 'rev:global:4' WHERE scope_key='global'",
+                "23514",
+            ),
+            (
+                "UPDATE foundation_policy.policy_heads SET head_revision = 3, "
+                "updated_at = '2026-12-30T11:59:59.000Z' WHERE scope_key='global'",
+                "23514",
+            ),
+            (
+                "UPDATE foundation_policy.policy_heads SET head_revision = 3, "
+                "scope_key = 'global-x' WHERE scope_key='global'",
+                "55000",
+            ),
+            (
+                "UPDATE foundation_policy.policy_heads SET head_revision = 3, "
+                "rbac_compiler_version = 'rbac-to-policy.v2' WHERE scope_key='global'",
+                "23514",
+            ),
+        ):
+            with pytest.raises(psycopg.Error) as error:
+                admin.execute(statement)
+            assert error.value.sqlstate == sqlstate, statement
+        with pytest.raises(psycopg.Error) as error:
+            admin.execute("DELETE FROM foundation_policy.policy_heads WHERE scope_key='global'")
+        assert error.value.sqlstate == "55000"
+
+        _insert_policy_checkpoint(admin, checkpoint_revision=1, head_revision=1, policy_revision=1)
+        _insert_policy_checkpoint(admin, checkpoint_revision=2, head_revision=2, policy_revision=1)
+        _insert_policy_checkpoint(admin, checkpoint_revision=3, head_revision=3, policy_revision=2)
+        for kwargs, sqlstate in (
+            ({"checkpoint_revision": 5, "head_revision": 4, "policy_revision": 3}, "23514"),
+            ({"checkpoint_revision": 4, "head_revision": 5, "policy_revision": 3}, "23514"),
+            ({"checkpoint_revision": 4, "head_revision": 4, "policy_revision": 4}, "23514"),
+            (
+                {
+                    "checkpoint_revision": 4,
+                    "head_revision": 4,
+                    "policy_revision": 2,
+                    "content_digest": _policy_digest(399),
+                },
+                "23514",
+            ),
+        ):
+            with pytest.raises(psycopg.Error) as error:
+                _insert_policy_checkpoint(admin, **kwargs)
+            assert error.value.sqlstate == sqlstate, kwargs
+        _insert_policy_checkpoint(admin, checkpoint_revision=4, head_revision=4, policy_revision=3)
+        with pytest.raises(psycopg.Error) as error:
+            admin.execute("UPDATE foundation_policy.policy_recovery_checkpoints SET canonical_bytes = '{}'")
+        assert error.value.sqlstate == "55000"
+        with pytest.raises(psycopg.Error) as error:
+            admin.execute("DELETE FROM foundation_policy.policy_recovery_checkpoints")
+        assert error.value.sqlstate == "55000"
+    finally:
+        admin.close()

@@ -48,7 +48,7 @@ foundation-worker reconcile --once --worker-id worker-a [--tenant-id TENANT]
 ## 4. 启动顺序（隔离联合栈）
 
 1. 启动固定 digest 的 PostgreSQL 17.12 与 Keycloak 26.8.4（`core/deploy/compose.yaml` `test` profile，唯一 Compose project；loopback 端口；`core/scripts/ci.sh` 或 `integration/scripts/ci.sh` 负责校验镜像 digest/内部网络/命名卷）。
-2. `foundation-core migrate`（`0001→0005`；可重入，第二次 `applied_versions=[]`）与 `foundation-core db health`（`foundation_core_app`，`head=0005_portal_session.sql`，`applied_count=5`）。
+2. `foundation-core migrate`（`0001→0006`；可重入，第二次 `applied_versions=[]`）与 `foundation-core db health`（`foundation_core_app`，`head=0006_policy_compiler.sql`，`applied_count=6`）。
 3. `foundation-trust publish`（`foundation_trust_publisher` 角色 + 0600 Ed25519 PEM 与六字段 pin 文件）发布 GLOBAL TrustBundle，含 BFF workload key、BFF actor key、View API workload 与 admin workload 密钥。
 4. 经 T07 `IdentityService` 写入 tenant/OrgUnit/user/external mapping/membership/caller 与 client mapping（prepare + 真实回读 evidence + activate）；经 T08 saga 创建受管 client；生成 0600 BFF/View API Manifest 与 Portal view material。
 5. 启动两个 `foundation-api serve`、两个 `foundation-worker run`、两个 Portal BFF（`portal-bff serve`）与一个 Portal View API（`portal-view-api serve`）；等待 API `/readyz`、BFF `/bff/readyz` 与端口就绪。
@@ -75,7 +75,7 @@ foundation-worker reconcile --once --worker-id worker-a [--tenant-id TENANT]
 
 `bash integration/scripts/ci.sh [--skip-sync]` 在创建临时目录前注册 `EXIT`/`INT`/`TERM`/`HUP` trap（保留 130/143/129）并 `umask 077`；在 0700 `RUN_TMP` 内生成随机 bootstrap/migrator/app/trust publisher/Keycloak 口令与端口，并隔离 `TMPDIR`/`UV_CACHE_DIR`/`UV_PYTHON_INSTALL_DIR`/`NPM_CONFIG_CACHE`；校验 `sdks/typescript/dist`、`sdks/node/dist`、`portal/bff/node_modules` 与 `api/.venv/bin/foundation-api`、`foundation-worker` 存在（缺失退出 1）；校验 `core/deploy/compose.yaml` 固定 digest 镜像、`test` profile、健康检查、loopback 端口、internal 网络、桥接选项与命名卷；使用唯一 Compose project `foundation-t15-integration-ci-<hex>`，只 `pull`/`up --wait`/`down` 该 project。
 
-脚本随后执行 `0001→0005` migrate 两次（`applied_versions=[1,2,3,4,5]`、重入 `[]`、head `0005_portal_session.sql`）与 `db health`（app，`applied_count=5`）、`npm run build --prefix portal/bff`、`uv run --project integration --frozen pytest integration/tests -p no:cacheprovider` 与 `uv run --project integration --frozen python integration/examples/joint-identity-slice.py`；写出脱敏 `$RUN_TMP/evidence/components.json`（`foundation-integration.components.v1`）并打印摘要；精确 `down --volumes --remove-orphans` 与容器/卷/网络零残留探针；删除临时目录。任一测试失败、组件缺失、清理或探针失败均使命令非零；不执行全局 prune，不 skip。
+脚本随后执行 `0001→0006` migrate 两次（`applied_versions=[1,2,3,4,5,6]`、重入 `[]`、head `0006_policy_compiler.sql`）与 `db health`（app，`applied_count=6`）、`npm run build --prefix portal/bff`、`uv run --project integration --frozen pytest integration/tests -p no:cacheprovider` 与 `uv run --project integration --frozen python integration/examples/joint-identity-slice.py`；写出脱敏 `$RUN_TMP/evidence/components.json`（`foundation-integration.components.v1`）并打印摘要；精确 `down --volumes --remove-orphans` 与容器/卷/网络零残留探针；删除临时目录。任一测试失败、组件缺失、清理或探针失败均使命令非零；不执行全局 prune，不 skip。
 
 本地等价序列：
 
