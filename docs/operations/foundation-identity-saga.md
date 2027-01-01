@@ -76,7 +76,7 @@ scope 配置文件为权限受限的普通非 symlink JSON（≤1 MiB，严格�
 
 ## 启动顺序
 
-1. `foundation_migrator` 执行 `foundation-core migrate`（0001→0005），随后 `foundation-core db health` 以 app 或 migrator 验证 head/schema 指纹/owner/ACL。
+1. `foundation_migrator` 执行 `foundation-core migrate`（0001→0006），随后 `foundation-core db health` 以 app 或 migrator 验证 head/schema 指纹/owner/ACL。
 2. 创建 tenant、caller、OrgUnit/membership/user（如适用）并准备 Keycloak realm、audience client 与每 tenant 最小权限 Admin client。
 3. 以 `foundation_core_app` 运行 `foundation-saga submit --request-file ...` 提交持久 saga。
 4. 运行 `foundation-saga run --worker-id <worker-id> --max-sagas N`（可多 worker 并发；同 tenant 同 saga 同时只有一个 lease owner）或 `foundation-saga reconcile --once --worker-id <id> [--tenant-id TENANT]`。

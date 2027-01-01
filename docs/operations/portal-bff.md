@@ -1,6 +1,6 @@
 # Portal BFF 与 Portal View API 运维
 
-本文适用于 T10/OP311 的 `portal/bff` Portal BFF 与 Portal View API 进程、受保护密钥/材料文件、`0005_portal_session.sql` 迁移应用、logout 撤销重试与真实隔离测试栈清理。它不构成生产部署、TLS 终止、反向代理、HA、备份/PITR、生产 secret manager 或 GA 手册；Portal BFF/View API 接口是 Portal 内部接口，不是冻结公开 API（见 [Portal BFF API](../api/portal-bff.md)）。
+本文适用于 T10/OP311 的 `portal/bff` Portal BFF 与 Portal View API 进程、受保护密钥/材料文件、`0001→0006` 迁移应用（Portal 表由 `0005_portal_session.sql` 创建）、logout 撤销重试与真实隔离测试栈清理。它不构成生产部署、TLS 终止、反向代理、HA、备份/PITR、生产 secret manager 或 GA 手册；Portal BFF/View API 接口是 Portal 内部接口，不是冻结公开 API（见 [Portal BFF API](../api/portal-bff.md)）。
 
 ## 1. 受保护文件与目录
 
@@ -64,10 +64,10 @@
 - **JWKS 与 `rsa-enc-generated`**：真实 Keycloak 26.8.4 realm 默认包含 `use=enc`/`alg=RSA-OAEP` 的加密 KeyProvider；冻结 SDK 与 Wire 的严格 JWKS 解析对整个文档拒绝非 `sig` entries。隔离 fixture 经 Admin REST 删除该 realm 的 `rsa-enc-generated` KeyProvider component，使真实 JWKS 仅暴露 RS256 `sig` key；生产 realm 必须同等禁用未使用的 encryption key provider（或在未来契约允许过滤前先升级设计/SDK），否则 fail-closed。
 - **Foundation 身份数据**：fixture 只通过真实 T07 `IdentityService` 写入 tenant、OrgUnit、user、external mapping、membership、caller 与 prepare + 真实 Keycloak client 回读 `ClientVerificationEvidence` + activate client mapping；TrustBundle 由真实 `foundation-trust publish` CLI 经 `foundation_trust_publisher` 发布（含 BFF workload key、actor key 与 Workload/Actor issuer trust）。
 
-## 5. 0005 迁移与健康检查
+## 5. 0001→0006 迁移与健康检查
 
-1. `foundation_migrator` 执行 `foundation-core migrate`（`0001→0005`），随后 `foundation-core db health` 以 app 或 migrator 验证 head/schema 指纹/owner/ACL。`0005_portal_session.sql` 为 additive expand：新增五表/索引/触发器/RLS/最小 ACL，不修改 0001–0004、不新增角色、不授予 publisher、不提供 downgrade/drop。
-2. 应用 0005 后旧 Core 二进制在 `migrate`/`db health` 以 `unknown_head` fail-closed；必须同步 Core/Portal 二进制。0 等号边界：`sessions.valid_until`、`portal_sessions.expires_at`、`portal_sessions.last_seen_at + idle` 均按 `now >= limit` 失效。
+1. `foundation_migrator` 执行 `foundation-core migrate`（`0001→0006`；首次 `applied_versions=[1,2,3,4,5,6]`，重入 `[]`），随后 `foundation-core db health` 以 app 或 migrator 验证 `head=0006_policy_compiler.sql`、`applied_count=6`、schema 指纹、owner/ACL。`0005_portal_session.sql` 为 additive expand：新增五表/索引/触发器/RLS/最小 ACL，不修改 0001–0004、不新增角色、不授予 publisher、不提供 downgrade/drop；`0006_policy_compiler.sql` 为后续 additive expand（`foundation_policy` 内部表，见 [Core 迁移](../migrations/foundation-core.md)），不修改 0001–0005。
+2. 应用 0006 后，只识别 0005 head 的旧 Core 二进制在 `migrate`/`db health` 以 `unknown_head`/`migration_pending` fail-closed；必须同步 Core 二进制（0005 变更另要求同步 Portal BFF/View API 二进制）。0 等号边界：`sessions.valid_until`、`portal_sessions.expires_at`、`portal_sessions.last_seen_at + idle` 均按 `now >= limit` 失效。
 3. 迁移失败或漂移在持久写入前拒绝并回滚整笔事务；不提供 down/drop/downgrade；缺陷通过更高序号迁移或新版本代码前向修复。
 
 ## 6. 启动、健康与故障模式
@@ -92,7 +92,7 @@
 
 - `portal/bff/scripts/ci.sh --skip-sync` 在创建临时目录前注册 EXIT/INT/TERM/HUP trap（保留 130/143/129）并 `umask 077`；在 0700 临时目录中生成随机 bootstrap/migrator/app/publisher/Keycloak 口令与 Keycloak 管理员凭据，只写入该临时目录（`.pw` 为 `0600`）。
 - 复用 `core/deploy/compose.yaml` `test` profile 与固定 digest 镜像（PostgreSQL 17.12、Keycloak 26.8.4），校验镜像 digest/test profile/loopback 发布/internal 网络/命名卷/健康检查；使用唯一 Compose project `foundation-t10-portal-ci-<hex>`，只 pull/up/down 该 project；不执行全局 prune。
-- 脚本执行 `0001→0005` migrate 两次与 `db health`，随后 `node --test portal/bff/test/unit/*.test.mjs portal/bff/test/integration/*.test.mjs` 与 `node portal/bff/examples/portal-session-context.mjs`；测试 fixture 每个测试文件创建唯一 realm（含 primary、secondary、short-lifespan）、唯一 tenant/映射与 0600 密钥/material/manifest 文件，并在结束时删除自建 realm 与临时目录。
+- 脚本执行 `0001→0006` migrate 两次与 `db health`，随后 `node --test portal/bff/test/unit/*.test.mjs portal/bff/test/integration/*.test.mjs` 与 `node portal/bff/examples/portal-session-context.mjs`；测试 fixture 每个测试文件创建唯一 realm（含 primary、secondary、short-lifespan）、唯一 tenant/映射与 0600 密钥/material/manifest 文件，并在结束时删除自建 realm 与临时目录。
 - 退出时精确执行 `docker compose -p <project> -f core/deploy/compose.yaml --profile test down --volumes --remove-orphans`，并分别探测该 project 标签下容器/卷/网络零残留；down、任一探针命令或临时目录删除失败都会使 CI 非零并保留已输出资源 ID。清理后无残留容器/卷/网络/临时目录。
 - 本地手动调试必须复用同一隔离规则：唯一 `-p <project>`、隔离 `TMPDIR`/uv/npm 缓存，结束后精确清理自建容器/卷/网络/临时 secret 文件。
 
