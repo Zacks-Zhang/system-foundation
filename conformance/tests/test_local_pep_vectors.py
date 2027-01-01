@@ -35,6 +35,9 @@ SNAPSHOT_KINDS = {
     "bootstrap_reject_persisted",
     "refresh_accept",
     "refresh_reject",
+    "restart_accept",
+    "local_pep_accept",
+    "local_pep_reject",
 }
 
 
@@ -110,10 +113,21 @@ def test_snapshot_recipes_are_closed_test_only_and_cover_all_fs03_boundaries() -
     assert "snapshot.bootstrap.reject.same-revision-different-content" in ids
     assert "snapshot.bootstrap.reject.attestation-not-bound" in ids
     assert "snapshot.refresh.accept.same-revision" in ids
+    assert {
+        "snapshot.bootstrap.accept.multi-resource-types",
+        "snapshot.bootstrap.reject.resource-type-conflict",
+        "snapshot.bootstrap.reject.type-mismatch",
+        "snapshot.bootstrap.accept.empty-revocation-genesis",
+        "snapshot.refresh.accept.empty-revocation",
+        "snapshot.restart.accept.empty-revocation",
+        "snapshot.local-pep.accept.multi-resource",
+        "snapshot.local-pep.reject.stale-scope-resource-type",
+        "snapshot.local-pep.reject.stale-scope-category-escalation",
+    } <= ids
     for vector in vectors:
         assert isinstance(vector["params"], dict)
         assert isinstance(vector["expected"], dict)
-        assert "accepted" in vector["expected"]
+        assert ("accepted" in vector["expected"]) or ("authorized" in vector["expected"])
 
 
 def test_generate_vectors_check_is_byte_identical() -> None:

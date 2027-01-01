@@ -13,6 +13,7 @@ import {
   ContractError,
   DECISION_INPUT_SCHEMA,
   evaluateLocalPepDecision,
+  validateLocalPepBundleBindings,
 } from "../dist/index.js";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -111,6 +112,44 @@ test("the evaluator performs zero filesystem, network or process side effects", 
   }
   for (const vector of document.vectors) run(vector);
   assert.deepEqual(calls, []);
+});
+
+test("validateLocalPepBundleBindings mirrors the frozen acceptance-time type binding", (context) => {
+  context.mock.method(performance, "now", () => 0);
+  const multi = document.vectors.find(
+    (vector) => vector.vector_id === "decision.accept.multi-resource-document-allow",
+  );
+  assert.ok(multi);
+  const readAction = "urn:omni:action:acme.docs:read";
+  const folderAction = "urn:omni:action:acme.docs:list-folders";
+  assert.doesNotThrow(() => validateLocalPepBundleBindings(multi.input.bundle, multi.input.type_map, readAction));
+  assert.doesNotThrow(() => validateLocalPepBundleBindings(multi.input.bundle, multi.input.type_map, folderAction));
+  assert.throws(
+    () => validateLocalPepBundleBindings(multi.input.bundle, multi.input.type_map, "urn:omni:action:acme.docs:missing"),
+    (error) => error instanceof ContractError && error.error_code === "integrity_error",
+  );
+  const actionOnlyMap = {
+    document_id: "STRING",
+    owner_id: "STRING",
+    tags: "STRING_SET",
+    risk_score: "NUMBER",
+  };
+  assert.throws(
+    () => validateLocalPepBundleBindings(multi.input.bundle, actionOnlyMap, readAction),
+    (error) => error instanceof ContractError && error.error_code === "invalid_request",
+  );
+  const mismatched = structuredClone(multi.input.bundle);
+  mismatched.rules.find((rule) => rule.rule_id === "rule_folder").conditions = {
+    op: "EQ",
+    args: [
+      { kind: "ATTR", source: "RESOURCE_ATTRIBUTE", name: "folder_id" },
+      { kind: "LITERAL", type: "NUMBER", value: 1 },
+    ],
+  };
+  assert.throws(
+    () => validateLocalPepBundleBindings(mismatched, multi.input.type_map, folderAction),
+    (error) => error instanceof ContractError && error.error_code === "invalid_request",
+  );
 });
 
 test("the built evaluator module stays free of Node APIs and keeps the policy closure", () => {

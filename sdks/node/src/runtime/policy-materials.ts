@@ -29,6 +29,7 @@ import {
   snapshotDomains,
   validateBootstrapPin,
   validateEffectiveAction,
+  validateLocalPepBundleBindings,
   validatePolicyAttestation,
   validateSnapshotHead,
   verifyRootRotation,
@@ -441,6 +442,10 @@ function persistedStateFrom(checkpoint: PolicyRecoveryCheckpoint | null): Record
       highest_revocation_digest: null,
     };
   }
+  // A digest-less checkpoint means no revocation entry has been applied yet
+  // (e.g. an empty genesis RevocationPage). The frozen snapshot load
+  // eight-field watermark requires cursor and digest to be null together,
+  // while the checkpoint keeps the position cursor for compare/rollback.
   return {
     highest_policy_revision: checkpoint.policyRevision.toString(),
     highest_policy_head_revision: checkpoint.policyHeadRevision.toString(),
@@ -448,7 +453,7 @@ function persistedStateFrom(checkpoint: PolicyRecoveryCheckpoint | null): Record
     highest_identity_epoch: checkpoint.identityEpoch.toString(),
     highest_trust_revision: checkpoint.trustRevision.toString(),
     highest_registration_revision: checkpoint.registrationRevision.toString(),
-    highest_revocation_cursor: checkpoint.revocationCursor,
+    highest_revocation_cursor: checkpoint.revocationDigest === null ? null : checkpoint.revocationCursor,
     highest_revocation_digest: checkpoint.revocationDigest,
   };
 }
@@ -626,6 +631,16 @@ export class VerifiedPolicySnapshot {
     if (descriptor === undefined) return null;
     const found = this.#resourceDescriptors[`${descriptor.manifest_digest as string}\u0000${descriptor.resource_type as string}`];
     return found === undefined ? null : deepCopy(found);
+  }
+
+  resourceAttributeTypeMap(): Record<string, string> {
+    const resources: RecordValue[] = [];
+    for (const descriptor of Object.values(this.#effectiveActions)) {
+      const resource = this.#resourceDescriptors[`${descriptor.manifest_digest as string}\u0000${descriptor.resource_type as string}`];
+      if (resource === undefined) throw invalid("effective action has no signed ResourceDescriptor", "integrity_error");
+      resources.push(resource);
+    }
+    return bundleResourceAttributeTypeMap(resources);
   }
 
   identityRecord(kind: string, key: string): RecordValue | null {
@@ -1100,6 +1115,25 @@ function policyApprovalRequired(bundle: RecordValue, action: string): boolean {
   );
 }
 
+// Bundle-wide RESOURCE_ATTRIBUTE type map derived from the signed
+// ResourceDescriptors the bundle references; a name declared with two
+// different types is ambiguous and rejected fail-closed.
+function bundleResourceAttributeTypeMap(resources: Iterable<RecordValue>): Record<string, string> {
+  const typeMap: Record<string, string> = {};
+  for (const resource of resources) {
+    for (const attribute of resource.attributes as RecordValue[]) {
+      const name = attribute.name as string;
+      const declared = attribute.type as string;
+      const existing = typeMap[name];
+      if (existing !== undefined && existing !== declared) {
+        throw invalid(`ResourceDescriptor attribute ${name} is declared with conflicting types`, "integrity_error");
+      }
+      typeMap[name] = declared;
+    }
+  }
+  return typeMap;
+}
+
 function resourceAttributeNames(expression: unknown, names = new Set<string>()): Set<string> {
   if (!isRecord(expression)) return names;
   if (expression.kind === "ATTR") {
@@ -1188,8 +1222,14 @@ function enforceEffectiveActionCrossChecks(content: RecordValue, effectiveNow: D
     const key = `${descriptor.manifest_digest as string}\u0000${descriptor.resource_type as string}`;
     if (!resourceDescriptors.has(key)) throw invalid(`ResourceDescriptor is missing for ${action}`, "integrity_error");
   }
+  const bundleTypeMap = bundleResourceAttributeTypeMap(
+    [...descriptors.values()].map((descriptor) =>
+      resourceDescriptors.get(`${descriptor.manifest_digest as string}\u0000${descriptor.resource_type as string}`) as RecordValue),
+  );
+  const ruleActions = new Set<string>();
   for (const rule of rules) {
     for (const action of rule.actions as string[]) {
+      ruleActions.add(action);
       const descriptor = descriptors.get(action) as RecordValue;
       const resource = resourceDescriptors.get(`${descriptor.manifest_digest as string}\u0000${descriptor.resource_type as string}`) as RecordValue;
       const declared: Record<string, string> = {};
@@ -1219,10 +1259,12 @@ function enforceEffectiveActionCrossChecks(content: RecordValue, effectiveNow: D
       if (features.has("resource-instance-digest-v1") && !(resource.data_scope_features as string[]).includes("resource-instance-digest-v1")) {
         throw invalid("RESOURCE_INSTANCE requires resource-instance-digest-v1 in data_scope_features", "integrity_error");
       }
-      // Type-bound expression validation is enforced by the sdk-core evaluator at
-      // decision time; acceptance here validates declared attributes and features.
     }
   }
+  // Type-bound expression validation (T17 / plan 5.2 step 6): the same frozen
+  // bundle normalization as Python _validate_decision_bundle, run with the
+  // bundle-wide ResourceDescriptor type map.
+  for (const action of ruleActions) validateLocalPepBundleBindings(bundle, bundleTypeMap, action);
 }
 
 function checkWorkloadManifestBinding(content: RecordValue, workloadId: string, manifestDigestValue: string): void {

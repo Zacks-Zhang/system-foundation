@@ -470,6 +470,7 @@ PYTHON_EXPORTS |= {
 NODE_EXPORTS |= {
     "DECISION_INPUT_SCHEMA",
     "evaluateLocalPepDecision",
+    "validateLocalPepBundleBindings",
 }
 NONPRODUCTION_SOURCES = {
     "sdks/python/src/foundation_sdk/conformance_probe.py",

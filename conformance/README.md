@@ -228,8 +228,8 @@ vectors/http-events.json is routed through the http-events adapter for Python, T
 
 `conformance/local_pep/` 提供 FS-03 语言中立 LocalPep 向量与跨语言执行器（test_only，非生产证据）：
 
-- `local_pep/vectors/decisions.json`：55 条完整语言中立决策输入与期望投影/稳定错误码，Python SDK、sdk-core `evaluateLocalPepDecision` 与 Node SDK 读取同一文件。
-- `local_pep/vectors/snapshots.json`：24 条接受/刷新场景配方（bootstrap 响应绑定、pin/root 轮换、AttestationRequest 新签、1001+ 撤销冷启动 tombstone、warm-start gap、防回滚检查点、effective-action 交叉校验），两语言确定性测试夹具按同一固定种子物化并断言同一结果/错误码。
+- `local_pep/vectors/decisions.json`：58 条完整语言中立决策输入与期望投影/稳定错误码，Python SDK、sdk-core `evaluateLocalPepDecision` 与 Node SDK 读取同一文件（含多资源类型 bundle 与 bundle 级 `resource_attribute_type_map` 正负例）。
+- `local_pep/vectors/snapshots.json`：33 条接受/刷新/重启/LocalPep 场景配方（bootstrap 响应绑定、pin/root 轮换、AttestationRequest 新签、1001+ 撤销冷启动 tombstone、warm-start gap、防回滚检查点、effective-action 交叉校验、多资源类型 bundle 接受与同名类型冲突拒绝、接受期类型不符拒绝、空创世 RevocationPage 的接受/刷新/重启、LocalPep 多资源决策与 T19 旧 scope 拒绝），两语言确定性测试夹具按同一固定种子物化并断言同一结果/错误码。
 - `local_pep/generate_vectors.py --check`：确定性生成物 0 漂移校验。
 - `runner.py` + `node_consumer.mjs`：Python SDK 与 sdk-core 逐条比较 canonical 投影（决策字段逐字节一致，错误码一致），无写操作、无网络；`bash conformance/run-local-pep.sh` 构建 `sdks/typescript` 后运行。
 - `tests/test_local_pep_vectors.py`：向量清单、生成器 `--check`、runner 报告与 UNCOVERED 标记断言。

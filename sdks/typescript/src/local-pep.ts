@@ -385,6 +385,107 @@ function integrityError(message: string): ContractError {
   return new ContractError("integrity_error", message);
 }
 
+interface NormalizedDecisionBundle {
+  readonly rules: RecordValue[];
+  readonly descriptors: RecordValue[];
+}
+
+// Frozen decision bundle validation sequence (policy.ts executePolicyDecision),
+// shared by evaluateLocalPepDecision and validateLocalPepBundleBindings. It
+// mirrors the Python _validate_decision_bundle used at FS-03 acceptance.
+function normalizeDecisionBundle(
+  bundleValue: RecordValue,
+  types: Record<string, PolicyValueType>,
+  baseline: { value: RecordValue; normalized: ReturnType<typeof normalizeDecisionBaseline> } | null,
+): NormalizedDecisionBundle {
+  const scope = validatePolicyScope(bundleValue.scope);
+  const inputDependencies = bundleValue.policy_dependencies as RecordValue[];
+  for (const dependency of inputDependencies) validatePolicyScope(dependency.scope);
+  const normalizedRules = (bundleValue.rules as RecordValue[]).map((rule) => normalizeDecisionRule(rule, types));
+  const rules = normalizedRules.map((entry) => entry.rule);
+  rejectByteIdenticalRules(rules);
+  const inputDescriptors = bundleValue.effective_actions as RecordValue[];
+  const descriptors = inputDescriptors.map((descriptor) => normalizeEffectiveAction(descriptor));
+  rejectByteIdenticalDescriptors(descriptors);
+  const dependencies = dependencyLayer(inputDependencies, scope);
+  const orderedRules = sortCanonical(rules);
+  enforceDependencyScopes(orderedRules, dependencies);
+  if (
+    bundleValue.composition_digest !== compositionDigestOf(
+      dependencies,
+      bundleValue.rbac_compiler_owner,
+      bundleValue.rbac_compiler_revision,
+      bundleValue.rbac_compiler_version,
+      scope,
+    )
+  ) {
+    throw integrityError("composition_digest does not match its preimage");
+  }
+  for (const entry of normalizedRules) {
+    if (entry.rule.data_scope !== null) {
+      enforceDataScopeRelations(entry.rule.data_scope as RecordValue, entry.derived as Set<string>);
+    }
+  }
+  const orderedDescriptors = sortCanonical(descriptors.map((descriptor) => normalizeDescriptorVerified(descriptor)));
+  if (bundleValue.manifest_set_digest !== manifestSetDigest(orderedRules, orderedDescriptors)) {
+    throw integrityError("manifest_set_digest does not match the referenced action set");
+  }
+  const requiredFeatures = bundleRequiredFeatures(orderedRules, orderedDescriptors);
+  const normalizedBundle: RecordValue = {
+    ...structuredClone(bundleValue),
+    scope,
+    policy_dependencies: dependencies,
+    rules: orderedRules,
+    effective_actions: orderedDescriptors,
+    required_features: requiredFeatures,
+  };
+  const body = structuredClone(normalizedBundle);
+  delete body.content_digest;
+  delete body.content_signatures;
+  if (bundleValue.content_digest !== domainDigest(POLICY_BUNDLE_DOMAIN, body)) {
+    throw integrityError("content_digest does not match the bundle body");
+  }
+  if (baseline !== null) enforceBaselineRelations(baseline.value, baseline.normalized);
+  rejectBundleRuleIdentities(rules);
+  if (new Set(inputDescriptors.map((descriptor) => descriptor.action)).size !== inputDescriptors.length) {
+    throw integrityError("PolicyBundle effective_actions contain duplicate actions");
+  }
+  for (const rule of orderedRules) enforceDecisionRuleFeatures(rule);
+  if (!canonicalEqual(sortCanonical(bundleValue.required_features as string[]), requiredFeatures)) {
+    throw integrityError("bundle required_features do not match rule and action semantics");
+  }
+  if (!((bundleValue.not_before as string) < (bundleValue.valid_until as string))) {
+    throw integrityError("PolicyBundle time window is empty");
+  }
+  for (const rule of orderedRules) {
+    if (rule.not_before !== null && (rule.not_before as string) < (bundleValue.not_before as string)) {
+      throw integrityError("rule not_before is earlier than the bundle window");
+    }
+    if (rule.expires_at !== null && (rule.expires_at as string) > (bundleValue.valid_until as string)) {
+      throw integrityError("rule expires_at is later than the bundle window");
+    }
+  }
+  return { rules: orderedRules, descriptors: orderedDescriptors };
+}
+
+// Pure type-bound PolicyBundle validation for the FS-03 acceptance flow (T17 /
+// plan 5.2 step 6). It runs the same frozen bundle normalization as
+// evaluateLocalPepDecision with a bundle-wide resource_attribute_type_map and
+// throws the same stable ContractError codes; no decision is produced.
+export function validateLocalPepBundleBindings(
+  bundleValue: unknown,
+  typeMapValue: unknown,
+  requestAction: unknown,
+): void {
+  if (!isRecord(bundleValue)) throw invalidRequest("bundle must be a PolicyBundle object");
+  if (typeof requestAction !== "string") throw invalidRequest("request_action must be a string");
+  const types = validateTypeMap(typeMapValue);
+  const { descriptors } = normalizeDecisionBundle(bundleValue, types, null);
+  if (!descriptors.some((descriptor) => descriptor.action === requestAction)) {
+    throw integrityError("request action has no EffectiveActionDescriptor");
+  }
+}
+
 export function evaluateLocalPepDecision(inputValue: unknown): LocalPepDecisionResult {
   const data = validateInput(inputValue);
   const bundleValue = data.bundle;
@@ -392,7 +493,7 @@ export function evaluateLocalPepDecision(inputValue: unknown): LocalPepDecisionR
   const environment = structuredClone(data.environment) as RecordValue;
   const effectiveNow = data.effective_now;
   timeMs(effectiveNow, "effective_now");
-  const types = validateTypeMap(data.type_map) as Record<string, PolicyValueType>;
+  const types = validateTypeMap(data.type_map);
   const workloadId = data.workload_id;
   if (typeof workloadId !== "string") throw invalidRequest("workload_id must be a string");
   const registration = data.registration_snapshot;
@@ -448,73 +549,11 @@ export function evaluateLocalPepDecision(inputValue: unknown): LocalPepDecisionR
   const baseline = baselineValue === null ? null : normalizeDecisionBaseline(baselineValue);
 
   // Frozen decision bundle validation sequence (policy.ts executePolicyDecision).
-  const scope = validatePolicyScope(bundleValue.scope);
-  const inputDependencies = bundleValue.policy_dependencies as RecordValue[];
-  for (const dependency of inputDependencies) validatePolicyScope(dependency.scope);
-  const normalizedRules = (bundleValue.rules as RecordValue[]).map((rule) => normalizeDecisionRule(rule, types));
-  const rules = normalizedRules.map((entry) => entry.rule);
-  rejectByteIdenticalRules(rules);
-  const inputDescriptors = bundleValue.effective_actions as RecordValue[];
-  const descriptors = inputDescriptors.map((descriptor) => normalizeEffectiveAction(descriptor));
-  rejectByteIdenticalDescriptors(descriptors);
-  const dependencies = dependencyLayer(inputDependencies, scope);
-  const orderedRules = sortCanonical(rules);
-  enforceDependencyScopes(orderedRules, dependencies);
-  if (
-    bundleValue.composition_digest !== compositionDigestOf(
-      dependencies,
-      bundleValue.rbac_compiler_owner,
-      bundleValue.rbac_compiler_revision,
-      bundleValue.rbac_compiler_version,
-      scope,
-    )
-  ) {
-    throw integrityError("composition_digest does not match its preimage");
-  }
-  for (const entry of normalizedRules) {
-    if (entry.rule.data_scope !== null) {
-      enforceDataScopeRelations(entry.rule.data_scope as RecordValue, entry.derived as Set<string>);
-    }
-  }
-  const orderedDescriptors = sortCanonical(descriptors.map((descriptor) => normalizeDescriptorVerified(descriptor)));
-  if (bundleValue.manifest_set_digest !== manifestSetDigest(orderedRules, orderedDescriptors)) {
-    throw integrityError("manifest_set_digest does not match the referenced action set");
-  }
-  const requiredFeatures = bundleRequiredFeatures(orderedRules, orderedDescriptors);
-  const normalizedBundle: RecordValue = {
-    ...structuredClone(bundleValue),
-    scope,
-    policy_dependencies: dependencies,
-    rules: orderedRules,
-    effective_actions: orderedDescriptors,
-    required_features: requiredFeatures,
-  };
-  const body = structuredClone(normalizedBundle);
-  delete body.content_digest;
-  delete body.content_signatures;
-  if (bundleValue.content_digest !== domainDigest(POLICY_BUNDLE_DOMAIN, body)) {
-    throw integrityError("content_digest does not match the bundle body");
-  }
-  if (baselineValue !== null && baseline !== null) enforceBaselineRelations(baselineValue, baseline);
-  rejectBundleRuleIdentities(rules);
-  if (new Set(inputDescriptors.map((descriptor) => descriptor.action)).size !== inputDescriptors.length) {
-    throw integrityError("PolicyBundle effective_actions contain duplicate actions");
-  }
-  for (const rule of orderedRules) enforceDecisionRuleFeatures(rule);
-  if (!canonicalEqual(sortCanonical(bundleValue.required_features as string[]), requiredFeatures)) {
-    throw integrityError("bundle required_features do not match rule and action semantics");
-  }
-  if (!((bundleValue.not_before as string) < (bundleValue.valid_until as string))) {
-    throw integrityError("PolicyBundle time window is empty");
-  }
-  for (const rule of orderedRules) {
-    if (rule.not_before !== null && (rule.not_before as string) < (bundleValue.not_before as string)) {
-      throw integrityError("rule not_before is earlier than the bundle window");
-    }
-    if (rule.expires_at !== null && (rule.expires_at as string) > (bundleValue.valid_until as string)) {
-      throw integrityError("rule expires_at is later than the bundle window");
-    }
-  }
+  const { rules: orderedRules, descriptors: orderedDescriptors } = normalizeDecisionBundle(
+    bundleValue,
+    types,
+    baselineValue === null || baseline === null ? null : { value: baselineValue, normalized: baseline },
+  );
   const requestEnvironment = environment.request as RecordValue;
   const requestAction = requestEnvironment.action as string;
   const target = orderedDescriptors.find((descriptor) => descriptor.action === requestAction);

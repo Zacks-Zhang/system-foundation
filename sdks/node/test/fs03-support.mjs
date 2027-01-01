@@ -45,6 +45,7 @@ import {
   EndpointPurpose,
   HttpLimits,
   KeyPurpose,
+  LocalPep,
   PolicyMaterialConfig,
   PolicyRefresher,
   PolicySnapshotAuthority,
@@ -86,11 +87,14 @@ export const WRITE_ACTION = "urn:omni:action:acme.docs:write";
 export const FRESH_ACTION = "urn:omni:action:acme.docs:fresh";
 export const APPROVE_ACTION = "urn:omni:action:acme.docs:approve";
 export const REQUEST_APPROVAL_ACTION = "urn:omni:action:acme.docs:request-approval";
+export const FOLDER_ACTION = "urn:omni:action:acme.docs:list-folders";
 export const RESOURCE_TYPE = "urn:omni:resource:acme.docs:document";
+export const FOLDER_RESOURCE_TYPE = "urn:omni:resource:acme.docs:folder";
 export const OA_CAPABILITY = "urn:omni:capability:foundation:approval.grant";
 export const APPROVAL_TEMPLATE_ID = "approval-template-1";
 export const APPROVAL_TEMPLATE_REVISION = "1";
 export const RESOURCE_FACTS_ATTRIBUTES = { document_id: "doc_1", owner_id: USER_ID, tags: ["alpha", "beta"], risk_score: 1 };
+export const FOLDER_RESOURCE_FACTS_ATTRIBUTES = { folder_id: "folder_1", owner_id: USER_ID };
 export const OPERATION_DIGEST = "sha256:" + "2".repeat(64);
 export const PAYLOAD_DIGEST = "sha256:" + "3".repeat(64);
 export const INSTANCE_DIGEST = "sha256:" + "4".repeat(64);
@@ -408,10 +412,11 @@ export function buildEffectiveDescriptor(action, {
   declaredCategory, effectiveCategory = null, effectiveMaxStaleMs, manifestDigestValue,
   effectiveRevision = "1", approvalTemplateId = null, approvalTemplateRevision = null,
   oaCapability = null, approvalRequestAction = null, approvalRequestFieldProjection = null,
+  resourceType = RESOURCE_TYPE,
 } = {}) {
   const body = {
     schema: "omni.foundation.effective-action-descriptor.v1", contract_version: "1.0",
-    action, resource_type: RESOURCE_TYPE, declared_category: declaredCategory,
+    action, resource_type: resourceType, declared_category: declaredCategory,
     effective_category: effectiveCategory ?? declaredCategory, effective_max_stale_ms: effectiveMaxStaleMs,
     approval_template_id: approvalTemplateId, approval_template_revision: approvalTemplateRevision,
     oa_capability: oaCapability, approval_request_action: approvalRequestAction,
@@ -957,18 +962,22 @@ export function buildAuthorizationScope(fixture, {
 }
 
 export function buildVerifiedContext(fixture, {
-  action = READ_ACTION, resourceFacts = null, principalOverrides = null, actorKind = "END_USER",
-  withSession = true, withAssertion = true, dataScope = null, fieldProjection = null,
-  invocationFieldProjection = null, invocationOverrides = null, effectiveNow = null,
-  scopeNotAfter = null, envelopeNotAfter = null,
+  action = READ_ACTION, resourceType = RESOURCE_TYPE, resourceFacts = null, principalOverrides = null,
+  actorKind = "END_USER", withSession = true, withAssertion = true, dataScope = null,
+  fieldProjection = null, invocationFieldProjection = null, invocationOverrides = null,
+  effectiveNow = null, scopeNotAfter = null, envelopeNotAfter = null,
 } = {}) {
   const decisionTime = effectiveNow ?? fixture.clock.wallTime();
   const deadlineDefault = wireTime(new Date(decisionTime.getTime() + 120_000));
   const resolvedEnvelopeNotAfter = envelopeNotAfter ?? deadlineDefault;
   const resolvedScopeNotAfter = scopeNotAfter ?? resolvedEnvelopeNotAfter;
   const descriptor = fixture.bundle.effective_actions.find((item) => item.action === action);
-  const resourceDescriptor = fixture.manifest.resources.find((item) => item.resource_type === RESOURCE_TYPE);
-  const facts = resourceFacts ?? { resource_id: "doc_1", version: "1", attributes: structuredClone(RESOURCE_FACTS_ATTRIBUTES) };
+  const resourceDescriptor = fixture.manifest.resources.find((item) => item.resource_type === resourceType);
+  if (resourceDescriptor === undefined) throw new Error(`missing resource descriptor for ${resourceType}`);
+  const facts = resourceFacts ?? (resourceType === RESOURCE_TYPE
+    ? { resource_id: "doc_1", version: "1", attributes: structuredClone(RESOURCE_FACTS_ATTRIBUTES) }
+    : null);
+  if (facts === null) throw new Error(`resourceFacts are required for ${resourceType}`);
   const scope = buildAuthorizationScope(fixture, {
     action, resourceFacts: facts, resourceDescriptor, fieldProjection, dataScope, notAfter: resolvedScopeNotAfter,
   });
@@ -1064,8 +1073,117 @@ function rotatedRootFixture() {
   return buildFixture({ trustBundle: rotatedBundle });
 }
 
-export function fixtureForMutation(mutation) {
-  if (mutation === null || mutation === undefined) return buildFixture();
+function folderResource(ownerType = "STRING") {
+  return {
+    display_name: "Folder", resource_type: FOLDER_RESOURCE_TYPE,
+    attributes: [
+      { name: "folder_id", type: "STRING", required: true, sensitive: false },
+      { name: "owner_id", type: ownerType, required: false, sensitive: false },
+    ],
+    data_scope_features: ["folder_id", "owner_id", "resource-instance-digest-v1"],
+  };
+}
+
+function folderActionDescriptor() {
+  return {
+    ...actionDescriptor(FOLDER_ACTION, "LOCAL_READ", { sideEffect: false, idempotencyRequired: false, maxStaleMs: 300_000 }),
+    resource_type: FOLDER_RESOURCE_TYPE,
+  };
+}
+
+function multiResourceFixture({ clock = null, ownerType = "STRING" } = {}) {
+  const manifest = buildManifest({
+    actions: [...defaultManifestActions(), folderActionDescriptor()],
+    resources: [...defaultManifestResources(), folderResource(ownerType)],
+  });
+  const md = manifest.manifest_digest;
+  const rules = [
+    ...defaultRules(),
+    buildRule("rule_folder", {
+      effect: "ALLOW", actions: [FOLDER_ACTION], resourceTypes: [FOLDER_RESOURCE_TYPE],
+      conditions: expr("EQ", attr("RESOURCE_ATTRIBUTE", "folder_id"), lit("STRING", "folder_1")),
+    }),
+  ];
+  const descriptors = [
+    ...defaultDescriptors(md),
+    buildEffectiveDescriptor(FOLDER_ACTION, {
+      declaredCategory: "LOCAL_READ", effectiveMaxStaleMs: 300_000, manifestDigestValue: md,
+      resourceType: FOLDER_RESOURCE_TYPE,
+    }),
+  ];
+  return buildFixture({ ...(clock === null ? {} : { clock }), manifest, rules, descriptors });
+}
+
+function readResourceR2() {
+  return {
+    display_name: "Folder", resource_type: FOLDER_RESOURCE_TYPE,
+    attributes: [
+      { name: "document_id", type: "STRING", required: true, sensitive: false },
+      { name: "owner_id", type: "STRING", required: true, sensitive: false },
+      { name: "tags", type: "STRING_SET", required: false, sensitive: false },
+      { name: "risk_score", type: "NUMBER", required: false, sensitive: false },
+    ],
+    data_scope_features: ["document_id", "owner_id", "tags", "resource-instance-digest-v1"],
+  };
+}
+
+function staleScopeResourceTypeFixture() {
+  const actions = defaultManifestActions().map((action) =>
+    action.action === READ_ACTION ? { ...action, resource_type: FOLDER_RESOURCE_TYPE } : action);
+  const manifest = buildManifest({
+    actions,
+    resources: [...defaultManifestResources(), readResourceR2()],
+  });
+  const md = manifest.manifest_digest;
+  const descriptors = defaultDescriptors(md).map((descriptor) => descriptor.action === READ_ACTION
+    ? buildEffectiveDescriptor(READ_ACTION, {
+      declaredCategory: "LOCAL_READ", effectiveMaxStaleMs: 300_000,
+      manifestDigestValue: md, resourceType: FOLDER_RESOURCE_TYPE,
+    })
+    : descriptor);
+  return buildFixture({
+    manifest, rules: defaultRules(), descriptors,
+    policyRevision: "2", policyHeadRevision: "8", snapshotId: "snap-2",
+  });
+}
+
+function staleScopeCategoryFixture() {
+  const actions = defaultManifestActions().map((action) => action.action === READ_ACTION
+    ? { ...action, declared_category: "FRESH_SENSITIVE", side_effect: false, idempotency_required: false, max_stale_ms: 0 }
+    : action);
+  const manifest = buildManifest({ actions });
+  const md = manifest.manifest_digest;
+  const descriptors = defaultDescriptors(md).map((descriptor) => descriptor.action === READ_ACTION
+    ? buildEffectiveDescriptor(READ_ACTION, {
+      declaredCategory: "FRESH_SENSITIVE", effectiveMaxStaleMs: 0, manifestDigestValue: md,
+    })
+    : descriptor);
+  return buildFixture({
+    manifest, rules: defaultRules(), descriptors,
+    policyRevision: "2", policyHeadRevision: "8", snapshotId: "snap-2",
+  });
+}
+
+export function fixtureForMutation(mutation, { clock = null } = {}) {
+  const clockOption = clock === null ? {} : { clock };
+  if (mutation === null || mutation === undefined) return buildFixture(clockOption);
+  if (mutation === "multi_resource") return multiResourceFixture(clockOption);
+  if (mutation === "resource_type_conflict") return multiResourceFixture({ ...clockOption, ownerType: "NUMBER" });
+  if (mutation === "type_mismatch") {
+    return buildFixture({
+      ...clockOption,
+      rules: [
+        ...defaultRules(),
+        buildRule("rule_bad_type", {
+          effect: "ALLOW", actions: [READ_ACTION],
+          conditions: expr("EQ", attr("RESOURCE_ATTRIBUTE", "risk_score"), lit("STRING", "not-a-number")),
+        }),
+      ],
+    });
+  }
+  if (mutation === "empty_revocation") return buildFixture({ ...clockOption, revocationEntries: [] });
+  if (mutation === "stale_scope_resource_type") return staleScopeResourceTypeFixture();
+  if (mutation === "stale_scope_category_escalation") return staleScopeCategoryFixture();
   if (mutation === "rotated_root") return rotatedRootFixture();
   if (mutation === "unpinned_root") {
     const otherPrivate = privateKeyFor("fs03-other-root-v1");
@@ -1137,6 +1255,11 @@ export async function bootstrapOutcome(fixture, harnessOptions = {}) {
   }
 }
 
+const RESPONSE_MUTATIONS = new Set([
+  "request_digest", "request_id", "response_digest", "response_signature",
+  "sdk_min_version", "issued_at_future", "attestation_signature", "attestation_head",
+]);
+
 export async function runSnapshotRecipe(recipe) {
   const kind = recipe.kind;
   const mutation = recipe.params?.mutation ?? null;
@@ -1157,7 +1280,7 @@ export async function runSnapshotRecipe(recipe) {
         request.nonce = "B".repeat(24);
         return fixture.buildAttestationFor(request, { attestationId: "att-wrong", issuedAt: BASE_ISSUED_AT });
       });
-    } else if (kind === "bootstrap_reject" && mutation !== null) {
+    } else if (kind === "bootstrap_reject" && RESPONSE_MUTATIONS.has(mutation)) {
       const resign = ["sdk_min_version", "issued_at_future", "attestation_signature", "attestation_head"].includes(mutation);
       harness.source.bootstrapOutcomes.push(() => {
         const wire = harness.source.bootstrapRequests[harness.source.bootstrapRequests.length - 1];
@@ -1191,6 +1314,7 @@ export async function runSnapshotRecipe(recipe) {
       attestation_request_fields: Object.keys(harness.source.attestRequests[0]).sort(),
       verified_root_id: accepted.verifiedRootId,
       view_state: views.length > 0 ? views[0].state : null,
+      resource_attribute_type_map: snapshot.resourceAttributeTypeMap(),
     };
     return result;
   }
@@ -1230,7 +1354,7 @@ export async function runSnapshotRecipe(recipe) {
     return mapOutcome(outcome);
   }
   if (kind === "refresh_accept") {
-    const fixture = buildFixture();
+    const fixture = fixtureForMutation(mutation);
     const harness = buildRuntimeHarness(fixture);
     await harness.runtime.bootstrap();
     const first = harness.materialSource.current();
@@ -1255,6 +1379,72 @@ export async function runSnapshotRecipe(recipe) {
     const report = await harness.refresher.refreshNow("recipe-replay");
     await harness.refresher.close(100);
     return { accepted: report.errorCode === null, error_code: report.errorCode, outcome: report.outcome };
+  }
+  if (kind === "restart_accept") {
+    const binding = new PortBinding(TRUST_DOMAIN, SERVICE_ID, WORKLOAD_ID);
+    const store = new FakeSnapshotStore(binding);
+    const firstHarness = buildRuntimeHarness(fixtureForMutation(mutation), { store });
+    await firstHarness.runtime.bootstrap();
+    const firstSnapshot = firstHarness.materialSource.current();
+    await firstHarness.refresher.close(100);
+    const candidate = fixtureForMutation(mutation, { clock: advancedClock(1_000) });
+    const outcome = await bootstrapOutcome(candidate, { store });
+    if (!outcome.accepted) return mapOutcome(outcome);
+    const snapshot = outcome.harness.materialSource.current();
+    const result = {
+      accepted: true, error_code: null,
+      new_attestation: snapshot.attestationId !== firstSnapshot.attestationId,
+      revocation_cursor: snapshot.checkpoint.revocationCursor,
+    };
+    await outcome.harness.refresher.close(100);
+    return result;
+  }
+  if (kind === "local_pep_accept" || kind === "local_pep_reject") {
+    if (kind === "local_pep_reject") {
+      const v1 = buildFixture();
+      const h1 = buildRuntimeHarness(v1);
+      await h1.runtime.bootstrap();
+      const context = buildVerifiedContext(v1, { action: READ_ACTION });
+      await h1.refresher.close(100);
+      let v2;
+      if (mutation === "stale_scope_resource_type" || mutation === "stale_scope_category_escalation") {
+        v2 = fixtureForMutation(mutation);
+      } else {
+        throw new Error(`unknown stale scope mutation ${mutation}`);
+      }
+      const h2 = buildRuntimeHarness(v2);
+      await h2.runtime.bootstrap();
+      try {
+        const decision = new LocalPep(h2.materialSource).authorize(context.context, context.invocation);
+        return { authorized: true, error_code: null, decision: decision.decision };
+      } catch (error) {
+        if (error instanceof ContractError) return { authorized: false, error_code: String(error.error_code) };
+        throw error;
+      } finally {
+        await h2.refresher.close(100);
+      }
+    }
+    if (mutation !== "multi_resource") throw new Error(`unknown local pep mutation ${mutation}`);
+    const fixture = fixtureForMutation(mutation);
+    const harness = buildRuntimeHarness(fixture);
+    try {
+      await harness.runtime.bootstrap();
+      const pep = new LocalPep(harness.materialSource);
+      const read = buildVerifiedContext(fixture, { action: READ_ACTION });
+      const readDecision = pep.authorize(read.context, read.invocation);
+      const folder = buildVerifiedContext(fixture, {
+        action: FOLDER_ACTION, resourceType: FOLDER_RESOURCE_TYPE,
+        resourceFacts: { resource_id: "folder_1", version: "1", attributes: structuredClone(FOLDER_RESOURCE_FACTS_ATTRIBUTES) },
+      });
+      const folderDecision = pep.authorize(folder.context, folder.invocation);
+      return {
+        authorized: true, error_code: null,
+        decisions: [readDecision.decision, folderDecision.decision],
+        matched_rule_ids: [[...readDecision.matchedRuleIds], [...folderDecision.matchedRuleIds]],
+      };
+    } finally {
+      await harness.refresher.close(100);
+    }
   }
   throw new Error(`unknown snapshot recipe kind ${kind}`);
 }

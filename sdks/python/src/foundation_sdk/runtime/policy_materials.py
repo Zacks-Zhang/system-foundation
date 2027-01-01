@@ -32,7 +32,7 @@ import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Callable, Mapping, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Mapping, Protocol, runtime_checkable
 
 from foundation_sdk.clock import AnchoredClock
 from foundation_sdk.contract import ContractError, _validate_schema, canonicalize, parse_json
@@ -476,6 +476,11 @@ def _persisted_state_from(checkpoint: PolicyRecoveryCheckpoint | None) -> dict[s
             "highest_revocation_cursor": None,
             "highest_revocation_digest": None,
         }
+    # A digest-less checkpoint means no revocation entry has been applied yet
+    # (e.g. an empty genesis RevocationPage). The frozen snapshot_load
+    # eight-field watermark requires cursor and digest to be null together,
+    # while the checkpoint keeps the position cursor for compare/rollback.
+    digestless = checkpoint.revocation_digest is None
     return {
         "highest_policy_revision": str(checkpoint.policy_revision),
         "highest_policy_head_revision": str(checkpoint.policy_head_revision),
@@ -483,7 +488,7 @@ def _persisted_state_from(checkpoint: PolicyRecoveryCheckpoint | None) -> dict[s
         "highest_identity_epoch": str(checkpoint.identity_epoch),
         "highest_trust_revision": str(checkpoint.trust_revision),
         "highest_registration_revision": str(checkpoint.registration_revision),
-        "highest_revocation_cursor": checkpoint.revocation_cursor,
+        "highest_revocation_cursor": None if digestless else checkpoint.revocation_cursor,
         "highest_revocation_digest": checkpoint.revocation_digest,
     }
 
@@ -705,6 +710,21 @@ class VerifiedPolicySnapshot:
             return None
         found = self._resource_descriptors.get((descriptor["manifest_digest"], descriptor["resource_type"]))
         return None if found is None else copy.deepcopy(found)
+
+    def resource_attribute_type_map(self) -> dict[str, str]:
+        """Bundle-wide RESOURCE_ATTRIBUTE type map across signed ResourceDescriptors."""
+
+        resources: list[dict[str, Any]] = []
+        for descriptor in self._effective_actions.values():
+            resource = self._resource_descriptors.get(
+                (descriptor["manifest_digest"], descriptor["resource_type"])
+            )
+            if resource is None:
+                raise _invalid(
+                    "effective action has no signed ResourceDescriptor", "integrity_error"
+                )
+            resources.append(resource)
+        return _bundle_resource_attribute_type_map(resources)
 
     def identity_record(self, kind: str, key: str) -> dict[str, Any] | None:
         records = self._identity_records.get(kind)
@@ -1055,6 +1075,30 @@ def _policy_approval_required(bundle: Mapping[str, Any], action: str) -> bool:
     )
 
 
+def _bundle_resource_attribute_type_map(
+    resources: Iterable[Mapping[str, Any]],
+) -> dict[str, str]:
+    """Derive the bundle-wide RESOURCE_ATTRIBUTE type map from signed descriptors.
+
+    The map is the union over every ``ResourceDescriptor`` the bundle references;
+    a name declared with two different types is ambiguous and rejected fail-closed.
+    """
+
+    type_map: dict[str, str] = {}
+    for resource in resources:
+        for attribute in resource["attributes"]:
+            name = attribute["name"]
+            declared = attribute["type"]
+            existing = type_map.get(name)
+            if existing is not None and existing != declared:
+                raise _invalid(
+                    f"ResourceDescriptor attribute {name} is declared with conflicting types",
+                    "integrity_error",
+                )
+            type_map[name] = declared
+    return type_map
+
+
 def _enforce_effective_action_cross_checks(
     content: Mapping[str, Any],
     *,
@@ -1121,13 +1165,17 @@ def _enforce_effective_action_cross_checks(
     for action, descriptor in descriptors.items():
         if (descriptor["manifest_digest"], descriptor["resource_type"]) not in resource_descriptors:
             raise _invalid(f"ResourceDescriptor is missing for {action}", "integrity_error")
-    action_type_maps: dict[str, dict[str, str]] = {}
+    bundle_type_map = _bundle_resource_attribute_type_map(
+        resource_descriptors[(descriptor["manifest_digest"], descriptor["resource_type"])]
+        for descriptor in descriptors.values()
+    )
+    rule_actions: set[str] = set()
     for rule in bundle["rules"]:
         for action in rule["actions"]:
             descriptor = descriptors[action]
             resource = resource_descriptors[(descriptor["manifest_digest"], descriptor["resource_type"])]
             declared = {attribute["name"]: attribute["type"] for attribute in resource["attributes"]}
-            action_type_maps[action] = declared
+            rule_actions.add(action)
             data_scope_names = set(resource["data_scope_features"]) - {"resource-instance-digest-v1"}
             if data_scope_names - set(declared):
                 raise _invalid("data_scope_features names an undeclared attribute", "integrity_error")
@@ -1154,9 +1202,9 @@ def _enforce_effective_action_cross_checks(
                         "RESOURCE_INSTANCE requires resource-instance-digest-v1 in data_scope_features",
                         "integrity_error",
                     )
-    # Type-bound bundle validation for each action's declared resource attributes.
-    for action, declared in action_type_maps.items():
-        _validate_decision_bundle(bundle, declared, action, clock=lambda: 0.0)
+    # Type-bound bundle validation uses the bundle-wide ResourceDescriptor type map.
+    for action in rule_actions:
+        _validate_decision_bundle(bundle, bundle_type_map, action, clock=lambda: 0.0)
 
 
 def _check_workload_manifest_binding(

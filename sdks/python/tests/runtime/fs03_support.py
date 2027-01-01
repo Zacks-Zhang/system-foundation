@@ -64,6 +64,7 @@ from foundation_sdk.policy import (
     _manifest_set_digest,
 )
 from foundation_sdk.runtime import (
+    LocalPep,
     PolicyMaterialConfig,
     PolicyRecoveryCheckpoint,
     PolicyRefresher,
@@ -146,7 +147,9 @@ WRITE_ACTION = "urn:omni:action:acme.docs:write"
 FRESH_ACTION = "urn:omni:action:acme.docs:fresh"
 APPROVE_ACTION = "urn:omni:action:acme.docs:approve"
 REQUEST_APPROVAL_ACTION = "urn:omni:action:acme.docs:request-approval"
+FOLDER_ACTION = "urn:omni:action:acme.docs:list-folders"
 RESOURCE_TYPE = "urn:omni:resource:acme.docs:document"
+FOLDER_RESOURCE_TYPE = "urn:omni:resource:acme.docs:folder"
 OA_CAPABILITY = "urn:omni:capability:foundation:approval.grant"
 APPROVAL_TEMPLATE_ID = "approval-template-1"
 APPROVAL_TEMPLATE_REVISION = "1"
@@ -157,6 +160,7 @@ RESOURCE_FACTS_ATTRIBUTES = {
     "tags": ["alpha", "beta"],
     "risk_score": 1,
 }
+FOLDER_RESOURCE_FACTS_ATTRIBUTES = {"folder_id": "folder_1", "owner_id": USER_ID}
 OPERATION_DIGEST = "sha256:" + "2" * 64
 PAYLOAD_DIGEST = "sha256:" + "3" * 64
 INSTANCE_DIGEST = "sha256:" + "4" * 64
@@ -1971,6 +1975,7 @@ def build_verified_context(
     fixture: SnapshotFixture,
     *,
     action: str = READ_ACTION,
+    resource_type: str = RESOURCE_TYPE,
     resource_facts: Mapping[str, Any] | None = None,
     principal_overrides: Mapping[str, Any] | None = None,
     actor_kind: str = "END_USER",
@@ -1998,12 +2003,17 @@ def build_verified_context(
     resolved_envelope_not_after = envelope_not_after or deadline_default
     resolved_scope_not_after = scope_not_after or resolved_envelope_not_after
     descriptor = fixture.bundle_descriptor(action)
-    resource_descriptor = fixture.resource_descriptor()
-    facts = copy.deepcopy(dict(resource_facts)) if resource_facts is not None else {
-        "resource_id": "doc_1",
-        "version": "1",
-        "attributes": copy.deepcopy(RESOURCE_FACTS_ATTRIBUTES),
-    }
+    resource_descriptor = fixture.resource_descriptor(resource_type)
+    if resource_facts is not None:
+        facts = copy.deepcopy(dict(resource_facts))
+    elif resource_type == RESOURCE_TYPE:
+        facts = {
+            "resource_id": "doc_1",
+            "version": "1",
+            "attributes": copy.deepcopy(RESOURCE_FACTS_ATTRIBUTES),
+        }
+    else:
+        raise AssertionError(f"resource_facts are required for {resource_type}")
     scope = build_authorization_scope(
         fixture,
         action=action,
@@ -2114,6 +2124,8 @@ def evaluator_input(
     fixture: SnapshotFixture,
     *,
     action: str = READ_ACTION,
+    resource_type: str = RESOURCE_TYPE,
+    resource_facts: Mapping[str, Any] | None = None,
     environment: Mapping[str, Any] | None = None,
     effective_now: str | None = None,
     authorization_baseline: Mapping[str, Any] | None = None,
@@ -2128,12 +2140,15 @@ def evaluator_input(
     """Build one closed language-neutral LocalPep evaluator input from a fixture."""
 
     descriptor = fixture.bundle_descriptor(action)
-    resource_descriptor = fixture.resource_descriptor()
-    facts = {
-        "resource_id": "doc_1",
-        "version": "1",
-        "attributes": copy.deepcopy(RESOURCE_FACTS_ATTRIBUTES),
-    }
+    resource_descriptor = fixture.resource_descriptor(resource_type)
+    if resource_facts is not None:
+        facts = copy.deepcopy(dict(resource_facts))
+    else:
+        facts = {
+            "resource_id": "doc_1",
+            "version": "1",
+            "attributes": copy.deepcopy(RESOURCE_FACTS_ATTRIBUTES),
+        }
     if environment is None:
         environment = {
             "tenant": {"tenant_id": TENANT_ID},
@@ -2145,8 +2160,8 @@ def evaluator_input(
                 "principal_digest": default_principal_digest(),
                 "membership_id": MEMBERSHIP_ID,
             },
-            "request": {"action": action, "resource_type": RESOURCE_TYPE},
-            "resource_attribute": copy.deepcopy(RESOURCE_FACTS_ATTRIBUTES),
+            "request": {"action": action, "resource_type": resource_type},
+            "resource_attribute": copy.deepcopy(dict(facts["attributes"])),
             "org_units": [
                 {
                     "tenant_id": TENANT_ID,
@@ -2243,9 +2258,181 @@ def _rotated_root_fixture() -> SnapshotFixture:
     return build_fixture(trust_bundle=rotated_bundle)
 
 
-def _fixture_for_mutation(mutation: str | None) -> SnapshotFixture:
+def _folder_resource(*, owner_type: str = "STRING") -> dict[str, Any]:
+    return {
+        "display_name": "Folder",
+        "resource_type": FOLDER_RESOURCE_TYPE,
+        "attributes": [
+            {"name": "folder_id", "type": "STRING", "required": True, "sensitive": False},
+            {"name": "owner_id", "type": owner_type, "required": False, "sensitive": False},
+        ],
+        "data_scope_features": ["folder_id", "owner_id", "resource-instance-digest-v1"],
+    }
+
+
+def _folder_action_descriptor() -> dict[str, Any]:
+    return _action_descriptor(
+        FOLDER_ACTION, "LOCAL_READ", side_effect=False, idempotency_required=False, max_stale_ms=300_000
+    ) | {"resource_type": FOLDER_RESOURCE_TYPE}
+
+
+def _multi_resource_fixture(
+    *, now_clock: ManualClock | None = None, owner_type: str = "STRING"
+) -> SnapshotFixture:
+    manifest = build_manifest(
+        actions=default_manifest_actions() + [_folder_action_descriptor()],
+        resources=default_manifest_resources() + [_folder_resource(owner_type=owner_type)],
+    )
+    md = manifest_digest(manifest)
+    rules = default_rules() + [
+        build_rule(
+            "rule_folder",
+            effect="ALLOW",
+            actions=[FOLDER_ACTION],
+            resource_types=[FOLDER_RESOURCE_TYPE],
+            conditions=expr("EQ", attr("RESOURCE_ATTRIBUTE", "folder_id"), lit("STRING", "folder_1")),
+        )
+    ]
+    descriptors = default_descriptors(md) + [
+        build_effective_descriptor(
+            FOLDER_ACTION,
+            declared_category="LOCAL_READ",
+            effective_max_stale_ms=300_000,
+            manifest_digest_value=md,
+            resource_type=FOLDER_RESOURCE_TYPE,
+        )
+    ]
+    return build_fixture(now_clock=now_clock, manifest=manifest, rules=rules, descriptors=descriptors)
+
+
+def _read_resource_r2() -> dict[str, Any]:
+    return {
+        "display_name": "Folder",
+        "resource_type": FOLDER_RESOURCE_TYPE,
+        "attributes": [
+            {"name": "document_id", "type": "STRING", "required": True, "sensitive": False},
+            {"name": "owner_id", "type": "STRING", "required": True, "sensitive": False},
+            {"name": "tags", "type": "STRING_SET", "required": False, "sensitive": False},
+            {"name": "risk_score", "type": "NUMBER", "required": False, "sensitive": False},
+        ],
+        "data_scope_features": ["document_id", "owner_id", "tags", "resource-instance-digest-v1"],
+    }
+
+
+def _stale_scope_resource_type_fixture(*, now_clock: ManualClock | None = None) -> SnapshotFixture:
+    actions = [
+        (action | {"resource_type": FOLDER_RESOURCE_TYPE}) if action["action"] == READ_ACTION else action
+        for action in default_manifest_actions()
+    ]
+    manifest = build_manifest(
+        actions=actions,
+        resources=default_manifest_resources() + [_read_resource_r2()],
+    )
+    md = manifest_digest(manifest)
+    descriptors = [
+        build_effective_descriptor(
+            READ_ACTION,
+            declared_category="LOCAL_READ",
+            effective_max_stale_ms=300_000,
+            manifest_digest_value=md,
+            resource_type=FOLDER_RESOURCE_TYPE,
+        )
+        if descriptor["action"] == READ_ACTION
+        else build_effective_descriptor(
+            descriptor["action"],
+            declared_category=descriptor["declared_category"],
+            effective_max_stale_ms=descriptor["effective_max_stale_ms"],
+            manifest_digest_value=md,
+            approval_template_id=descriptor["approval_template_id"],
+            approval_template_revision=descriptor["approval_template_revision"],
+            oa_capability=descriptor["oa_capability"],
+            approval_request_action=descriptor["approval_request_action"],
+            approval_request_field_projection=descriptor["approval_request_field_projection"],
+        )
+        for descriptor in default_descriptors(md)
+    ]
+    return build_fixture(
+        now_clock=now_clock,
+        manifest=manifest,
+        rules=default_rules(),
+        descriptors=descriptors,
+        policy_revision="2",
+        policy_head_revision="8",
+        snapshot_id="snap-2",
+    )
+
+
+def _stale_scope_category_fixture(*, now_clock: ManualClock | None = None) -> SnapshotFixture:
+    actions = [
+        (
+            action
+            | {
+                "declared_category": "FRESH_SENSITIVE",
+                "side_effect": False,
+                "idempotency_required": False,
+                "max_stale_ms": 0,
+            }
+        )
+        if action["action"] == READ_ACTION
+        else action
+        for action in default_manifest_actions()
+    ]
+    manifest = build_manifest(actions=actions)
+    md = manifest_digest(manifest)
+    descriptors = [
+        build_effective_descriptor(
+            READ_ACTION,
+            declared_category="FRESH_SENSITIVE",
+            effective_max_stale_ms=0,
+            manifest_digest_value=md,
+        )
+        if descriptor["action"] == READ_ACTION
+        else descriptor
+        for descriptor in default_descriptors(md)
+    ]
+    return build_fixture(
+        now_clock=now_clock,
+        manifest=manifest,
+        rules=default_rules(),
+        descriptors=descriptors,
+        policy_revision="2",
+        policy_head_revision="8",
+        snapshot_id="snap-2",
+    )
+
+
+def _fixture_for_mutation(
+    mutation: str | None, *, now_clock: ManualClock | None = None
+) -> SnapshotFixture:
     if mutation is None:
-        return build_fixture()
+        return build_fixture(now_clock=now_clock)
+    if mutation == "multi_resource":
+        return _multi_resource_fixture(now_clock=now_clock)
+    if mutation == "resource_type_conflict":
+        return _multi_resource_fixture(now_clock=now_clock, owner_type="NUMBER")
+    if mutation == "type_mismatch":
+        return build_fixture(
+            now_clock=now_clock,
+            rules=default_rules()
+            + [
+                build_rule(
+                    "rule_bad_type",
+                    effect="ALLOW",
+                    actions=[READ_ACTION],
+                    conditions=expr(
+                        "EQ",
+                        attr("RESOURCE_ATTRIBUTE", "risk_score"),
+                        lit("STRING", "not-a-number"),
+                    ),
+                )
+            ],
+        )
+    if mutation == "empty_revocation":
+        return build_fixture(now_clock=now_clock, revocation_entries=[])
+    if mutation == "stale_scope_resource_type":
+        return _stale_scope_resource_type_fixture(now_clock=now_clock)
+    if mutation == "stale_scope_category_escalation":
+        return _stale_scope_category_fixture(now_clock=now_clock)
     if mutation == "rotated_root":
         return _rotated_root_fixture()
     if mutation == "unpinned_root":
@@ -2335,6 +2522,18 @@ def _corrupt_signature(signature: str) -> str:
     return f"{header}.{payload}.{_b64u(bytes(decoded))}"
 
 
+_RESPONSE_MUTATIONS = {
+    "request_digest",
+    "request_id",
+    "response_digest",
+    "response_signature",
+    "sdk_min_version",
+    "issued_at_future",
+    "attestation_signature",
+    "attestation_head",
+}
+
+
 async def run_snapshot_recipe(recipe: Mapping[str, Any]) -> dict[str, Any]:
     """Execute one snapshots.json recipe against the deterministic test fixture."""
 
@@ -2370,6 +2569,7 @@ async def run_snapshot_recipe(recipe: Mapping[str, Any]) -> dict[str, Any]:
             if entry["subject_type"] == "MICROFRONTEND"
         ]
         result["view_state"] = views[0] if views else None
+        result["resource_attribute_type_map"] = snapshot.resource_attribute_type_map()
         await harness.close()
         return result
 
@@ -2390,7 +2590,7 @@ async def run_snapshot_recipe(recipe: Mapping[str, Any]) -> dict[str, Any]:
                 )
 
             harness.source.attest_outcomes.append(wrong_nonce)
-        elif mutation is not None:
+        elif mutation in _RESPONSE_MUTATIONS:
             def mutate(response: dict) -> None:
                 if mutation == "request_digest":
                     response["request_digest"] = "sha256:" + "0" * 64
@@ -2496,7 +2696,7 @@ async def run_snapshot_recipe(recipe: Mapping[str, Any]) -> dict[str, Any]:
         return outcome
 
     if kind == "refresh_accept":
-        fixture = build_fixture()
+        fixture = _fixture_for_mutation(mutation)
         harness = build_runtime_harness(fixture)
         await harness.runtime.bootstrap()
         first = harness.material_source.current()
@@ -2534,6 +2734,77 @@ async def run_snapshot_recipe(recipe: Mapping[str, Any]) -> dict[str, Any]:
             "error_code": report.error_code,
             "outcome": report.outcome,
         }
+
+    if kind == "restart_accept":
+        store = FakeSnapshotStore(PortBinding(TRUST_DOMAIN, SERVICE_ID, WORKLOAD_ID))
+        first_harness = build_runtime_harness(_fixture_for_mutation(mutation), store=store)
+        await first_harness.runtime.bootstrap()
+        first_snapshot = first_harness.material_source.current()
+        assert first_snapshot is not None
+        await first_harness.close()
+        candidate = _fixture_for_mutation(mutation, now_clock=_advanced_clock(1_000))
+        outcome, second_harness = await bootstrap_outcome(candidate, {"store": store})
+        if not outcome["accepted"]:
+            return outcome
+        snapshot = second_harness.material_source.current()
+        assert snapshot is not None
+        result = dict(outcome)
+        result["new_attestation"] = snapshot.attestation_id != first_snapshot.attestation_id
+        result["revocation_cursor"] = snapshot.checkpoint.revocation_cursor
+        await second_harness.close()
+        return result
+
+    if kind in {"local_pep_accept", "local_pep_reject"}:
+        if kind == "local_pep_reject":
+            v1 = build_fixture()
+            h1 = build_runtime_harness(v1)
+            await h1.runtime.bootstrap()
+            context, invocation = build_verified_context(v1, action=READ_ACTION)
+            await h1.close()
+            if mutation in {"stale_scope_resource_type", "stale_scope_category_escalation"}:
+                v2 = _fixture_for_mutation(mutation)
+            else:
+                raise AssertionError(f"unknown stale scope mutation {mutation}")
+            h2 = build_runtime_harness(v2)
+            await h2.runtime.bootstrap()
+            try:
+                decision = LocalPep(h2.material_source).authorize(context, invocation)
+                return {"authorized": True, "error_code": None, "decision": decision.decision}
+            except ContractError as error:
+                return {"authorized": False, "error_code": error.error_code}
+            finally:
+                await h2.close()
+        if mutation != "multi_resource":
+            raise AssertionError(f"unknown local pep mutation {mutation}")
+        fixture = _fixture_for_mutation(mutation)
+        harness = build_runtime_harness(fixture)
+        try:
+            await harness.runtime.bootstrap()
+            pep = LocalPep(harness.material_source)
+            read_context, read_invocation = build_verified_context(fixture, action=READ_ACTION)
+            read_decision = pep.authorize(read_context, read_invocation)
+            folder_context, folder_invocation = build_verified_context(
+                fixture,
+                action=FOLDER_ACTION,
+                resource_type=FOLDER_RESOURCE_TYPE,
+                resource_facts={
+                    "resource_id": "folder_1",
+                    "version": "1",
+                    "attributes": copy.deepcopy(FOLDER_RESOURCE_FACTS_ATTRIBUTES),
+                },
+            )
+            folder_decision = pep.authorize(folder_context, folder_invocation)
+            return {
+                "authorized": True,
+                "error_code": None,
+                "decisions": [read_decision.decision, folder_decision.decision],
+                "matched_rule_ids": [
+                    list(read_decision.matched_rule_ids),
+                    list(folder_decision.matched_rule_ids),
+                ],
+            }
+        finally:
+            await harness.close()
 
     raise AssertionError(f"unknown snapshot recipe kind {kind}")
 

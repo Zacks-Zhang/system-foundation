@@ -9,8 +9,8 @@ it is production evidence.
 
 | Path | Purpose |
 | --- | --- |
-| `vectors/decisions.json` | 55 complete, self-contained language-neutral LocalPep evaluator inputs with expected decision projections or stable `ContractError` codes (`source_id: conformance.local_pep.decisions.v1`). |
-| `vectors/snapshots.json` | 24 language-neutral snapshot acceptance/refresh scenario recipes (`source_id: conformance.local_pep.snapshots.v1`). Each language's deterministic test-only fixture builder materializes the derived signed snapshot material from the same fixed seeds and asserts the recorded outcome/error code. |
+| `vectors/decisions.json` | 58 complete, self-contained language-neutral LocalPep evaluator inputs with expected decision projections or stable `ContractError` codes (`source_id: conformance.local_pep.decisions.v1`). |
+| `vectors/snapshots.json` | 33 language-neutral snapshot acceptance/refresh/restart/LocalPep scenario recipes (`source_id: conformance.local_pep.snapshots.v1`). Each language's deterministic test-only fixture builder materializes the derived signed snapshot material from the same fixed seeds and asserts the recorded outcome/error code. |
 | `generate_vectors.py` | Deterministic generator for both files. `--check` verifies the committed files are byte-identical to a fresh generation. |
 | `runner.py` | Cross-language runner: evaluates every `decisions.json` vector with the Python SDK evaluator and the built sdk-core evaluator through `node_consumer.mjs`, requires byte-identical canonical decision projections (or identical error codes), and prints a deterministic JSON report. |
 | `node_consumer.mjs` | Node consumer executed by `runner.py` against `sdks/typescript/dist/index.js`. |
@@ -60,6 +60,26 @@ matches the recorded expectation. It performs no writes and no network calls.
   `AttestationRequest` freshness, 1001+ revocation cold-start tombstone,
   warm-start gap, anti-rollback checkpoint, compiler provenance and
   effective-action cross checks.
+- I-01 multi-resource-type bundles: a PolicyBundle whose rules span two
+  resource types is accepted with the bundle-wide
+  `resource_attribute_type_map` derived from the signed ResourceDescriptors
+  (same-name type conflicts fail closed with `integrity_error`), both
+  resource-type actions evaluate through `LocalPep`, and an action-only type
+  map cannot normalize the bundle.
+- I-02/T19 stale-scope recipes: a context sealed before a resource-type
+  rebinding (`snapshot.local-pep.reject.stale-scope-resource-type`) or a
+  category escalation (`snapshot.local-pep.reject.stale-scope-category-escalation`)
+  is rejected with a `ContractError` (`invalid_request`) against the current
+  `EffectiveActionDescriptor`/`ResourceDescriptor` in both languages.
+- I-03/T17 acceptance type-binding: type-invalid rule expressions
+  (`snapshot.bootstrap.reject.type-mismatch`) are rejected at acceptance with
+  `invalid_request` in both languages.
+- I-04 empty genesis revocation: an empty `RevocationPage` genesis snapshot
+  (`entries=[]`, wire §6.5) is accepted, refreshes (`PUBLISHED`) and restarts
+  from the persisted envelope without an integrity error.
+- Recipe kinds: `bootstrap_accept`, `bootstrap_reject`,
+  `bootstrap_reject_persisted`, `refresh_accept`, `refresh_reject`,
+  `restart_accept`, `local_pep_accept`, `local_pep_reject`.
 
 ## Boundaries (UNCOVERED)
 

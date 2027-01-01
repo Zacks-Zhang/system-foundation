@@ -34,6 +34,13 @@ const DECISION_INPUT_SCHEMA = "omni.foundation.local-pep-decision-input.v1";
 const DEFAULT_MAX_INSTRUCTIONS = 4096;
 const DEFAULT_MAX_DURATION_MS = 50.0;
 const TIME_FORMAT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+const CATEGORY_RANK: Readonly<Record<string, number>> = {
+  PUBLIC_NONSECURITY: 0,
+  LOCAL_READ: 1,
+  LOCAL_WRITE: 2,
+  FRESH_SENSITIVE: 3,
+  CRITICAL_APPROVAL: 4,
+};
 
 function invalid(message: string, code = "invalid_request"): ContractError {
   return contractError(code, message);
@@ -184,20 +191,57 @@ export class LocalPep {
     }
     const effectiveNowDate = this.#source.effectiveNow();
     const effectiveNow = canonicalTime(effectiveNowDate);
-    if (effectiveNow >= canonicalTime(context.expiresAt)) {
-      throw contractError("snapshot_stale", "VerifiedContext has expired at effective_now");
-    }
     const actorContext = context.actor.value as RecordValue;
     const principal = actorContext.principal as RecordValue;
     const execution = actorContext.execution as RecordValue;
     if (!isRecord(principal) || !isRecord(execution)) throw invalid("VerifiedContext actor is malformed");
-    if (executionContextDigest(execution) !== actorContext.execution_context_digest) {
-      throw invalid("ActorContext execution_context_digest mismatch", "integrity_error");
-    }
     const scopeValue = context.scope.value as RecordValue;
     if (!isRecord(scopeValue)) throw invalid("VerifiedContext scope is malformed");
+
+    // First step (sdk-design 7.2 step 1 / 2.1.1): compare the actual
+    // ActionInvocation against the sealed scope and the current signed
+    // EffectiveActionDescriptor / ResourceDescriptor before any context
+    // currentness or time-window check.
+    let comparisonScope = scopeValue;
+    let approvalRequestDescriptor: RecordValue | null = null;
+    if (approvalOperation !== null && approvalOperation !== undefined) {
+      if (executionContextDigest(execution) !== actorContext.execution_context_digest) {
+        throw invalid("ActorContext execution_context_digest mismatch", "integrity_error");
+      }
+      const derived = this.#deriveApprovalScope(
+        snapshot,
+        context,
+        principal,
+        actorContext,
+        approvalOperation,
+        scopeValue,
+      );
+      comparisonScope = derived.scope;
+      approvalRequestDescriptor = derived.requestDescriptor;
+      if (!isRecord(invocation)) throw invalid("invocation must be an ActionInvocation object");
+      // The derived scope is a trusted deterministic derivation; validate the
+      // invocation binding against it manually (no caller-supplied derived scope).
+      validateApprovalRequestInvocation(invocation, comparisonScope, derived.resourceDescriptor, derived.declaredFields);
+    } else {
+      validateActionInvocation(invocation, { verifiedScope: context.authorizationScope });
+      if (!isRecord(invocation)) throw invalid("invocation must be an ActionInvocation object");
+    }
+    const action = invocation.action as string;
+    const descriptor = snapshot.effectiveAction(action);
+    if (descriptor === null) throw contractError("integrity_error", "request action has no EffectiveActionDescriptor");
+    const resourceDescriptor = snapshot.resourceDescriptorForAction(action);
+    if (resourceDescriptor === null) throw contractError("integrity_error", "action has no signed ResourceDescriptor");
+    validateInvocationAgainstCurrentDescriptors(invocation, comparisonScope, descriptor, resourceDescriptor);
+
+    // Context currentness, identity records, session/delegation state and time windows.
+    if (effectiveNow >= canonicalTime(context.expiresAt)) {
+      throw contractError("snapshot_stale", "VerifiedContext has expired at effective_now");
+    }
     if (effectiveNow >= (scopeValue.not_after as string)) {
       throw contractError("snapshot_stale", "effective_now reached the AuthorizationScope not_after");
+    }
+    if (executionContextDigest(execution) !== actorContext.execution_context_digest) {
+      throw invalid("ActorContext execution_context_digest mismatch", "integrity_error");
     }
     const head = snapshot.head;
     if (
@@ -284,31 +328,6 @@ export class LocalPep {
       }
     }
 
-    let comparisonScope = scopeValue;
-    let comparisonInvocation = invocation;
-    let approvalRequestDescriptor: RecordValue | null = null;
-    if (approvalOperation !== null && approvalOperation !== undefined) {
-      const derived = this.#deriveApprovalScope(
-        snapshot,
-        context,
-        principal,
-        actorContext,
-        approvalOperation,
-        scopeValue,
-      );
-      comparisonScope = derived.scope;
-      approvalRequestDescriptor = derived.requestDescriptor;
-      // The derived scope is a trusted deterministic derivation; validate the
-      // invocation binding against it manually (no caller-supplied derived scope).
-      validateApprovalRequestInvocation(invocation, comparisonScope, derived.resourceDescriptor, derived.declaredFields);
-      comparisonInvocation = invocation;
-    } else {
-      validateActionInvocation(invocation, { verifiedScope: context.authorizationScope });
-    }
-    if (!isRecord(comparisonInvocation)) throw invalid("invocation must be an ActionInvocation object");
-    const action = comparisonInvocation.action as string;
-    const descriptor = snapshot.effectiveAction(action);
-    if (descriptor === null) throw contractError("integrity_error", "request action has no EffectiveActionDescriptor");
     const manifestEntry = snapshot.manifestEntry(descriptor.manifest_digest as string);
     const decisionGate = approvalRequestDescriptor ?? descriptor;
     const registration = snapshot.registrationSnapshot;
@@ -327,13 +346,8 @@ export class LocalPep {
         effectiveDeadline: null,
       });
     }
-    const resourceDescriptor = snapshot.resourceDescriptorForAction(action);
-    if (resourceDescriptor === null) throw contractError("integrity_error", "action has no signed ResourceDescriptor");
-    const resourceFacts = comparisonInvocation.resource_facts as RecordValue;
-    const typeMap: Record<string, string> = {};
-    for (const attribute of resourceDescriptor.attributes as RecordValue[]) {
-      typeMap[attribute.name as string] = attribute.type as string;
-    }
+    const resourceFacts = invocation.resource_facts as RecordValue;
+    const typeMap = snapshot.resourceAttributeTypeMap();
     const environment: RecordValue = {
       tenant: { tenant_id: tenantId },
       caller: { caller_id: callerId },
@@ -509,6 +523,54 @@ function validateApprovalRequestInvocation(
   const facts = validateResourceFacts(invocation.resource_facts, { resourceDescriptor });
   if (facts.digest !== derivedScope.resource_attribute_digest) {
     throw contractError("integrity_error", "ActionInvocation ResourceFacts differ from the derived approval request scope");
+  }
+}
+
+// Mirrors the current-descriptor checks in the frozen Python
+// validate_action_invocation: the sealed scope and the invocation's
+// ResourceFacts must bind to the current snapshot's signed
+// EffectiveActionDescriptor and ResourceDescriptor (not only the verify-time
+// descriptors sealed in the context envelope).
+function validateInvocationAgainstCurrentDescriptors(
+  invocation: RecordValue,
+  scopeValue: RecordValue,
+  effectiveAction: RecordValue,
+  resourceDescriptor: RecordValue,
+): void {
+  const resource = invocation.resource as RecordValue;
+  if (!isRecord(resource) || resource.resource_type !== resourceDescriptor.resource_type) {
+    throw invalid("ActionInvocation resource_type differs from ResourceDescriptor");
+  }
+  if (scopeValue.action !== effectiveAction.action) {
+    throw contractError("context_mismatch", "VerifiedAuthorizationScope action differs from current effective action");
+  }
+  const scopeResource = scopeValue.resource as RecordValue;
+  if (!isRecord(scopeResource) || scopeResource.resource_type !== effectiveAction.resource_type) {
+    throw contractError("context_mismatch", "VerifiedAuthorizationScope resource type differs from current effective action");
+  }
+  if (
+    CATEGORY_RANK[scopeValue.effective_freshness_class as string] as number
+    < (CATEGORY_RANK[effectiveAction.effective_category as string] as number)
+  ) {
+    throw invalid("VerifiedAuthorizationScope lowers the current effective freshness class");
+  }
+  if (effectiveAction.effective_category === "CRITICAL_APPROVAL" && scopeValue.approval_required !== true) {
+    throw invalid("current CRITICAL_APPROVAL requires scope approval");
+  }
+  const declaredFields = (resourceDescriptor.attributes as RecordValue[]).map((attribute) => attribute.name as string);
+  const actualProjection = invocation.field_projection;
+  if (actualProjection !== null && actualProjection !== undefined) {
+    if (
+      !isRecord(actualProjection)
+      || !Array.isArray(actualProjection.fields)
+      || (actualProjection.fields as unknown[]).some((field) => !declaredFields.includes(field as string))
+    ) {
+      throw invalid("ActionInvocation projects an undeclared field");
+    }
+  }
+  const facts = validateResourceFacts(invocation.resource_facts, { resourceDescriptor });
+  if (facts.digest !== scopeValue.resource_attribute_digest) {
+    throw contractError("integrity_error", "ActionInvocation ResourceFacts differ from the signed scope");
   }
 }
 

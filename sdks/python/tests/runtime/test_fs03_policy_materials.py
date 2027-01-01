@@ -518,7 +518,7 @@ async def test_attestation_request_refresh_protocol_t11_t3() -> None:
     request_two = harness.source.attest_requests[1]
     assert request_two["request_id"] != request_one["request_id"]
     assert request_two["nonce"] != request_one["nonce"]
-    assert request_two["known_content_digest"] == request_two["known_content_digest"]
+    assert request_two["known_content_digest"] == second.head["snapshot_digest"]
     assert harness.source.snapshot_requests == []
 
     # A new snapshot_id downloads the SnapshotContent exactly once.

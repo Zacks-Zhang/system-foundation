@@ -80,7 +80,9 @@ FRESH_ACTION = "urn:omni:action:acme.docs:fresh"
 APPROVE_ACTION = "urn:omni:action:acme.docs:approve"
 REQUEST_APPROVAL_ACTION = "urn:omni:action:acme.docs:request-approval"
 PUBLIC_ACTION = "urn:omni:action:acme.docs:public-read"
+FOLDER_ACTION = "urn:omni:action:acme.docs:list-folders"
 RESOURCE_TYPE = "urn:omni:resource:acme.docs:document"
+FOLDER_RESOURCE_TYPE = "urn:omni:resource:acme.docs:folder"
 MANIFEST_DIGEST = "sha256:" + "e" * 64
 OA_CAPABILITY = "urn:omni:capability:foundation:approval.grant"
 APPROVAL_TEMPLATE_ID = "approval-template-1"
@@ -97,12 +99,14 @@ RESOURCE_FACTS_ATTRIBUTES = {
     "tags": ["alpha", "beta"],
     "risk_score": 1,
 }
+FOLDER_RESOURCE_FACTS_ATTRIBUTES = {"folder_id": "folder_1", "owner_id": USER_ID}
 TYPE_MAP = {
     "document_id": "STRING",
     "owner_id": "STRING",
     "tags": "STRING_SET",
     "risk_score": "NUMBER",
 }
+MULTI_RESOURCE_TYPE_MAP = {**TYPE_MAP, "folder_id": "STRING"}
 _CONTENT_KEY = Ed25519PrivateKey.from_private_bytes(hashlib.sha256(b"fs03-vector-content-key-v1").digest())
 
 
@@ -174,12 +178,13 @@ def build_descriptor(
     oa_capability: str | None = None,
     approval_request_action: str | None = None,
     approval_request_field_projection: Mapping[str, Any] | None = None,
+    resource_type: str = RESOURCE_TYPE,
 ) -> dict[str, Any]:
     body = {
         "schema": "omni.foundation.effective-action-descriptor.v1",
         "contract_version": "1.0",
         "action": action,
-        "resource_type": RESOURCE_TYPE,
+        "resource_type": resource_type,
         "declared_category": declared_category,
         "effective_category": effective_category or declared_category,
         "effective_max_stale_ms": effective_max_stale_ms,
@@ -229,6 +234,7 @@ def build_rule(
     *,
     effect: str = "ALLOW",
     actions: Sequence[str],
+    resource_types: Sequence[str] | None = None,
     principal_selector: Mapping[str, Any] | None = None,
     conditions: Mapping[str, Any] | None = None,
     data_scope: Mapping[str, Any] | None = None,
@@ -245,7 +251,7 @@ def build_rule(
         "effect": effect,
         "principal_selector": copy.deepcopy(dict(principal_selector)) if principal_selector else None,
         "actions": list(actions),
-        "resource_types": [RESOURCE_TYPE],
+        "resource_types": list(resource_types) if resource_types is not None else [RESOURCE_TYPE],
         "conditions": copy.deepcopy(dict(conditions)) if conditions else None,
         "data_scope": copy.deepcopy(dict(data_scope)) if data_scope else None,
         "field_projection": copy.deepcopy(dict(field_projection)) if field_projection else None,
@@ -461,13 +467,20 @@ def build_baseline(
     field_projection: Mapping[str, Any] | None = None,
     not_after: str = VALID_UNTIL,
     effective_freshness_class: str = "LOCAL_READ",
+    resource_type: str = RESOURCE_TYPE,
+    resource_attributes: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     from foundation_sdk.identity_context import field_projection_digest
 
+    attributes = (
+        copy.deepcopy(RESOURCE_FACTS_ATTRIBUTES)
+        if resource_attributes is None
+        else copy.deepcopy(dict(resource_attributes))
+    )
     resource_facts = {
-        "resource_id": "doc_1",
+        "resource_id": "doc_1" if resource_type == RESOURCE_TYPE else "folder_1",
         "version": "1",
-        "attributes": copy.deepcopy(RESOURCE_FACTS_ATTRIBUTES),
+        "attributes": attributes,
     }
     facts_digest = _domain_digest(
         "omni.foundation.resource-facts.v1",
@@ -482,7 +495,7 @@ def build_baseline(
         "contract_version": "1.0",
         "action": action,
         "resource": {
-            "resource_type": RESOURCE_TYPE,
+            "resource_type": resource_type,
             "selector": {"kind": "COLLECTION", "resource_instance_digest": None},
         },
         "data_scope": copy.deepcopy(dict(data_scope)) if data_scope is not None else None,
@@ -1335,6 +1348,68 @@ def _decisions_vectors() -> list[dict[str, Any]]:
         make_input(bundle=cross_scope_bundle),
         {"error_code": "integrity_error"},
     )
+    # --- I-01/T17 multi-resource-type PolicyBundle ------------------------- #
+    multi_descriptors = default_descriptors() + [
+        build_descriptor(
+            FOLDER_ACTION,
+            declared_category="LOCAL_READ",
+            effective_max_stale_ms=300_000,
+            resource_type=FOLDER_RESOURCE_TYPE,
+        )
+    ]
+    multi_rules = [
+        build_rule("rule_read", effect="ALLOW", actions=[READ_ACTION]),
+        build_rule(
+            "rule_folder",
+            effect="ALLOW",
+            actions=[FOLDER_ACTION],
+            resource_types=[FOLDER_RESOURCE_TYPE],
+            conditions=expr("EQ", attr("RESOURCE_ATTRIBUTE", "folder_id"), lit("STRING", "folder_1")),
+        ),
+    ]
+    multi_bundle = build_bundle(rules=multi_rules, descriptors=multi_descriptors)
+    add(
+        "decision.accept.multi-resource-document-allow",
+        "a multi-resource bundle allows the document action with the bundle-wide type map",
+        make_input(bundle=multi_bundle, type_map=MULTI_RESOURCE_TYPE_MAP),
+        read_allow,
+    )
+    add(
+        "decision.accept.multi-resource-folder-allow",
+        "the same multi-resource bundle evaluates the folder resource type and its folder_id rule",
+        make_input(
+            bundle=multi_bundle,
+            environment=default_environment(
+                action=FOLDER_ACTION,
+                request_resource_type=FOLDER_RESOURCE_TYPE,
+                resource_attribute=copy.deepcopy(FOLDER_RESOURCE_FACTS_ATTRIBUTES),
+            ),
+            type_map=MULTI_RESOURCE_TYPE_MAP,
+            baseline=build_baseline(
+                action=FOLDER_ACTION,
+                resource_type=FOLDER_RESOURCE_TYPE,
+                resource_attributes=FOLDER_RESOURCE_FACTS_ATTRIBUTES,
+            ),
+        ),
+        {
+            "decision": "ALLOW",
+            "effective_category": "LOCAL_READ",
+            "approval_required": False,
+            "data_scopes": [],
+            "field_projection": None,
+            "matched_rule_ids": ["rule_folder"],
+            "reason_code": None,
+            "freshness_bound_ms": 300_000,
+            "valid_until": VALID_UNTIL,
+            "effective_deadline": VALID_UNTIL,
+        },
+    )
+    add(
+        "decision.reject.multi-resource-action-only-type-map",
+        "an action-only type map cannot normalize rules bound to another resource type",
+        make_input(bundle=multi_bundle, type_map=TYPE_MAP),
+        {"error_code": "invalid_request"},
+    )
     return vectors
 
 
@@ -1537,6 +1612,89 @@ def _snapshot_vectors() -> list[dict[str, Any]]:
             {"mutation": "cross_tenant_rule"},
             {"accepted": False, "error_code": "integrity_error"},
             "cross-tenant rules and dependencies are rejected",
+        ),
+        vector(
+            "snapshot.bootstrap.accept.multi-resource-types",
+            "bootstrap_accept",
+            {"mutation": "multi_resource"},
+            {
+                "accepted": True,
+                "error_code": None,
+                "resource_attribute_type_map": {
+                    "document_id": "STRING",
+                    "folder_id": "STRING",
+                    "owner_id": "STRING",
+                    "risk_score": "NUMBER",
+                    "tags": "STRING_SET",
+                },
+            },
+            "a complete PolicyBundle spanning two resource types is accepted with a bundle-wide type map",
+        ),
+        vector(
+            "snapshot.bootstrap.reject.resource-type-conflict",
+            "bootstrap_reject",
+            {"mutation": "resource_type_conflict"},
+            {"accepted": False, "error_code": "integrity_error"},
+            "conflicting attribute types for one name across ResourceDescriptors fail closed",
+        ),
+        vector(
+            "snapshot.bootstrap.reject.type-mismatch",
+            "bootstrap_reject",
+            {"mutation": "type_mismatch"},
+            {"accepted": False, "error_code": "invalid_request"},
+            "type-invalid rule expressions are rejected at acceptance in both languages",
+        ),
+        vector(
+            "snapshot.bootstrap.accept.empty-revocation-genesis",
+            "bootstrap_accept",
+            {"mutation": "empty_revocation"},
+            {"accepted": True, "error_code": None, "revocation_cursor": "rev:caller:acme:portal:1"},
+            "an empty genesis RevocationPage is a valid accepted material state",
+        ),
+        vector(
+            "snapshot.refresh.accept.empty-revocation",
+            "refresh_accept",
+            {"mutation": "empty_revocation"},
+            {"accepted": True, "error_code": None, "outcome": "PUBLISHED", "new_attestation": True},
+            "an empty-genesis-revocation snapshot refreshes without an integrity error",
+        ),
+        vector(
+            "snapshot.restart.accept.empty-revocation",
+            "restart_accept",
+            {"mutation": "empty_revocation"},
+            {
+                "accepted": True,
+                "error_code": None,
+                "new_attestation": True,
+                "revocation_cursor": "rev:caller:acme:portal:1",
+            },
+            "an empty-genesis-revocation snapshot restarts from the persisted envelope",
+        ),
+        vector(
+            "snapshot.local-pep.accept.multi-resource",
+            "local_pep_accept",
+            {"mutation": "multi_resource"},
+            {
+                "authorized": True,
+                "error_code": None,
+                "decisions": ["ALLOW", "ALLOW"],
+                "matched_rule_ids": [["rule_read"], ["rule_folder"]],
+            },
+            "LocalPep evaluates both resource-type actions of a multi-resource bundle",
+        ),
+        vector(
+            "snapshot.local-pep.reject.stale-scope-resource-type",
+            "local_pep_reject",
+            {"mutation": "stale_scope_resource_type"},
+            {"authorized": False, "error_code": "invalid_request"},
+            "a context sealed before a resource-type rebinding is rejected against the current descriptor",
+        ),
+        vector(
+            "snapshot.local-pep.reject.stale-scope-category-escalation",
+            "local_pep_reject",
+            {"mutation": "stale_scope_category_escalation"},
+            {"authorized": False, "error_code": "invalid_request"},
+            "a context sealed before a category escalation is rejected with a ContractError",
         ),
     ]
 

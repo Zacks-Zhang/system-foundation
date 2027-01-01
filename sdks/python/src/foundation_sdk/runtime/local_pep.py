@@ -5,7 +5,8 @@
 pipeline follows sdk-design section 7.2 and DEC-034 (D-FS03-03/D-FS03-06):
 
 1. material availability and anchored ``effective_now``;
-2. invocation vs sealed AuthorizationScope (``validate_action_invocation``);
+2. first step: invocation vs sealed AuthorizationScope and the current signed
+   EffectiveActionDescriptor / ResourceDescriptor (``validate_action_invocation``);
 3. context currentness, identity records and session/delegation state;
 4. principal selectors (PRINCIPAL_DIGEST, USER_ID, MEMBERSHIP_ID, ORG_UNIT_ID,
    ``module_ids``) resolved from the current signed IdentitySnapshot and the
@@ -802,25 +803,19 @@ class LocalPep:
             raise ContractError("snapshot_stale", "no current verified policy snapshot is published")
         effective_now_dt = self._source.effective_now()
         effective_now = _canonical_time(effective_now_dt)
-        if effective_now >= _canonical_time(context.expires_at):
-            raise ContractError("snapshot_stale", "VerifiedContext has expired at effective_now")
-        actor_context, principal, execution = _context_identity(context)
+
+        # First step (sdk-design 7.2 step 1 / 2.1.1): compare the actual
+        # ActionInvocation against the sealed scope and the current signed
+        # descriptors before any context currentness or time-window check.
+        if not isinstance(invocation, Mapping):
+            raise _invalid("invocation must be an ActionInvocation object")
         scope_object = context.scope
         scope_value = scope_object.value
-        if effective_now >= scope_value["not_after"]:
-            raise ContractError("snapshot_stale", "effective_now reached the AuthorizationScope not_after")
-        membership_active, end_user = _check_context_currentness(
-            snapshot,
-            principal=principal,
-            execution=execution,
-            effective_now=effective_now,
-            effective_now_dt=effective_now_dt,
-        )
-
         comparison_scope_object = scope_object
         comparison_scope = scope_value
         approval_request_descriptor: dict[str, Any] | None = None
         if approval_operation is not None:
+            actor_context, principal, execution = _context_identity(context)
             comparison_scope_object, comparison_scope, approval_request_descriptor = self._derive_approval_scope(
                 snapshot,
                 context=context,
@@ -829,28 +824,10 @@ class LocalPep:
                 approval_operation=approval_operation,
                 scope_value=scope_value,
             )
-
-        if not isinstance(invocation, Mapping):
-            raise _invalid("invocation must be an ActionInvocation object")
         action = invocation.get("action")
         descriptor = snapshot.effective_action(action) if isinstance(action, str) else None
         if descriptor is None:
             raise ContractError("integrity_error", "request action has no EffectiveActionDescriptor")
-        manifest_entry = snapshot.manifest_entry(descriptor["manifest_digest"])
-        if manifest_entry is None or manifest_entry["state"] != "ACTIVE":
-            return self._decision(
-                snapshot,
-                responsibility_decision="DENY",
-                effective_category=descriptor["effective_category"],
-                approval_required=descriptor["effective_category"] == "CRITICAL_APPROVAL",
-                data_scopes=(),
-                field_projection=None,
-                matched_rule_ids=(),
-                reason_code="registration_not_active",
-                freshness_bound_ms=None,
-                valid_until=None,
-                effective_deadline=None,
-            )
         resource_descriptor = snapshot.resource_descriptor_for_action(action)
         if resource_descriptor is None:
             raise ContractError("integrity_error", "action has no signed ResourceDescriptor")
@@ -867,6 +844,35 @@ class LocalPep:
             declared_fields=declared_fields,
             expected_resource_instance_digest=expected_instance,
         )
+
+        if effective_now >= _canonical_time(context.expires_at):
+            raise ContractError("snapshot_stale", "VerifiedContext has expired at effective_now")
+        if effective_now >= scope_value["not_after"]:
+            raise ContractError("snapshot_stale", "effective_now reached the AuthorizationScope not_after")
+        actor_context, principal, execution = _context_identity(context)
+        membership_active, end_user = _check_context_currentness(
+            snapshot,
+            principal=principal,
+            execution=execution,
+            effective_now=effective_now,
+            effective_now_dt=effective_now_dt,
+        )
+
+        manifest_entry = snapshot.manifest_entry(descriptor["manifest_digest"])
+        if manifest_entry is None or manifest_entry["state"] != "ACTIVE":
+            return self._decision(
+                snapshot,
+                responsibility_decision="DENY",
+                effective_category=descriptor["effective_category"],
+                approval_required=descriptor["effective_category"] == "CRITICAL_APPROVAL",
+                data_scopes=(),
+                field_projection=None,
+                matched_rule_ids=(),
+                reason_code="registration_not_active",
+                freshness_bound_ms=None,
+                valid_until=None,
+                effective_deadline=None,
+            )
         activation_descriptor = approval_request_descriptor if approval_request_descriptor is not None else descriptor
         registration = snapshot.registration_snapshot
         workload_id = registration["coverage"]["requesting_workload_id"]
@@ -904,10 +910,7 @@ class LocalPep:
             {
                 "schema": DECISION_INPUT_SCHEMA,
                 "bundle": snapshot.policy_bundle,
-                "type_map": {
-                    attribute["name"]: attribute["type"]
-                    for attribute in resource_descriptor["attributes"]
-                },
+                "type_map": snapshot.resource_attribute_type_map(),
                 "environment": environment,
                 "workload_id": workload_id,
                 "registration_snapshot": registration,

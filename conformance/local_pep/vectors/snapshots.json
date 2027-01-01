@@ -307,6 +307,138 @@
         "mutation": "cross_tenant_rule"
       },
       "vector_id": "snapshot.bootstrap.reject.cross-tenant-rule"
+    },
+    {
+      "description": "a complete PolicyBundle spanning two resource types is accepted with a bundle-wide type map",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "resource_attribute_type_map": {
+          "document_id": "STRING",
+          "folder_id": "STRING",
+          "owner_id": "STRING",
+          "risk_score": "NUMBER",
+          "tags": "STRING_SET"
+        }
+      },
+      "kind": "bootstrap_accept",
+      "params": {
+        "mutation": "multi_resource"
+      },
+      "vector_id": "snapshot.bootstrap.accept.multi-resource-types"
+    },
+    {
+      "description": "conflicting attribute types for one name across ResourceDescriptors fail closed",
+      "expected": {
+        "accepted": false,
+        "error_code": "integrity_error"
+      },
+      "kind": "bootstrap_reject",
+      "params": {
+        "mutation": "resource_type_conflict"
+      },
+      "vector_id": "snapshot.bootstrap.reject.resource-type-conflict"
+    },
+    {
+      "description": "type-invalid rule expressions are rejected at acceptance in both languages",
+      "expected": {
+        "accepted": false,
+        "error_code": "invalid_request"
+      },
+      "kind": "bootstrap_reject",
+      "params": {
+        "mutation": "type_mismatch"
+      },
+      "vector_id": "snapshot.bootstrap.reject.type-mismatch"
+    },
+    {
+      "description": "an empty genesis RevocationPage is a valid accepted material state",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "revocation_cursor": "rev:caller:acme:portal:1"
+      },
+      "kind": "bootstrap_accept",
+      "params": {
+        "mutation": "empty_revocation"
+      },
+      "vector_id": "snapshot.bootstrap.accept.empty-revocation-genesis"
+    },
+    {
+      "description": "an empty-genesis-revocation snapshot refreshes without an integrity error",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "new_attestation": true,
+        "outcome": "PUBLISHED"
+      },
+      "kind": "refresh_accept",
+      "params": {
+        "mutation": "empty_revocation"
+      },
+      "vector_id": "snapshot.refresh.accept.empty-revocation"
+    },
+    {
+      "description": "an empty-genesis-revocation snapshot restarts from the persisted envelope",
+      "expected": {
+        "accepted": true,
+        "error_code": null,
+        "new_attestation": true,
+        "revocation_cursor": "rev:caller:acme:portal:1"
+      },
+      "kind": "restart_accept",
+      "params": {
+        "mutation": "empty_revocation"
+      },
+      "vector_id": "snapshot.restart.accept.empty-revocation"
+    },
+    {
+      "description": "LocalPep evaluates both resource-type actions of a multi-resource bundle",
+      "expected": {
+        "authorized": true,
+        "decisions": [
+          "ALLOW",
+          "ALLOW"
+        ],
+        "error_code": null,
+        "matched_rule_ids": [
+          [
+            "rule_read"
+          ],
+          [
+            "rule_folder"
+          ]
+        ]
+      },
+      "kind": "local_pep_accept",
+      "params": {
+        "mutation": "multi_resource"
+      },
+      "vector_id": "snapshot.local-pep.accept.multi-resource"
+    },
+    {
+      "description": "a context sealed before a resource-type rebinding is rejected against the current descriptor",
+      "expected": {
+        "authorized": false,
+        "error_code": "invalid_request"
+      },
+      "kind": "local_pep_reject",
+      "params": {
+        "mutation": "stale_scope_resource_type"
+      },
+      "vector_id": "snapshot.local-pep.reject.stale-scope-resource-type"
+    },
+    {
+      "description": "a context sealed before a category escalation is rejected with a ContractError",
+      "expected": {
+        "authorized": false,
+        "error_code": "invalid_request"
+      },
+      "kind": "local_pep_reject",
+      "params": {
+        "mutation": "stale_scope_category_escalation"
+      },
+      "vector_id": "snapshot.local-pep.reject.stale-scope-category-escalation"
     }
   ]
 }
