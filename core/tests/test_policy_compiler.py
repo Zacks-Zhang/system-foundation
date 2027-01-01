@@ -920,3 +920,46 @@ def test_malformed_inputs_fail_closed(policy_stack: PolicyStack, tmp_path: Path)
     with pytest.raises(PolicyError) as error:
         PolicyService(tiny_rules).compile(base_spec)
     assert error.value.code == "invalid_request"
+
+
+def test_frozen_operation_retries_only_on_local_deadline_jitter(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import time
+
+    import foundation_core.policy.compiler as compiler
+
+    real_execute = compiler.execute_policy_operation
+    calls = {"count": 0}
+
+    def flaky(raw: bytes) -> dict[str, Any]:
+        calls["count"] += 1
+        if calls["count"] == 1:
+            time.sleep(0.06)
+            return {
+                "accepted": False,
+                "error_code": "invalid_request",
+                "operation": "policy_scope_validate",
+            }
+        return real_execute(raw)
+
+    monkeypatch.setattr(compiler, "execute_policy_operation", flaky)
+    scope = compiler.validate_scope(global_scope())
+    assert scope["scope_key"] == "global"
+    assert calls["count"] == 2
+
+    calls["count"] = 0
+
+    def deterministic_reject(raw: bytes) -> dict[str, Any]:
+        calls["count"] += 1
+        return {
+            "accepted": False,
+            "error_code": "invalid_request",
+            "operation": "policy_scope_validate",
+        }
+
+    monkeypatch.setattr(compiler, "execute_policy_operation", deterministic_reject)
+    with pytest.raises(PolicyError) as error:
+        compiler.validate_scope(global_scope())
+    assert error.value.code == "invalid_request"
+    assert calls["count"] == 1

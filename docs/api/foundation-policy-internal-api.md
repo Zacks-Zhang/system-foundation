@@ -11,6 +11,8 @@ RBAC 输入摘要分为两层，均来自冻结操作输出：
 - 每个源 scope 的 `rbac_input_digest` 以 `omni.foundation.rbac-input.v1` 覆盖完整 `{role_definitions,role_bindings}`（含未生效/非 ACTIVE 项）；平台从冻结 `policy_rbac_inputs_digest` 的规范化输出上使用 `foundation_contract.semantics.domain_separated_digest` 计算，不自行实现规范化。
 - 目标 bundle 的 `rbac_input_digest` 直接等于冻结 `policy_rbac_inputs_digest` 对实际参与合成的 `[{scope,role_definitions,role_bindings}]` 的结果；`composition_digest`、`manifest_set_digest`、`content_digest` 分别由冻结操作按 `omni.foundation.policy-composition.v1`、`omni.foundation.manifest-set.v1`、`omni.foundation.policy-bundle.v1` 计算。
 
+`compiler._execute` 对冻结操作返回的 `invalid_request` 只在外部观测耗时达到 45ms（接近冻结 50ms 本地 deadline，该预算包含每次调用的 JSON Schema 校验开销）时最多额外重试 2 次，用于吸收解释器/校验抖动；确定性非法输入、结构/预算/语义拒绝不重试并原样映射冻结错误码，最终仍以冻结 `invalid_request` 拒绝。
+
 `compile_bundle` 先用占位 compact JWS 调用一次 `policy_bundle_compile` 得到冻结合成的完整 body（不含 `content_digest`/`content_signatures`），用 CONTENT key 对 canonical body 真实签名后再调用 `policy_bundle_compile`，随后执行 `policy_bundle_self_validate` 与带完整上下文的 `policy_bundle_provenance_validate`。占位签名仅存在于内存中、绝不持久化或暴露；最终 bundle 只保留真实签名。
 
 ## 范围与依赖层

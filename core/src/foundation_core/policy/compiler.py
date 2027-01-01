@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import re
+import time
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Mapping, Sequence
@@ -126,14 +127,33 @@ def _integrity(message: str) -> PolicyError:
     return PolicyError("integrity_error", message)
 
 
+_EXECUTION_ATTEMPTS = 3
+_DEADLINE_RETRY_THRESHOLD_MS = 45.0
+
+
 def _execute(request: Mapping[str, Any]) -> dict[str, Any]:
     try:
         raw = canonicalize(dict(request))
     except ContractError as error:
         raise mapped_contract_error(error, "policy request") from None
-    result = execute_policy_operation(raw)
-    if not isinstance(result, dict):
-        raise _integrity("frozen policy operation returned a malformed result")
+    result: Any = None
+    for _ in range(_EXECUTION_ATTEMPTS):
+        started = time.monotonic()
+        result = execute_policy_operation(raw)
+        elapsed_ms = (time.monotonic() - started) * 1000.0
+        if not isinstance(result, dict):
+            raise _integrity("frozen policy operation returned a malformed result")
+        if result.get("accepted") is True:
+            return result
+        # The frozen dispatcher enforces a 50ms wall-clock deadline that includes
+        # its own per-call JSON Schema validation. Retry only when an observed
+        # near-deadline elapsed time produced "invalid_request"; deterministic
+        # invalid inputs return quickly and are surfaced unchanged.
+        if (
+            result.get("error_code") != "invalid_request"
+            or elapsed_ms < _DEADLINE_RETRY_THRESHOLD_MS
+        ):
+            return result
     return result
 
 
